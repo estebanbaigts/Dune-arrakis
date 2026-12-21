@@ -28,7 +28,8 @@ FRAMES = 144                      # 6 s at 24 fps
 SHOTS = [
     # file, camera, light, wind m/s, crests, ground sand, close detail, camera travel (forward, right, up) m
     ("01_crete_dans_le_vent", "CAM_BrinkAlong", "arrakis", 12.0, 10, True, False, (3.5, 0.0, 0.25)),
-    ("02_erg_vu_du_ciel", "CAM_Aerial", "arrakis", 14.0, 44, False, False, (90.0, 0.0, 0.0)),
+    # seen from 1.5 km the veils still read as separate puffs: calm air here, heat and haze only
+    ("02_erg_vu_du_ciel", "CAM_Aerial", "arrakis", 0.0, 0, False, False, (90.0, 0.0, 0.0)),
     ("03_sable_au_ras_du_sol", "CAM_Ground", "arrakis", 10.0, 0, True, True, (0.5, 0.35, 0.0)),
     ("04_grande_dune", "CAM_StarDune", "warm", 11.0, 10, False, False, (20.0, 25.0, 0.0)),
 ]
@@ -40,34 +41,37 @@ README = """DUNE - ARRAKIS : le desert dans Blender
 Il faut Blender 5.3 ou plus recent (blender.org). Garde le dossier entier :
 les scenes lisent les textures du dossier "textures".
 
-OUVRIR
-  Double-clique sur une scene. Commence par la premiere.
-    01_crete_dans_le_vent    le sable decolle de la crete et file sur les rides
-    02_erg_vu_du_ciel        survol de l'erg, les cretes fument au loin
-    03_sable_au_ras_du_sol   gros plan : grains, rides, sable qui court
-    04_grande_dune           la grande dune en etoile, lumiere chaude
+LES SCENES (6 secondes chacune, camera en mouvement lent)
+  01_crete_dans_le_vent    le sable decolle de la crete et court sur les rides
+  02_erg_vu_du_ciel        survol de l'erg dans la brume chaude (air calme)
+  03_sable_au_ras_du_sol   gros plan : grains, rides, sable qui serpente
+  04_grande_dune           la grande dune en etoile, lumiere chaude, une crete fume
+
+AVANT LE PREMIER RENDU (une seule fois)
+  Edition > Preferences > Systeme > Appareils de rendu Cycles : Metal,
+  coche seulement le GPU (sur Mac M1-M4). Le tout premier rendu prend
+  quelques minutes de plus : Blender prepare le GPU.
 
 VOIR LE MOUVEMENT
-  Barre d'espace : lance la lecture. Le vent suit la timeline (6 secondes).
+  Barre d'espace : lecture. Le vent suit la timeline.
   Pave numerique 0 : entrer dans la camera, ou en sortir.
-  Touche Z, puis "Apercu du materiau" ou "Rendu" : voir le sable et la lumiere.
-  La fenetre 3D affiche un vent allege et ne montre ni la brume, ni l'air
-  chaud : ils apparaissent dans le rendu final.
+  La fenetre 3D montre un vent allege, sans brume ni air chaud : ils
+  n'apparaissent qu'au rendu.
 
 RENDRE
-  F12 : l'image en cours, avec la brume, la chaleur et le vent complet.
-  Ctrl+F12 : la video de 6 secondes, enregistree dans "rendus" (MP4).
-  Pour passer en 4K : Proprietes > Sortie > Resolution % : 100 (50 = 1080p).
-  Avec une carte graphique : Edition > Preferences > Systeme > Appareils de
-  rendu Cycles, coche ta carte. Sans elle, Blender calcule sur le processeur.
-  Plus rapide pour un essai : Resolution % a 25.
+  Les scenes sont reglees en 4K (3840 x 2160), 128 echantillons, debruiteur.
+  1. Essai : Proprietes > Sortie > Resolution % a 25, puis F12. Note le temps.
+     Une image 4K prend environ 16 fois plus longtemps.
+  2. Image 4K : remets 100 %, puis F12. Image > Enregistrer sous.
+  3. Video : Ctrl+F12. Le MP4 arrive dans "rendus" (144 images).
+     Pour aller 4 fois plus vite : Resolution % a 50 (1080p).
 
 REGLER LE VENT
-  Selectionne un objet FX_Spindrift, onglet Modificateurs (cle a molette) :
+  Objets FX_Spindrift, onglet Modificateurs (cle a molette) :
     Extinction    densite du voile
     Wind Speed    vitesse du vent, en m/s
     Strength      force de la crete
-  Les nappes au sol sont FX_SandDrift_0, 1 et 2 (materiau, noeud "Opacity").
+  Sable au sol : FX_SandDrift_0, 1 et 2 (materiau, noeud "Opacity").
 
 Hommage non officiel. Terrain, matieres et effets sont originaux : rien ne
 vient des films.
@@ -115,12 +119,17 @@ def viewer_layer(scene):
 
 def output_settings(scene, name):
     r = scene.render
-    r.resolution_x, r.resolution_y, r.resolution_percentage = 3840, 2160, 50
+    r.resolution_x, r.resolution_y, r.resolution_percentage = 3840, 2160, 100
     scene.frame_start, scene.frame_end = 1, FRAMES
     r.fps = 24
     r.use_persistent_data = True
     scene.cycles.device = "GPU"           # Cycles falls back to the CPU when no GPU is set up
-    scene.cycles.samples = 64
+    scene.cycles.samples = 128            # adaptive sampling stops early where the image is clean
+    scene.cycles.use_adaptive_sampling = True
+    scene.cycles.adaptive_threshold = 0.015
+    scene.cycles.use_denoising = True
+    scene.cycles.denoiser = "OPENIMAGEDENOISE"
+    scene.cycles.denoising_use_gpu = True
     scene.cycles.volume_bounces = 2
     r.filepath = f"//rendus/{name}_"
     r.image_settings.media_type = "VIDEO"
@@ -145,13 +154,14 @@ def build(shot, out):
         R.set_close_detail(cam, radius=60.0, pixel_size=2.0)
     terrain = wind_fx.Terrain(R.ROOT / "cache" / "erg_hero_height.npy")
     far = 2600.0
-    if plumes:
+    if wind and plumes:
         em = wind_fx.build_spindrift(terrain, cam, wind=wind, count=plumes,
-                                     density=1.8 if cam_name == "CAM_Aerial" else 1.0)
+                                     )
         far = max(e["dist"] for e in em)
-    if drift:
+    if wind and drift:
         wind_fx.build_drift(terrain, cam, wind=wind, sun=R.sun_direction())
-    R.enable_fx_layer(far)
+    if wind:
+        R.enable_fx_layer(far)
     R.set_heat(cam, R.HEAT.get(light, 0.5))
     move_camera(cam, travel)
     viewer_layer(scene)

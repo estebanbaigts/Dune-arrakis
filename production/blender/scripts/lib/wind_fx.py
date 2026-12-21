@@ -70,11 +70,11 @@ class Terrain:
 
 
 # --------------------------------------------------------------- emitters
-def crest_emitters(terrain, cam, count=48, near=60.0, far=2600.0, spacing=55.0, seed=3):
+def crest_emitters(terrain, cam, count=48, near=60.0, far=2600.0, spacing=55.0, seed=3, percentile=97.5):
     """Strongest crest points visible from `cam`, at least `spacing` apart."""
     score = terrain.crest_score()
     win = max(int(spacing / terrain.step), 3)
-    peaks = (score == maximum_filter(score, size=win)) & (score > np.percentile(score, 97.5))
+    peaks = (score == maximum_filter(score, size=win)) & (score > np.percentile(score, percentile))
     iy, ix = np.nonzero(peaks)
     xs = -L.HERO_EXTENT / 2 + (ix + 0.5) * terrain.step
     ys = -L.HERO_EXTENT / 2 + (iy + 0.5) * terrain.step
@@ -373,7 +373,8 @@ def fx_collection(name="FX_Wind"):
     return coll
 
 
-def build_spindrift(terrain, cam, time=0.0, wind=11.0, count=48, density=1.0, detail=1.0, emitters=None):
+def build_spindrift(terrain, cam, time=0.0, wind=11.0, count=48, density=1.0, detail=1.0, emitters=None, spacing=55.0,
+                    percentile=97.5):
     """Smoking crests for the shot seen by `cam`: one GN_SandVeil per emitter.
 
     Voxels follow the distance (about two final pixels wide) and the shape of
@@ -383,7 +384,7 @@ def build_spindrift(terrain, cam, time=0.0, wind=11.0, count=48, density=1.0, de
     for obj in [o for o in coll.objects if o.name.startswith("FX_Spindrift")]:
         bpy.data.objects.remove(obj)
     if emitters is None:
-        emitters = crest_emitters(terrain, cam, count=count)
+        emitters = crest_emitters(terrain, cam, count=count, spacing=spacing, percentile=percentile)
     mat = veil_material()
     ng = _veil_group()
     fold = 6.0 + 1.6 * wind
@@ -395,7 +396,8 @@ def build_spindrift(terrain, cam, time=0.0, wind=11.0, count=48, density=1.0, de
         half = 16.0 + 20.0 * s + 0.25 * length
         skew = half * abs(e["tan"])
         lo, hi = (-8.0 - skew, -half, -8.0), (length + skew, half, 16.0)
-        unit = max(0.22, e["dist"] * 0.0022) / detail
+        # about four pixels of a 4K frame (40 mm lens): fibres survive at range
+        unit = max(0.22, e["dist"] * 0.001) / detail
         cell = (2.6 * unit, 1.1 * unit, 0.9 * unit)
         res = [int(np.clip(math.ceil((hi[i] - lo[i]) / cell[i]), 8, 700)) for i in range(3)]
         voxels += res[0] * res[1] * res[2]
