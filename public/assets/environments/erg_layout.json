@@ -1,0 +1,300 @@
+{
+ "generator": "production/blender/scripts/export_layout.py",
+ "units": "metres, three.js axes (x east, y up, z south)",
+ "hero_extent_m": 8192.0,
+ "height": {
+  "extent_m": 8192.0,
+  "resolution": 4096,
+  "metres_per_pixel": 2.0,
+  "height_min_m": -3.0306193828582764,
+  "height_max_m": 341.3760986328125,
+  "encoding": "uint16 PNG, value = min + v/65535*(max-min), north at top"
+ },
+ "wind_direction": [
+  1.0,
+  0.0,
+  -0.0
+ ],
+ "star_dune": {
+  "center": [
+   1450.0,
+   0.0,
+   -1850.0
+  ],
+  "height_m": 310.0
+ },
+ "cameras": {
+  "arrival": {
+   "position": [
+    -1650.0,
+    24.101,
+    2350.0
+   ],
+   "target": [
+    -1453.05,
+    28.974,
+    1890.449
+   ],
+   "fov_deg": 39.761,
+   "lens_mm": 28.0
+  },
+  "aerial": {
+   "position": [
+    -3300.0,
+    270.421,
+    3500.0
+   ],
+   "target": [
+    -2968.178,
+    255.722,
+    3126.264
+   ],
+   "fov_deg": 28.409,
+   "lens_mm": 40.0
+  },
+  "crest": {
+   "position": [
+    -900.0,
+    79.23,
+    1200.0
+   ],
+   "target": [
+    -736.447,
+    82.099,
+    727.515
+   ],
+   "fov_deg": 16.461,
+   "lens_mm": 70.0
+  },
+  "stardune": {
+   "position": [
+    3300.0,
+    51.707,
+    1400.0
+   ],
+   "target": [
+    3052.692,
+    60.837,
+    965.54
+   ],
+   "fov_deg": 22.895,
+   "lens_mm": 50.0
+  },
+  "ground": {
+   "position": [
+    -1610.0,
+    23.692,
+    2290.0
+   ],
+   "target": [
+    -1408.628,
+    -40.822,
+    1836.913
+   ],
+   "fov_deg": 32.269,
+   "lens_mm": 35.0
+  }
+ },
+ "lights": {
+  "neutral": {
+   "sun_azimuth_deg": 150.0,
+   "sun_elevation_deg": 48.0,
+   "sun_direction": [
+    0.335,
+    0.743,
+    0.579
+   ],
+   "sun_color": [
+    1.0,
+    0.93,
+    0.84
+   ],
+   "overcast": 1.0,
+   "haze_color": [
+    0.78,
+    0.78,
+    0.78
+   ],
+   "visibility_m": 60000.0,
+   "exposure_stops": 0.0,
+   "sky": {
+    "zenith": [
+     0.9296,
+     0.9296,
+     0.9296
+    ],
+    "horizon": [
+     0.9296,
+     0.9296,
+     0.9296
+    ],
+    "horizon_row_fraction": 0.4411,
+    "zenith_sample_elevation_deg": 12.52,
+    "horizon_sample_elevation_deg": 1.02
+   }
+  },
+  "hard": {
+   "sun_azimuth_deg": 165.0,
+   "sun_elevation_deg": 66.0,
+   "sun_direction": [
+    0.105,
+    0.914,
+    0.393
+   ],
+   "sun_color": [
+    1.0,
+    0.93,
+    0.84
+   ],
+   "overcast": 0.0,
+   "haze_color": [
+    0.86,
+    0.8,
+    0.72
+   ],
+   "visibility_m": 45000.0,
+   "exposure_stops": -0.4,
+   "sky": {
+    "zenith": [
+     0.6899,
+     0.7619,
+     0.8235
+    ],
+    "horizon": [
+     0.8474,
+     0.8472,
+     0.8379
+    ],
+    "horizon_row_fraction": 0.4411,
+    "zenith_sample_elevation_deg": 12.52,
+    "horizon_sample_elevation_deg": 1.02
+   }
+  },
+  "warm": {
+   "sun_azimuth_deg": 248.0,
+   "sun_elevation_deg": 8.0,
+   "sun_direction": [
+    -0.918,
+    0.139,
+    0.371
+   ],
+   "sun_color": [
+    1.0,
+    0.828,
+    0.636
+   ],
+   "overcast": 0.0,
+   "haze_color": [
+    0.92,
+    0.66,
+    0.42
+   ],
+   "visibility_m": 30000.0,
+   "exposure_stops": 0.3,
+   "sky": {
+    "zenith": [
+     0.6693,
+     0.7032,
+     0.6992
+    ],
+    "horizon": [
+     0.6785,
+     0.6178,
+     0.5764
+    ],
+    "horizon_row_fraction": 0.4411,
+    "zenith_sample_elevation_deg": 12.52,
+    "horizon_sample_elevation_deg": 1.02
+   }
+  },
+  "backlight": {
+   "sun_azimuth_deg": 29.2,
+   "sun_elevation_deg": 3.5,
+   "sun_direction": [
+    0.487,
+    0.061,
+    -0.871
+   ],
+   "sun_color": [
+    1.0,
+    0.807,
+    0.594
+   ],
+   "overcast": 0.0,
+   "haze_color": [
+    0.95,
+    0.7,
+    0.45
+   ],
+   "visibility_m": 26000.0,
+   "exposure_stops": 0.6,
+   "sky": {
+    "zenith": [
+     0.9539,
+     0.8626,
+     0.7775
+    ],
+    "horizon": [
+     0.9903,
+     0.9,
+     0.8134
+    ],
+    "horizon_row_fraction": 0.4411,
+    "zenith_sample_elevation_deg": 12.52,
+    "horizon_sample_elevation_deg": 1.02
+   }
+  },
+  "arrakis": {
+   "sun_azimuth_deg": 105.0,
+   "sun_elevation_deg": 14.0,
+   "sun_direction": [
+    0.937,
+    0.242,
+    0.251
+   ],
+   "sun_color": [
+    1.0,
+    0.856,
+    0.691
+   ],
+   "overcast": 0.0,
+   "haze_color": [
+    0.84,
+    0.58,
+    0.36
+   ],
+   "visibility_m": 24000.0,
+   "exposure_stops": -0.35,
+   "sky": {
+    "zenith": [
+     0.6494,
+     0.6525,
+     0.6336
+    ],
+    "horizon": [
+     0.7416,
+     0.657,
+     0.5878
+    ],
+    "horizon_row_fraction": 0.4411,
+    "zenith_sample_elevation_deg": 12.52,
+    "horizon_sample_elevation_deg": 1.02
+   }
+  }
+ },
+ "textures": {
+  "masks": "assets/textures/erg/erg_hero_masks.png",
+  "relief": "assets/textures/erg/erg_hero_relief.png",
+  "masks_channels": "R sand depth/60m, G bare reg, B spice, A star dune",
+  "relief_channels": "R crest convexity, G trough concavity, B slip face"
+ },
+ "terrain_manifest": "assets/models/erg/manifest.json",
+ "heightfield": {
+  "file": "assets/environments/erg_height_2048.bin",
+  "resolution": 2048,
+  "min_m": -2.9976682662963867,
+  "max_m": 341.2156677246094,
+  "planet_radius_m": 6000000.0,
+  "encoding": "uint16 little endian, row 0 = south edge, column 0 = west edge, value = min + v/65535*(max-min), metres_per_pixel=4.0"
+ }
+}

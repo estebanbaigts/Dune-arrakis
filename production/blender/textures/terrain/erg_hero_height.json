@@ -1,0 +1,8 @@
+{
+  "extent_m": 8192.0,
+  "resolution": 4096,
+  "metres_per_pixel": 2.0,
+  "height_min_m": -3.0306193828582764,
+  "height_max_m": 341.3760986328125,
+  "encoding": "uint16 PNG, value = min + v/65535*(max-min), north at top"
+}

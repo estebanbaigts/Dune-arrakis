@@ -1,0 +1,26 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #120c08;
+  overflow: hidden;
+}
+#scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#status {
+  position: fixed;
+  left: 24px;
+  bottom: 20px;
+  font: 500 11px/1.4 ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(244, 230, 206, 0.72);
+}
+#status.error {
+  color: #e7b48a;
+}
