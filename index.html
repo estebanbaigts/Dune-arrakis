@@ -2,14 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>DUNE — ARRAKIS · Erg lookdev</title>
-    <meta name="description" content="Unofficial interactive tribute. Erg terrain made in Blender, rendered in real time with Three.js." />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#120a05" />
+    <title>Dune: Arrakis</title>
+    <meta name="description" content="The desert is alive. An unofficial interactive journey across Arrakis, modelled in Blender and drawn live in the browser." />
   </head>
   <body>
-    <canvas id="scene" aria-label="Real-time view of the Arrakis erg"></canvas>
-    <div id="status" role="status">Loading…</div>
-    <noscript>This experience needs JavaScript and WebGL.</noscript>
-    <script type="module" src="/src/lookdev/main.ts"></script>
+    <div id="root"></div>
+    <noscript>This journey is drawn live in 3D: it needs JavaScript.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

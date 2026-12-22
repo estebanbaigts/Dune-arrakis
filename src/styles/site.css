@@ -1,0 +1,336 @@
+:root {
+  --ivory: #fbeedb;
+  --umber: #2b170b;
+  --amber: #ffb45c;
+  --night: #120a05;
+  --edge: clamp(20px, 3.05vw, 56px);
+  --display: 'Ibarra Real Nova', 'Iowan Old Style', Palatino, serif;
+  --cockpit: 'B612', 'Avenir Next', system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--night);
+  scrollbar-width: none;
+}
+html::-webkit-scrollbar {
+  display: none;
+}
+
+body {
+  margin: 0;
+  color: var(--ivory);
+  font: 400 14px/1.5 var(--cockpit);
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior-y: none;
+}
+
+p,
+h2 {
+  margin: 0;
+}
+
+.world {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100lvh;
+  display: block;
+}
+
+/* the walk: nine screens of scrolling from the first gaze to the open erg */
+.track {
+  height: 900vh;
+}
+
+.shade {
+  position: fixed;
+  inset: auto 0 0;
+  height: 40vh;
+  background: linear-gradient(to top, rgb(30 14 5 / 0.58), rgb(30 14 5 / 0));
+  pointer-events: none;
+  opacity: 0;
+}
+
+.veiled {
+  opacity: 0;
+  visibility: hidden;
+}
+
+header {
+  position: fixed;
+  inset: 0 0 auto;
+  padding: calc(clamp(18px, 3.1vh, 36px) + env(safe-area-inset-top)) var(--edge) 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--umber);
+  pointer-events: none;
+}
+
+/* each letter takes the ink that reads on the stone or on the sky behind it;
+   the halo, under all the letters, helps the one that lies across an edge */
+.inked {
+  isolation: isolate;
+  font-variant-ligatures: none;
+}
+[data-ink] {
+  --halo: 251 238 219;
+  position: relative;
+  transition: color 0.3s ease;
+}
+[data-ink]::before {
+  content: attr(data-ink);
+  position: absolute;
+  z-index: -1;
+  color: transparent;
+  text-shadow: 0 0 3px rgb(var(--halo) / 0.55), 0 0 14px rgb(var(--halo) / 0.4);
+}
+[data-dark] {
+  --halo: 18 10 5;
+  color: var(--ivory);
+}
+
+.wordmark {
+  font: 700 27px/1.2 var(--display);
+  letter-spacing: 0.02em;
+}
+
+.sound {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: -10px;
+  padding: 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.wave {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 14px;
+}
+.wave i {
+  width: 3px;
+  height: 1.5px;
+  background: currentColor;
+  box-shadow: 0 0 3px rgb(var(--halo) / 0.55);
+  transition: height 0.5s ease;
+}
+.wave.is-on i {
+  height: 7px;
+}
+.wave.is-on i:nth-child(2) {
+  height: 13px;
+}
+.wave.is-on i:nth-child(3) {
+  height: 9px;
+}
+.wave.is-on i:nth-child(4) {
+  height: 4px;
+}
+
+.opening,
+.chapter {
+  position: fixed;
+  left: var(--edge);
+  bottom: clamp(28px, 4.2vh, 44px);
+  max-width: min(56vw, 940px);
+}
+
+.signature {
+  font: 500 clamp(31px, 3.2vw, 58px) / 1.08 var(--display);
+  text-wrap: balance;
+}
+
+.cue {
+  margin-top: 10px;
+  color: rgb(251 238 219 / 0.86);
+}
+
+.chapter h2 {
+  font: 700 clamp(44px, 5.85vw, 112px) / 0.96 var(--display);
+  letter-spacing: -0.005em;
+  text-wrap: balance;
+}
+.chapter p {
+  margin-top: 12px;
+  font: 500 clamp(20px, 1.75vw, 32px) / 1.25 var(--display);
+}
+.chapter .notice {
+  margin-top: 18px;
+  font: 400 13px/1.5 var(--cockpit);
+  color: rgb(251 238 219 / 0.82);
+}
+
+/* the journey, on the real profile of the dunes */
+.journey {
+  position: fixed;
+  right: var(--edge);
+  bottom: clamp(26px, 4vh, 40px);
+  width: min(36vw, 620px);
+}
+.journey svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.journey path {
+  fill: none;
+  stroke: var(--ivory);
+  vector-effect: non-scaling-stroke;
+}
+.journey-whole {
+  stroke-width: 1.2;
+  opacity: 0.5;
+}
+.journey-done {
+  stroke-width: 1.8;
+}
+.journey-dot {
+  fill: var(--amber);
+}
+.journey.is-loading .journey-dot,
+.journey.is-loading ol,
+.journey.is-loading .journey-done {
+  visibility: hidden;
+}
+.journey.is-loading .journey-whole {
+  opacity: 0.9;
+}
+.journey-label {
+  display: inline-block;
+  white-space: nowrap;
+  margin-bottom: 10px;
+}
+.journey ol {
+  position: absolute;
+  inset: auto 0 0;
+  aspect-ratio: 1000 / 46;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.journey li {
+  position: absolute;
+}
+.journey li button {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  transform: translate(-50%, -50%);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--ivory) 0 2.4px, transparent 3.1px);
+  cursor: pointer;
+}
+.journey li button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.stats {
+  position: fixed;
+  left: var(--edge);
+  top: 76px;
+  margin: 0;
+  padding: 10px 12px;
+  background: rgb(18 10 5 / 0.72);
+  color: var(--ivory);
+  font: 400 12px/1.6 var(--cockpit);
+  white-space: pre-wrap;
+  max-width: 340px;
+}
+
+.still {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: var(--edge);
+  background: linear-gradient(to top, rgb(30 14 5 / 0.7), rgb(30 14 5 / 0) 50%), url('../assets/arrival-still.jpg') center / cover var(--night);
+}
+.still-note {
+  max-width: 52ch;
+}
+.failure {
+  position: fixed;
+  inset: 0;
+  align-items: flex-start;
+  font-size: 16px;
+  padding-bottom: calc(var(--edge) + env(safe-area-inset-bottom));
+}
+.failure .notice {
+  font-size: 13px;
+  color: rgb(251 238 219 / 0.82);
+}
+.again {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 500 24px/1.2 var(--display);
+  text-decoration: underline 1px;
+  text-underline-offset: 0.28em;
+  cursor: pointer;
+}
+
+.only-read {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .wordmark {
+    font-size: 24px;
+  }
+  .opening,
+  .chapter {
+    right: var(--edge);
+    bottom: 108px;
+    max-width: none;
+  }
+  .journey {
+    left: var(--edge);
+    width: auto;
+    bottom: calc(26px + env(safe-area-inset-bottom));
+  }
+  .chapter h2 {
+    font-size: clamp(42px, 13vw, 60px);
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .signature {
+    font-size: 28px;
+  }
+  .chapter h2 {
+    font-size: 40px;
+  }
+}

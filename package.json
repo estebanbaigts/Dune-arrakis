@@ -3,16 +3,22 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "DUNE — ARRAKIS. An unofficial interactive tribute: Blender-made desert, real-time in Three.js.",
+  "description": "Dune: Arrakis. An unofficial interactive tribute: a desert made in Blender, drawn live in the browser.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "assets:optimize": "node production/web/optimize_assets.mjs",
-    "test:import": "node tests/import_test.mjs"
+    "assets:erg": "node production/web/optimize_assets.mjs",
+    "assets:letters": "node production/web/optimize_letters.mjs",
+    "assets:packs": "node production/web/plan_packs.mjs",
+    "test:arrival": "node tests/arrival_test.mjs",
+    "test:loading": "node tests/loading_test.mjs",
+    "test:pace": "node tests/pace_test.mjs"
   },
   "dependencies": {
+    "@fontsource/b612": "^5.3.1",
+    "@fontsource/ibarra-real-nova": "^5.3.1",
     "gsap": "^3.15.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

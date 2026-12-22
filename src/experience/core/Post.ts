@@ -1,0 +1,259 @@
+import * as THREE from 'three';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { noisePars } from '../shaders/light.glsl';
+import { foldPars } from './Temporal';
+
+const vertex = /* glsl */ `
+varying vec2 vUv;
+void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+
+// 13-tap downsample; the first level weighs by brightness so that the sun's
+// disc spreads as a steady glow instead of flickering squares
+const downFragment = /* glsl */ `
+uniform sampler2D uFrom;
+uniform vec2 uTexel;
+uniform float uFirst;
+uniform float uCeiling;
+varying vec2 vUv;
+vec3 tap(float x, float y) {
+  // a ceiling that keeps the hue: the glare of a red sun stays red
+  // (one broken pixel would otherwise blacken a whole block)
+  vec3 c = clamp(texture2D(uFrom, vUv + uTexel * vec2(x, y)).rgb, 0.0, 6e4);
+  return c * min(1.0, uCeiling / max(max(c.r, max(c.g, c.b)), 1e-4));
+}
+float k(vec3 c) { return uFirst > 0.5 ? 1.0 / (1.0 + dot(c, vec3(0.2126, 0.7152, 0.0722)) * 0.05) : 1.0; }
+void main() {
+  vec3 a = tap(-2., 2.), b = tap(0., 2.), c = tap(2., 2.), d = tap(-2., 0.), e = tap(0., 0.), f = tap(2., 0.);
+  vec3 g = tap(-2., -2.), h = tap(0., -2.), i = tap(2., -2.), j = tap(-1., 1.), l = tap(1., 1.), m = tap(-1., -1.), n = tap(1., -1.);
+  vec3 q0 = (j + l + m + n) * 0.25, q1 = (a + b + d + e) * 0.25, q2 = (b + c + e + f) * 0.25, q3 = (d + e + g + h) * 0.25, q4 = (e + f + h + i) * 0.25;
+  float w0 = 0.5 * k(q0), w1 = 0.125 * k(q1), w2 = 0.125 * k(q2), w3 = 0.125 * k(q3), w4 = 0.125 * k(q4);
+  gl_FragColor = vec4((q0 * w0 + q1 * w1 + q2 * w2 + q3 * w3 + q4 * w4) / (w0 + w1 + w2 + w3 + w4), 1.0);
+}`;
+
+const upFragment = /* glsl */ `
+uniform sampler2D uFrom;
+uniform vec2 uTexel;
+uniform float uGain;
+varying vec2 vUv;
+void main() {
+  vec3 s = texture2D(uFrom, vUv).rgb * 4.0;
+  s += (texture2D(uFrom, vUv + uTexel * vec2(-1., 0.)).rgb + texture2D(uFrom, vUv + uTexel * vec2(1., 0.)).rgb
+      + texture2D(uFrom, vUv + uTexel * vec2(0., -1.)).rgb + texture2D(uFrom, vUv + uTexel * vec2(0., 1.)).rgb) * 2.0;
+  s += texture2D(uFrom, vUv + uTexel * vec2(-1., -1.)).rgb + texture2D(uFrom, vUv + uTexel * vec2(1., -1.)).rgb
+     + texture2D(uFrom, vUv + uTexel * vec2(-1., 1.)).rgb + texture2D(uFrom, vUv + uTexel * vec2(1., 1.)).rgb;
+  gl_FragColor = vec4(s / 16.0 * uGain, 1.0);
+}`;
+
+// what makes the picture on the screen: the layers, and Blender's view transform
+const viewPars = /* glsl */ `
+precision highp sampler3D;
+uniform sampler2D uScene;      // rgb scene-linear radiance, a packed distance
+uniform sampler2D uVeils;      // flying sand: light it sends, share it hides
+uniform sampler2D uGlow;
+uniform sampler3D uLut;
+uniform vec2 uLutRange;
+uniform float uExposure;
+uniform float uGlowGain;
+uniform float uVeil;           // 0 black .. 1 open
+vec3 view(vec3 c) {
+  vec3 q = (log2(max(c, vec3(1e-6))) - uLutRange.x) / (uLutRange.y - uLutRange.x);
+  float n = float(textureSize(uLut, 0).x);
+  return texture(uLut, clamp(q, 0.0, 1.0) * ((n - 1.0) / n) + 0.5 / n).rgb;
+}`;
+
+const finalFragment = /* glsl */ `
+${noisePars}
+${viewPars}
+uniform float uHeat;
+uniform float uTime;
+uniform float uAspect;
+uniform vec2 uTexel;
+varying vec2 vUv;
+${foldPars}
+// crisp without halos: sharpens less where the contrast is already strong
+vec3 crisp(vec2 uv) {
+  vec3 c = fold(texture2D(uScene, uv).rgb);
+  vec3 n = fold(texture2D(uScene, uv + vec2(0.0, uTexel.y)).rgb), s = fold(texture2D(uScene, uv - vec2(0.0, uTexel.y)).rgb);
+  vec3 e = fold(texture2D(uScene, uv + vec2(uTexel.x, 0.0)).rgb), w = fold(texture2D(uScene, uv - vec2(uTexel.x, 0.0)).rgb);
+  vec3 lo = min(c, min(min(n, s), min(e, w))), hi = max(c, max(max(n, s), max(e, w)));
+  vec3 k = -0.155 * sqrt(clamp(min(lo, 1.0 - hi) / max(hi, vec3(1e-4)), 0.0, 1.0));
+  return unfold(clamp((c + (n + s + e + w) * k) / (1.0 + 4.0 * k), 0.0, 0.99988));
+}
+void main() {
+  vec2 uv = vUv;
+  if (uHeat > 0.0) {
+    // hot air: distant things wobble, mostly up and down, in thin flat cells
+    float far = texture2D(uScene, uv).a;
+    float reach = smoothstep(0.22, 0.95, far) * uHeat;
+    if (reach > 0.001) {
+      vec2 p = vec2(uv.x * uAspect, uv.y);
+      float n1 = vnoise(vec3(p * vec2(16.0, 150.0), uTime * 1.4)) - 0.5;
+      float n2 = vnoise(vec3(p * vec2(44.0, 420.0), uTime * 3.2)) - 0.5;
+      float n3 = vnoise(vec3(p * vec2(10.0, 110.0) + 40.0, uTime * 1.1)) - 0.5;
+      vec2 off = vec2(0.35 * n3 / uAspect, 0.75 * n1 + 0.35 * n2) * 0.0042 * reach;
+      if (texture2D(uScene, uv + off).a > 0.2) uv += off;
+    }
+  }
+  vec4 veils = texture2D(uVeils, vUv);
+  vec3 c = crisp(uv) * (1.0 - veils.a) + veils.rgb + texture2D(uGlow, vUv).rgb * uGlowGain;
+  vec3 o = view(c * uExposure);
+  // eyes opening
+  o *= uVeil;
+  // photographic grain that is also the dither: the sky never breaks in steps
+  float g = hash12(gl_FragCoord.xy + fract(uTime * 7.13) * 619.0) + hash12(gl_FragCoord.xy + 77.7 + fract(uTime * 3.7) * 411.0) - 1.0;
+  float l = dot(o, vec3(0.3, 0.6, 0.1));
+  o += g * (1.0 + 2.2 * l * (1.0 - l)) / 255.0;
+  gl_FragColor = vec4(o, 1.0);
+}`;
+
+/** How many letters can ask for their ink at once. */
+const LETTERS = 16;
+
+// behind each letter of the interface, the share of the picture on which the
+// ivory ink reads better than the brown one: both have the same contrast, 3.9,
+// on a luminance of 0.188
+const toneFragment = /* glsl */ `
+${viewPars}
+uniform vec4 uAreas[${LETTERS}];       // centre and half-size
+void main() {
+  vec4 a = uAreas[int(gl_FragCoord.x)];
+  float dark = 0.0;
+  for (int j = 0; j < 8; j++)
+    for (int i = 0; i < 8; i++) {
+      vec2 uv = a.xy + a.zw * (vec2(float(i) + 0.5, float(j) + 0.5) / 4.0 - 1.0);
+      vec4 veils = texture2D(uVeils, uv);
+      vec3 c = texture2D(uScene, uv).rgb * (1.0 - veils.a) + veils.rgb + texture2D(uGlow, uv).rgb * uGlowGain;
+      dark += step(dot(pow(view(c * uExposure) * uVeil, vec3(2.2)), vec3(0.2126, 0.7152, 0.0722)), 0.188);
+    }
+  gl_FragColor = vec4(vec3(dark / 64.0), 1.0);
+}`;
+
+/** Scene-linear picture -> glow -> hot air -> Blender's view transform -> screen. */
+export class Post {
+  /** the desert, coarse and shifted: raw material for Temporal */
+  readonly target: THREE.WebGLRenderTarget;
+  /** the flying sand, on its own: it is soft, half the definition is plenty */
+  readonly veils: THREE.WebGLRenderTarget;
+  readonly uniforms = {
+    uScene: { value: null as THREE.Texture | null },
+    uVeils: { value: null as THREE.Texture | null },
+    uGlow: { value: null as THREE.Texture | null },
+    uLut: { value: null as THREE.Data3DTexture | null },
+    uLutRange: { value: new THREE.Vector2(-12.5, 5) },
+    uExposure: { value: 0.15 },
+    uGlowGain: { value: 0.05 },
+    uHeat: { value: 0.4 },
+    uTime: { value: 0 },
+    uAspect: { value: 1.6 },
+    uVeil: { value: 1 },
+    uTexel: { value: new THREE.Vector2(1, 1) },
+  };
+  private readonly levels: THREE.WebGLRenderTarget[] = [];
+  private readonly quad = new FullScreenQuad();
+  private readonly down: THREE.ShaderMaterial;
+  private readonly up: THREE.ShaderMaterial;
+  private readonly final: THREE.ShaderMaterial;
+  private readonly tone: THREE.ShaderMaterial;
+  private readonly toneTarget = new THREE.WebGLRenderTarget(LETTERS, 1, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+
+  constructor(private readonly depth = 6) {
+    this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    this.veils = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false });
+    this.uniforms.uVeils.value = this.veils.texture;
+    for (let i = 0; i < depth; i++) {
+      this.levels.push(new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false }));
+    }
+    const base = { vertexShader: vertex, depthTest: false, depthWrite: false };
+    this.down = new THREE.ShaderMaterial({
+      ...base,
+      fragmentShader: downFragment,
+      uniforms: { uFrom: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 0 }, uCeiling: { value: 2600 } },
+    });
+    this.up = new THREE.ShaderMaterial({
+      ...base,
+      fragmentShader: upFragment,
+      uniforms: { uFrom: { value: null }, uTexel: { value: new THREE.Vector2() }, uGain: { value: 1 } },
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneFactor,
+      transparent: true,
+    });
+    this.final = new THREE.ShaderMaterial({ ...base, fragmentShader: finalFragment, uniforms: this.uniforms });
+    this.tone = new THREE.ShaderMaterial({
+      ...base,
+      fragmentShader: toneFragment,
+      uniforms: { ...this.uniforms, uAreas: { value: Array.from({ length: LETTERS }, () => new THREE.Vector4()) } },
+    });
+  }
+
+  /** `width` x `height`: the screen; the desert is drawn at `scale` times that. */
+  resize(width: number, height: number, scale: number) {
+    this.target.setSize(Math.max(2, Math.round(width * scale)), Math.max(2, Math.round(height * scale)));
+    this.veils.setSize(Math.max(2, Math.round(width / 2)), Math.max(2, Math.round(height / 2)));
+    let w = width;
+    let h = height;
+    for (const l of this.levels) {
+      w = Math.max(2, Math.round(w / 2));
+      h = Math.max(2, Math.round(h / 2));
+      l.setSize(w, h);
+    }
+    this.uniforms.uAspect.value = width / height;
+    this.uniforms.uTexel.value.set(1 / width, 1 / height);
+  }
+
+  private pass(renderer: THREE.WebGLRenderer, material: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) {
+    this.quad.material = material;
+    renderer.setRenderTarget(to);
+    this.quad.render(renderer);
+  }
+
+  render(renderer: THREE.WebGLRenderer, picture: THREE.WebGLRenderTarget) {
+    let from = picture;
+    this.levels.forEach((l, i) => {
+      this.down.uniforms.uFrom.value = from.texture;
+      this.down.uniforms.uTexel.value.set(1 / from.width, 1 / from.height);
+      this.down.uniforms.uFirst.value = i === 0 ? 1 : 0;
+      this.pass(renderer, this.down, l);
+      from = l;
+    });
+    const auto = renderer.autoClear;
+    renderer.autoClear = false;
+    for (let i = this.depth - 1; i > 0; i--) {
+      const l = this.levels[i];
+      this.up.uniforms.uFrom.value = l.texture;
+      this.up.uniforms.uTexel.value.set(1 / l.width, 1 / l.height);
+      this.up.uniforms.uGain.value = 0.92;
+      this.pass(renderer, this.up, this.levels[i - 1]);
+    }
+    renderer.autoClear = auto;
+    this.uniforms.uScene.value = picture.texture;
+    this.uniforms.uGlow.value = this.levels[0].texture;
+    this.pass(renderer, this.final, null);
+  }
+
+  /**
+   * Share of dark picture under some rectangles of the screen (centre x, y,
+   * half-width, half-height, from the bottom left, 0..1): tells the interface
+   * which letters to write in light. No more than `LETTERS` of them.
+   */
+  async darkness(renderer: THREE.WebGLRenderer, areas: readonly (readonly [number, number, number, number])[]): Promise<number[]> {
+    const places = this.tone.uniforms.uAreas.value as THREE.Vector4[];
+    const n = Math.min(areas.length, LETTERS);
+    for (let i = 0; i < n; i++) places[i].set(...areas[i]);
+    this.pass(renderer, this.tone, this.toneTarget);
+    renderer.setRenderTarget(null);
+    const buffer = new Uint8Array(LETTERS * 4);
+    await renderer.readRenderTargetPixelsAsync(this.toneTarget, 0, 0, LETTERS, 1, buffer);
+    return Array.from({ length: n }, (_, i) => buffer[4 * i] / 255);
+  }
+
+  dispose() {
+    this.target.dispose();
+    this.veils.dispose();
+    this.toneTarget.dispose();
+    this.levels.forEach((l) => l.dispose());
+    [this.down, this.up, this.final, this.tone].forEach((m) => m.dispose());
+    this.quad.dispose();
+  }
+}

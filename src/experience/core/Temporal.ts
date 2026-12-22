@@ -1,0 +1,232 @@
+import * as THREE from 'three';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+
+const vertex = /* glsl */ `varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+
+/** Bright values are folded below 1 before any average: an edge against the sun stays smooth. */
+export const foldPars = /* glsl */ `
+vec3 fold(vec3 c) { c *= uExposure; return c / (1.0 + max(c.r, max(c.g, c.b))); }
+vec3 unfold(vec3 c) { return c / max(1.0 - max(c.r, max(c.g, c.b)), 1.2e-4) / uExposure; }`;
+
+const fragment = /* glsl */ `
+precision highp float;
+uniform sampler2D uFresh;      // this picture: coarse, shifted by a fraction of a pixel
+uniform sampler2D uPast;       // what is known so far, at the definition of the screen
+uniform vec2 uFreshSize;
+uniform vec2 uPastSize;
+uniform vec2 uShift;           // coarse pixels
+uniform float uSpread;         // screen pixels in a coarse pixel
+uniform vec3 uEye;
+uniform vec3 uAhead;
+uniform vec3 uRight;           // half-width of the picture one metre ahead
+uniform vec3 uUp;
+uniform vec3 uEyeBefore;
+uniform mat4 uBefore;          // world -> previous picture
+uniform float uRate;           // share of this picture in the new average
+uniform float uSteady;         // 1 when the camera has not moved
+uniform float uExposure;
+varying vec2 vUv;
+${foldPars}
+float metres(float a) { return -1500.0 * log(max(1.0 - a, 1e-5)); }
+
+// Catmull-Rom in five reads: moving the past does not blur it
+vec4 past(vec2 uv) {
+  vec2 p = uv * uPastSize, c = floor(p - 0.5) + 0.5, f = p - c, f2 = f * f, f3 = f2 * f;
+  vec2 w0 = -0.5 * f3 + f2 - 0.5 * f, w1 = 1.5 * f3 - 2.5 * f2 + 1.0, w2 = -1.5 * f3 + 2.0 * f2 + 0.5 * f, w3 = 0.5 * f3 - 0.5 * f2;
+  vec2 w12 = w1 + w2, t0 = (c - 1.0) / uPastSize, t3 = (c + 2.0) / uPastSize, t12 = (c + w2 / w12) / uPastSize;
+  vec4 a = texture2D(uPast, vec2(t12.x, t0.y)), b = texture2D(uPast, vec2(t0.x, t12.y)), m = texture2D(uPast, t12);
+  vec4 d = texture2D(uPast, vec2(t3.x, t12.y)), e = texture2D(uPast, vec2(t12.x, t3.y));
+  float ka = w12.x * w0.y, kb = w0.x * w12.y, km = w12.x * w12.y, kd = w3.x * w12.y, ke = w12.x * w3.y;
+  vec3 fa = fold(a.rgb), fb = fold(b.rgb), fm = fold(m.rgb), fd = fold(d.rgb), fe = fold(e.rgb);
+  vec3 s = (fa * ka + fb * kb + fm * km + fd * kd + fe * ke) / (ka + kb + km + kd + ke);
+  // sharp, never brighter or darker than what is there: no fringe against the sun
+  return vec4(clamp(s, min(fm, min(min(fa, fb), min(fd, fe))), max(fm, max(max(fa, fb), max(fd, fe)))), m.a);
+}
+
+void main() {
+  vec2 at = vUv * uFreshSize;
+  ivec2 k0 = ivec2(floor(at - uShift)), top = ivec2(uFreshSize) - 1;
+  vec3 sum = vec3(0.0), lo = vec3(1.0), hi = vec3(0.0);
+  float w = 0.0, near_ = 1.0, far_ = 0.0, here = 1.0, trust = 0.0;
+  for (int j = -1; j <= 1; j++)
+    for (int i = -1; i <= 1; i++) {
+      ivec2 k = k0 + ivec2(i, j);
+      vec4 s = texelFetch(uFresh, clamp(k, ivec2(0), top), 0);
+      vec2 d = (vec2(k) + 0.5 + uShift - at) * uSpread;
+      float g = exp(-2.2 * dot(d, d));
+      vec3 c = fold(s.rgb);
+      sum += c * g;
+      w += g;
+      lo = min(lo, c);
+      hi = max(hi, c);
+      near_ = min(near_, s.a);
+      far_ = max(far_, s.a);
+      if (i == 0 && j == 0) { here = s.a; trust = g; }
+    }
+  vec3 now = sum / max(w, 1e-6);
+  if (uRate >= 1.0) { gl_FragColor = vec4(unfold(now), here); return; }
+  float rate = clamp(uRate * (0.2 + 1.5 * trust), 0.0, 1.0);
+  vec4 old;
+  if (uSteady > 0.5) {
+    old = texture2D(uPast, vUv);
+    old.rgb = fold(old.rgb);
+  } else {
+    // where was this point of the desert in the previous picture?
+    float dist = min(metres(near_), 60000.0);
+    vec3 world = uEye + normalize(uAhead + uRight * (2.0 * vUv.x - 1.0) + uUp * (2.0 * vUv.y - 1.0)) * dist;
+    vec4 q = uBefore * vec4(world, 1.0);
+    vec2 was = q.xy / max(q.w, 1e-4) * 0.5 + 0.5;
+    if (q.w <= 0.0 || any(lessThan(was, vec2(0.0))) || any(greaterThan(was, vec2(1.0)))) { gl_FragColor = vec4(unfold(now), here); return; }
+    old = past(was);
+    // it may have been hidden behind something nearer
+    float moved = distance(world, uEyeBefore) - dist;
+    float stored = metres(old.a), a = metres(near_) + moved, b = metres(far_) + moved;
+    float lost = max(a * 0.93 - 0.3 - stored, stored - b * 1.07 - 0.3) / max(dist * 0.05, 0.3);
+    vec3 margin = (hi - lo) * 0.2 + 0.004;
+    old.rgb = clamp(old.rgb, lo - margin, hi + min(margin, 0.5 * (1.0 - hi)));
+    rate = max(rate, clamp(lost, 0.0, 1.0));
+  }
+  gl_FragColor = vec4(unfold(clamp(mix(old.rgb, now, rate), 0.0, 0.99988)), mix(old.a, here, max(rate, 1.0 - uSteady)));
+}`;
+
+/** Low-discrepancy sequence: where to look inside a pixel, picture after picture. */
+function halton(i: number, base: number) {
+  let f = 1;
+  let r = 0;
+  for (let n = i; n > 0; n = Math.floor(n / base)) {
+    f /= base;
+    r += f * (n % base);
+  }
+  return r;
+}
+
+/**
+ * The desert does not move, only the eye does. So nothing already seen is
+ * thrown away: each picture is drawn coarse, shifted by a fraction of a pixel,
+ * and completes the previous ones. At rest a phone ends up with a picture finer
+ * than its own screen for the price of a coarse one; on the move the past
+ * follows the camera.
+ */
+export class Temporal {
+  /** where this picture looks inside its pixels */
+  readonly shift = new THREE.Vector2();
+  steady = false;
+  /** changes with every picture: 0..1 */
+  readonly turn = { value: 0 };
+  /** pictures gathered since the last change */
+  count = 0;
+  private index = 0;
+  private from: THREE.WebGLRenderTarget;
+  private to: THREE.WebGLRenderTarget;
+  private readonly before = new THREE.Matrix4();
+  private readonly now = new THREE.Matrix4();
+  private readonly eyeBefore = new THREE.Vector3();
+  private readonly lightBefore = new THREE.Vector4(9, 9, 9, 9);
+  private readonly quad: FullScreenQuad;
+  private readonly material: THREE.ShaderMaterial;
+  private readonly uniforms = {
+    uFresh: { value: null as THREE.Texture | null },
+    uPast: { value: null as THREE.Texture | null },
+    uFreshSize: { value: new THREE.Vector2(1, 1) },
+    uPastSize: { value: new THREE.Vector2(1, 1) },
+    uShift: { value: this.shift },
+    uSpread: { value: 1 },
+    uEye: { value: new THREE.Vector3() },
+    uAhead: { value: new THREE.Vector3() },
+    uRight: { value: new THREE.Vector3() },
+    uUp: { value: new THREE.Vector3() },
+    uEyeBefore: { value: this.eyeBefore },
+    uBefore: { value: this.before },
+    uRate: { value: 1 },
+    uSteady: { value: 0 },
+    uExposure: { value: 1 },
+  };
+  private lightMoves = false;
+
+  constructor() {
+    const make = () =>
+      new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+    this.from = make();
+    this.to = make();
+    this.material = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: vertex, fragmentShader: fragment, depthTest: false, depthWrite: false });
+    this.quad = new FullScreenQuad(this.material);
+  }
+
+  /** The finished picture: scene-linear radiance, packed distance in alpha. */
+  get texture() {
+    return this.from.texture;
+  }
+
+  get target() {
+    return this.from;
+  }
+
+  resize(width: number, height: number) {
+    if (this.from.width === width && this.from.height === height) return;
+    this.from.setSize(width, height);
+    this.to.setSize(width, height);
+    this.uniforms.uPastSize.value.set(width, height);
+    this.count = 0;
+  }
+
+  /** Forget everything: the next picture stands alone. */
+  reset() {
+    this.count = 0;
+    this.index = 0;
+  }
+
+  /** Something new appeared in the scene. */
+  touch() {
+    this.count = Math.min(this.count, 5);
+  }
+
+  /** To call once the camera and the light are set. False: nothing left to learn. */
+  begin(camera: THREE.PerspectiveCamera, sun: THREE.Vector3, exposure: number): boolean {
+    this.now.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    const same = this.now.elements.every((v, i) => Math.abs(v - this.before.elements[i]) <= 1e-7 * Math.max(1, Math.abs(v)));
+    this.steady = this.count > 0 && same;
+    const l = this.lightBefore;
+    this.lightMoves = Math.abs(l.x - sun.x) + Math.abs(l.y - sun.y) + Math.abs(l.z - sun.z) > 1e-6 || Math.abs(l.w - exposure) > 1e-6 * exposure;
+    l.set(sun.x, sun.y, sun.z, exposure);
+    if (this.steady && !this.lightMoves && this.count >= 72) return false;
+    this.index = (this.index % 128) + 1;
+    this.shift.set(halton(this.index, 2) - 0.5, halton(this.index, 3) - 0.5);
+    this.turn.value = (this.index * 0.618034) % 1;
+    return true;
+  }
+
+  resolve(renderer: THREE.WebGLRenderer, fresh: THREE.WebGLRenderTarget, camera: THREE.PerspectiveCamera, exposure: number) {
+    const u = this.uniforms;
+    u.uFresh.value = fresh.texture;
+    u.uPast.value = this.from.texture;
+    u.uFreshSize.value.set(fresh.width, fresh.height);
+    u.uSpread.value = Math.max(1, this.from.width / fresh.width);
+    u.uExposure.value = exposure;
+    const e = camera.matrixWorld.elements;
+    const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    u.uEye.value.setFromMatrixPosition(camera.matrixWorld);
+    u.uAhead.value.set(-e[8], -e[9], -e[10]);
+    u.uRight.value.set(e[0], e[1], e[2]).multiplyScalar(tan * camera.aspect);
+    u.uUp.value.set(e[4], e[5], e[6]).multiplyScalar(tan);
+    u.uSteady.value = this.steady ? 1 : 0;
+    // a true average at rest; a short memory as soon as something moves
+    if (!this.steady) this.count = Math.min(this.count, 7);
+    else if (this.lightMoves) this.count = Math.min(this.count, 11);
+    u.uRate.value = this.count === 0 ? 1 : 1 / (this.count + 1);
+    this.count++;
+    const previous = renderer.getRenderTarget();
+    renderer.setRenderTarget(this.to);
+    this.quad.render(renderer);
+    renderer.setRenderTarget(previous);
+    [this.from, this.to] = [this.to, this.from];
+    this.before.copy(this.now);
+    this.eyeBefore.copy(u.uEye.value);
+  }
+
+  dispose() {
+    this.from.dispose();
+    this.to.dispose();
+    this.material.dispose();
+    this.quad.dispose();
+  }
+}

@@ -1,0 +1,99 @@
+{
+ "generator": "production/blender/scripts/export_light.py",
+ "sky_size": [
+  192,
+  96
+ ],
+ "dust_height_m": 900.0,
+ "sun_angular_diameter_deg": 0.62,
+ "haze_glow": {
+  "albedo": 0.56,
+  "base": 0.8,
+  "forward": 0.9,
+  "power": 4
+ },
+ "lut": {
+  "file": "agx_lut.bin",
+  "size": 40,
+  "log2_min": -12.5,
+  "log2_max": 5.0
+ },
+ "moments": [
+  {
+   "sun_elevation_deg": 1.2,
+   "sky": "sky_0.bin",
+   "sun_irradiance": 3.0307,
+   "sun_color": [
+    1.0,
+    0.8,
+    0.58
+   ],
+   "sky_irradiance": 2.3312,
+   "ground_irradiance": 2.3946,
+   "haze_chroma": [
+    1.2285,
+    0.9603,
+    0.7199
+   ],
+   "visibility_m": 24000.0,
+   "exposure_stops": -2.35
+  },
+  {
+   "sun_elevation_deg": 3.5,
+   "sky": "sky_1.bin",
+   "sun_irradiance": 26.9168,
+   "sun_color": [
+    1.0,
+    0.807,
+    0.5939
+   ],
+   "sky_irradiance": 4.0872,
+   "ground_irradiance": 5.7304,
+   "haze_chroma": [
+    1.19,
+    0.969,
+    0.7479
+   ],
+   "visibility_m": 26000.0,
+   "exposure_stops": -2.7
+  },
+  {
+   "sun_elevation_deg": 7.0,
+   "sky": "sky_2.bin",
+   "sun_irradiance": 63.2745,
+   "sun_color": [
+    1.0,
+    0.8232,
+    0.6264
+   ],
+   "sky_irradiance": 6.6075,
+   "ground_irradiance": 14.3188,
+   "haze_chroma": [
+    1.203,
+    0.966,
+    0.7386
+   ],
+   "visibility_m": 21000.0,
+   "exposure_stops": -3.08
+  },
+  {
+   "sun_elevation_deg": 14.0,
+   "sky": "sky_3.bin",
+   "sun_irradiance": 103.1436,
+   "sun_color": [
+    1.0,
+    0.8557,
+    0.6914
+   ],
+   "sky_irradiance": 10.7231,
+   "ground_irradiance": 35.6758,
+   "haze_chroma": [
+    1.2315,
+    0.9587,
+    0.7278
+   ],
+   "visibility_m": 14000.0,
+   "exposure_stops": -3.5
+  }
+ ]
+}
