@@ -206,6 +206,19 @@ def veil_density(t, pos, s, phase, obliq, clock, speed, peak):
     return t.math("MAXIMUM", t.math("SUBTRACT", dens, 0.0004), 0.0, label="Extinction")
 
 
+def _drive_share(node):
+    """Value node that follows the width of the render: 1 at 4K, 0.68 at 1080p,
+    0.52 at a quarter of 4K. A plain expression: no permission needed."""
+    drv = node.outputs[0].driver_add("default_value").driver
+    drv.type = "SCRIPTED"
+    for name, path in (("w", "render.resolution_x"), ("p", "render.resolution_percentage")):
+        v = drv.variables.new()
+        v.name, v.type = name, "CONTEXT_PROP"
+        v.targets[0].context_property = "ACTIVE_SCENE"
+        v.targets[0].data_path = path
+    drv.expression = "min(1.0, 0.36 + 0.64 * w * p / 384000.0)"
+
+
 def _veil_group():
     """GN_SandVeil: evaluates veil_density on a voxel grid (Volume Cube).
 
@@ -243,10 +256,13 @@ def _veil_group():
     t.l(dens, (cube, "Density"))
     t.l((gin, "Min"), (cube, "Min"))
     t.l((gin, "Max"), (cube, "Max"))
-    # the viewport gets a third of the resolution (27 x fewer voxels), so the
-    # timeline can play; renders use the full grid
+    # the full grid is meant for a 4K picture: a smaller render gets a coarser
+    # one (half at 25 %, 8 x fewer voxels), the viewport half of that again, so
+    # that the timeline can play
     seen = t.n("GeometryNodeIsViewport", "Is Viewport")
-    share = t.math("SUBTRACT", 1.0, t.math("MULTIPLY", (seen, 0), 0.667), label="Resolution Share")
+    size = t.n("ShaderNodeValue", "Share for this Picture")
+    _drive_share(size)
+    share = t.math("MULTIPLY", (size, 0), t.math("SUBTRACT", 1.0, t.math("MULTIPLY", (seen, 0), 0.5)), label="Resolution Share")
     for ax in "XYZ":
         t.l(t.math("MAXIMUM", t.math("MULTIPLY", (gin, f"Voxels {ax}"), share), 8.0), (cube, f"Resolution {ax}"))
     setm = t.n("GeometryNodeSetMaterial", "Veil Material")
@@ -331,18 +347,22 @@ def drift_material(layer, opacity, wind):
                                                        turn(0.25, 0.0), "Meander"), 0.5), 4.5)
     yy = t.math("ADD", y, sway, label="Across Wind")
     n1 = noise(t.math("MULTIPLY", run, 0.10), t.math("MULTIPLY", yy, 0.85), turn(0.30, 11.0), "Streamers", 2.0)
-    ridge = t.math("SUBTRACT", 1.0, t.math("MULTIPLY", t.math("ABSOLUTE", t.math("SUBTRACT", n1, 0.5)), 5.5), label="Ridge")
-    snakes = t.map_range(ridge, 0.25, 0.95, label="Snakes")
+    ridge = t.math("SUBTRACT", 1.0, t.math("MULTIPLY", t.math("ABSOLUTE", t.math("SUBTRACT", n1, 0.5)), 5.0), label="Ridge")
+    # each snake is a bundle of threads, a hand apart
+    threads = noise(t.math("MULTIPLY", run, 0.55), t.math("MULTIPLY", yy, 6.5), turn(0.9, 31.0), "Threads", 2.0)
+    snakes = t.math("MULTIPLY", t.map_range(ridge, 0.42, 1.0), t.map_range(threads, 0.36, 0.66, 0.12, 1.0), label="Snakes")
     # gusts: broad patches where the wind passes the threshold of motion
-    gust = t.map_range(noise(t.math("MULTIPLY", run, 0.035), t.math("MULTIPLY", y, 0.05), turn(0.10, 23.0), "Gusts"),
-                       0.40, 0.62, label="Gust Patches")
-    body = t.math("MULTIPLY", t.math("ADD", 0.12, t.math("MULTIPLY", snakes, 0.88)), gust, label="Moving Sand")
+    gust = t.map_range(noise(t.math("MULTIPLY", run, 0.050), t.math("MULTIPLY", y, 0.095), turn(0.10, 23.0), "Gusts"),
+                       0.44, 0.60, label="Gust Patches")
+    # hardly anything between the snakes: there one must see the ripples
+    body = t.math("MULTIPLY", t.math("ADD", 0.03, t.math("MULTIPLY", snakes, 0.97)), gust, label="Moving Sand")
     # fade out towards the rim of the sheet
     rim = t.n("ShaderNodeAttribute", "Rim Fade", attribute_name="fade", attribute_type="GEOMETRY")
     fac = t.math("MULTIPLY", t.math("MULTIPLY", body, opacity), (rim, "Fac"), label="Opacity")
     sun = t.n("ShaderNodeCombineXYZ", "Sun Direction")
     sand = t.n("ShaderNodeBsdfDiffuse", "Airborne Sand")
-    sand.inputs["Color"].default_value = (0.47, 0.35, 0.225, 1.0)
+    # close to the ground the grains shade one another; the few that fly higher are in full sun
+    sand.inputs["Color"].default_value = ((0.36, 0.255, 0.155, 1.0), (0.48, 0.35, 0.22, 1.0), (0.66, 0.50, 0.33, 1.0))[layer]
     t.l((sun, 0), (sand, "Normal"))
     clear = t.n("ShaderNodeBsdfTransparent", "Air")
     mix = t.n("ShaderNodeMixShader", "Coverage")
@@ -431,7 +451,7 @@ def build_drift(terrain, cam, time=0.0, wind=11.0, radius=130.0, cell=1.0, sun=N
     quads = np.stack([idx[:-1, :-1], idx[:-1, 1:], idx[1:, 1:], idx[1:, :-1]], -1).reshape(-1, 4)
     fps = bpy.context.scene.render.fps
     # height above the sand and peak opacity of each sheet
-    for k, (hgt, op) in enumerate([(0.06, 0.50), (0.15, 0.28), (0.32, 0.13)]):
+    for k, (hgt, op) in enumerate([(0.05, 0.80), (0.11, 0.42), (0.22, 0.20)]):
         name = f"FX_SandDrift_{k}"
         me = bpy.data.meshes.get(name) or bpy.data.meshes.new(name)
         me.clear_geometry()

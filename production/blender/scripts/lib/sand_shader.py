@@ -15,7 +15,7 @@ keeping it there is what stops the sand from glowing like plastic.
 """
 from __future__ import annotations
 
-import math
+import json
 from pathlib import Path
 
 import bpy
@@ -24,6 +24,7 @@ from bl_nodes import Tree, socket
 
 ROOT = Path(__file__).resolve().parents[2]
 TEX = ROOT / "textures" / "terrain"
+MEGA = 38.0             # the same tile, on ripples a stride long
 
 PALETTE = {
     # very fine, well-sorted aeolian sand: pale, peach-ivory, little contrast
@@ -98,40 +99,58 @@ def build_sand_surface_group():
     gin = t.n("NodeGroupInput", "In", loc=(-1400, 0))
     gout = t.n("NodeGroupOutput", "Out", loc=(1400, 0))
 
-    # wind ripples: crests across the wind (+X), sinuous, with bifurcations.
-    warp = t.n("ShaderNodeTexNoise", "Ripple Warp", noise_dimensions="3D")
-    warp.inputs["Scale"].default_value = 0.6
-    warp.inputs["Detail"].default_value = 4.0
-    t.l((gin, "Position"), (warp, "Vector"))
-    warped = t.vmath("ADD", gin.outputs["Position"],
-                     t.vmath("SCALE", t.vmath("SUBTRACT", warp.outputs["Color"], (0.5, 0.5, 0.5)), None, label="Warp Vec"))
-    t.nodes["Warp Vec"].inputs["Scale"].default_value = 0.55
-    # Wave texture (bands along X): period = 2*pi / (20 * scale) metres
-    wscale = t.math("DIVIDE", 2 * math.pi / 20.0, gin.outputs["Ripple Wavelength"], label="Ripple Scale")
-    wave = t.n("ShaderNodeTexWave", "Wind Ripples", wave_type="BANDS", bands_direction="X", wave_profile="SAW")
-    wave.inputs["Distortion"].default_value = 2.6
-    wave.inputs["Detail"].default_value = 2.0
-    wave.inputs["Detail Scale"].default_value = 0.8
-    t.l(warped, (wave, "Vector"))
-    t.l(wscale, (wave, "Scale"))
-    # soften the saw so the lee of each ripple is steep but not a cliff
-    # saw profile: long gentle stoss, then the sharp lee that catches the shadow
-    # asymmetric triangle: long stoss (80 %), short lee (20 %) at ~30 deg.
-    # Continuous in value: no cliff, so neither the bump nor the true
-    # displacement draws a hairline at every ripple crest
-    f = wave.outputs["Factor"]
-    tri = t.math("MINIMUM", t.math("DIVIDE", f, 0.8), t.math("DIVIDE", t.math("SUBTRACT", 1.0, f), 0.2))
-    ripple = t.map_range(tri, 0.0, 1.0, 0.0, 1.0, interp="SMOOTHSTEP", label="Ripple Profile")
-    ripple_h = t.math("MULTIPLY", ripple, gin.outputs["Ripple Mask"], label="Ripple Height")
+    # wind ripples: a tile where grains really hopped and crept downwind
+    # (simulate_ripples.py). It is laid in patches that never line up: from one
+    # patch to the next it is shifted, and the highest crest wins, as where two
+    # trains of ripples meet
+    meta = json.loads((TEX / "ripples_height.json").read_text())
+    slow = t.n("ShaderNodeTexNoise", "Wind Turns", noise_dimensions="3D")
+    slow.inputs["Scale"].default_value = 0.022
+    slow.inputs["Detail"].default_value = 1.0
+    t.l((gin, "Position"), (slow, "Vector"))
+    bend = t.vmath("MULTIPLY", t.vmath("SUBTRACT", slow.outputs["Color"], (0.5, 0.5, 0.5)), (9.0, 3.0, 0.0), label="Bend")
+    warped = t.vmath("ADD", gin.outputs["Position"], bend, label="Bent Position")
+    patch = t.n("ShaderNodeTexNoise", "Patches", noise_dimensions="3D")
+    patch.inputs["Scale"].default_value = 0.13
+    patch.inputs["Detail"].default_value = 1.0
+    t.l((gin, "Position"), (patch, "Vector"))
 
-    # megaripples: metre-scale undulations of the sand sheet
+    def tile(size, many, label):
+        """Height of the simulated tile (0..1); `size`: metres across."""
+        at = t.n("ShaderNodeVectorMath", f"{label} Tile", operation="SCALE")
+        t.l(warped, at.inputs[0])
+        t._feed(at.inputs["Scale"], t.math("DIVIDE", 1.0, size))
+        pick = t.math("MULTIPLY", (patch, "Factor"), many, label=f"{label} Pick")
+        first = t.math("FLOOR", pick)
+        f = t.math("SUBTRACT", pick, first, label=f"{label} Between")
+        heights = []
+        for k in range(2):
+            hop = t.n("ShaderNodeVectorMath", f"{label} Hop {k}", operation="SCALE")
+            hop.inputs[0].default_value = (0.754877666, 0.569840291, 0.0)
+            t.l(t.math("ADD", first, float(k)), hop.inputs["Scale"])
+            im = t.n("ShaderNodeTexImage", f"{label} {k}", interpolation="Cubic", extension="REPEAT")
+            im.image = _image("ripples_height")
+            t.l(t.vmath("ADD", (at, 0), (hop, 0)), (im, "Vector"))
+            heights.append(im.outputs["Color"])
+        higher = t.math("MULTIPLY", t.math("MULTIPLY", f, t.math("SUBTRACT", 1.0, f)), t.math("MULTIPLY", t.math("SUBTRACT", heights[1], heights[0]), 0.9))
+        return t.mix_float(t.map_range(t.math("ADD", f, higher), 0.52, 0.88), heights[0], heights[1], label=f"{label} Height")
+
+    longer = t.math("DIVIDE", gin.outputs["Ripple Wavelength"], meta["wavelength_m"], label="Ripple Scale")
+    ripple = tile(t.math("MULTIPLY", longer, meta["tile_m"]), 26.0, "Ripples")
+    ripple_h = t.math("MULTIPLY", ripple, gin.outputs["Ripple Mask"], label="Ripple Height")
+    ripple_m = t.math("MULTIPLY", longer, meta["range_m"], label="Ripple Metres")      # a ripple keeps its proportions
+
+    # megaripples: the same wind on ripples a stride long, here and there, over
+    # the broad undulations of the sand sheet
     mega = t.n("ShaderNodeTexNoise", "Megaripples", noise_dimensions="3D")
     mega.inputs["Scale"].default_value = 0.35
     mega.inputs["Detail"].default_value = 3.0
     mega.inputs["Roughness"].default_value = 0.45
     stretch = t.vmath("MULTIPLY", gin.outputs["Position"], (1.0, 0.45, 1.0), label="Mega Stretch")
     t.l(stretch, (mega, "Vector"))
-    mega_h = t.math("MULTIPLY", mega.outputs["Factor"], gin.outputs["Megaripple"])
+    where = t.map_range(slow.outputs["Factor"], 0.42, 0.60, label="Mega Places")
+    stride = t.math("MULTIPLY", t.math("MULTIPLY", tile(MEGA * meta["tile_m"], 5.0, "Mega"), where), MEGA * meta["range_m"] / 0.12)
+    mega_h = t.math("MULTIPLY", t.math("ADD", stride, t.math("MULTIPLY", mega.outputs["Factor"], 0.6)), gin.outputs["Megaripple"])
 
     # grain-flow streaks on slip faces: constant down the dip, varying along strike
     streak = t.n("ShaderNodeTexNoise", "Grainflow", noise_dimensions="3D")
@@ -161,7 +180,7 @@ def build_sand_surface_group():
     t.l((b1, "Normal"), (b2, "Normal"))
     b3 = t.n("ShaderNodeBump", "Bump Ripples")
     t.l((gin, "Bump Scale"), (b3, "Strength"))
-    b3.inputs["Distance"].default_value = 0.006   # ripple index ~14 for fine sand
+    t.l(ripple_m, (b3, "Distance"))
     t.l(ripple_h, (b3, "Height"))
     t.l((b2, "Normal"), (b3, "Normal"))
     b4 = t.n("ShaderNodeBump", "Bump Grains")
@@ -173,7 +192,7 @@ def build_sand_surface_group():
     # physical height (metres), same amplitudes as the bump stack: drives the
     # true displacement of close-up geometry
     height = t.math("ADD",
-                    t.math("ADD", t.math("MULTIPLY", ripple_h, 0.006), t.math("MULTIPLY", mega_h, 0.12)),
+                    t.math("ADD", t.math("MULTIPLY", ripple_h, ripple_m), t.math("MULTIPLY", mega_h, 0.12)),
                     t.math("ADD", t.math("MULTIPLY", streak_h, 0.025), t.math("MULTIPLY", grain_h, 0.0003)),
                     label="Physical Height")
     t.l(height, (gout, "Height"))
@@ -248,7 +267,10 @@ def build_erg_sand():
     # fine sand: short, low ripples (8-9 cm) and an almost invisible grain
     g.inputs["Ripple Wavelength"].default_value = 0.085
     g.inputs["Grain"].default_value = 0.25
-    g.inputs["Megaripple"].default_value = 0.6
+    # megaripples are made of the coarse grains the wind leaves behind: on flat
+    # ground between the dunes, never on a crest, or its edge ends up torn
+    flat = t.math("MULTIPLY", t.map_range(nz.outputs["Z"], 0.950, 0.990), t.math("SUBTRACT", 1.0, t.math("MAXIMUM", crest, slip)), label="Flat Ground")
+    t.l(t.math("MULTIPLY", flat, 0.6), (g, "Megaripple"))
 
     # ---- colour
     macro = t.n("ShaderNodeTexNoise", "Macro Colour", noise_dimensions="3D")
@@ -288,11 +310,14 @@ def build_erg_sand():
     # a bed of grains is a rough diffuser: energy-preserving Oren-Nayar (EON),
     # flatter than Lambert, brighter towards the light at grazing angles
     bsdf.inputs["Diffuse Roughness"].default_value = 1.0
-    bsdf.inputs["Specular IOR Level"].default_value = 0.32
+    # seen at a grazing angle the grains hide one another: no mirror survives,
+    # or a low sun draws a wet-looking streak across the desert
+    openness = _openness(t, geo)
+    t.l(t.math("MULTIPLY", openness, 0.32), bsdf.inputs["Specular IOR Level"])
     bsdf.inputs["Sheen Weight"].default_value = 0.25
     bsdf.inputs["Sheen Roughness"].default_value = 0.45
     bsdf.inputs["Sheen Tint"].default_value = (1.0, 0.86, 0.66, 1.0)
-    shader = _glints(t, (bsdf, 0), geo, g)
+    shader = _glints(t, (bsdf, 0), geo, g, openness)
     out = t.n("ShaderNodeOutputMaterial", "Output", loc=(1500, 0))
     t.l(shader, (out, "Surface"))
     # true relief for close-ups: displacement where the object is diced
@@ -336,7 +361,13 @@ def _opposition(t, col, geo):
     return t.mix_color(1.0, col, (gain, 0), blend="MULTIPLY", label="Opposition Effect")
 
 
-def _glints(t, base_shader, geo, g):
+def _openness(t, geo):
+    """0 when the bed is seen edge-on, 1 when seen from above (mutual masking of the grains)."""
+    facing = t.math("ABSOLUTE", t.vmath("DOT_PRODUCT", (geo, "Incoming"), (geo, "Normal")), label="Facing")
+    return t.map_range(facing, 0.06, 0.50, label="Grain Openness")
+
+
+def _glints(t, base_shader, geo, g, openness=1.0):
     """Sparse quartz and mica facets: ~2 % of the grains act as tiny mirrors
     tilted at random. Resolved only in close-ups; they average out further."""
     vor = t.n("ShaderNodeTexVoronoi", "Glint Cells", voronoi_dimensions="3D", feature="F1")
@@ -355,7 +386,7 @@ def _glints(t, base_shader, geo, g):
     mirror.inputs["Color"].default_value = (1.0, 0.96, 0.9, 1.0)
     t.l((facet, 0), (mirror, "Normal"))
     mix = t.n("ShaderNodeMixShader", "Glints")
-    t.l(t.math("MULTIPLY", pick, 0.7), mix.inputs[0])
+    t.l(t.math("MULTIPLY", t.math("MULTIPLY", pick, 0.7), openness), mix.inputs[0])
     t.l(base_shader, mix.inputs[1])
     t.l((mirror, 0), mix.inputs[2])
     return (mix, 0)

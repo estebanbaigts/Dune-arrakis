@@ -42,7 +42,7 @@ LIGHTS = {
 }
 
 
-def micro_dune(name, size=2.4, res=360, crest_h=0.45, seed=0):
+def micro_dune(name, size=2.4, res=220, crest_h=0.45, seed=0):
     rng = np.random.default_rng(seed)
     xs = np.linspace(-size / 2, size / 2, res)
     X, Y = np.meshgrid(xs, xs)
@@ -56,7 +56,7 @@ def micro_dune(name, size=2.4, res=360, crest_h=0.45, seed=0):
     # soften the brink over a few centimetres, like real dry sand
     from scipy import ndimage
 
-    Z = ndimage.gaussian_filter(Z, 1.2)
+    Z = ndimage.gaussian_filter(Z, 0.008 * res / size)
     verts = np.stack([X.ravel(), Y.ravel(), Z.ravel()], -1).astype(np.float32)
     idx = np.arange(res * res).reshape(res, res)
     quads = np.stack([idx[:-1, :-1], idx[:-1, 1:], idx[1:, 1:], idx[1:, :-1]], -1).reshape(-1, 4)
@@ -233,7 +233,7 @@ def save_library(mats):
         m.asset_data.tags.new("arrakis")
         m.asset_data.tags.new("sand")
     LIB.parent.mkdir(parents=True, exist_ok=True)
-    bpy.data.libraries.write(str(LIB), set(mats.values()), fake_user=True, compress=True)
+    bpy.data.libraries.write(str(LIB), set(mats.values()), path_remap="RELATIVE", fake_user=True, compress=True)
 
 
 def main():
@@ -246,7 +246,10 @@ def main():
     scene, mats = build_studio()
     save_library(mats)
     SCENES.mkdir(parents=True, exist_ok=True)
-    bpy.ops.wm.save_as_mainfile(filepath=str(SCENES / "lookdev_studio.blend"), compress=True)
+    for img in bpy.data.images:
+        if img.filepath:
+            img.filepath = bpy.path.relpath(bpy.path.abspath(img.filepath), start=str(SCENES))
+    bpy.ops.wm.save_as_mainfile(filepath=str(SCENES / "lookdev_studio.blend"), compress=True, relative_remap=False)
     if args.render:
         RENDERS.mkdir(parents=True, exist_ok=True)
         w, h = (int(v) for v in args.res.split("x"))
