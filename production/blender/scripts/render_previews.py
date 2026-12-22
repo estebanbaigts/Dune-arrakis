@@ -272,8 +272,8 @@ def sun_strength_for(sky_node, el_deg):
     return e_horizontal / max(math.sin(math.radians(el_deg)), 0.02)
 
 
-def apply_light(name, cam):
-    p = dict(PRESETS[name])
+def apply_light(name, cam, **changes):
+    p = dict(PRESETS[name], **changes)
     scene = bpy.context.scene
     world = scene.world
     nt = world.node_tree
@@ -332,8 +332,9 @@ def apply_light(name, cam):
     nt.nodes["Dust Amount"].outputs[0].default_value = 0.0 if p["flat"] >= 1.0 else 1.0
     print("haze radiance", [round(c, 2) for c in haze], "ground irradiance %.1f" % e_ground)
     comp = scene.compositing_node_group
-    comp.nodes["Haze Color"].outputs[0].default_value = (*haze, 1)
-    comp.nodes["Visibility m"].outputs[0].default_value = p["vis"]
+    if comp and "Haze Color" in comp.nodes:                          # close-ups carry their haze in the material
+        comp.nodes["Haze Color"].outputs[0].default_value = (*haze, 1)
+        comp.nodes["Visibility m"].outputs[0].default_value = p["vis"]
     # physical sky radiance is large: -2.6 stops brings daylight to a filmic range
     scene.view_settings.exposure = BASE_EXPOSURE + p["exposure"]
     return p, strength

@@ -1,6 +1,6 @@
 """Pack the Arrakis desert as a folder anyone can open in Blender (5.3 or later).
 
-    python production/blender/scripts/build_blender_package.py [--out DIR]
+    python production/blender/scripts/build_blender_package.py [--out DIR] [--only 05_epice]
 
 One light .blend per shot, next to the textures they share (relative paths, no
 cache, no add-on). The wind, the sand running on the ground, the heat shimmer
@@ -35,47 +35,83 @@ SHOTS = [
 ]
 
 
-README = """DUNE - ARRAKIS : le desert dans Blender
+DESERT = tuple(shot[0] for shot in SHOTS)
+GUIDE = [       # text, and the scenes it is about: it is left out when none of them is in the folder
+    ("""DUNE - ARRAKIS : le desert dans Blender
 ========================================
 
 Il faut Blender 5.3 ou plus recent (blender.org). Garde le dossier entier :
 les scenes lisent les textures du dossier "textures".
 
-LES SCENES (6 secondes chacune, camera en mouvement lent)
-  01_crete_dans_le_vent    le sable decolle de la crete et court sur les rides
-  02_erg_vu_du_ciel        survol de l'erg dans la brume chaude (air calme)
-  03_sable_au_ras_du_sol   gros plan : grains, rides, sable qui serpente
-  04_grande_dune           la grande dune en etoile, lumiere chaude, une crete fume
+LES SCENES (6 secondes chacune)
+""", ()),
+    ("""  01_crete_dans_le_vent    le sable decolle de la crete et court sur les rides
+                           (rides simulees grain a grain, vent au sol renforce)
+""", DESERT[:1]),
+    ("""  02_erg_vu_du_ciel        survol de l'erg dans la brume chaude (air calme)
+""", DESERT[1:2]),
+    ("""  03_sable_au_ras_du_sol   gros plan : grains, rides, sable qui serpente
+""", DESERT[2:3]),
+    ("""  04_grande_dune           la grande dune en etoile, lumiere chaude, une crete fume
+""", DESERT[3:4]),
+    ("""  05_epice                 l'epice : 613 000 grains de sable et d'ambre, un par un,
+                           sur les rides, dans le vent (20 fois plus lent que nature)
 
+DANS LA SCENE DE L'EPICE
+  Deux cameras : CAM_Veins (les rides, la grande dune au loin) et CAM_Grains
+  (tout pres). Pour changer : clique une camera dans la liste en haut a droite,
+  puis View > Cameras > Set Active Object as Camera.
+  En haut de la fenetre, le menu des scenes propose aussi "Spice Sample" :
+  une poignee d'epice (un million de grains), pour juger la matiere.
+  La fenetre 3D ne montre qu'un grain sur dix, simplifie ; le rendu les
+  montre tous.
+""", ("05_epice",)),
+    ("""
 AVANT LE PREMIER RENDU (une seule fois)
-  Edition > Preferences > Systeme > Appareils de rendu Cycles : Metal,
+  Edit > Preferences > System > Cycles Render Devices : Metal,
   coche seulement le GPU (sur Mac M1-M4). Le tout premier rendu prend
   quelques minutes de plus : Blender prepare le GPU.
 
 VOIR LE MOUVEMENT
   Barre d'espace : lecture. Le vent suit la timeline.
-  Pave numerique 0 : entrer dans la camera, ou en sortir.
+  View > Cameras > Active Camera : entrer dans la camera, ou en sortir.
   La fenetre 3D montre un vent allege, sans brume ni air chaud : ils
   n'apparaissent qu'au rendu.
 
 RENDRE
-  Les scenes sont reglees en 4K (3840 x 2160), 128 echantillons, debruiteur.
-  1. Essai : Proprietes > Sortie > Resolution % a 25, puis F12. Note le temps.
+  Les scenes sont reglees en 4K (3840 x 2160), 128 echantillons, debruiteur,
+  24 images par seconde.
+  1. Essai : Output Properties (l'icone d'imprimante) > Format > Resolution %
+     a 25, puis Render > Render Image. Note le temps.
      Une image 4K prend environ 16 fois plus longtemps.
-  2. Image 4K : remets 100 %, puis F12. Image > Enregistrer sous.
-  3. Video : Ctrl+F12. Le MP4 arrive dans "rendus" (144 images).
-     Pour aller 4 fois plus vite : Resolution % a 50 (1080p).
-
-REGLER LE VENT
-  Objets FX_Spindrift, onglet Modificateurs (cle a molette) :
+  2. Image 4K : remets 100 %, puis Render > Render Image.
+     Dans la fenetre du rendu : Image > Save As.
+  3. Video : Render > Render Animation. Le MP4 arrive dans "rendus"
+     (144 images). C'est fini quand la barre du bas a disparu.
+""", ()),
+    ("""
+REGLER LE VENT DU DESERT
+  Objets FX_Spindrift, onglet Modifiers (la cle a molette) :
     Extinction    densite du voile
     Wind Speed    vitesse du vent, en m/s
     Strength      force de la crete
-  Sable au sol : FX_SandDrift_0, 1 et 2 (materiau, noeud "Opacity").
-
+  Sable au sol : FX_SandDrift_0, 1 et 2 (Shader Editor, noeud "Opacity").
+""", DESERT),
+    ("""
+REGLER LE VENT DE L'EPICE
+  Objets Spice_Wind et Spice_Glitter, onglet Modifiers (la cle a molette) :
+    Slow Motion     0.05 = 20 fois plus lent que nature
+    Viewport Share  part des grains visibles dans la fenetre 3D
+""", ("05_epice",)),
+    ("""
 Hommage non officiel. Terrain, matieres et effets sont originaux : rien ne
 vient des films.
-"""
+""", ()),
+]
+
+
+def guide(out):
+    return "".join(text for text, about in GUIDE if not about or any((out / f"{name}.blend").is_file() for name in about))
 
 
 def move_camera(cam, travel):
@@ -140,6 +176,20 @@ def output_settings(scene, name):
     r.ffmpeg.gopsize = 12
 
 
+def save(out, name):
+    """Save the open file in the folder, with its textures next to it."""
+    for img in bpy.data.images:
+        src = Path(bpy.path.abspath(img.filepath))
+        if img.source != "FILE" or not src.is_file():
+            continue
+        rel = Path("textures") / src.parent.name / src.name
+        (out / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, out / rel)
+        img.filepath_raw = "//" + rel.as_posix()
+    bpy.ops.wm.save_as_mainfile(filepath=str(out / f"{name}.blend"), compress=True, relative_remap=False)
+    print("SAVED", name)
+
+
 def build(shot, out):
     name, cam_name, light, wind, plumes, drift, closeup, travel = shot
     bpy.ops.wm.open_mainfile(filepath=str(R.BLEND))
@@ -167,30 +217,31 @@ def build(shot, out):
     viewer_layer(scene)
     output_settings(scene, name)
     scene.frame_set(1)
-    for img in bpy.data.images:
-        src = Path(bpy.path.abspath(img.filepath))
-        if img.source != "FILE" or not src.is_file():
-            continue
-        rel = Path("textures") / src.parent.name / src.name
-        (out / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, out / rel)
-        img.filepath_raw = "//" + rel.as_posix()
-    bpy.ops.wm.save_as_mainfile(filepath=str(out / f"{name}.blend"), compress=True, relative_remap=False)
-    print("SAVED", name)
+    save(out, name)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(R.ROOT / "package" / "DUNE_ARRAKIS_Blender"))
+    ap.add_argument("--only", default="", help="one scene, by its file name; the others are left as they are")
     args = ap.parse_args()
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     for shot in SHOTS:
-        build(shot, out)
+        if args.only in ("", shot[0]):
+            build(shot, out)
     (out / "rendus").mkdir(exist_ok=True)
     (out / "rendus" / "les rendus arrivent ici.txt").write_text("Ctrl+F12 dans Blender : la video est enregistree dans ce dossier.\n")
-    (out / "LISEZ-MOI.txt").write_text(README, encoding="utf-8")
-    shutil.copy2(R.ROOT / "assets" / "materials" / "sand_library.blend", out / "bibliotheque_materiaux_sable.blend")
+    if args.only in ("", "05_epice"):
+        bpy.ops.wm.open_mainfile(filepath=str(R.ROOT / "scenes" / "spice.blend"))      # built by build_spice.py
+        for scene in bpy.data.scenes:
+            output_settings(scene, "05_" + scene.name.lower().replace(" ", "_"))
+        bpy.data.scenes["Spice Sample"].frame_end = 1                                # nothing moves in it
+        save(out, "05_epice")
+    if args.only in ("", "bibliotheque_materiaux_sable"):
+        bpy.ops.wm.open_mainfile(filepath=str(R.ROOT / "assets" / "materials" / "sand_library.blend"))
+        save(out, "bibliotheque_materiaux_sable")
+    (out / "LISEZ-MOI.txt").write_text(guide(out), encoding="utf-8")
 
 
 if __name__ == "__main__":
