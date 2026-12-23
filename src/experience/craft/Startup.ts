@@ -2,20 +2,20 @@ import type { Blades, Rig } from './Rig';
 import { mixBlade, rate, type Wings } from './Gait';
 
 // The ornithopter wakes: the score of the Blender film, second by second
-// (production/blender/scripts/lib/startup.py). The sound was made from the same
-// numbers: a lock that opens or a jet that lights is heard when it is seen.
+// (production/blender/scripts/lib/startup.py), without its jets: it leaves on
+// its wings. The sound was made from the same numbers
+// (production/blender/scripts/make_flight_sound.py): a lock that opens is heard
+// when it is seen.
 
 const EYES = { L: 0.8, R: 1.02 };
 const NAV = 1.55;
 const BEAM = { L: 1.95, R: 2.13 };
 const OPEN = [[3.06, 4.46], [3.2, 4.64], [3.34, 4.82]] as const;
 const RIPPLE = [4.62, 4.78, 4.94] as const;
-const SPARK = [5.62, 5.74, 5.86, 5.98] as const;
-const JET = { L: 6.02, R: 6.5 };
 const BAR = 0.46;
 /** the wings start to beat; they reach their full rate */
-export const CRANK = 7.8;
-export const FULL = 11.1;
+export const CRANK = 5.6;
+export const FULL = 8.9;
 
 export interface Lamps {
   eyes: [number, number];
@@ -60,25 +60,9 @@ export class Startup {
     return clamp(Math.exp(-k / 0.05) + (k > 0.16 ? Math.exp(-(k - 0.16) / 0.05) : 0));
   }
 
-  /** `push`: what the wings and the visitor ask on top of the idling flame, 0..0.66. */
-  private thrust(t: number, side: 'L' | 'R', push: number) {
-    const k = t - JET[side];
-    let spark = 0;
-    for (const s of SPARK) if (t >= s) spark = Math.max(spark, 0.2 * Math.exp(-(t - s) / 0.04));
-    if (k < 0) return spark;
-    const burn = (1 - Math.exp(-k / 0.035)) * (0.34 + 0.62 * Math.exp(-k / 0.2)) + push;
-    const ripple = 0.02 * (Math.sin(61 * t + (side === 'L' ? 0 : 2)) + Math.sin(97 * t + 1.3)); // the flame breathes; the craft does not
-    return clamp(Math.max(burn + ripple * Math.min(burn * 2, 1), spark));
-  }
-
-  lamps(t: number, push = 0): Lamps {
-    const both = push + 0.34 * swell(t, CRANK + 0.6, FULL);
-    return {
-      eyes: [this.eye(t, 'L'), this.eye(t, 'R')],
-      nav: this.beacon(t),
-      beam: [this.beam(t, 'L'), this.beam(t, 'R')],
-      jet: [this.thrust(t, 'L', both), this.thrust(t, 'R', both)],
-    };
+  /** `jet`: the flames, which belong to another score. */
+  lamps(t: number, jet: Lamps['jet']): Lamps {
+    return { eyes: [this.eye(t, 'L'), this.eye(t, 'R')], nav: this.beacon(t), beam: [this.beam(t, 'L'), this.beam(t, 'R')], jet };
   }
 
   /** The wings swing out, lock, try their leaves, then start to beat. `beats`: how many so far. */

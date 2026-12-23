@@ -240,7 +240,7 @@ async function visit(phone) {
   const waking = await level();
   say(['boarding', 'waking'].includes((await read()).mode) && waking > wind + 3, `the craft wakes up, and one hears it (${waking} dB)`);
   await shot('waking');
-  await page.evaluate(() => { window.__ARRAKIS__.journey.flight.clock = 10.8; }); // the rest of the score is the business of the ears
+  await page.evaluate(() => { window.__ARRAKIS__.journey.flight.clock = 8.6; }); // the rest of the score is the business of the ears
   say(await mode('ready'), 'the wings beat, ready to leave');
   await page.waitForTimeout(1200);
 
@@ -267,6 +267,26 @@ async function visit(phone) {
   const far = Math.hypot(gone.craft[0] - high.craft[0], gone.craft[2] - high.craft[2]);
   say(far > 25 && gone.over > 2, `flies (${far.toFixed(0)} m away, ${gone.speed.toFixed(0)} km/h, ${gone.over.toFixed(0)} m over the sand)`);
 
+  // ---- the two ways of flying: on its wings with the jets out, then on its jets with the wings locked, and back
+  const power = () => page.evaluate(() => { const { flight, report } = window.__ARRAKIS__.journey; return { lit: Math.max(...flight.power.flame), beats: flight.beating, jets: report.jets, speed: report.speed }; });
+  const until = (test) => page.waitForFunction(test, null, { timeout: PATIENCE }).then(() => true, () => false);
+  const wings = await power();
+  say(wings.lit === 0 && wings.beats > 5 && !wings.jets, `on its wings, no flame (${wings.beats.toFixed(0)} beats a second)`);
+  if (phone) await page.locator('.thumbs').getByLabel('Planer aux réacteurs').tap();   // the tip says the same words
+  else await page.keyboard.press('ShiftLeft');
+  await until(() => { const { flight } = window.__ARRAKIS__.journey; return flight.beating === 0 && Math.min(...flight.power.flame) > 0.3; });
+  const glide = await power();
+  await shot('glide');
+  say(glide.jets && glide.beats === 0 && glide.lit > 0.3, `glides: wings locked, both jets lit (${glide.beats.toFixed(0)} beats, flame ${glide.lit.toFixed(2)})`);
+  await until(() => window.__ARRAKIS__.journey.report.speed > 220);
+  const fast = await power();
+  say(fast.speed > 220, `faster on its jets (${fast.speed.toFixed(0)} km/h)`);
+  if (phone) await page.locator('.thumbs').getByLabel('Reprendre les ailes').tap();   // the tip says the same words
+  else await page.keyboard.press('ShiftLeft');
+  await until(() => { const { flight } = window.__ARRAKIS__.journey; return flight.beating > 5 && Math.max(...flight.power.flame) < 0.02; });
+  const again = await power();
+  say(!again.jets && again.beats > 5 && again.lit < 0.02, `back on its wings, the jets go out (${again.beats.toFixed(0)} beats, flame ${again.lit.toFixed(2)})`);
+
   // every shader of the visit has been used by now. The chips of Apple read sixteen pictures at most in one stage; this machine reads more, and would say nothing
   const read_ = await page.evaluate(pictures);
   say(read_.most <= 16, `no shader reads more than the 16 pictures an Apple chip allows (at most ${read_.most}, ${read_.programs} shaders)`);
@@ -276,10 +296,19 @@ async function visit(phone) {
     const down = await button('Descendre').boundingBox();
     await touch('touchStart', [[down.x + down.width / 2, down.y + down.height / 2, 3]]);
   } else await page.keyboard.down('KeyC');
-  // it may first glide to flatter sand: twenty seconds of flight, however long this machine takes to draw them
-  await page.evaluate(() => { window.__ARRAKIS__.until = window.__ARRAKIS__.journey.flight.clock + 20; });
+  // it may first glide to flatter sand: thirty seconds of flight, however long this machine takes to draw them
+  // (it comes back from its jets, high and fast: this machine draws one picture for four steps of the flight)
+  await page.evaluate(() => {
+    const x = window.__ARRAKIS__;
+    x.until = x.journey.flight.clock + 30;
+    const { step } = x.journey;
+    x.journey.step = function (dt, wish, ...rest) {
+      for (let i = 0; i < 4 && (i === 0 || this.mode === 'flying'); i++) step.call(this, dt, i ? { ...wish, turn: 0, tilt: 0, act: false, swap: false } : wish, ...rest);
+    };
+  });
   await page.waitForFunction(() => window.__ARRAKIS__.journey.mode === 'ready' || window.__ARRAKIS__.journey.flight.clock > window.__ARRAKIS__.until, null, { timeout: 120000 });
   const landed = (await read()).mode === 'ready';
+  await page.evaluate(() => { delete window.__ARRAKIS__.journey.step; });
   const since = Date.now();
   if (phone) await touch('touchEnd');
   else await page.keyboard.up('KeyC');

@@ -195,12 +195,13 @@ export class Temporal {
   /**
    * To call once the camera, the light and the craft are set. False: nothing left to learn.
    * `settled`: the shadows are where the sun wants them; `body`: where the craft is;
-   * `stirs`: its wings, its legs or its lamps have moved.
+   * `stirs`: something of it has changed, a joint or a lamp; `moves`: a joint, so that its
+   * parts are no longer where the craft as a whole takes them.
    */
-  begin(camera: THREE.PerspectiveCamera, sun: THREE.Vector3, exposure: number, settled: boolean, body: THREE.Matrix4 | null, stirs: boolean): boolean {
+  begin(camera: THREE.PerspectiveCamera, sun: THREE.Vector3, exposure: number, settled: boolean, body: THREE.Matrix4 | null, stirs: boolean, moves: boolean): boolean {
     this.now.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const close = (a: THREE.Matrix4, b: THREE.Matrix4) => a.elements.every((v, i) => Math.abs(v - b.elements[i]) <= 1e-7 * Math.max(1, Math.abs(v)));
-    this.uniforms.uStirs.value = stirs ? 1 : 0;
+    this.uniforms.uStirs.value = moves ? 1 : 0;
     this.steady = this.count > 0 && !stirs && close(this.now, this.before) && (!body || close(body, this.bodyBefore));
     if (body) {
       this.uniforms.uBody.value.copy(body).invert().premultiply(this.bodyBefore);

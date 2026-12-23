@@ -5,8 +5,9 @@ import { SunMap } from '../lighting/SunMap';
 import {
   castFragment, castVertex, craftVertex, glassShineFragment, glassTintFragment, hullFragment, leafFragment, plumeShineFragment, plumeTintFragment,
 } from '../shaders/craft.glsl';
-import { BONES, Rig, type Pose, type RigFile } from './Rig';
+import { BONES, LEGS_AT, Rig, type Pose, type RigFile } from './Rig';
 import { Wings } from './Gait';
+import { Power } from './Power';
 import { Startup, type Lamps } from './Startup';
 import { Mirror, noiseVolume } from './Mirror';
 import { Pieces } from './Pieces';
@@ -45,6 +46,11 @@ const LAMPS = [
 ] as const;
 /** A version is good enough when it strays by less than this from the closest one, pixels drawn. */
 const STRAY = 0.7;
+/** Moments of a beat the table of the bones has room for; the row after them holds the right side. */
+const MOMENTS = 32;
+const RIGHT = MOMENTS + 1;
+/** Nothing one can see: numbers of a bone that change by less than this. */
+const STILL = 2e-5;
 /** Middle of the craft for its shadow: between the antennae and the end of the tail, metres. */
 const HEART = new THREE.Vector3(0, 0, -1.5);
 const WINGS = { from: 9, to: 33 };
@@ -90,7 +96,9 @@ export class Craft {
   readonly rig: Rig;
   readonly wings: Wings;
   readonly startup: Startup;
-  /** row 0: the pose drawn; the next ones: moments of the beat, for the wings that move too fast to be seen */
+  /** its wings, or its jets */
+  readonly power: Power;
+  /** row 0: the pose drawn; the next ones: moments of the beat, for the wings that move too fast to be seen; the last one: the right side */
   readonly bones: THREE.DataTexture;
   readonly geometry: THREE.BufferGeometry;
   readonly zones: Zone[];
@@ -99,8 +107,10 @@ export class Craft {
   /** the wings, once they beat too fast to be seen */
   readonly blur: Blur;
   beat: Beat;
-  /** changes every time something of the craft moves on its own */
+  /** changes every time something of the craft changes: a light, a flame */
   stirred = 0;
+  /** changes every time a part of it moves on its own */
+  moved = 0;
 
   private readonly sun: SunMap;
   private readonly mirror: Mirror;
@@ -117,6 +127,9 @@ export class Craft {
   private readonly seen = new THREE.Matrix4();
   private readonly ball = new THREE.Sphere();
   private readonly lamps = new Float32Array(10);
+  /** both sides, as they were when they last moved */
+  private readonly seenBones: Float32Array;
+  private readonly wake = { from: new THREE.Vector3(), to: new THREE.Vector3() };
   private shadowOf = '';
   private readonly shadowSun = new THREE.Vector3(9, 9, 9);
 
@@ -143,6 +156,7 @@ export class Craft {
     this.rig = new Rig(file.rig);
     this.wings = new Wings(this.rig);
     this.startup = new Startup(this.rig, this.wings);
+    this.power = new Power(this.wings);
     this.centres = this.zones.map(() => new THREE.Vector3());
 
     // every version of every piece in one index: they share the same points
@@ -165,7 +179,8 @@ export class Craft {
       return [film.has(slot.getY(z.points[0])) ? 'film' : 'hull'];
     });
 
-    const rows = 1 + 32;
+    const rows = RIGHT + 1;
+    this.seenBones = new Float32Array(24 * BONES);
     this.bones = new THREE.DataTexture(new Float32Array(4 * 3 * BONES * rows), 3 * BONES, rows, THREE.RGBAFormat, THREE.FloatType);
     this.bones.minFilter = this.bones.magFilter = THREE.NearestFilter;
     this.sun = new SunMap(phone ? 1024 : 2048);
@@ -268,7 +283,18 @@ export class Craft {
   /** The joints and the lamps. To call whenever they change. */
   pose(p: Pose, lamps: Lamps) {
     const data = this.bones.image.data as Float32Array;
+    const [row, legs] = [12 * BONES, 12 * LEGS_AT];
+    this.rig.beat(p.right ?? p.blades, data, RIGHT * row);
     this.rig.pose(p, data);
+    data.copyWithin(RIGHT * row + legs, legs, row);
+    for (const [from, to] of [[0, 0], [RIGHT * row, row]])
+      for (let i = 0; i < row; i++)
+        if (Math.abs(data[from + i] - this.seenBones[to + i]) > STILL) {
+          this.seenBones.set(data.subarray(0, row), 0);
+          this.seenBones.set(data.subarray(RIGHT * row, (RIGHT + 1) * row), row);
+          this.moved++;
+          break;
+        }
     this.bones.needsUpdate = true;
     this.zones.forEach((z, i) => this.centres[i].set(...this.rig.carry(z.bone, z.middle)));
     this.own.uOpen.value = p.blades.map((b) => b.open);
@@ -292,6 +318,30 @@ export class Craft {
       at.set(x, y, z).applyMatrix4(this.group.matrixWorld);
       this.shadow.uCraftHull.value[i].set(at.x, at.y, at.z, r);
     });
+  }
+
+  /**
+   * The hot air behind a jet, on the picture: where it starts and where it is lost, in heights of the picture from its
+   * bottom left; how wide it is there and there; how hot. `side`: 0 left, 1 right.
+   */
+  exhaust(side: number, camera: THREE.PerspectiveCamera, ends: THREE.Vector4, heat: THREE.Vector3) {
+    const burn = this.group.visible ? this.lamps[2 + side] : 0;
+    heat.set(0, 0, 0);
+    if (burn < 0.05) return;
+    const nozzle = this.own.uNozzle.value as THREE.Vector3;
+    const tall = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const [from, to] = [this.wake.from, this.wake.to];
+    from.set(side ? -nozzle.x : nozzle.x, nozzle.y, nozzle.z - 0.3);
+    to.copy(from).z -= 4 + 15 * burn;
+    for (const p of [from, to]) p.applyMatrix4(this.group.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+    if (from.z > -1 && to.z > -1) return; // behind the lens
+    // what comes too near the lens is left out
+    const cut = to.z > -2.5 ? (from.z + 2.5) / (from.z - to.z) : 1;
+    to.lerpVectors(from, to, Math.max(cut, 0));
+    const on = (p: THREE.Vector3) => [p.x / (-p.z * tall) + camera.aspect / 2, p.y / (-p.z * tall) + 0.5];
+    if (from.z > -1) return;
+    ends.set(...(on(from) as [number, number]), ...(on(to) as [number, number]));
+    heat.set(0.45 / (-from.z * tall), (0.45 + 1.25 * cut) / (-to.z * tall), burn);
   }
 
   private fill(pieces: Pieces[], z: number, level: number) {
@@ -319,7 +369,7 @@ export class Craft {
         this.ball.center.copy(this.centres[i]);
         if (side) this.ball.center.x *= -1;
         this.ball.center.applyMatrix4(this.group.matrixWorld);
-        this.ball.radius = z.reach * (this.isWing(z) ? 1.15 : 1);
+        this.ball.radius = z.reach * (this.isWing(z) ? 1.15 : z.kind === 'plume' ? 3.8 : 1);
         if (!this.frustum.intersectsSphere(this.ball)) continue;
         const near = Math.max(this.ball.center.distanceTo(camera.position) - this.ball.radius, 0.25);
         const allowed = (STRAY * near) / focal;
@@ -335,7 +385,7 @@ export class Craft {
   /** What the sun sees of the craft; drawn again when the craft or the sun moved. */
   update(renderer: THREE.WebGLRenderer, sun: THREE.Vector3) {
     this.mirror.update(renderer, sun);
-    const key = [this.stirred, this.blur.on, ...this.group.matrixWorld.elements].join();
+    const key = [this.moved, this.blur.on, ...this.group.matrixWorld.elements].join();
     if (key === this.shadowOf && this.shadowSun.distanceTo(sun) < 0.0004) return;
     this.shadowOf = key;
     this.shadowSun.copy(sun);

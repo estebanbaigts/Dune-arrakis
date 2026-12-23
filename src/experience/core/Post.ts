@@ -68,8 +68,28 @@ uniform float uHeat;
 uniform float uTime;
 uniform float uAspect;
 uniform vec2 uTexel;
+uniform vec4 uJets[2];         // hot air behind the jets of the craft, in heights of the picture: where it starts, where it is lost
+uniform vec3 uHeats[2];        // how wide there and there, how hot
 varying vec2 vUv;
 ${foldPars}
+// seen through it, the desert trembles
+vec2 exhaust(vec2 at) {
+  vec2 off = vec2(0.0);
+  for (int i = 0; i < 2; i++) {
+    if (uHeats[i].z <= 0.0) continue;
+    vec2 a = uJets[i].xy, d = uJets[i].zw - a;
+    float l = max(length(d), 1e-4), t = clamp(dot(at - a, d) / (l * l), 0.0, 1.0);
+    float wide = mix(uHeats[i].x, uHeats[i].y, t), away = length(at - a - t * d) / wide;
+    if (away >= 1.0) continue;
+    float k = smoothstep(1.0, 0.35, away) * smoothstep(0.0, 0.06, t) * (1.0 - t) * uHeats[i].z;
+    // cells that stream away with the gas, wider and wider, slower and slower
+    vec2 e = d / l;
+    float s = log2(1.0 + 6.0 * t);
+    vec3 q = vec3(s * 6.0 - uTime * 21.0, dot(at - a, vec2(-e.y, e.x)) / wide * 2.4, 31.0 * float(i));
+    off += wide * k * 0.17 * vec2(vnoise(q) - 0.5, vnoise(q + 57.0) - 0.5);
+  }
+  return off / vec2(uAspect, 1.0);
+}
 // crisp without halos: sharpens less where the contrast is already strong
 vec3 crisp(vec2 uv) {
   vec3 c = fold(texture2D(uScene, uv).rgb);
@@ -81,9 +101,13 @@ vec3 crisp(vec2 uv) {
 }
 void main() {
   vec2 uv = vUv;
+  float far = texture2D(uScene, uv).a;               // below zero on the craft
+  if (far > 0.0 && uHeats[0].z + uHeats[1].z > 0.0) {
+    vec2 off = exhaust(vec2(uv.x * uAspect, uv.y));
+    if (texture2D(uScene, uv + off).a > 0.0) uv += off;
+  }
   if (uHeat > 0.0) {
     // hot air: distant things wobble, mostly up and down, in thin flat cells
-    float far = texture2D(uScene, uv).a;             // below zero on the craft
     float reach = smoothstep(0.22, 0.95, far) * uHeat;
     if (reach > 0.001) {
       vec2 p = vec2(uv.x * uAspect, uv.y);
@@ -149,6 +173,8 @@ export class Post {
     uAspect: { value: 1.6 },
     uVeil: { value: 1 },
     uTexel: { value: new THREE.Vector2(1, 1) },
+    uJets: { value: [new THREE.Vector4(), new THREE.Vector4()] },
+    uHeats: { value: [new THREE.Vector3(), new THREE.Vector3()] },
   };
   private readonly levels: THREE.WebGLRenderTarget[] = [];
   private readonly quad = new FullScreenQuad();

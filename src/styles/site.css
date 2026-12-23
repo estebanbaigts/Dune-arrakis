@@ -427,6 +427,10 @@ kbd {
 .thumbs button:active {
   background: rgb(251 238 219 / 0.36);
 }
+.thumbs button.is-lit {
+  border-color: var(--ivory);
+  background: rgb(196 98 34 / 0.62);
+}
 .thumbs svg {
   width: 26px;
   fill: none;

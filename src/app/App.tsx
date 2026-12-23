@@ -257,10 +257,13 @@ export function App() {
     };
     const { journey } = experience;
     const { walker, flight, travel } = journey;
+    const { power } = flight;
     journey.onMode = (mode) => mode === 'arriving' && !calm() && heard?.travel(travel.time);
     walker.onStep = (strength) => voice?.step(strength);
     flight.onGear = () => voice?.legs();
     flight.onTouch = () => heard?.land();
+    power.onOrder = (jets) => voice?.shift(jets);
+    power.onIgnite = () => voice?.ignite();
     voice?.hear(true);
     experience.play();
     setPlay('on');

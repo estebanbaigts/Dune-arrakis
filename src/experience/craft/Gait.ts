@@ -56,15 +56,13 @@ export class Wings {
     }) as Blades;
   }
 
-  /** Wings locked, leaves shut, a slow breath of the air under the tips. */
-  glide(seconds: number): Blades {
-    const a = seconds * 1.7;
-    return this.spread.map((b, i) => ({
-      ...b,
-      pitch: b.pitch + 0.8 * Math.sin(a + 0.7 * i),
-      bend: b.bend + 1.4 * Math.sin(a + 0.7 * i),
-      twist: b.twist + 1.5 * Math.sin(a + 0.7 * i + 0.6),
-    })) as Blades;
+  /**
+   * Wings locked, spread, leaves shut: they do not beat any more, they only
+   * steer. `load`: weights of the craft they carry; `lift`: -1..1, what this side
+   * is asked to do, to sink or to rise.
+   */
+  locked(load: number, lift: number): Blades {
+    return this.spread.map((b) => ({ ...b, pitch: b.pitch - 9 * lift, bend: b.bend + 1.1 * (load - 1) + 1.2 * lift, twist: b.twist - 7 * lift })) as Blades;
   }
 }
 

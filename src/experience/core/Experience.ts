@@ -62,7 +62,7 @@ export interface Stage {
 
 /** Pixels of desert drawn per picture before the machine has proved it can do more. */
 const BUDGET = { desktop: 2.6e6, phone: 1.1e6 };
-const NOTHING: Wish = { side: 0, ahead: 0, rise: 0, fast: false, turn: 0, tilt: 0, zoom: 0, act: false };
+const NOTHING: Wish = { side: 0, ahead: 0, rise: 0, fast: false, swap: false, turn: 0, tilt: 0, zoom: 0, act: false };
 /** Definition of the finished picture, whatever the screen. */
 const FINEST = { desktop: 6.4e6, phone: 2.9e6 };
 /** Points along a side of the relief on which the stones, the camera and the long shadows rely. */
@@ -158,6 +158,7 @@ export class Experience {
   hands: ((dt: number) => Wish) | null = null;
   onJourney: ((journey: Journey, dt: number) => void) | null = null;
   private stirred = -1;
+  private moved = -1;
   private readonly pace = new Pace(1);
   private readonly timer: Timer;
   /** size of a finished pixel in a drawn one: how much finer than itself each picture must be */
@@ -294,6 +295,7 @@ export class Experience {
     // the shaders are prepared apart, while the visit goes on
     await Promise.all([craft.compile(renderer, camera, this.solid, this.air), renderer.compileAsync(dust.mesh, camera, this.air)]);
     const journey = new Journey(craft, land, await Solids.of(this.stones));
+    journey.calm = this.still;
     await this.rehearse(craft, dust, journey);
     // already past the gate: it had been lost, and is set down while the eyes are shut
     if (this.running && this.state.progress > HIDDEN) await this.curtain.fall();
@@ -466,7 +468,7 @@ export class Experience {
     for (let t = 0; t < seconds - 1e-6; t += dt) {
       this.clock += dt;
       this.go(dt, { ...NOTHING, ...wish });
-      wish = { ...wish, act: false, zoom: 0 };
+      wish = { ...wish, act: false, swap: false, zoom: 0 };
     }
     this.state.dawn = this.state.free = 1;
     if (passes) this.draw(this.clock, passes);
@@ -541,6 +543,7 @@ export class Experience {
     desert.blow(moving, camera, !this.bare);
     this.crests.show(!stage && !this.bare && flags.wind ? 1 - s.free : 0, moving);
     const u = this.post.uniforms;
+    if (craft) for (const side of [0, 1]) craft.exhaust(side, camera, u.uJets.value[side], u.uHeats.value[side]);
     u.uTime.value = moving;
     const iris = this.playing ? this.journey!.iris : this.iris(s.progress);
     u.uExposure.value = 2 ** (stage ? stage.exposure ?? this.light.exposure : this.light.exposure + iris);
@@ -567,8 +570,9 @@ export class Experience {
     const { renderer, camera, temporal } = this;
     const craft = this.craft?.group.visible ? this.craft : null;
     const stirs = craft !== null && craft.stirred !== this.stirred;
-    if (craft) this.stirred = craft.stirred;
-    if (!temporal.begin(camera, sun, exposure, this.desert.shades.settled, craft?.group.matrixWorld ?? null, stirs)) return;
+    const moves = craft !== null && craft.moved !== this.moved;
+    if (craft) [this.stirred, this.moved] = [craft.stirred, craft.moved];
+    if (!temporal.begin(camera, sun, exposure, this.desert.shades.settled, craft?.group.matrixWorld ?? null, stirs, moves)) return;
     const { target } = this.post;
     const e = camera.projectionMatrix.elements;
     const [x, y] = [e[8], e[9]];

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Craft } from '../craft/Craft';
-import { CRANK, FULL } from '../craft/Startup';
+import { FULL } from '../craft/Startup';
 import { wideness } from '../scenes/camera';
 import { PLACE } from '../scenes/ornithopter';
 import type { Land } from '../world/Land';
@@ -24,6 +24,12 @@ const REACH = 21.5;
 const HULL = { long: 7.4, wide: 2.3 };
 /** seconds */
 const GLIDE = { board: 3.4, leave: 2.6 };
+/** where the score of the start-up is taken up again by a craft that has been awake before, seconds: its lamps are on, its wings unfold */
+const SOONER = 2.9;
+/** the camera goes round the craft that wakes up, between these two moments of the score */
+const ROUND = [2.6, FULL - 0.4] as const;
+/** share of the lean of the craft that the eye takes when it flies on its jets */
+const LEAN = 0.14;
 /** gaze, radians */
 const LOOK = { low: -1.35, high: 1.35 };
 const ORBIT = { low: -1.2, high: 0.62 };
@@ -44,8 +50,10 @@ export interface Report {
   landed: boolean;
   /** the sand here is too steep to land on */
   steep: boolean;
-  /** 0..1 */
-  boost: number;
+  /** on its jets, wings locked; asked to change, and not yet able to; how many times it was asked */
+  jets: boolean;
+  pending: boolean;
+  asks: number;
   /** seconds of the start-up score */
   score: number;
 }
@@ -78,7 +86,7 @@ export class Journey {
   mode: Mode = 'arriving';
   readonly walker: Walker;
   readonly flight: Flight;
-  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, near: false, away: 0, bearing: 0, landed: true, steep: false, boost: 0, score: 0 };
+  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, near: false, away: 0, bearing: 0, landed: true, steep: false, jets: false, pending: false, asks: 0, score: 0 };
   /** direction of the gaze: azimuth, 0 the north, a quarter turn the east; height; radians */
   azimuth = 0;
   pitch = 0;
@@ -88,6 +96,8 @@ export class Journey {
   iris = -1;
   /** where the sun stands */
   readonly sun = new THREE.Vector3(0, 0.1, -1);
+  /** the visitor asked their machine to move less: the horizon stays level */
+  calm = false;
   onMode: ((mode: Mode) => void) | null = null;
 
   private readonly eye = new THREE.Vector3();
@@ -97,7 +107,11 @@ export class Journey {
   /** the camera shows the craft waking up, until the visitor looks around themselves */
   private guided = true;
   private woken = false;
+  /** it has already shown how it wakes up */
+  private known = false;
   private distance = 1;
+  /** how far the eye leans to the right, radians */
+  private lean = 0;
   /** share of the way behind the craft that no stone takes */
   private reach = 1;
   private readonly lag = new THREE.Vector3();
@@ -201,6 +215,7 @@ export class Journey {
     // ---- who moves
     const free = this.mode === 'flying' || this.mode === 'ready';
     flight.step(dt, free ? wish : null, { azimuth: this.azimuth, pitch: this.pitch + 0.06 });
+    this.azimuth = wrap(this.azimuth + flight.led); // where the keys turn the craft, the gaze goes along
     if (this.mode === 'walking') walker.step(dt, wish, this.azimuth);
     const f = flight.position;
     Object.assign(this.hull, { x: f.x, z: f.z, heading: flight.heading });
@@ -260,7 +275,9 @@ export class Journey {
     r.height = Math.max(0, flight.height - 2.7);
     r.landed = flight.grounded;
     r.steep = flight.steep < 1.2;
-    r.boost = flight.boost;
+    r.jets = flight.gliding;
+    r.pending = flight.pending;
+    r.asks = flight.asks;
     r.score = flight.clock;
   }
 
@@ -300,7 +317,8 @@ export class Journey {
     this.guided = true;
     this.distance = 1;
     // the first time, the whole score; then the craft remembers and goes faster
-    this.flight.wake(this.woken ? 4.9 : 0);
+    this.flight.wake(this.woken ? SOONER : 0);
+    this.known = this.woken;
     this.woken = true;
     this.lag.set(0, 0, 0);
     this.go('boarding');
@@ -344,11 +362,9 @@ export class Journey {
     const f = this.flight;
     const t = f.clock;
     if (this.guided && (this.mode === 'boarding' || this.mode === 'waking')) {
-      // the eyes light up first, seen from the front; then the wings open, the jets light, and one ends up behind the craft
-      const from = f.heading + Math.PI - 42 * DEG;
-      const k = smooth((t - 3.6) / (CRANK + 1.4 - 3.6));
-      const goal = this.woken && t > 4 && this.mode === 'boarding' && f.clock > 4.9 ? f.heading : from + (Math.PI + 42 * DEG) * k;
-      this.azimuth = wrap(goal);
+      // the eyes light up first, seen from the front; then the wings open and beat, and one ends up behind the craft
+      const k = this.known ? 1 : smooth((t - ROUND[0]) / (ROUND[1] - ROUND[0]));
+      this.azimuth = wrap(f.heading + (Math.PI + 42 * DEG) * k + Math.PI - 42 * DEG);
       this.pitch = (-1 - 8 * k) * DEG;
     } else if (this.guided) this.guided = t < FULL;
     const fast = THREE.MathUtils.smoothstep(f.speed, 8, 110);
@@ -373,13 +389,14 @@ export class Journey {
       lift = Math.max(lift, (this.land.height(x, z) + 1.1 - y) / s);
     }
     this.eye.y += lift;
-    this.turn.setFromEuler(this.e.set(this.pitch, -this.azimuth, 0, 'YXZ'));
+    this.lean += ((this.calm ? 0 : LEAN * f.roll * f.power.lit) - this.lean) * ease(dt, 3);
+    this.turn.setFromEuler(this.e.set(this.pitch, -this.azimuth, -this.lean, 'YXZ'));
     if (lift > 0) {
       // keep the craft in the picture
       const down = Math.atan2(lift, d);
       this.turn.multiply(this.q.setFromAxisAngle(this.w.set(1, 0, 0), -down * 0.8));
     }
-    const target = (aspect > 1 ? 44 : 56) + 13 * fast + 5 * f.boost;
+    const target = (aspect > 1 ? 44 : 56) + 13 * fast + 5 * f.thrust;
     this.fov += (target - this.fov) * ease(dt, 2.4);
   }
 

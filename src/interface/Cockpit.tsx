@@ -24,8 +24,11 @@ interface Line {
   key?: string;
   text: string;
   /** what a tap on it does */
-  tap?: 'act' | 'up';
+  tap?: 'act' | 'swap';
 }
+
+/** Once the visitor has gone from the wings to the jets and back by hand, nobody tells them any more. */
+const LEARNT = 2;
 
 /** What the visitor can do now. */
 function lines(r: Report, touch: boolean, words: Words): Line[] {
@@ -41,7 +44,9 @@ function lines(r: Report, touch: boolean, words: Words): Line[] {
   if (r.mode === 'ready') return [{ key: words.space, text: touch ? words.holdUp : words.takeOff }, { key: 'E', text: words.stepOut, tap: 'act' }];
   if (r.mode === 'flying') {
     if (r.steep) return [{ text: words.steep }];
-    if (r.height < 22 && r.speed < 62) return [{ key: 'C', text: touch ? words.holdDown : words.land }];
+    if (r.pending) return [{ text: words.gathering }];
+    if (!r.jets && r.height < 22 && r.speed < 62) return [{ key: 'C', text: touch ? words.holdDown : words.land }];
+    if (r.asks < LEARNT) return [{ key: words.shift, text: r.jets ? words.flap : words.glide, tap: 'swap' }];
   }
   return [];
 }
@@ -55,6 +60,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const words = useWords();
   const [said, setSaid] = useState<Line[]>([]);
   const [mode, setMode] = useState<Report['mode']>('arriving');
+  const [jets, setJets] = useState(false);
   /** the sentence that tells the controls: until they have been used for a while */
   const [taught, setTaught] = useState({ walk: false, fly: false });
   const [pace, setPace] = useState<string[]>([]);
@@ -83,6 +89,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
       if (m.wait > 0) return;
       m.wait = 0.09;
       setMode(r.mode);
+      setJets(r.jets);
       setTaught((t) => {
         const walk = m.used.walk > 14;
         const fly = m.used.fly > 16;
@@ -120,10 +127,11 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
 
   const walking = mode === 'walking' || mode === 'arriving' || mode === 'leaving';
   const teach = walking ? !taught.walk && mode === 'walking' : !taught.fly && (mode === 'ready' || mode === 'flying');
-  const button = (hold: Hold, name: string, sign: ReactNode) => (
+  const button = (hold: Hold, name: string, sign: ReactNode, lit = false) => (
     <button
       type="button"
       aria-label={name}
+      className={lit ? 'is-lit' : undefined}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
         controls.touch = true;
@@ -148,7 +156,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
         {said.map((l) =>
           touch && l.tap ? (
             // it lies where the left thumb walks: a finger that slides from it walks too, only a tap presses it
-            <button key={l.text} type="button" className="say-line" onPointerDown={(e) => controls.down(e.nativeEvent)} onClick={() => controls.press()}>
+            <button key={l.text} type="button" className="say-line" onPointerDown={(e) => controls.down(e.nativeEvent)} onClick={() => controls.press(l.tap!)}>
               {l.text}
             </button>
           ) : (
@@ -172,7 +180,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
           <div className="thumbs">
             {!walking && button('up', words.up, <Arrow turn={0} />)}
             {!walking && button('down', words.down, <Arrow turn={180} />)}
-            {button('fast', walking ? words.run : words.boost, <Arrow turn={90} twice />)}
+            {button('fast', walking ? words.run : jets ? words.flap : words.glide, <Arrow turn={90} twice />, !walking && jets)}
           </div>
         </>
       )}

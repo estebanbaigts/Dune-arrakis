@@ -60,6 +60,10 @@ void main() {
   gl_FragColor = vec4(col, 1.0);
 }`;
 
+/** Length of a flame, in lengths of the one Blender shows at full thrust: with the wings still the jets have all the work, they burn far behind the craft. */
+const flamePars = /* glsl */ `
+float flameOf(float lit) { return (0.22 + 0.78 * lit) * (1.0 + 1.4 * lit * lit); }`;
+
 const skinPars = /* glsl */ `
 precision highp int;
 attribute vec2 _turn;          // direction of the surface, on an octahedron
@@ -82,10 +86,11 @@ void bone(int b, int row, inout vec3 p, inout vec3 n, inout vec3 s) {
   n = vec3(dot(x.xyz, n), dot(y.xyz, n), dot(z.xyz, n));
   s = vec3(dot(x.xyz, s), dot(y.xyz, s), dot(z.xyz, s));
 }
-// from the pose it was modelled in to the one it holds now
+// from the pose it was modelled in to the one it holds now. Row 0: this moment, and the right side has a row of its own
 void follow(int row, inout vec3 p, inout vec3 n, inout vec3 s) {
   int b = int(_part.x + 0.5);
   if (b < 2) return;
+  if (row == 0 && b > 8 && uSide < 0.0) row = 33;
   if (b < 9) {                 // the tail is no pair: it turns after the mirror
     p.x *= uSide; n.x *= uSide; s.x *= uSide;
     bone(b, row, p, n, s);
@@ -122,6 +127,7 @@ uniform float uOpen[3];        // leaves of the three pairs of wings
 #endif
 #ifdef PLUME
 uniform vec3 uNozzle;
+${flamePars}
 #endif
 #ifdef FILM
 uniform float uLift;           // metres
@@ -140,7 +146,7 @@ void main() {
   p.y -= sin(0.5585 * uOpen[(b - 9) / 8]) * vAt.y;      // each leaf turns about its front edge
 #endif
 #ifdef PLUME
-  p = uNozzle + (p - uNozzle) * vec3(0.86 + 0.14 * vLit, 0.86 + 0.14 * vLit, 0.22 + 0.78 * vLit);
+  p = uNozzle + (p - uNozzle) * vec3(0.86 + 0.14 * vLit, 0.86 + 0.14 * vLit, flameOf(vLit));
 #endif
   follow(0, p, n, s);
   vSight = vec4(mat3(modelMatrix) * s, 2.0 * _sight.w);
@@ -372,6 +378,22 @@ export const hullFragment = /* glsl */ `
 ${surfacePars}
 uniform vec4 uKit[112];        // four rows per material
 uniform vec4 uTones[10];       // alloys of the plates: colour, share of the sheets below which it is used
+uniform vec2 uLamps[5];
+uniform vec3 uNozzle;
+${flamePars}
+// what the two flames send to a point of the craft: lines of fire, hidden by the pods from what is ahead of them
+vec3 firelight(vec3 n) {
+  float sum = 0.0;
+  for (int i = 0; i < 2; i++) {
+    float burn = i == 0 ? uLamps[1].x : uLamps[1].y;
+    if (burn < 0.02) continue;
+    float long_ = 2.2 * flameOf(burn), back = uNozzle.z - vRest.z, along = clamp(back, 0.1, long_);
+    vec3 d = vec3(i == 0 ? uNozzle.x : -uNozzle.x, uNozzle.y, uNozzle.z - along) - vRest;
+    float l2 = dot(d, d), face = max(0.12 + 0.88 * dot(n, d) * inversesqrt(l2), 0.0);
+    sum += face * pow(burn, 1.4) * (1.0 - 0.75 * along / long_) / (l2 + 0.2) * smoothstep(-1.1, 0.1, back);
+  }
+  return vec3(1.0, 0.47, 0.13) * sum;
+}
 vec3 burnt(float heat, vec3 a, vec3 b, vec3 c, vec3 d, vec3 e, vec4 at) {
   vec3 t = mix(vec3(1.0), a, clamp(heat / at.x, 0.0, 1.0));
   t = mix(t, b, clamp((heat - at.x) / (at.y - at.x), 0.0, 1.0));
@@ -516,6 +538,7 @@ void main() {
   S.rough = clamp(mix(S.rough, 0.94, W.dust), 0.03, 1.0);
   n = bumped(n, S.height);
   if (dot(n, v) < 0.0) n = normalize(n - 1.02 * v * dot(n, v));
+  if (uLamps[1].x + uLamps[1].y > 0.02) S.glow += 9.0 * S.color * firelight(normalize(vRestN) * (gl_FrontFacing ? 1.0 : -1.0));
   gl_FragColor = finished(lit(S, n, t, v, vPaint.w));
 }`;
 
@@ -629,6 +652,7 @@ void main() {
 
 const plumePars = /* glsl */ `
 ${surfacePars}
+${flamePars}
 uniform float uFlow;           // how far the gas has streamed
 // how much gas the look goes through
 float gas(out vec3 tint) {
@@ -640,7 +664,7 @@ float gas(out vec3 tint) {
   float deep = pow(clamp(abs(dot(n, v)), 0.0, 1.0), 1.8);
   float turbulence = noise2(rest - vec3(0.0, uFlow / 1.6, 0.0), vec3(6.0, 1.6, 6.0), 0.23850);
   float fade = pow(1.0 - x, mix(2.2, 1.5, core));
-  float diamond = pow(0.5 + 0.5 * cos(x * 6.2832 * 7.5), 2.0) * core;
+  float diamond = pow(0.5 + 0.5 * cos(x * 6.2832 * 7.5 * sqrt(max(flameOf(vLit), 1.0))), 2.0) * core;
   vec3 sheath = mix(mix(vec3(1.0, 0.42, 0.030), vec3(1.0, 0.27, 0.010), clamp(x / 0.35, 0.0, 1.0)), vec3(0.80, 0.110, 0.002), clamp((x - 0.35) / 0.65, 0.0, 1.0));
   vec3 inner = mix(mix(vec3(1.0, 0.80, 0.34), vec3(1.0, 0.54, 0.09), clamp(x / 0.6, 0.0, 1.0)), vec3(1.0, 0.32, 0.02), clamp((x - 0.6) / 0.4, 0.0, 1.0));
   tint = mix(sheath, inner, core);

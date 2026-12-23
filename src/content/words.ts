@@ -38,7 +38,11 @@ export interface Words {
   steep: string;
   up: string;
   down: string;
-  boost: string;
+  /** the key that changes from the wings to the jets and back, and what it does; waiting for the speed it takes */
+  shift: string;
+  glide: string;
+  flap: string;
+  gathering: string;
   run: string;
   pause: string;
   paused: string;
@@ -56,7 +60,7 @@ export interface Words {
 }
 
 /** When each part of the ornithopter wakes up, seconds of the score: same numbers as Startup.ts and as the sound. */
-export const STARTUP = [0.8, 1.55, 1.95, 3.06, 4.62, 5.62, 6.02, 7.8] as const;
+export const STARTUP = [0.8, 1.55, 1.95, 3.06, 4.62, 5.6] as const;
 
 export const WORDS: Record<Lang, Words> = {
   en: {
@@ -87,7 +91,10 @@ export const WORDS: Record<Lang, Words> = {
     steep: 'Too steep to land here',
     up: 'Climb',
     down: 'Go down',
-    boost: 'Full thrust',
+    shift: 'Shift',
+    glide: 'Glide on the jets',
+    flap: 'Back to the wings',
+    gathering: 'Gathering speed',
     run: 'Run',
     pause: 'Pause',
     paused: 'Paused',
@@ -97,7 +104,7 @@ export const WORDS: Record<Lang, Words> = {
     drawn: (wide, tall, share) => `${wide} × ${tall} at ${share}%`,
     teach: (keys) => ({
       walk: `${keys} to walk, the mouse to look around, Shift to run`,
-      fly: `${keys} to fly, the mouse to steer, Space to climb, C to go down, Shift for full thrust`,
+      fly: `${keys} to fly, the mouse to steer, Space to climb, C to go down, Shift to glide on the jets`,
     }),
     teachTouch: {
       walk: 'Left thumb to walk, right thumb to look around',
@@ -106,7 +113,7 @@ export const WORDS: Record<Lang, Words> = {
     controls: (keys) => [
       [keys, 'Walk, fly'],
       ['Mouse', 'Look, steer'],
-      ['Shift', 'Run, full thrust'],
+      ['Shift', 'Run, switch between wings and jets'],
       ['Space', 'Take off, climb'],
       ['C', 'Go down, land'],
       ['E', 'Step aboard, step out'],
@@ -117,9 +124,9 @@ export const WORDS: Record<Lang, Words> = {
       ['Left thumb', 'Walk, fly'],
       ['Right thumb', 'Look, steer'],
       ['Arrows', 'Climb, land'],
-      ['Double arrow', 'Run, full thrust'],
+      ['Double arrow', 'Run, switch between wings and jets'],
     ],
-    startup: ['Sensors', 'Beacons', 'Headlights', 'Wings unfolding', 'Wings locked', 'Ignition', 'Jets lit', 'Wings beating'],
+    startup: ['Sensors', 'Beacons', 'Headlights', 'Wings unfolding', 'Wings in place', 'Wings beating'],
   },
   fr: {
     scenes: ['L’arrivée', 'Les dunes sans fin', 'L’ornithoptère', 'L’épice', 'Le ver des sables', 'Les Fremen', 'L’atlas de la planète', 'Le désert demeure'],
@@ -149,7 +156,10 @@ export const WORDS: Record<Lang, Words> = {
     steep: 'Trop en pente pour se poser ici',
     up: 'Monter',
     down: 'Descendre',
-    boost: 'Pleine poussée',
+    shift: 'Maj',
+    glide: 'Planer aux réacteurs',
+    flap: 'Reprendre les ailes',
+    gathering: 'Prise de vitesse',
     run: 'Courir',
     pause: 'Pause',
     paused: 'En pause',
@@ -159,7 +169,7 @@ export const WORDS: Record<Lang, Words> = {
     drawn: (wide, tall, share) => `${wide} × ${tall} à ${share} %`,
     teach: (keys) => ({
       walk: `${keys} pour marcher, la souris pour regarder, Maj pour courir`,
-      fly: `${keys} pour voler, la souris pour diriger, Espace pour monter, C pour descendre, Maj pour la pleine poussée`,
+      fly: `${keys} pour voler, la souris pour diriger, Espace pour monter, C pour descendre, Maj pour planer aux réacteurs`,
     }),
     teachTouch: {
       walk: 'Pouce gauche pour marcher, pouce droit pour regarder',
@@ -168,7 +178,7 @@ export const WORDS: Record<Lang, Words> = {
     controls: (keys) => [
       [keys, 'Marcher, voler'],
       ['Souris', 'Regarder, diriger'],
-      ['Maj', 'Courir, pleine poussée'],
+      ['Maj', 'Courir, passer des ailes aux réacteurs'],
       ['Espace', 'Décoller, monter'],
       ['C', 'Descendre, se poser'],
       ['E', 'Monter à bord, sortir'],
@@ -179,9 +189,9 @@ export const WORDS: Record<Lang, Words> = {
       ['Pouce gauche', 'Marcher, voler'],
       ['Pouce droit', 'Regarder, diriger'],
       ['Flèches', 'Monter, se poser'],
-      ['Double flèche', 'Courir, pleine poussée'],
+      ['Double flèche', 'Courir, passer des ailes aux réacteurs'],
     ],
-    startup: ['Capteurs', 'Balises', 'Phares', 'Déploiement des ailes', 'Ailes verrouillées', 'Allumage', 'Réacteurs allumés', 'Battement des ailes'],
+    startup: ['Capteurs', 'Balises', 'Phares', 'Déploiement des ailes', 'Ailes en place', 'Battement des ailes'],
   },
 };
 

@@ -70,9 +70,10 @@ From afar a ripple is smaller than a pixel. It is then replaced by its average e
 One walks, boards the ornithopter, takes off, flies, lands and walks again (`Journey`), anywhere in the erg, eight kilometres across, and beyond. It is the desert of the visit: the same sand, the same light, the same craft.
 
 - `Ground` draws it as squares of the same small grid, large ones far away, smaller and smaller ones towards the eye, each vertex reading its height from the pictures `export_light.py` wrote. Neighbouring sizes melt into one another: no seam, nothing pops.
-- The craft (`Craft`) is one skeleton of 63 bones for its left side; the right side is its mirror. Above three beats per second the eye no longer sees wings but the fan they draw: `Blur` draws that fan.
+- The craft (`Craft`) is one skeleton of 63 bones for its left side; the right side is its mirror, with wings and legs of its own, so that the two sides can lean apart. Above three beats per second the eye no longer sees wings but the fan they draw: `Blur` draws that fan.
 - The light the dunes throw back at one another comes from Blender too (`Bounce`).
 - On foot or on board, the eye opens in the shade of a dune and closes in front of the sun or of sand in full light, slowly, as one's own does (`Journey.shade`).
+- The craft flies in two ways (`Flight`, `craft/Power`). On its wings it wakes, takes off, hovers and lands, the jets cold and silent. With Shift, or in a dive, the wings lock, spread and still, and only then the jets light: it glides, faster, and only leans left or right. If it is too slow or too low to be carried, it first gathers speed by itself. Shift again, too little speed or a descent to land, and the wings beat again while the jets go out. The two flames light the hull, and the desert trembles behind them (`core/Post`).
 - The wind blows in gusts, with long calms between them, stays near the ground and falls after a landing (`Wind`). The craft covers it when it is close (`Sound.follow`).
 
 ## Shadows
@@ -165,7 +166,7 @@ What a phone and a computer download, then eight scenarios: the page opened agai
 npm run test:play
 ```
 
-The whole journey with real clicks, keys and fingers, on a computer and on a phone: the door and its two languages, the sound that reaches the loudspeakers, the ornithopter below the pass, on with the visit, down to the craft in one movement that never loses it from sight, walking, boarding, taking off, flying, landing, stepping out, a pause, the way back to the same place of the visit, the craft at its own; no shader above sixteen pictures; and, from forty-five places, no hole in the sand through which one would see the sky. Last, for those who asked their machine to move less: no way to travel, one opens one's eyes in front of the craft.
+The whole journey with real clicks, keys and fingers, on a computer and on a phone: the door and its two languages, the sound that reaches the loudspeakers, the ornithopter below the pass, on with the visit, down to the craft in one movement that never loses it from sight, walking, boarding, taking off, flying, gliding on the jets with the wings locked and back, landing, stepping out, a pause, the way back to the same place of the visit, the craft at its own; no shader above sixteen pictures; and, from forty-five places, no hole in the sand through which one would see the sky. Last, for those who asked their machine to move less: no way to travel, one opens one's eyes in front of the craft.
 
 ```bash
 npm run test:pace

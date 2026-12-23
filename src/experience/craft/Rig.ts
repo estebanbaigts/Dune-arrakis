@@ -1,7 +1,7 @@
 // Skeleton of the ornithopter: the same joints, linkages and angles as in
 // Blender (production/blender/scripts/lib/rig.py). Axes of the craft: x to its
-// left, y up, z forward, metres, origin at its centre of gravity. Only the left
-// side is computed: the right one is its mirror image, made while drawing.
+// left, y up, z forward, metres, origin at its centre of gravity. Everything is
+// computed as a left side: the right one is a mirror image, made while drawing.
 
 type Vec = readonly [number, number, number];
 
@@ -68,6 +68,8 @@ export type Blades = [Blade, Blade, Blade];
 
 export interface Pose {
   blades: Blades;
+  /** the wings of the right side, when they do not do the same */
+  right?: Blades;
   /** 0 standing .. 1 folded, pair after pair */
   legs: [number, number, number];
   /** degrees over the whole tail */
@@ -78,7 +80,7 @@ export interface Pose {
 const DEG = Math.PI / 180;
 const WINGS_AT = 9;
 const WING_BONES = 8;
-const LEGS_AT = 33;
+export const LEGS_AT = 33;
 const LEG_BONES = 10;
 /** Bones of the hull, the tail and the left side. */
 export const BONES = 63;

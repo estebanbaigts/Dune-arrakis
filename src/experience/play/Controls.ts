@@ -5,6 +5,8 @@ export interface Wish {
   ahead: number;
   rise: number;
   fast: boolean;
+  /** asked for since the last picture: the jets in place of the wings, or the other way round */
+  swap: boolean;
   /** radians the gaze has turned since the last picture: to the right, up */
   turn: number;
   tilt: number;
@@ -57,6 +59,7 @@ export class Controls {
   private tilt = 0;
   private zoom = 0;
   private act = false;
+  private swap = false;
   private thumb: { id: number; x: number; y: number } | null = null;
   private walker = -1;
   private dragging = false;
@@ -85,6 +88,7 @@ export class Controls {
       this.held.add(e.code);
       if (e.code === 'KeyW' && /^[wz]$/i.test(e.key)) this.onLayout?.(e.key.toLowerCase() === 'z' ? 'ZQSD' : 'WASD');
       if (ACT.includes(e.code)) this.act = true;
+      if (FAST.includes(e.code)) this.swap = true;
       this.onKey?.(e.code);
     });
     on(window, 'keyup', (e) => this.held.delete(e.code));
@@ -140,10 +144,12 @@ export class Controls {
   hold(button: Hold, on: boolean) {
     if (on) this.buttons.add(button);
     else this.buttons.delete(button);
+    if (on && button === 'fast') this.swap = true;
   }
 
-  press() {
-    this.act = true;
+  /** A line of the interface, tapped: step aboard or out, or change from the wings to the jets. */
+  press(what: 'act' | 'swap') {
+    this[what] = true;
   }
 
   private drop() {
@@ -152,7 +158,7 @@ export class Controls {
     this.stick = this.thumb = null;
     this.dragging = false;
     this.turn = this.tilt = this.zoom = 0;
-    this.act = false;
+    this.act = this.swap = false;
   }
 
   /** A finger or a button of the mouse goes down on the picture. */
@@ -210,9 +216,9 @@ export class Controls {
 
   /** What was asked during the last `dt` seconds. */
   read(dt: number): Wish {
-    const w: Wish = { side: 0, ahead: 0, rise: 0, fast: false, turn: this.turn, tilt: this.tilt, zoom: this.zoom, act: this.act };
+    const w: Wish = { side: 0, ahead: 0, rise: 0, fast: false, swap: this.swap, turn: this.turn, tilt: this.tilt, zoom: this.zoom, act: this.act };
     this.turn = this.tilt = this.zoom = 0;
-    this.act = false;
+    this.act = this.swap = false;
     for (const code of this.held) {
       const k = KEYS[code];
       if (!k) continue;

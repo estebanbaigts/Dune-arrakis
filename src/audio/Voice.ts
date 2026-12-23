@@ -1,17 +1,18 @@
 import { raw } from '../experience/core/files';
 import type { Journey } from '../experience/play/Journey';
+import { IGNITION } from '../experience/craft/Power';
 import { CRANK, FULL } from '../experience/craft/Startup';
 
 /** The loops repeat themselves exactly after this long (production/blender/scripts/make_flight_sound.py). */
 const LOOP = 8.8;
 const START = 0.2;
 /** Seconds of the start-up score at which the loops take over from the recording of it. */
-const HANDOVER = 12.2;
+const HANDOVER = 10;
 /** Beats per second in the recording of the wings. */
 const BEATS = 15;
 const STEPS = { count: 6, every: 0.6 };
 const LOOPS = ['beat', 'turbine', 'roar', 'air'] as const;
-const ONCE = ['wake', 'legs', 'fold', 'land', 'steps'] as const;
+const ONCE = ['wake', 'lock', 'free', 'ignite', 'legs', 'fold', 'land', 'steps'] as const;
 type LoopName = (typeof LOOPS)[number];
 type OnceName = (typeof ONCE)[number];
 
@@ -19,8 +20,8 @@ const clamp = (x: number, a = 0, b = 1) => Math.min(Math.max(x, a), b);
 
 /**
  * The ornithopter heard from where one stands: the start-up of the film, note
- * for note, then its wings, its turbines and its jets for as long as one flies.
- * Everything follows the craft itself.
+ * for note, then its wings and what drives them, or its jets alone once the
+ * wings are locked. Everything follows the craft itself.
  */
 export class Voice {
   private context: AudioContext | null = null;
@@ -33,6 +34,8 @@ export class Voice {
   private ground!: GainNode;
   /** the recording of the start-up: when its first second would have been, and when it was last put back in step */
   private wake: { source: AudioBufferSourceNode; gain: GainNode; since: number; from: number } | null = null;
+  /** the jets being lit: put out with them */
+  private spark: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
   private wanted = false;
   private clock = 0;
   private foot = 0;
@@ -83,6 +86,7 @@ export class Voice {
     this.hear(false);
     if (!this.context) return;
     this.quiet(0.1);
+    this.douse(0.1);
     for (const name of LOOPS) this.aim(name, 0, 1);
     this.clock = 0;
   }
@@ -132,6 +136,17 @@ export class Voice {
     this.once('land', this.craft, 1);
   }
 
+  /** The wings lock, pair after pair, for the jets to take over; or they are let go, and the jets are out. */
+  shift(jets: boolean) {
+    this.once(jets ? 'lock' : 'free', this.craft, jets ? 0.8 : 0.9);
+    if (!jets) this.douse(0.12);
+  }
+
+  ignite() {
+    this.douse(0.05);
+    this.spark = this.once('ignite', this.craft, 0.95);
+  }
+
   private aim(name: LoopName, volume: number, rate: number) {
     const l = this.loops.get(name);
     if (!l) return;
@@ -162,13 +177,14 @@ export class Voice {
 
     // ---- what lasts
     const running = f.engines === 'running';
-    const speed = f.speed;
+    const { speed, thrust, power } = f;
     const beating = f.beating / BEATS;
-    const heard = waking ? 0 : running ? 1 : clamp(beating) ** 1.4;
-    this.aim('beat', heard * (0.92 + 0.12 * f.boost), clamp(beating, 0.12, 1.6));
-    const turbine = waking ? 0 : running ? 1 : clamp(t / CRANK) ** 1.5;
-    this.aim('turbine', 1.5 * turbine, running ? 1 + 0.16 * f.boost + 0.0012 * speed : 0.35 + 0.65 * clamp(t / FULL));
-    this.aim('roar', waking ? 0 : running ? 0.1 + 0.0035 * Math.min(speed, 60) + 1.35 * f.boost : 0.1 * turbine, 0.86 + 0.24 * f.boost);
+    this.aim('beat', waking ? 0 : running ? power.beaten : clamp(beating) ** 1.4, clamp(beating, 0.12, 1.6));
+    const turbine = running ? 1 : clamp(t / CRANK) ** 1.5;
+    this.aim('turbine', waking ? 0 : 1.5 * turbine * (0.5 + 0.5 * power.beaten), running ? 1 + 0.16 * thrust + 0.0012 * speed : 0.35 + 0.65 * clamp(t / FULL));
+    // the recording of the ignition holds the first second of the flames
+    const burning = power.jets ? clamp((power.since - IGNITION - 0.8) / 1.6) : 0;
+    this.aim('roar', burning * (0.95 + 1.0 * thrust), 0.86 + 0.24 * thrust);
     this.aim('air', 0.95 * clamp(speed / 105) ** 2.4, 0.8 + 0.42 * clamp(speed / 118)); // the rush of the air belongs to high speed
     if (f.engines === 'dozing' && this.clock > 4.9 && t <= 4.9) this.once('fold', this.craft, 0.9, 1.15);
     this.clock = t;
@@ -184,10 +200,17 @@ export class Voice {
   }
 
   private quiet(seconds: number) {
-    if (!this.wake) return;
-    const { source, gain } = this.wake;
+    if (this.wake) this.fade(this.wake, seconds);
+    this.wake = null;
+  }
+
+  private douse(seconds: number) {
+    if (this.spark) this.fade(this.spark, seconds);
+    this.spark = null;
+  }
+
+  private fade({ source, gain }: { source: AudioBufferSourceNode; gain: GainNode }, seconds: number) {
     gain.gain.setTargetAtTime(0, this.context!.currentTime, seconds / 2);
     source.stop(this.context!.currentTime + 3 * seconds);
-    this.wake = null;
   }
 }
