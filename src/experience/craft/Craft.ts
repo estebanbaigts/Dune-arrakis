@@ -49,8 +49,8 @@ const STRAY = 0.7;
 /** Moments of a beat the table of the bones has room for; the row after them holds the right side. */
 const MOMENTS = 32;
 const RIGHT = MOMENTS + 1;
-/** Nothing one can see: numbers of a bone that change by less than this. */
-const STILL = 2e-5;
+/** Nothing one can see: a part that moves by less than this, metres. */
+const STILL = 2e-4;
 /** Middle of the craft for its shadow: between the antennae and the end of the tail, metres. */
 const HEART = new THREE.Vector3(0, 0, -1.5);
 const WINGS = { from: 9, to: 33 };
@@ -109,7 +109,7 @@ export class Craft {
   beat: Beat;
   /** changes every time something of the craft changes: a light, a flame */
   stirred = 0;
-  /** changes every time a part of it moves on its own */
+  /** how far its parts have moved on their own so far, the one that moved most each time, metres */
   moved = 0;
 
   private readonly sun: SunMap;
@@ -129,6 +129,8 @@ export class Craft {
   private readonly lamps = new Float32Array(10);
   /** both sides, as they were when they last moved */
   private readonly seenBones: Float32Array;
+  /** for each bone, a ball around what it carries, in the pose it was modelled in: x, y, z, radius */
+  private readonly carried: (readonly [number, number, number, number] | null)[];
   private readonly wake = { from: new THREE.Vector3(), to: new THREE.Vector3() };
   private shadowOf = '';
   private readonly shadowSun = new THREE.Vector3(9, 9, 9);
@@ -181,6 +183,14 @@ export class Craft {
 
     const rows = RIGHT + 1;
     this.seenBones = new Float32Array(24 * BONES);
+    this.carried = Array.from({ length: BONES }, (_, b) => {
+      const mine = this.zones.filter((z) => z.bone === b);
+      if (b < 2 || !mine.length) return null;
+      const box = new THREE.Box3();
+      for (const { middle, reach } of mine) box.union(new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(...middle), new THREE.Vector3().setScalar(2 * reach)));
+      const { center, radius } = box.getBoundingSphere(new THREE.Sphere());
+      return [center.x, center.y, center.z, radius] as const;
+    });
     this.bones = new THREE.DataTexture(new Float32Array(4 * 3 * BONES * rows), 3 * BONES, rows, THREE.RGBAFormat, THREE.FloatType);
     this.bones.minFilter = this.bones.magFilter = THREE.NearestFilter;
     this.sun = new SunMap(phone ? 1024 : 2048);
@@ -287,19 +297,38 @@ export class Craft {
     this.rig.beat(p.right ?? p.blades, data, RIGHT * row);
     this.rig.pose(p, data);
     data.copyWithin(RIGHT * row + legs, legs, row);
-    for (const [from, to] of [[0, 0], [RIGHT * row, row]])
-      for (let i = 0; i < row; i++)
-        if (Math.abs(data[from + i] - this.seenBones[to + i]) > STILL) {
-          this.seenBones.set(data.subarray(0, row), 0);
-          this.seenBones.set(data.subarray(RIGHT * row, (RIGHT + 1) * row), row);
-          this.moved++;
-          break;
-        }
+    const stray = Math.max(this.stray(data, 0, 0), this.stray(data, RIGHT * row, row));
+    if (stray > STILL) {
+      this.seenBones.set(data.subarray(0, row), 0);
+      this.seenBones.set(data.subarray(RIGHT * row, (RIGHT + 1) * row), row);
+      this.moved += stray;
+    }
     this.bones.needsUpdate = true;
     this.zones.forEach((z, i) => this.centres[i].set(...this.rig.carry(z.bone, z.middle)));
     this.own.uOpen.value = p.blades.map((b) => b.open);
     this.lamps.set([0, 0, ...lamps.jet, ...lamps.eyes, ...lamps.beam, lamps.nav, lamps.nav]);
     this.stirred++;
+  }
+
+  /** How far the part of one side that moved most is from where it was last seen, metres. Beating too fast to be seen, the wings do not count. */
+  private stray(data: Float32Array, now: number, then: number) {
+    let most = 0;
+    this.carried.forEach((ball, b) => {
+      if (!ball || (this.blur.on && b >= WINGS.from && b < WINGS.to)) return;
+      let [far, turned] = [0, 0];
+      for (let k = 0; k < 3; k++) {
+        const i = 12 * b + 4 * k;
+        let d = data[now + i + 3] - this.seenBones[then + i + 3];
+        for (let c = 0; c < 3; c++) {
+          const r = data[now + i + c] - this.seenBones[then + i + c];
+          d += r * ball[c];
+          turned += r * r;
+        }
+        far += d * d;
+      }
+      most = Math.max(most, Math.sqrt(far) + ball[3] * Math.sqrt(turned / 2));
+    });
+    return most;
   }
 
   /** The gas of the jets streams on, metres. */

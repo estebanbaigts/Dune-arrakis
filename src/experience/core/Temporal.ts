@@ -23,13 +23,18 @@ uniform vec3 uUp;
 uniform vec3 uEyeBefore;
 uniform mat4 uBefore;          // world -> previous picture
 uniform mat4 uBody;            // where a point of the craft was in the previous picture; its distances are kept below zero
-uniform float uStirs;          // 1 when parts of the craft move on their own
+uniform float uStirs;          // 0..1: how much the parts of the craft move on their own, seen from here
+uniform vec4 uCraft;           // its heart, seen from the eye, and how far from it the craft reaches; nothing there: 0
 uniform float uRate;           // share of this picture in the new average
 uniform float uSteady;         // 1 when the camera has not moved
 uniform float uExposure;
 varying vec2 vUv;
 ${foldPars}
 float metres(float a) { return -1500.0 * log(max(1.0 - abs(a), 1e-5)); }
+float packed(float m) { return 1.0 - exp(-m / 1500.0); }
+// A part of the craft that slipped between the pixels is written that much farther each time, metres: more than the craft
+// is long. After so many times in a row, it is no longer there.
+const float SLIP = 40.0, SLIPS = 6.0;
 
 // Catmull-Rom in five reads: moving the past does not blur it
 vec4 past(vec2 uv) {
@@ -43,6 +48,47 @@ vec4 past(vec2 uv) {
   vec3 s = (fa * ka + fb * kb + fm * km + fd * kd + fe * ke) / (ka + kb + km + kd + ke);
   // sharp, never brighter or darker than what is there: no fringe against the sun
   return vec4(clamp(s, min(fm, min(min(fa, fb), min(fd, fe))), max(fm, max(max(fa, fb), max(fd, fe)))), texelFetch(uPast, ivec2(p), 0).a);
+}
+
+// how many times in a row it has slipped, from how far it is written
+float slips(float dist) { return max(floor((dist - length(uCraft.xyz)) / SLIP + 0.5), 0.0); }
+
+// where a point seen in this pixel, so far from the eye, was in the previous picture
+vec2 before(vec3 ray, float dist, bool craft, out vec3 there, out bool seen) {
+  there = uEye + ray * dist;
+  if (craft) there = (uBody * vec4(there, 1.0)).xyz;
+  vec4 q = uBefore * vec4(there, 1.0);
+  vec2 was = q.xy / max(q.w, 1e-4) * 0.5 + 0.5;
+  seen = q.w > 0.0 && all(greaterThanEqual(was, vec2(0.0))) && all(lessThanEqual(was, vec2(1.0)));
+  return was;
+}
+
+bool craftAt(vec2 p) { return texelFetch(uPast, clamp(ivec2(p), ivec2(0), ivec2(uPastSize) - 1), 0).a < 0.0; }
+
+// The blades of the wings, a spike: thinner than the pixels drawn, they fall between them in one picture and not in the
+// next. Taken for gone each time, they would break into dots. If the last picture had something thin there, where the craft
+// as a whole comes from, it is still there. How far it is, metres, and how many times it has slipped; 0: nothing thin here
+float thin(vec3 ray, out vec2 was, out float times) {
+  times = 0.0;
+  if (uCraft.w <= 0.0 || length(cross(ray, uCraft.xyz)) > uCraft.w || dot(ray, uCraft.xyz) <= 0.0) return 0.0;
+  float dist = length(uCraft.xyz);
+  vec3 there;
+  bool seen;
+  for (int i = 0; i < 2; i++) {     // about as far as its heart; then as far as it was
+    was = before(ray, dist, true, there, seen);
+    if (!seen) return 0.0;
+    float a = texelFetch(uPast, ivec2(was * uPastSize), 0).a;
+    if (a >= 0.0) return 0.0;
+    dist = metres(a);
+    times = slips(dist);
+    dist -= SLIP * times;
+  }
+  if (times >= SLIPS) return 0.0;
+  // thin: the desert on both sides, some way across. The edge of the hull has it on one side only
+  vec2 p = was * uPastSize, r = vec2(3.0 * uSpread + 0.5, 0.0), q = 0.7071 * r.xx;
+  bool alone = !craftAt(p + r.xy) && !craftAt(p - r.xy) || !craftAt(p + r.yx) && !craftAt(p - r.yx)
+    || !craftAt(p + q) && !craftAt(p - q) || !craftAt(p + vec2(q.x, -q.y)) && !craftAt(p - vec2(q.x, -q.y));
+  return alone ? dist : 0.0;
 }
 
 void main() {
@@ -75,18 +121,30 @@ void main() {
   if (uSteady > 0.5) {
     old = texture2D(uPast, vUv);
     old.rgb = fold(old.rgb);
+    if (old.a < 0.0 && ours == 0.0) here = old.a;
   } else {
+    vec3 ray = normalize(uAhead + uRight * (2.0 * vUv.x - 1.0) + uUp * (2.0 * vUv.y - 1.0)), there;
+    vec2 was;
+    if (here >= 0.0) {
+      float times, dist = thin(ray, was, times);
+      if (dist > 0.0) {
+        rate = max(rate, 0.3 * uStirs);
+        times = ours > 0.0 ? 0.0 : times + 1.0;
+        gl_FragColor = vec4(unfold(clamp(mix(past(was).rgb, now, rate), 0.0, 0.99988)), -packed(dist + SLIP * times));
+        return;
+      }
+    }
     // where was this point of the desert in the previous picture?
     float dist = min(metres(near_), 60000.0);
-    vec3 world = uEye + normalize(uAhead + uRight * (2.0 * vUv.x - 1.0) + uUp * (2.0 * vUv.y - 1.0)) * dist;
-    vec3 there = craft ? (uBody * vec4(world, 1.0)).xyz : world;
-    vec4 q = uBefore * vec4(there, 1.0);
-    vec2 was = q.xy / max(q.w, 1e-4) * 0.5 + 0.5;
-    if (q.w <= 0.0 || any(lessThan(was, vec2(0.0))) || any(greaterThan(was, vec2(1.0)))) { gl_FragColor = vec4(unfold(now), here); return; }
+    bool seen;
+    was = before(ray, dist, craft, there, seen);
+    if (!seen) { gl_FragColor = vec4(unfold(now), here); return; }
     old = past(was);
     // it may have been hidden behind something nearer
     float moved = distance(there, uEyeBefore) - dist;
-    float stored = metres(old.a), a = metres(near_) + moved, b = metres(far_) + moved;
+    float stored = metres(old.a);
+    if (old.a < 0.0 && uCraft.w > 0.0) stored -= SLIP * slips(stored);
+    float a = metres(near_) + moved, b = metres(far_) + moved;
     float lost = max(a * 0.93 - 0.3 - stored, stored - b * 1.07 - 0.3) / max(dist * 0.05, 0.3);
     vec3 margin = (hi - lo) * 0.2 + 0.004;
     old.rgb = clamp(old.rgb, lo - margin, hi + min(margin, 0.5 * (1.0 - hi)));
@@ -97,6 +155,12 @@ void main() {
   float a = mix(abs(old.a), abs(here), max(rate, 1.0 - uSteady));
   gl_FragColor = vec4(unfold(clamp(mix(old.rgb, now, rate), 0.0, 0.99988)), here < 0.0 ? -a : a);
 }`;
+
+/** The craft is never larger than this around its heart; so far away, it is too small to be looked after. Metres. */
+const SPAN = 17;
+const AWAY = 500;
+/** Parts of the craft that move by themselves less than this are not seen to, from one picture to the next; more than that, their past is soon forgotten. Pixels. */
+const STRAY = { none: 0.1, much: 1.2 };
 
 /** Low-discrepancy sequence: where to look inside a pixel, picture after picture. */
 function halton(i: number, base: number) {
@@ -132,6 +196,8 @@ export class Temporal {
   private readonly eyeBefore = new THREE.Vector3();
   private readonly lightBefore = new THREE.Vector4(9, 9, 9, 9);
   private readonly bodyBefore = new THREE.Matrix4();
+  private readonly heart = new THREE.Vector3();
+  private readonly eye = new THREE.Vector3();
   private readonly quad: FullScreenQuad;
   private readonly material: THREE.ShaderMaterial;
   private readonly uniforms = {
@@ -149,6 +215,7 @@ export class Temporal {
     uBefore: { value: this.before },
     uBody: { value: new THREE.Matrix4() },
     uStirs: { value: 0 },
+    uCraft: { value: new THREE.Vector4() },
     uRate: { value: 1 },
     uSteady: { value: 0 },
     uExposure: { value: 1 },
@@ -195,18 +262,20 @@ export class Temporal {
   /**
    * To call once the camera, the light and the craft are set. False: nothing left to learn.
    * `settled`: the shadows are where the sun wants them; `body`: where the craft is;
-   * `stirs`: something of it has changed, a joint or a lamp; `moves`: a joint, so that its
-   * parts are no longer where the craft as a whole takes them.
+   * `stirs`: something of it has changed, a joint or a lamp; `strays`: how far its joints took
+   * its parts from where the craft as a whole takes them, pixels of the finished picture.
    */
-  begin(camera: THREE.PerspectiveCamera, sun: THREE.Vector3, exposure: number, settled: boolean, body: THREE.Matrix4 | null, stirs: boolean, moves: boolean): boolean {
+  begin(camera: THREE.PerspectiveCamera, sun: THREE.Vector3, exposure: number, settled: boolean, body: THREE.Matrix4 | null, stirs: boolean, strays: number): boolean {
     this.now.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const close = (a: THREE.Matrix4, b: THREE.Matrix4) => a.elements.every((v, i) => Math.abs(v - b.elements[i]) <= 1e-7 * Math.max(1, Math.abs(v)));
-    this.uniforms.uStirs.value = moves ? 1 : 0;
+    this.uniforms.uStirs.value = THREE.MathUtils.smoothstep(strays, STRAY.none, STRAY.much);
     this.steady = this.count > 0 && !stirs && close(this.now, this.before) && (!body || close(body, this.bodyBefore));
     if (body) {
       this.uniforms.uBody.value.copy(body).invert().premultiply(this.bodyBefore);
       this.bodyBefore.copy(body);
-    }
+      const heart = this.heart.setFromMatrixPosition(body).sub(this.eye.setFromMatrixPosition(camera.matrixWorld));
+      this.uniforms.uCraft.value.set(heart.x, heart.y, heart.z, heart.length() < AWAY ? SPAN : 0);
+    } else this.uniforms.uCraft.value.w = 0;
     const l = this.lightBefore;
     this.lightMoves = !settled || Math.abs(l.x - sun.x) + Math.abs(l.y - sun.y) + Math.abs(l.z - sun.z) > 1e-6 || Math.abs(l.w - exposure) > 1e-6 * exposure;
     l.set(sun.x, sun.y, sun.z, exposure);

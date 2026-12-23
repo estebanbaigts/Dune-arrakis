@@ -158,7 +158,7 @@ export class Experience {
   hands: ((dt: number) => Wish) | null = null;
   onJourney: ((journey: Journey, dt: number) => void) | null = null;
   private stirred = -1;
-  private moved = -1;
+  private moved = 0;
   private readonly pace = new Pace(1);
   private readonly timer: Timer;
   /** size of a finished pixel in a drawn one: how much finer than itself each picture must be */
@@ -570,9 +570,14 @@ export class Experience {
     const { renderer, camera, temporal } = this;
     const craft = this.craft?.group.visible ? this.craft : null;
     const stirs = craft !== null && craft.stirred !== this.stirred;
-    const moves = craft !== null && craft.moved !== this.moved;
-    if (craft) [this.stirred, this.moved] = [craft.stirred, craft.moved];
-    if (!temporal.begin(camera, sun, exposure, this.desert.shades.settled, craft?.group.matrixWorld ?? null, stirs, moves)) return;
+    let strays = 0;
+    if (craft) {
+      // seen from here, in pixels of the finished picture
+      const away = Math.max(craft.group.position.distanceTo(camera.position) - 8, 4);
+      strays = ((craft.moved - this.moved) * this.canvas.height) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * away);
+      [this.stirred, this.moved] = [craft.stirred, craft.moved];
+    }
+    if (!temporal.begin(camera, sun, exposure, this.desert.shades.settled, craft?.group.matrixWorld ?? null, stirs, strays)) return;
     const { target } = this.post;
     const e = camera.projectionMatrix.elements;
     const [x, y] = [e[8], e[9]];
