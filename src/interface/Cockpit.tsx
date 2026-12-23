@@ -32,6 +32,8 @@ interface Line {
 const LEARNT = 2;
 /** below this height, metres, a craft that falls is told again what holds it up */
 const LOW = 45;
+/** above this one, there is room for a dive */
+const HIGH = 90;
 
 /** What the visitor can do now. */
 function lines(r: Report, touch: boolean, words: Words): Line[] {
@@ -51,6 +53,7 @@ function lines(r: Report, touch: boolean, words: Words): Line[] {
     if (!r.gliding && r.height < 22 && r.speed < 62) return [{ key: 'C', text: touch ? words.tapDown : words.land }];
     const say: Line[] = [];
     if (r.gliding && (r.fires < LEARNT || (!r.jets && r.height < LOW))) say.push({ key: words.space, text: r.jets ? words.douse : words.ignite, tap: 'jets' });
+    if (r.gliding && r.dives < LEARNT && r.height > HIGH) say.push({ text: words.dive });
     if (r.asks < LEARNT) say.push({ key: words.shift, text: r.gliding ? words.flap : words.glide, tap: 'swap' });
     return say;
   }

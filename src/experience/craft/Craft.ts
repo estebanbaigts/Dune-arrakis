@@ -5,7 +5,7 @@ import { SunMap } from '../lighting/SunMap';
 import {
   castFragment, castVertex, craftVertex, glassShineFragment, glassTintFragment, hullFragment, leafFragment, plumeShineFragment, plumeTintFragment,
 } from '../shaders/craft.glsl';
-import { BONES, LEGS_AT, Rig, type Pose, type RigFile } from './Rig';
+import { BONES, Rig, type Pose, type RigFile } from './Rig';
 import { Wings } from './Gait';
 import { Power } from './Power';
 import { Startup, type Lamps } from './Startup';
@@ -293,10 +293,9 @@ export class Craft {
   /** The joints and the lamps. To call whenever they change. */
   pose(p: Pose, lamps: Lamps) {
     const data = this.bones.image.data as Float32Array;
-    const [row, legs] = [12 * BONES, 12 * LEGS_AT];
-    this.rig.beat(p.right ?? p.blades, data, RIGHT * row);
+    const row = 12 * BONES;
+    this.rig.other(p, data, RIGHT * row);
     this.rig.pose(p, data);
-    data.copyWithin(RIGHT * row + legs, legs, row);
     const stray = Math.max(this.stray(data, 0, 0), this.stray(data, RIGHT * row, row));
     if (stray > STILL) {
       this.seenBones.set(data.subarray(0, row), 0);

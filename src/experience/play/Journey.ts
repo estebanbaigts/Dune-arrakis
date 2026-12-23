@@ -57,6 +57,8 @@ export interface Report {
   /** its jets burn; how many times the visitor lit them */
   jets: boolean;
   fires: number;
+  /** how many dives so far */
+  dives: number;
   /** seconds of the start-up score */
   score: number;
 }
@@ -89,7 +91,7 @@ export class Journey {
   mode: Mode = 'arriving';
   readonly walker: Walker;
   readonly flight: Flight;
-  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, near: false, away: 0, bearing: 0, landed: true, landing: false, gliding: false, pending: false, asks: 0, jets: false, fires: 0, score: 0 };
+  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, near: false, away: 0, bearing: 0, landed: true, landing: false, gliding: false, pending: false, asks: 0, jets: false, fires: 0, dives: 0, score: 0 };
   /** direction of the gaze: azimuth, 0 the north, a quarter turn the east; height; radians */
   azimuth = 0;
   pitch = 0;
@@ -283,6 +285,7 @@ export class Journey {
     r.asks = flight.asks;
     r.jets = flight.power.jets;
     r.fires = flight.fires;
+    r.dives = flight.dives;
     r.score = flight.clock;
   }
 

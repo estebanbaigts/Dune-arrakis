@@ -3,6 +3,8 @@
 // left, y up, z forward, metres, origin at its centre of gravity. Everything is
 // computed as a left side: the right one is a mirror image, made while drawing.
 
+import type { Step } from './Reach';
+
 type Vec = readonly [number, number, number];
 
 export const PAIRS = ['fore', 'mid', 'hind'] as const;
@@ -72,6 +74,8 @@ export interface Pose {
   right?: Blades;
   /** 0 standing .. 1 folded, pair after pair */
   legs: [number, number, number];
+  /** what each leg adds to stand where it is, the left ones then the right ones; none: as they were modelled */
+  steps?: readonly Step[];
   /** degrees over the whole tail */
   tailPitch: number;
   tailYaw: number;
@@ -81,7 +85,7 @@ const DEG = Math.PI / 180;
 const WINGS_AT = 9;
 const WING_BONES = 8;
 export const LEGS_AT = 33;
-const LEG_BONES = 10;
+export const LEG_BONES = 10;
 /** Bones of the hull, the tail and the left side. */
 export const BONES = 63;
 
@@ -114,6 +118,7 @@ const X: Vec = [1, 0, 0];
 const Y: Vec = [0, 0, -1];
 const Z: Vec = [0, 1, 0];
 const NONE: Vec = [0, 0, 0];
+const LEVEL: Step = { hip: 0, thigh: 0, shin: 0, foot: 0 };
 
 export class Rig {
   readonly parents: number[];
@@ -189,19 +194,19 @@ export class Rig {
   }
 
   /** The shin slides in first, the hip turns while the shin closes into the thigh, the toes shut over it last. */
-  private leg(at: number, l: Leg, p: number) {
+  private leg(at: number, l: Leg, p: number, s = LEVEL) {
     const { close, tuck } = this.file;
     const g = (i: number) => l.angles[i] - l.angles[i - 1];
     const [hip, lift, lift0, lift1] = l.fold;
     const hang = 0.5 * (ease(p, 0.02, 0.22) - ease(p, 0.3, 0.62)); // off the ground the foot droops for a moment
     const k = l.pin;
-    const tibia = (-close - g(1)) * ease(p, 0.2, 0.92);
+    const tibia = (-close - g(1)) * ease(p, 0.2, 0.92) + s.shin;
     const slide = (l.folded - l.lengths[1]) * ease(p, 0, 0.48);
-    this.set(at, turn(l.turret, hip * ease(p, 0.12, 0.86)));
-    this.set(at + 1, turn(k, lift * ease(p, lift0, lift1)));
+    this.set(at, turn(l.turret, hip * ease(p, 0.12, 0.86) + s.hip));
+    this.set(at + 1, turn(k, lift * ease(p, lift0, lift1) + s.thigh));
     this.set(at + 2, turn(k, tibia));
     this.set(at + 3, turn(k, 0), [l.along[0] * slide, l.along[1] * slide, l.along[2] * slide]);
-    this.set(at + 4, turn(k, (tuck[0] - g(2)) * ease(p, 0.34, 0.97) - 34 * hang));
+    this.set(at + 4, turn(k, (tuck[0] - g(2)) * ease(p, 0.34, 0.97) - 34 * hang + s.foot));
     this.set(at + 5, turn(k, (tuck[1] - g(3)) * ease(p, 0.1, 0.62) - 22 * hang));
     this.set(at + 6, turn(k, (tuck[2] - g(4)) * ease(p, 0.1, 0.62) - 16 * hang));
     this.set(at + 7, turn(k, -14 * ease(p, 0.6, 0.97) - 20 * hang));
@@ -235,8 +240,19 @@ export class Rig {
     this.set(1, still);
     for (let i = 0; i < 7; i++) this.set(2 + i, after(turn(Z, p.tailYaw / 7), turn(X, p.tailPitch / 7)));
     p.blades.forEach((b, i) => this.wing(WINGS_AT + WING_BONES * i, b));
-    PAIRS.forEach((l, i) => this.leg(LEGS_AT + LEG_BONES * i, this.file.legs[l], p.legs[i]));
+    this.stand(p.legs, p.steps);
     this.write(out, at, 0, BONES);
+  }
+
+  private stand(legs: Pose['legs'], steps?: readonly Step[]) {
+    PAIRS.forEach((l, i) => this.leg(LEGS_AT + LEG_BONES * i, this.file.legs[l], legs[i], steps?.[i]));
+  }
+
+  /** The other side, which has wings and legs of its own: everything but the hull and the tail. */
+  other(p: Pose, out: Float32Array, at: number) {
+    this.beat(p.right ?? p.blades, out, at);
+    this.stand(p.legs, p.steps?.slice(PAIRS.length));
+    this.write(out, at, LEGS_AT, BONES);
   }
 
   /** The wings alone, at another moment of the same picture. */

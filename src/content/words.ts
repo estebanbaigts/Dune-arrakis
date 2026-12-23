@@ -49,6 +49,8 @@ export interface Words {
   /** wings locked: what the key that climbs does then */
   ignite: string;
   douse: string;
+  /** wings locked: what the gaze does then */
+  dive: string;
   run: string;
   pause: string;
   paused: string;
@@ -105,6 +107,7 @@ export const WORDS: Record<Lang, Words> = {
     gathering: 'Gathering speed',
     ignite: 'Light the jets',
     douse: 'Put out the jets',
+    dive: 'Look down to dive, up to glide again',
     run: 'Run',
     pause: 'Pause',
     paused: 'Paused',
@@ -122,7 +125,7 @@ export const WORDS: Record<Lang, Words> = {
     },
     controls: (keys) => [
       [keys, 'Walk, fly'],
-      ['Mouse', 'Look, steer'],
+      ['Mouse', 'Look, steer; in a glide, down to dive, up to glide again'],
       ['Shift', 'Run, glide, back to the wings'],
       ['Space', 'Take off, climb; in a glide, light or put out the jets'],
       ['C', 'Land where you are'],
@@ -132,7 +135,7 @@ export const WORDS: Record<Lang, Words> = {
     ],
     controlsTouch: [
       ['Left thumb', 'Walk, fly'],
-      ['Right thumb', 'Look, steer'],
+      ['Right thumb', 'Look, steer; in a glide, down to dive'],
       ['Arrows', 'Climb, land'],
       ['Double arrow', 'Run, glide, back to the wings'],
       ['Flame', 'In a glide, light or put out the jets'],
@@ -175,6 +178,7 @@ export const WORDS: Record<Lang, Words> = {
     gathering: 'Prise de vitesse',
     ignite: 'Allumer les réacteurs',
     douse: 'Éteindre les réacteurs',
+    dive: 'Regarder en bas pour plonger, en haut pour planer',
     run: 'Courir',
     pause: 'Pause',
     paused: 'En pause',
@@ -192,7 +196,7 @@ export const WORDS: Record<Lang, Words> = {
     },
     controls: (keys) => [
       [keys, 'Marcher, voler'],
-      ['Souris', 'Regarder, diriger'],
+      ['Souris', 'Regarder, diriger ; en plané, vers le bas pour plonger, vers le haut pour planer'],
       ['Maj', 'Courir, planer, reprendre les ailes'],
       ['Espace', 'Décoller, monter ; en plané, allumer ou éteindre les réacteurs'],
       ['C', 'Se poser là où l’on est'],
@@ -202,7 +206,7 @@ export const WORDS: Record<Lang, Words> = {
     ],
     controlsTouch: [
       ['Pouce gauche', 'Marcher, voler'],
-      ['Pouce droit', 'Regarder, diriger'],
+      ['Pouce droit', 'Regarder, diriger ; en plané, vers le bas pour plonger'],
       ['Flèches', 'Monter, se poser'],
       ['Double flèche', 'Courir, planer, reprendre les ailes'],
       ['Flamme', 'En plané, allumer ou éteindre les réacteurs'],

@@ -274,13 +274,25 @@ async function visit(phone) {
   say(wings.lit === 0 && wings.beats > 5 && !wings.gliding && !wings.jets, `on its wings, no flame (${wings.beats.toFixed(0)} beats a second)`);
   const thumb = (label) => page.locator('.thumbs').getByLabel(label).tap();   // a tip may say the same words
   // high enough for all that follows, however long this machine takes between two pictures
-  await page.evaluate(() => { window.__ARRAKIS__.journey.flight.position.y += 260; });
+  await page.evaluate(() => { window.__ARRAKIS__.journey.flight.position.y += 420; });
   if (phone) await thumb('Bloquer les ailes et planer');
   else await page.keyboard.press('ShiftLeft');
   await until(() => { const { flight } = window.__ARRAKIS__.journey; return flight.gliding && flight.beating === 0 && flight.power.since > 1.5 && flight.up < -4; });
   const glide = await power();
   await shot('glide');
   say(glide.gliding && !glide.jets && glide.beats === 0 && glide.lit === 0 && glide.up < -4, `glides and falls: wings locked, not a flame (${glide.beats.toFixed(0)} beats, ${glide.up.toFixed(1)} m/s)`);
+  // one looks down: the wings lie back along the hull; one looks up: they open, and it glides
+  const wingsAre = () => page.evaluate(() => { const { flight, report } = window.__ARRAKIS__.journey; return { spread: flight.power.spread, steep: Math.atan2(flight.up, flight.ahead) * 57.3, speed: report.speed, gliding: report.gliding }; });
+  await page.evaluate(() => { window.__ARRAKIS__.journey.pitch = -0.9; });
+  await until(() => { const { flight } = window.__ARRAKIS__.journey; return flight.power.spread === 0 && Math.atan2(flight.up, flight.ahead) < -0.6; });
+  const dive = await wingsAre();
+  await shot('dive');
+  say(dive.gliding && dive.spread === 0 && dive.steep < -34, `looks down: it dives, wings against the hull (${dive.steep.toFixed(0)}°, ${dive.speed.toFixed(0)} km/h)`);
+  await page.evaluate(() => { window.__ARRAKIS__.journey.pitch = 0.2; });
+  await until(() => { const { flight } = window.__ARRAKIS__.journey; return flight.power.spread === 1 && Math.atan2(flight.up, flight.ahead) > -0.1; });
+  const rise = await wingsAre();
+  say(rise.gliding && rise.spread === 1 && rise.steep > -6, `looks up: the wings open and it glides again (${rise.steep.toFixed(0)}°, ${rise.speed.toFixed(0)} km/h)`);
+  await page.evaluate(() => { window.__ARRAKIS__.journey.pitch = 0; });
   if (phone) await thumb('Allumer les réacteurs');
   else await page.keyboard.press('Space');
   await until(() => Math.min(...window.__ARRAKIS__.journey.flight.power.flame) > 0.3);
@@ -339,6 +351,23 @@ async function visit(phone) {
   const [at, took] = [await read(), (await clock()) - asked];
   const aside = Math.hypot(at.craft[0] - above.craft[0], at.craft[2] - above.craft[2]);
   say(landed && slope > 20 && at.over > 2 && at.over < 3.6 && aside < 15 && took < 12, `one touch and it lands where it is, on a slope of ${slope.toFixed(0)}° (${took.toFixed(1)} s from ${above.over.toFixed(0)} m, ${aside.toFixed(0)} m aside, ${at.over.toFixed(2)} m from its heart to the sand)`);
+  // the legs, from the very numbers the graphics card reads: the sole of each foot against the sand under it, once the hull has settled
+  await until(() => window.__ARRAKIS__.journey.flight.stance.standing === 6);
+  await page.waitForTimeout(500);
+  const soles = await page.evaluate(() => {
+    const { craft, desert: { land }, journey: { flight } } = window.__ARRAKIS__;
+    const [data, file, v] = [craft.bones.image.data, craft.rig.file, flight.position.clone()];
+    const right = data.length - 12 * craft.rig.parents.length;
+    return [0, right].flatMap((from) => ['fore', 'mid', 'hind'].map((name, i) => {
+      const [x, , z] = file.legs[name].joints[4];
+      const o = from + 12 * (33 + 10 * i + 6); // the bone at the ball of the foot
+      v.fromArray([0, 4, 8].map((k) => data[o + k] * x + data[o + k + 1] * file.ground + data[o + k + 2] * z + data[o + k + 3]));
+      if (from) v.x = -v.x;
+      v.applyQuaternion(craft.group.quaternion).add(craft.group.position);
+      return v.y - land.height(v.x, v.z);
+    }));
+  });
+  say(soles.every((h) => h > -0.12 && h < 0.03), `each of its six feet stands on its own ground (soles ${soles.map((h) => Math.round(100 * h)).join(', ')} cm from the sand)`);
   await page.waitForTimeout(500);
   if (phone) await push('Sortir');
   else await page.keyboard.press('KeyE');

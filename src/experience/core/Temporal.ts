@@ -148,7 +148,9 @@ void main() {
     float lost = max(a * 0.93 - 0.3 - stored, stored - b * 1.07 - 0.3) / max(dist * 0.05, 0.3);
     vec3 margin = (hi - lo) * 0.2 + 0.004;
     old.rgb = clamp(old.rgb, lo - margin, hi + min(margin, 0.5 * (1.0 - hi)));
-    if (old.a < 0.0 ? ours == 0.0 : ours == 9.0) lost = 1.0;    // what was the craft is now desert, or the other way round
+    // what was the craft is now desert, or the other way round. A wing that sweeps by is full of small holes: they must not
+    // keep the sky that was there
+    if (old.a < 0.0 ? ours == 0.0 : ours >= (uStirs > 0.9 ? 7.0 : 9.0)) lost = 1.0;
     rate = max(rate, clamp(lost, 0.0, 1.0));
     if (craft) rate = max(rate, 0.3 * uStirs);
   }

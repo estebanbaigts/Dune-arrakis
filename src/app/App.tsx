@@ -264,6 +264,7 @@ export function App() {
     flight.onGear = (folded) => voice?.legs(folded);
     flight.onTouch = () => heard?.land();
     power.onLock = (locked) => voice?.lock(locked);
+    power.onSweep = (swept) => voice?.sweep(swept);
     power.onIgnite = () => voice?.ignite();
     power.onDouse = () => voice?.douse(0.12);
     voice?.hear(true);

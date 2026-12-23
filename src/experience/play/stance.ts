@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import type { Rig } from '../craft/Rig';
 import type { Land } from '../world/Land';
 
-/** The claws are this deep in the sand, metres. */
-const SUNK = 0.045;
+/** The soles are this deep in the sand, metres. */
+export const SUNK = 0.045;
 const UP = new THREE.Vector3(0, 1, 0);
 
-/** What of the feet touches the ground: ankle, sole and claws of the six legs, axes of the craft. */
+/** Where the six feet touch the ground, under their ankle, their ball and their claws: axes of the craft. */
 export function soles(rig: Rig) {
-  return Object.values(rig.file.legs).flatMap((l) => l.joints.slice(3, 6).flatMap(([x, y, z]) => [new THREE.Vector3(x, y, z), new THREE.Vector3(-x, y, z)]));
+  return Object.values(rig.file.legs).flatMap((l) => l.joints.slice(3, 6).flatMap(([x, , z]) => [new THREE.Vector3(x, rig.file.ground, z), new THREE.Vector3(-x, rig.file.ground, z)]));
 }
 
 /**

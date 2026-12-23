@@ -141,6 +141,11 @@ export class Voice {
     this.once(locked ? 'lock' : 'free', this.craft, locked ? 0.8 : 0.9);
   }
 
+  /** A dive: the wings go back along the hull; one comes up again: they slam open. */
+  sweep(swept: boolean) {
+    this.once(swept ? 'free' : 'lock', this.craft, swept ? 0.7 : 1);
+  }
+
   ignite() {
     this.douse(0.05);
     this.spark = this.once('ignite', this.craft, 0.95);
@@ -188,7 +193,7 @@ export class Voice {
     const burning = power.jets ? clamp((power.burning - 0.8) / 1.6) : 0;
     this.aim('roar', burning * (0.95 + 1.0 * thrust), 0.86 + 0.24 * thrust);
     // the rush of the air belongs to high speed, and to the silence of a glide
-    this.aim('air', Math.max(0.95 * clamp(speed / 105) ** 2.4, 0.6 * still * clamp(speed / 60) ** 1.5), 0.8 + 0.42 * clamp(speed / 118));
+    this.aim('air', Math.max(0.95 * clamp(speed / 105) ** 2.4, (0.6 + 0.4 * (1 - power.spread)) * still * clamp(speed / 60) ** 1.5), 0.8 + 0.42 * clamp(speed / 118));
     if (f.engines === 'dozing' && this.clock > 4.9 && t <= 4.9) this.once('fold', this.craft, 0.9, 1.15);
     this.clock = t;
 

@@ -31,12 +31,14 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 
 - **Sur les ailes** : démarrage, décollage, vol, atterrissage. Réacteurs éteints et muets.
 - **Plané** : Maj (ou le bouton à double flèche) bloque les ailes, ouvertes sur les côtés, réacteurs éteints : l'appareil plane et tombe. Espace (ou le bouton flamme) allume les réacteurs, un nouvel appui les éteint. Maj, plus assez de vitesse près du sable ou un atterrissage : retour aux ailes.
-- **Atterrissage** : un appui sur C (ou la flèche du bas) et il se pose seul là où il est, même sur une pente (`descend()`).
+- **Piqué** : en plané, regarder vers le bas replie les ailes contre la coque et il plonge ; regarder vers le haut les rouvre et il plane (`dive()`). Près du sable, elles s'ouvrent seules.
+- **Atterrissage** : un appui sur C (ou la flèche du bas) et il se pose seul là où il est, même sur une pente (`descend()`). Chaque pied trouve son sol.
 
 | Fichier | Rôle |
 |---|---|
-| `src/experience/craft/Power.ts` (nouveau) | ailes bloquées ou non (`locked`), réacteurs allumés ou non (`jets`), seconde par seconde ; flammes |
-| `src/experience/play/Flight.ts` | `choose()` décide du mode, `flap()` vole sur les ailes, `glide()` plane, `descend()` se pose, `fly()` applique |
+| `src/experience/craft/Power.ts` (nouveau) | ailes bloquées ou non (`locked`), collées à la coque ou non (`swept`), réacteurs allumés ou non (`jets`), seconde par seconde ; flammes |
+| `src/experience/play/Flight.ts` | `choose()` décide du mode, `flap()` vole sur les ailes, `glide()` plane, `dive()` plonge, `descend()` se pose, `fly()` applique ; la coque sur un ressort (`settleDown()`) |
+| `src/experience/play/Legs.ts`, `craft/Reach.ts` (nouveaux) | les six pattes : où chaque pied se plante, comment la patte se plie pour l'atteindre |
 | `src/experience/play/Controls.ts`, `Journey.ts` | touches et boutons (`Wish`), caméra, `Report` lu par l'interface et le son |
 | `src/audio/Voice.ts` | sons ; nouveaux : `lock`, `free`, `ignite` |
 | `src/interface/Cockpit.tsx`, `src/content/words.ts` | phrases et boutons, français et anglais |
@@ -46,15 +48,14 @@ Tests passés sur cette version : jeu (ordinateur, téléphone, mouvement rédui
 
 ### À valider par le propriétaire
 
-- **Nouveau désert dans le site** (dunes, arène du ver, épice au sol, crédits des relevés) : intégré et testé.
+- **Piqué, ailes collées au vaisseau** et **pattes avec une physique** (chaque pied trouve son sol, la coque suit la pente) : faits et testés.
 
 ### Ensuite, une chose à la fois
 
-Le vol est validé en entier : ailes, plané, réacteurs, atterrissage.
+Le reste du vol est validé (ailes, plané, réacteurs, atterrissage), le nouveau désert aussi. La collision du vaisseau est mise de côté par lui : « on verra plus tard ».
 
-1. Pattes avec une physique : chaque pied trouve son sol, la coque suit la pente. Le côté droit a déjà sa propre ligne d'os (`RIGHT` dans `Craft.ts`).
-2. Vue libre (regarder autour sans tourner le vaisseau), vaisseau qu'on peut rappeler, dunes qu'on remonte à pied.
-3. Système de bruit (pas, vaisseau) qui attire le ver, puis le ver lui-même, qu'on pourra chevaucher. « Le percé » : sans doute sa percée hors du sable, à confirmer avec lui.
+1. Vue libre (regarder autour sans tourner le vaisseau), vaisseau qu'on peut rappeler, dunes qu'on remonte à pied.
+2. Système de bruit (pas, vaisseau) qui attire le ver, puis le ver lui-même, qu'on pourra chevaucher. « Le percé » : sans doute sa percée hors du sable, à confirmer avec lui.
 
 ### Ce que le propriétaire a demandé, toujours valable
 
