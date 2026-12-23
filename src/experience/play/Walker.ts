@@ -65,7 +65,7 @@ export class Walker {
       const k = up > 0 ? 1 / (1 + 3.2 * up * up + 1.1 * up) : 1 + 0.25 * Math.min(-up, 0.6);
       vx *= k;
       vz *= k;
-      const slide = 2.6 * THREE.MathUtils.smoothstep(steep, 0.5, 0.68); // the slip face: sand that runs under the feet
+      const slide = 1.2 * THREE.MathUtils.smoothstep(steep, 0.5, 0.68); // the slip face: sand that runs under the feet
       vx += (n.x / Math.hypot(n.x, n.z)) * slide;
       vz += (n.z / Math.hypot(n.x, n.z)) * slide;
     }

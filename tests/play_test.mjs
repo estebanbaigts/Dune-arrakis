@@ -300,36 +300,45 @@ async function visit(phone) {
   const again = await power();
   say(!again.gliding && !again.jets && again.beats > 5 && again.lit < 0.02, `back on its wings, the jets cold (${again.beats.toFixed(0)} beats, flame ${again.lit.toFixed(2)})`);
 
-  // back above the flat it left from, at the height one lands from: elsewhere it may look for flatter sand for a long time
-  await page.evaluate(([x, , z]) => window.__ARRAKIS__.journey.flight.position.set(x, window.__ARRAKIS__.desert.land.height(x, z) + 60, z), pass.craft);
+  // above the steepest sand around, away from the stones: it lands where one asks, not where it is flat
+  const slope = await page.evaluate(([x, , z]) => {
+    const { desert: { land }, journey: { flight, solids } } = window.__ARRAKIS__;
+    const [p, n] = [flight.position.clone(), flight.position.clone()];
+    let best = { up: 1 };
+    for (let i = 0; i < 4000; i++) {
+      const [px, pz] = [x - 400 + 13 * (i % 63), z - 400 + 13 * Math.floor(i / 63)];
+      const up = land.normal(px, pz, n, 5).y;
+      if (up < best.up && solids.distance(p.set(px, land.height(px, pz) + 20, pz)) > 60) best = { up, x: px, z: pz };
+    }
+    flight.position.set(best.x, land.height(best.x, best.z) + 40, best.z);
+    flight.ahead = flight.side = 0;
+    return Math.acos(best.up) * 57.3;
+  }, pass.craft);
 
   // every shader of the visit has been used by now. The chips of Apple read sixteen pictures at most in one stage; this machine reads more, and would say nothing
   const read_ = await page.evaluate(pictures);
   say(read_.most <= 16, `no shader reads more than the 16 pictures an Apple chip allows (at most ${read_.most}, ${read_.programs} shaders)`);
 
-  // ---- and down again
-  if (phone) {
-    const down = await button('Descendre').boundingBox();
-    await touch('touchStart', [[down.x + down.width / 2, down.y + down.height / 2, 3]]);
-  } else await page.keyboard.down('KeyC');
-  // it may first glide to flatter sand: thirty seconds of flight, however long this machine takes to draw them
-  // (it comes back from a glide, high and fast: this machine draws one picture for four steps of the flight)
+  // ---- and down again: one touch, and it does the rest
+  const above = await read();
+  const clock = () => page.evaluate(() => window.__ARRAKIS__.journey.flight.clock);
+  const asked = await clock();
+  // this machine draws one picture for four steps of the flight, or it would take minutes
   await page.evaluate(() => {
-    const x = window.__ARRAKIS__;
-    x.until = x.journey.flight.clock + 30;
-    const { step } = x.journey;
-    x.journey.step = function (dt, wish, ...rest) {
-      for (let i = 0; i < 4 && (i === 0 || this.mode === 'flying'); i++) step.call(this, dt, i ? { ...wish, turn: 0, tilt: 0, act: false, swap: false, jets: false } : wish, ...rest);
+    const { journey } = window.__ARRAKIS__;
+    const { step } = journey;
+    journey.step = function (dt, wish, ...rest) {
+      for (let i = 0; i < 4 && (i === 0 || this.mode === 'flying'); i++) step.call(this, dt, i ? { ...wish, turn: 0, tilt: 0, act: false, swap: false, jets: false, land: false } : wish, ...rest);
     };
   });
-  await page.waitForFunction(() => window.__ARRAKIS__.journey.mode === 'ready' || window.__ARRAKIS__.journey.flight.clock > window.__ARRAKIS__.until, null, { timeout: 120000 });
-  const landed = (await read()).mode === 'ready';
+  if (phone) await thumb('Se poser');
+  else await page.keyboard.press('KeyC');
+  const landed = await mode('ready', 120000);
   await page.evaluate(() => { delete window.__ARRAKIS__.journey.step; });
   const since = Date.now();
-  if (phone) await touch('touchEnd');
-  else await page.keyboard.up('KeyC');
-  const at = await read();
-  say(landed && at.over > 2.3 && at.over < 3.4, `lands on its legs (${at.over.toFixed(2)} m from its heart to the sand)`);
+  const [at, took] = [await read(), (await clock()) - asked];
+  const aside = Math.hypot(at.craft[0] - above.craft[0], at.craft[2] - above.craft[2]);
+  say(landed && slope > 20 && at.over > 2 && at.over < 3.6 && aside < 15 && took < 12, `one touch and it lands where it is, on a slope of ${slope.toFixed(0)}° (${took.toFixed(1)} s from ${above.over.toFixed(0)} m, ${aside.toFixed(0)} m aside, ${at.over.toFixed(2)} m from its heart to the sand)`);
   await page.waitForTimeout(500);
   if (phone) await push('Sortir');
   else await page.keyboard.press('KeyE');

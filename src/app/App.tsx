@@ -260,7 +260,7 @@ export function App() {
     const { power } = flight;
     journey.onMode = (mode) => mode === 'arriving' && !calm() && heard?.travel(travel.time);
     walker.onStep = (strength) => voice?.step(strength);
-    flight.onGear = () => voice?.legs();
+    flight.onGear = (folded) => voice?.legs(folded);
     flight.onTouch = () => heard?.land();
     power.onLock = (locked) => voice?.lock(locked);
     power.onIgnite = () => voice?.ignite();

@@ -48,8 +48,8 @@ export interface Report {
   bearing: number;
   /** may one step out now? */
   landed: boolean;
-  /** the sand here is too steep to land on */
-  steep: boolean;
+  /** on its way down to the sand, by itself */
+  landing: boolean;
   /** wings locked; asked to lock them, and not yet able to; how many times the visitor changed by hand */
   gliding: boolean;
   pending: boolean;
@@ -89,7 +89,7 @@ export class Journey {
   mode: Mode = 'arriving';
   readonly walker: Walker;
   readonly flight: Flight;
-  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, near: false, away: 0, bearing: 0, landed: true, steep: false, gliding: false, pending: false, asks: 0, jets: false, fires: 0, score: 0 };
+  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, near: false, away: 0, bearing: 0, landed: true, landing: false, gliding: false, pending: false, asks: 0, jets: false, fires: 0, score: 0 };
   /** direction of the gaze: azimuth, 0 the north, a quarter turn the east; height; radians */
   azimuth = 0;
   pitch = 0;
@@ -277,7 +277,7 @@ export class Journey {
     r.speed = (aboard ? flight.speed : walker.pace) * 3.6;
     r.height = Math.max(0, flight.height - 2.7);
     r.landed = flight.grounded;
-    r.steep = flight.steep < 1.2;
+    r.landing = flight.landing;
     r.gliding = flight.gliding;
     r.pending = flight.pending;
     r.asks = flight.asks;

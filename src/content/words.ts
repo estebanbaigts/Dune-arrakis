@@ -34,8 +34,7 @@ export interface Words {
   takeOff: string;
   holdUp: string;
   land: string;
-  holdDown: string;
-  steep: string;
+  tapDown: string;
   up: string;
   down: string;
   /** the key that locks the wings or lets them beat, and what it does; waiting for the speed it takes */
@@ -89,11 +88,10 @@ export const WORDS: Record<Lang, Words> = {
     space: 'Space',
     takeOff: 'Take off',
     holdUp: 'Hold the up arrow to take off',
-    land: 'Go down to land',
-    holdDown: 'Hold the down arrow to land',
-    steep: 'Too steep to land here',
+    land: 'Land here',
+    tapDown: 'Touch the down arrow to land',
     up: 'Climb',
-    down: 'Go down',
+    down: 'Land',
     shift: 'Shift',
     glide: 'Lock the wings and glide',
     flap: 'Back to the wings',
@@ -109,7 +107,7 @@ export const WORDS: Record<Lang, Words> = {
     drawn: (wide, tall, share) => `${wide} × ${tall} at ${share}%`,
     teach: (keys) => ({
       walk: `${keys} to walk, the mouse to look around, Shift to run`,
-      fly: `${keys} to fly, the mouse to steer, Space to climb, C to go down, Shift to glide`,
+      fly: `${keys} to fly, the mouse to steer, Space to climb, C to land, Shift to glide`,
     }),
     teachTouch: {
       walk: 'Left thumb to walk, right thumb to look around',
@@ -120,7 +118,7 @@ export const WORDS: Record<Lang, Words> = {
       ['Mouse', 'Look, steer'],
       ['Shift', 'Run, glide, back to the wings'],
       ['Space', 'Take off, climb; in a glide, light or put out the jets'],
-      ['C', 'Go down, land'],
+      ['C', 'Land where you are'],
       ['E', 'Step aboard, step out'],
       ['Wheel', 'Closer, farther'],
       ['Esc', 'Pause'],
@@ -157,11 +155,10 @@ export const WORDS: Record<Lang, Words> = {
     space: 'Espace',
     takeOff: 'Décoller',
     holdUp: 'Maintenir la flèche du haut pour décoller',
-    land: 'Descendre pour se poser',
-    holdDown: 'Maintenir la flèche du bas pour se poser',
-    steep: 'Trop en pente pour se poser ici',
+    land: 'Se poser ici',
+    tapDown: 'Toucher la flèche du bas pour se poser',
     up: 'Monter',
-    down: 'Descendre',
+    down: 'Se poser',
     shift: 'Maj',
     glide: 'Bloquer les ailes et planer',
     flap: 'Reprendre les ailes',
@@ -177,7 +174,7 @@ export const WORDS: Record<Lang, Words> = {
     drawn: (wide, tall, share) => `${wide} × ${tall} à ${share} %`,
     teach: (keys) => ({
       walk: `${keys} pour marcher, la souris pour regarder, Maj pour courir`,
-      fly: `${keys} pour voler, la souris pour diriger, Espace pour monter, C pour descendre, Maj pour planer`,
+      fly: `${keys} pour voler, la souris pour diriger, Espace pour monter, C pour se poser, Maj pour planer`,
     }),
     teachTouch: {
       walk: 'Pouce gauche pour marcher, pouce droit pour regarder',
@@ -188,7 +185,7 @@ export const WORDS: Record<Lang, Words> = {
       ['Souris', 'Regarder, diriger'],
       ['Maj', 'Courir, planer, reprendre les ailes'],
       ['Espace', 'Décoller, monter ; en plané, allumer ou éteindre les réacteurs'],
-      ['C', 'Descendre, se poser'],
+      ['C', 'Se poser là où l’on est'],
       ['E', 'Monter à bord, sortir'],
       ['Molette', 'Plus près, plus loin'],
       ['Échap', 'Pause'],

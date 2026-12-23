@@ -10,7 +10,7 @@ import { soles, stand } from './stance';
 
 const G = 9.81;
 /** on its wings, metres per second */
-const SPEED = { ahead: 46, back: 13, side: 15, up: 13, down: 11 };
+const SPEED = { ahead: 46, back: 13, side: 15, up: 13 };
 /** radians per second: the craft turns towards the gaze, less sharply when it is fast */
 const TURN = { slow: 1.25, fast: 0.86 };
 /**
@@ -37,8 +37,8 @@ const FREE = { air: 0.0014, least: -0.9, from: 26, to: 62 };
 const BANK = { lean: 1.08, over: 2.1, turn: 0.9, load: 55 };
 /** how firmly the hull takes the attitude it is asked, on its wings and with locked ones, per second */
 const FIRM = { wings: 3.8, locked: 6.5 };
-/** the path it can take with locked wings, radians: how steep down, up; what the key that goes down adds to the gaze */
-const PATH = { down: -1.05, up: 0.8, key: 0.42 };
+/** the path it can take with locked wings, radians: how steep down, up */
+const PATH = { down: -1.05, up: 0.8 };
 /**
  * When the wings may lock: speed and height for jets that will be lit at once; without them, height at full speed, and
  * what it takes more for each (m/s)² that is missing: it must find its speed by falling.
@@ -55,13 +55,18 @@ const LOW = 4.6;
 const TIPS = { out: 12.5, over: 1.5 };
 /** room between its heart and a stone: the hull, and most of the wings */
 const BODY = 6.2;
-/** the steepest sand it can stand on: how upright the ground faces */
-const FLAT = Math.cos(THREE.MathUtils.degToRad(19));
-/** the sand it looks for when it goes down, and how far around it looks, metres */
-const LEVEL = Math.cos(THREE.MathUtils.degToRad(12));
-const AROUND = [0, 6, 12, 20, 30, 42, 56, 72];
-/** a leg takes this long to fold, each pair this much after the one before, seconds */
+/**
+ * Down to the sand, metres and seconds: how hard the wings stop it; how hard they pull it down, how fast it sinks at
+ * most, and beside a stone, how hard they hold it back before the sand and how quickly it slows down over the last metre; the speed at
+ * which its legs touch. `keen`: how quickly it settles on them.
+ */
+const DOWN = { stop: 20, still: 2.6, pull: 13, sink: 34, beside: 11, hold: 13, last: 2.9, touch: 0.35, keen: 5.5 };
+/** height at which it brings its legs out, and from which it lies down along the slope under it, metres */
+const OUT = 26;
+const LIE = 7;
+/** a leg takes this long to fold, or to unfold, each pair this much after the one before, seconds */
 const FOLD = { time: 1.7, lag: 0.2 };
+const UNFOLD = { time: 1.3, lag: 0.15 };
 /** the sleep plays the start-up backwards, a little faster */
 const BACK = 1.45;
 const LIMIT = { out: 11200, wall: 12600, up: 1050, top: 1250 };
@@ -126,8 +131,8 @@ export class Flight {
   clock = 0;
   /** height over the sand, metres */
   height = 0;
-  /** asked to land on a slope that is too steep, seconds ago */
-  steep = 9;
+  /** on its way down to the sand, by itself */
+  landing = false;
   /** 0..1: how hard the landing or the take-off blows on the sand */
   wash = 0;
   /** how fast the wings beat now, times per second */
@@ -157,8 +162,8 @@ export class Flight {
   private wanted: 'glide' | 'wings' | null = null;
   /** the jets were asked for before the wings could lock: they light as soon as they can */
   private eager = false;
-  /** seconds spent asking for the ground */
-  private sinking = 0;
+  /** the keys that were held when the landing was asked for still are: they ask for nothing new */
+  private kept = false;
   private legs: [number, number, number] = [0, 0, 0];
   /** legs asked for: 0 unfolded, 1 folded, and since when */
   private gear = 0;
@@ -185,10 +190,10 @@ export class Flight {
   private readonly before = new THREE.Vector3();
   private tail = { pitch: 0, yaw: 0 };
   private breath = 0;
-  /** where it will stand, once it goes down; when to look again, seconds */
+  /** stones where it goes down: the nearest sand without any; when to look again, seconds */
   private readonly clearing = new THREE.Vector2();
+  private crowded = false;
   private look = 0;
-  private found = false;
 
   constructor(private readonly craft: Craft, private readonly land: Land, private readonly solids: Solids) {
     this.feet = soles(craft.rig);
@@ -223,15 +228,15 @@ export class Flight {
     this.engines = 'asleep';
     this.power.reset();
     this.clock = this.ahead = this.side = this.up = this.spin = this.roll = this.nose = this.led = 0;
-    this.thrust = this.climb = this.cruise = this.beats = this.wash = this.lift = this.sinking = 0;
+    this.thrust = this.climb = this.cruise = this.beats = this.wash = this.lift = this.look = 0;
     this.leaning = this.tipping = this.bank = 0;
     this.stretch = this.load = 1;
     this.wanted = null;
-    this.eager = false;
+    this.eager = this.landing = this.kept = this.crowded = false;
     this.legs = [0, 0, 0];
     this.from = [0, 0, 0];
     this.gear = 0;
-    this.since = this.airborne = this.steep = 9;
+    this.since = this.airborne = 9;
     this.tail = { pitch: 0, yaw: 0 };
     this.apply(0);
   }
@@ -275,7 +280,6 @@ export class Flight {
   /** `wish` is null when nobody holds the controls. `gaze`: direction one looks at, and how high. */
   step(dt: number, wish: Wish | null, gaze: Gaze) {
     this.breath += dt;
-    this.steep += dt;
     this.led = 0;
     // ---- engines
     if (this.engines === 'waking') {
@@ -306,43 +310,54 @@ export class Flight {
 
     // ---- legs, pair after pair
     this.since += dt;
-    this.legs = this.from.map((a, i) => a + (this.gear - a) * clamp((this.since - i * FOLD.lag) / FOLD.time)) as [number, number, number];
+    const { time, lag } = this.gear ? FOLD : UNFOLD;
+    this.legs = this.from.map((a, i) => a + (this.gear - a) * clamp((this.since - i * lag) / time)) as [number, number, number];
     this.apply(dt);
   }
 
-  /** The nearest place flat enough to stand on; false if there is none around. */
-  private seek() {
-    const { x, z } = this.position;
-    let best = FLAT;
-    let found = false;
-    for (const r of AROUND) {
-      const n = r ? 12 : 1;
-      for (let i = 0; i < n; i++) {
-        const a = this.heading + (2 * Math.PI * i) / n;
-        const [px, pz] = [x + r * Math.sin(a), z - r * Math.cos(a)];
-        const { y } = this.land.normal(px, pz, this.n, 5);
-        if (y <= best) continue;
-        best = y;
-        found = true;
-        this.clearing.set(px, pz);
+  /** The visitor asks for the ground: the craft does the rest, unless they want something else. */
+  private commit(w: Wish | null) {
+    if (!w) return;
+    const hand = Math.max(Math.abs(w.ahead), Math.abs(w.side), w.rise);
+    if (hand < 0.2) this.kept = false;
+    if (w.swap || w.jets || (!this.kept && hand > 0.35)) this.landing = false;
+    if (!w.land) return;
+    this.landing = this.kept = true;
+    this.crowded = false;
+    this.look = 0;
+  }
+
+  /** Has it room to stand there, away from the stones, and to come down to it? */
+  private roomy(x: number, z: number) {
+    const low = this.land.height(x, z) + STANDING;
+    for (let y = low; y < Math.max(this.position.y, low + 1); y += 8) if (this.solids.distance(this.there.set(x, y, z)) < BODY + 0.6) return false;
+    return true;
+  }
+
+  /** It comes down at x, z: are there stones? Then it goes to the nearest sand without any. */
+  private survey(x: number, z: number) {
+    this.crowded = !this.roomy(x, z);
+    if (!this.crowded) return;
+    for (let r = 3; r < 90; r += 3)
+      for (let i = 0; i < 16; i++) {
+        const a = this.heading + (Math.PI * i) / 8;
+        this.clearing.set(x + r * Math.sin(a), z - r * Math.cos(a));
+        if (this.roomy(this.clearing.x, this.clearing.y)) return;
       }
-      if (best > LEVEL) break;
-    }
-    return found;
   }
 
   /** Beating wings or locked ones, jets or none: what the visitor asks for, and what the flight itself commands. */
-  private choose(dt: number, w: Wish | null, over: number) {
+  private choose(w: Wish | null, over: number) {
     const { power } = this;
-    const rise = w?.rise ?? 0;
     const pace = Math.hypot(this.ahead, this.up);
     if (w?.swap) {
       this.asks++;
       this.eager = false;
       this.wanted = power.locked === (this.wanted === null) ? 'wings' : 'glide';
     }
+    if (this.landing) this.wanted = power.locked ? 'wings' : null;
     if (!power.locked) {
-      if (this.wanted === 'wings' || (rise < 0 && over < 24)) this.wanted = null;
+      if (this.wanted === 'wings') this.wanted = null;
       if (this.wanted && w?.jets) this.eager = true;
       if (!this.wanted || !power.settled) return;
       const carried = this.ahead > CARRIED.from && over > CARRIED.over;
@@ -352,11 +367,10 @@ export class Flight {
         power.fire(!power.jets);
         if (power.jets) this.fires++;
       }
-      // asking for the ground when it is near, or no speed left to stay above it: the wings take over
-      this.sinking = rise < 0 && over < 34 ? this.sinking + dt : 0;
+      // no speed left to stay above the sand: the wings take over
       const lighting = power.jets && power.burning < 2.6;
       const spent = power.since > 1.6 && !lighting && (pace < SPENT.still || (pace < SPENT.speed && over < SPENT.over));
-      if (power.settled && (spent || this.sinking > 0.25 || this.wanted === 'wings')) this.swap(false);
+      if (power.settled && (spent || this.wanted === 'wings')) this.swap(false);
     }
   }
 
@@ -367,7 +381,6 @@ export class Flight {
 
   private swap(glide: boolean) {
     this.wanted = null;
-    this.sinking = 0;
     this.power.lock(glide);
     if (glide && this.eager) {
       this.power.fire(true);
@@ -395,13 +408,9 @@ export class Flight {
     // the wings are to be locked: a run, up and away, until they can be
     const run = this.wanted === 'glide';
     const ahead = run ? 1 : (w?.ahead ?? 0);
-    const landing = over < 24 && rise < 0 && this.ahead < 24;
     const { beaten } = this.power;
     this.thrust += (0 - this.thrust) * ease(dt, 6);
-
-    // ---- legs: out when it goes down, low and slow; away as soon as it leaves
-    if (landing && over < 17) this.fold(false);
-    else if ((over > 6.5 && rise >= 0) || this.ahead > 26) this.fold(true);
+    if (over > 6.5 || this.ahead > 26) this.fold(true); // the legs, away as soon as it leaves
 
     // ---- which way: towards the gaze; at speed the keys do not push it aside any more, they turn it
     const keys = sideways * step(this.ahead, 12, 26);
@@ -419,29 +428,11 @@ export class Flight {
     const across = sideways * SPEED.side * near * (1 - Math.abs(keys)) * (1 - 0.7 * step(this.ahead, 12, 26));
     this.side += (across - this.side) * ease(dt, 1.6) - this.spin * Math.min(this.ahead, SPEED.ahead) * 0.28 * dt;
 
-    // ---- a place to stand: if nobody steers it goes there by itself
-    let aside = 0;
-    this.look -= dt;
-    if (!landing) this.look = 0;
-    else if (this.look <= 0) {
-      this.look = 0.4;
-      this.found = this.seek();
-    }
-    if (landing && this.found && !ahead && !sideways) {
-      const [dx, dz] = [this.clearing.x - this.position.x, this.clearing.y - this.position.z];
-      aside = Math.hypot(dx, dz);
-      const [s, c] = [Math.sin(this.heading), Math.cos(this.heading)];
-      const most = Math.min(1, 9 / Math.max(aside, 1e-3));
-      this.ahead += ((dx * s - dz * c) * most * 0.75 - this.ahead) * ease(dt, 1.5);
-      this.side += ((dx * c + dz * s) * most * 0.75 - this.side) * ease(dt, 1.5);
-    }
-
     // ---- up and down: the gaze leads when it flies ahead
     const lead = Math.max(this.ahead, 0) * Math.sin(clamp(gaze.pitch, -0.95, 0.8)) * step(this.ahead, 9, 24) * (ahead > 0 ? 1 : 0.35);
     const leaving = 0.16 + 0.84 * step(this.airborne, 0.5, 3.4);  // it tears itself off the sand, then soars
-    let up = lead + (rise > 0 ? rise * SPEED.up * leaving : rise * Math.min(SPEED.down, 0.6 + 0.62 * Math.max(over - STANDING, 0)));
+    let up = lead + rise * SPEED.up * leaving;
     up *= up > 0 ? 1 - step(this.position.y, LIMIT.up, LIMIT.top) : 1;
-    if (aside > 2.5) up = Math.max(up, 1.2 * (7 - over));
     if (run) up = Math.max(up, Math.min(1.6 * ((this.eager ? CARRIED.over : this.high(this.ahead)) + 5 - over), SPEED.up));
 
     // ---- attitude: it leans into its turns and into its speed
@@ -452,10 +443,64 @@ export class Flight {
     const slope = Math.atan2(this.up, Math.max(Math.abs(this.ahead), 14));
     return {
       up,
-      quickly: landing ? 1.7 + 2.6 * (1 - step(over, 4, 14)) : 1.7,  // softly onto its legs
+      quickly: 1.7,
       nose: THREE.MathUtils.degToRad(this.gait().nose + modes.Hover.nose - 8 * push * near) + slope * 0.72 * step(this.ahead, 10, 30),
       roll: clamp(Math.atan2(this.spin * this.ahead, G) * 0.62 + (this.side / SPEED.side) * 0.17, -0.85, 0.85) * near,
-      low: this.gear === 0 && rise < 0 ? STANDING - 0.02 : STANDING + (LOW - STANDING) * step(this.airborne, 0.4, 2.8) + 0.055 * Math.max(this.ahead - 10, 0),
+      low: STANDING + (LOW - STANDING) * step(this.airborne, 0.4, 2.8) + 0.055 * Math.max(this.ahead - 10, 0),
+    };
+  }
+
+  /** Down to the sand, where it is: the wings stop it, it sinks, lies along the slope under it, and touches softly. */
+  private descend(dt: number): Course {
+    const p = this.position;
+    this.thrust += (0 - this.thrust) * ease(dt, 6);
+    this.spin += (0 - this.spin) * ease(dt, 3.2);
+    this.veer(dt, 0);
+    const [s, c] = [Math.sin(this.heading), Math.cos(this.heading)];
+    const go = Math.hypot(this.ahead, this.side);
+    const [vx, vz] = [s * this.ahead + c * this.side, -c * this.ahead + s * this.side];
+
+    // ---- stones where it would stop: it goes past them first
+    this.look -= dt;
+    if (this.look <= 0) {
+      this.look = 0.3;
+      const k = Math.max(go / (2 * DOWN.stop), 1 / DOWN.still);
+      if (!this.crowded || this.roomy(p.x, p.z)) this.survey(p.x + vx * k, p.z + vz * k);
+    }
+    let [to, across] = [0, 0];
+    if (this.crowded) {
+      const [dx, dz] = [this.clearing.x - p.x, this.clearing.y - p.z];
+      const k = Math.min(1.2, 9 / Math.max(Math.hypot(dx, dz), 1e-3));
+      [to, across] = [(dx * s - dz * c) * k, (dx * c + dz * s) * k];
+    }
+    const most = DOWN.stop * (0.45 + 0.55 * this.power.beaten) * dt;
+    const slower = clamp((to - this.ahead) * ease(dt, DOWN.still), -most, most);
+    this.ahead += slower;
+    this.side += clamp((across - this.side) * ease(dt, DOWN.still), -most, most);
+
+    // ---- how high over the place where it would stand; it waits for its legs, and for its speed to be gone
+    const h = p.y - this.restAt.y;
+    if (h < OUT) this.fold(false);
+    const wait = Math.max(0.12 * go, 1.7 * this.legs[2]);
+    const soft = DOWN.hold / DOWN.last;
+    const quickly = 12;
+    const left = h + this.up / quickly - wait; // where it will be by the time it does what it is asked
+    const sink = left > 0 ? DOWN.touch * (1 - step(wait, 0, 0.6)) + Math.sqrt(2 * DOWN.hold * left + soft * soft) - soft : 2 * left;
+    // the sand goes up and down under it while it still moves
+    const under = ((this.land.height(p.x + vx * 0.25, p.z + vz * 0.25) - this.land.height(p.x, p.z)) / 0.25) * (1 - step(h, 15, 60));
+    const fastest = DOWN.beside + (DOWN.sink - DOWN.beside) * step(this.solids.distance(p) - BODY, 4, 24); // along a stone, with care
+    const up = Math.max(under - (this.crowded ? 0 : Math.min(sink, fastest)), this.up - DOWN.pull / quickly);
+
+    // ---- attitude: it rears up to stop
+    this.cruise += (step(this.ahead, 7, 34) - this.cruise) * ease(dt, 1.5);
+    this.climb += (0 - this.climb) * ease(dt, 1.5);
+    const rear = dt > 0 ? clamp(-slower / (DOWN.stop * dt)) : 0;
+    return {
+      up,
+      quickly,
+      nose: THREE.MathUtils.degToRad(this.gait().nose + this.craft.rig.file.modes.Hover.nose) + 0.4 * rear * step(h, 1, 12),
+      roll: clamp((this.side / SPEED.side) * 0.17, -0.4, 0.4),
+      low: Math.min(STANDING, this.restAt.y - this.land.height(p.x, p.z)) - 0.3,
     };
   }
 
@@ -482,7 +527,7 @@ export class Flight {
 
     // ---- how steep: the gaze leads; without jets, the nose goes down as the speed goes, and the speed comes back
     const { lit } = this.power;
-    let path = clamp(gaze.pitch + PATH.key * Math.min(w?.rise ?? 0, 0), PATH.down, PATH.up);
+    let path = clamp(gaze.pitch, PATH.down, PATH.up);
     if (path > 0) path *= 1 - step(p.y, LIMIT.up, LIMIT.top);
     const carried = FREE.least + (PATH.up - FREE.least) * step(pace, FREE.from, FREE.to);
     path = Math.min(path, carried + (PATH.up - carried) * lit);
@@ -506,11 +551,22 @@ export class Flight {
   private fly(dt: number, w: Wish | null, gaze: Gaze) {
     const p = this.position;
     this.airborne += dt;
-    const rise = w?.rise ?? 0;
     const over = p.y - this.land.height(p.x, p.z);
-    this.choose(dt, w, over);
+    this.commit(w);
+    this.choose(w, over);
     const { gliding } = this;
-    const course = gliding ? this.glide(dt, w, gaze) : this.flap(dt, w, gaze, over);
+    const down = this.landing && !gliding;
+    if (down) {
+      // does it touch the sand? Its legs take the speed that is left, and it settles on them
+      this.settle(p.x, p.z);
+      if (this.legs[2] === 0 && Math.hypot(this.ahead, this.side) < 1 && (p.y - this.restAt.y) * DOWN.keen < Math.max(-this.up, DOWN.touch)) {
+        this.grounded = true;
+        this.landing = false;
+        this.onTouch?.();
+        return;
+      }
+    }
+    const course = gliding ? this.glide(dt, w, gaze) : down ? this.descend(dt) : this.flap(dt, w, gaze, over);
     let { up, quickly } = course;
 
     // ---- the sand ahead, and under the tips of the wings when they lean: it always has the time to climb over it
@@ -518,9 +574,12 @@ export class Flight {
     const vx = sin * this.ahead + cos * this.side;
     const vz = -cos * this.ahead + sin * this.side;
     let must = -1e9;
-    // slowly down to its place, legs out: it only minds the sand right under it, or it would never end its descent
-    const farthest = this.gear === 0 && rise < 0 && Math.hypot(this.ahead, this.side) < 9 ? 1 : 3.6;
-    for (const t of [0.12, 0.3, 0.6, 1, 1.5, 2.1, 2.8, 3.6]) if (t <= farthest) must = Math.max(must, (this.land.height(p.x + vx * t, p.z + vz * t) + course.low - p.y) / t);
+    // on its way down it is about to stop, and to sink more slowly: it only minds the sand it will still fly over
+    const halt = down ? Math.max(Math.hypot(this.ahead, this.side) / DOWN.stop, 1e-3) : 1e9;
+    for (const t of [0.12, 0.3, 0.6, 1, 1.5, 2.1, 2.8, 3.6]) {
+      const far = Math.min(t, halt) * (1 - Math.min(t, halt) / (2 * halt));
+      must = Math.max(must, (this.land.height(p.x + vx * far, p.z + vz * far) + course.low - p.y) / t - (down ? 0.5 * DOWN.hold * t : 0));
+    }
     if (this.ahead > 18)
       for (const t of [0.2, 0.5, 1, 1.6])
         for (const tip of [-1, 1]) {
@@ -575,7 +634,10 @@ export class Flight {
     p.x += v.x * stop * dt;
     p.z += v.z * stop * dt;
     p.y += this.up * dt;
-    const floor = this.land.height(p.x, p.z) + (this.gear === 0 ? STANDING - 0.03 : 3.2);
+    // on its legs, or about to be, the slope under all of them counts, not the sand under its heart
+    if (down) this.settle(p.x, p.z);
+    const sand = this.land.height(p.x, p.z);
+    const floor = this.gear ? sand + 3.2 : down || this.airborne < 1.5 ? Math.min(sand + STANDING - 0.03, this.restAt.y) : sand + STANDING - 0.03;
     if (p.y < floor) {
       p.y = floor;
       this.up = Math.max(this.up, 0);
@@ -586,15 +648,6 @@ export class Flight {
     [this.nose, this.tipping] = follow(this.nose, this.tipping, clamp(course.nose, gliding ? -1.1 : -0.7, gliding ? 0.95 : 0.7), firm, dt);
     [this.roll, this.leaning] = follow(this.roll, this.leaning, course.roll, firm, dt);
     if (!gliding) this.bank = this.roll;
-
-    // ---- does it touch the sand?
-    if (this.gear === 0 && rise < 0 && over < STANDING + 0.25 && this.since > FOLD.time + 2 * FOLD.lag && this.hold < 0.02) {
-      if (this.land.normal(p.x, p.z, this.n, 5).y > FLAT) {
-        this.settle(p.x, p.z);
-        this.grounded = true;
-        this.onTouch?.();
-      } else this.steep = 0;
-    }
   }
 
   private gait(): Gait {
@@ -606,17 +659,19 @@ export class Flight {
   private apply(dt: number) {
     const { craft } = this;
     const { startup, power } = craft;
-    // from the ground to the air and back, without a step
-    this.hold += ((this.grounded ? 1 : 0) - this.hold) * (this.grounded ? ease(dt, 5.5) : ease(dt, 1.9));
+    // from the ground to the air and back, without a step: it already lies along the slope when it touches it
+    const down = this.landing && !this.gliding;
+    const lie = this.grounded ? 1 : down ? 1 - step(this.position.y - this.restAt.y, 0.3, LIE) : 0;
+    this.hold += (lie - this.hold) * ease(dt, this.grounded ? DOWN.keen : down ? 9 : 1.9);
     if (this.grounded && this.hold > 0.999) this.hold = 1;
     if (this.grounded) {
-      this.roll += (0 - this.roll) * ease(dt, 5.5);
+      this.roll += (0 - this.roll) * ease(dt, DOWN.keen);
       this.leaning = this.tipping = 0;
     }
     this.euler.set(-this.nose, Math.PI - this.heading, this.roll, 'YXZ');
     this.turn.setFromEuler(this.euler);
     if (this.hold > 0) this.turn.slerp(this.restTurn, this.hold);
-    if (this.grounded) this.position.lerp(this.restAt, ease(dt, 5.5));
+    if (this.grounded) this.position.lerp(this.restAt, ease(dt, DOWN.keen));
     this.height = this.position.y - this.land.height(this.position.x, this.position.z);
     craft.group.position.copy(this.position);
     craft.group.quaternion.copy(this.turn);

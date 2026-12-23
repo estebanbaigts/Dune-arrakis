@@ -127,8 +127,9 @@ export class Voice {
     this.once('steps', this.ground, 0.9 * strength, 0.93 + 0.14 * Math.random(), this.foot * STEPS.every, STEPS.every - 0.02);
   }
 
-  legs() {
-    this.once('legs', this.craft, 0.75);
+  /** Six legs that fold; they come out a little faster. */
+  legs(folded: boolean) {
+    this.once('legs', this.craft, 0.75, folded ? 1 : 1.3);
   }
 
   land() {

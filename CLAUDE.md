@@ -30,12 +30,13 @@ Le compte Blender a codé le vol jusqu'ici, puis le propriétaire a demandé d'a
 L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, « The open desert ») :
 
 - **Sur les ailes** : démarrage, décollage, vol, atterrissage. Réacteurs éteints et muets.
-- **Plané** : Maj (ou le bouton à double flèche) bloque les ailes, ouvertes sur les côtés, réacteurs éteints : l'appareil plane et tombe. Espace (ou le bouton flamme) allume les réacteurs, un nouvel appui les éteint. Maj, plus assez de vitesse près du sable ou une descente pour se poser : retour aux ailes.
+- **Plané** : Maj (ou le bouton à double flèche) bloque les ailes, ouvertes sur les côtés, réacteurs éteints : l'appareil plane et tombe. Espace (ou le bouton flamme) allume les réacteurs, un nouvel appui les éteint. Maj, plus assez de vitesse près du sable ou un atterrissage : retour aux ailes.
+- **Atterrissage** : un appui sur C (ou la flèche du bas) et il se pose seul là où il est, même sur une pente (`descend()`).
 
 | Fichier | Rôle |
 |---|---|
 | `src/experience/craft/Power.ts` (nouveau) | ailes bloquées ou non (`locked`), réacteurs allumés ou non (`jets`), seconde par seconde ; flammes |
-| `src/experience/play/Flight.ts` | `choose()` décide du mode, `flap()` vole sur les ailes, `glide()` plane, `fly()` applique et pose |
+| `src/experience/play/Flight.ts` | `choose()` décide du mode, `flap()` vole sur les ailes, `glide()` plane, `descend()` se pose, `fly()` applique |
 | `src/experience/play/Controls.ts`, `Journey.ts` | touches et boutons (`Wish`), caméra, `Report` lu par l'interface et le son |
 | `src/audio/Voice.ts` | sons ; nouveaux : `lock`, `free`, `ignite` |
 | `src/interface/Cockpit.tsx`, `src/content/words.ts` | phrases et boutons, français et anglais |
@@ -45,10 +46,9 @@ Tests passés sur cette version : jeu (ordinateur, téléphone, mouvement rédui
 
 ### À corriger d'abord : les retours du propriétaire sur ce vol
 
-Le vol n'est **pas validé**. Dans cet ordre :
+Le plané et les réacteurs sont validés. Reste :
 
-1. **Plané sans moteur, réacteurs à la demande** : fait et testé, à valider par lui. Un plongeon ne bloque plus les ailes tout seul : seul Maj change de mode.
-2. **Atterrir vite, n'importe où.** Il appuie sur C et se pose là où il est, sans message ni recherche d'un endroit plat. Ce qui freine aujourd'hui, dans `Flight.ts` : `SPEED.down` (11 m/s), la descente ralentie près du sol dans `flap()`, `seek()` qui l'emmène vers du plat, l'attente à 7 m tant qu'il n'y est pas (`aside`), et le refus au-delà de 19° (`FLAT`, message `steep`). `stance.ts` sait déjà coucher l'appareil sur une pente. Garder un contact doux (0,9 m/s aujourd'hui) : la coque ne doit jamais trembler. Mesuré avant ce travail : C tenu depuis 60 m à 80 endroits, 7,5 s en médiane, 28,5 s au pire, et 6 endroits où il ne se pose pas en 30 s. `test:play` se pose sur le plat du départ à cause de cela : le faire se poser là où il est une fois ce point réglé.
+1. **Atterrir vite, n'importe où** : fait et testé, à valider par lui. Un appui sur C suffit ; Espace, ou toute autre commande, l'annule.
 
 ### Ensuite, une chose à la fois
 

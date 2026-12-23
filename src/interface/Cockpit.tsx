@@ -45,9 +45,9 @@ function lines(r: Report, touch: boolean, words: Words): Line[] {
   }
   if (r.mode === 'ready') return [{ key: words.space, text: touch ? words.holdUp : words.takeOff }, { key: 'E', text: words.stepOut, tap: 'act' }];
   if (r.mode === 'flying') {
-    if (r.steep) return [{ text: words.steep }];
+    if (r.landing) return [];
     if (r.pending) return [{ text: words.gathering }];
-    if (!r.gliding && r.height < 22 && r.speed < 62) return [{ key: 'C', text: touch ? words.holdDown : words.land }];
+    if (!r.gliding && r.height < 22 && r.speed < 62) return [{ key: 'C', text: touch ? words.tapDown : words.land }];
     const say: Line[] = [];
     if (r.gliding && (r.fires < LEARNT || (!r.jets && r.height < LOW))) say.push({ key: words.space, text: r.jets ? words.douse : words.ignite, tap: 'jets' });
     if (r.asks < LEARNT) say.push({ key: words.shift, text: r.gliding ? words.flap : words.glide, tap: 'swap' });

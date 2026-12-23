@@ -1,6 +1,6 @@
 /** What the visitor asks for, whatever they hold: keyboard and mouse, or two thumbs. */
 export interface Wish {
-  /** -1..1: to the right, ahead, up */
+  /** -1..1: to the right, ahead; 0..1: up */
   side: number;
   ahead: number;
   rise: number;
@@ -9,6 +9,8 @@ export interface Wish {
   swap: boolean;
   /** asked for since the last picture: the jets lit, or put out; the same key climbs when the wings beat */
   jets: boolean;
+  /** asked for since the last picture: down to the sand */
+  land: boolean;
   /** radians the gaze has turned since the last picture: to the right, up */
   turn: number;
   tilt: number;
@@ -27,10 +29,10 @@ const KEYS: Record<string, readonly [side: number, ahead: number, rise: number]>
   KeyA: [-1, 0, 0], ArrowLeft: [-1, 0, 0],
   KeyD: [1, 0, 0], ArrowRight: [1, 0, 0],
   Space: [0, 0, 1],
-  KeyC: [0, 0, -1],
 };
 const FAST = ['ShiftLeft', 'ShiftRight'];
 const JETS = 'Space';
+const LAND = 'KeyC';
 const ACT = ['KeyE', 'Enter'];
 /** radians per pixel */
 const MOUSE = 0.0021;
@@ -64,6 +66,7 @@ export class Controls {
   private act = false;
   private swap = false;
   private jets = false;
+  private land = false;
   private thumb: { id: number; x: number; y: number } | null = null;
   private walker = -1;
   private dragging = false;
@@ -83,7 +86,7 @@ export class Controls {
     };
     on(window, 'keydown', (e) => {
       if (!this.active || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.code in KEYS || FAST.includes(e.code) || ACT.includes(e.code)) {
+      if (e.code in KEYS || e.code === LAND || FAST.includes(e.code) || ACT.includes(e.code)) {
         // the button of a panel keeps its keys
         if (e.target instanceof HTMLButtonElement && (e.code === 'Space' || e.code === 'Enter')) return;
         e.preventDefault();
@@ -94,6 +97,7 @@ export class Controls {
       if (ACT.includes(e.code)) this.act = true;
       if (FAST.includes(e.code)) this.swap = true;
       if (e.code === JETS) this.jets = true;
+      if (e.code === LAND) this.land = true;
       this.onKey?.(e.code);
     });
     on(window, 'keyup', (e) => this.held.delete(e.code));
@@ -151,6 +155,7 @@ export class Controls {
     else this.buttons.delete(button);
     if (on && button === 'fast') this.swap = true;
     if (on && button === 'up') this.jets = true;
+    if (on && button === 'down') this.land = true;
   }
 
   /** A line of the interface, tapped: step aboard or out, lock the wings or let them beat, light the jets or put them out. */
@@ -164,7 +169,7 @@ export class Controls {
     this.stick = this.thumb = null;
     this.dragging = false;
     this.turn = this.tilt = this.zoom = 0;
-    this.act = this.swap = this.jets = false;
+    this.act = this.swap = this.jets = this.land = false;
   }
 
   /** A finger or a button of the mouse goes down on the picture. */
@@ -222,9 +227,9 @@ export class Controls {
 
   /** What was asked during the last `dt` seconds. */
   read(dt: number): Wish {
-    const w: Wish = { side: 0, ahead: 0, rise: 0, fast: false, swap: this.swap, jets: this.jets, turn: this.turn, tilt: this.tilt, zoom: this.zoom, act: this.act };
+    const w: Wish = { side: 0, ahead: 0, rise: 0, fast: false, swap: this.swap, jets: this.jets, land: this.land, turn: this.turn, tilt: this.tilt, zoom: this.zoom, act: this.act };
     this.turn = this.tilt = this.zoom = 0;
-    this.act = this.swap = this.jets = false;
+    this.act = this.swap = this.jets = this.land = false;
     for (const code of this.held) {
       const k = KEYS[code];
       if (!k) continue;
@@ -234,7 +239,6 @@ export class Controls {
     }
     w.fast = FAST.some((c) => this.held.has(c)) || this.buttons.has('fast');
     if (this.buttons.has('up')) w.rise += 1;
-    if (this.buttons.has('down')) w.rise -= 1;
     if (this.stick) {
       const [x, y] = [this.stick.x - this.stick.x0, this.stick.y - this.stick.y0];
       const d = Math.hypot(x, y);
