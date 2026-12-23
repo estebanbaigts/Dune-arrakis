@@ -1,3 +1,4 @@
+import { groundPars } from './ground.glsl';
 import { lightPars } from './light.glsl';
 
 // Sand snakes: saltating grains gathered in thin sinuous streamers running
@@ -7,33 +8,18 @@ import { lightPars } from './light.glsl';
 export const behindPars = /* glsl */ `
 uniform sampler2D uBehind;     // the finished desert, packed distance in alpha
 uniform vec2 uVeilTexel;
-float behind() { return -1500.0 * log(max(1.0 - texture2D(uBehind, gl_FragCoord.xy * uVeilTexel).a, 1e-5)); }`;
+float behind() { return -1500.0 * log(max(1.0 - abs(texture2D(uBehind, gl_FragCoord.xy * uVeilTexel).a), 1e-5)); }`;
 
 export const driftVertex = /* glsl */ `
-uniform highp sampler2D uHeights;
-uniform float uErgExtent;
 uniform vec2 uFocus;
 uniform float uLift;
 varying vec3 vWorld;
 varying float vRim;
-vec4 cubic(float t) {
-  float t2 = t * t, t3 = t2 * t;
-  return 0.5 * vec4(-t3 + 2.0 * t2 - t, 3.0 * t3 - 5.0 * t2 + 2.0, -3.0 * t3 + 4.0 * t2 + t, t3 - t2);
-}
-float ground(vec2 xz) {
-  ivec2 n = textureSize(uHeights, 0);
-  vec2 q = clamp(vec2(xz.x + uErgExtent * 0.5, -xz.y + uErgExtent * 0.5) / uErgExtent * vec2(n) - 0.5, vec2(1.0), vec2(n) - 3.001);
-  ivec2 i = ivec2(floor(q));
-  vec4 wx = cubic(q.x - float(i.x)), wy = cubic(q.y - float(i.y));
-  float h = 0.0;
-  for (int r = 0; r < 4; r++)
-    for (int c = 0; c < 4; c++) h += wy[r] * wx[c] * texelFetch(uHeights, i + ivec2(c - 1, r - 1), 0).r;
-  return h;
-}
+${groundPars}
 void main() {
   vec2 xz = uFocus + position.xy;
   vRim = 1.0 - smoothstep(0.55, 1.0, length(position.xy) / 130.0);
-  vWorld = vec3(xz.x, ground(xz) + uLift, xz.y);
+  vWorld = vec3(xz.x, groundHeight(xz, 0) + uLift, xz.y);
   gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
 }`;
 

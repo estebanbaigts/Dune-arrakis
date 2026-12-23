@@ -1,4 +1,4 @@
-// Arrival, tested in a real browser, on a computer and on a phone.
+// The guided visit, from the arrival to the ornithopter, tested in a real browser, on a computer and on a phone.
 //   npm run build && npx vite preview --port 4173 &   then   npm run test:arrival [http://127.0.0.1:4173/] [desktop|phone]
 // Pictures go to tests/output/. Rendering is done by SwiftShader (a processor
 // imitating a graphics card): it proves what is drawn, never how fast it runs.
@@ -13,11 +13,13 @@ const out = join(dirname(fileURLToPath(import.meta.url)), 'output');
 mkdirSync(out, { recursive: true });
 
 const only = process.argv[3];
+/** The window of a computer is drawn at half its definition: the page is the same, and a processor draws it four times faster. */
 const VIEWS = [
-  { name: 'desktop', width: 1440, height: 900, phone: false },
-  { name: 'phone', width: 390, height: 844, phone: true },
+  { name: 'desktop', width: 1440, height: 900, scale: 0.5, phone: false },
+  { name: 'phone', width: 390, height: 844, scale: 1, phone: true },
 ].filter((v) => !only || v.name === only);
-const STOPS = [0, 0.08, 0.3, 0.5, 0.62, 0.72, 0.8, 0.9, 1];
+/** Places along the journey, in scenes: 0 the arrival, 1 the pass, 2 the ornithopter. */
+const STOPS = [0, 0.08, 0.3, 0.5, 0.62, 0.72, 0.8, 0.9, 1, 1.35, 1.6, 1.8, 2];
 const failures = [];
 const check = (ok, what) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
@@ -27,7 +29,7 @@ const check = (ok, what) => {
 async function visit(browser, view) {
   const page = await browser.newPage({
     viewport: { width: view.width, height: view.height },
-    deviceScaleFactor: 1,
+    deviceScaleFactor: view.scale,
     hasTouch: view.phone,
     isMobile: view.phone,
   });
@@ -39,11 +41,11 @@ async function visit(browser, view) {
     if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`);
     bytes += Number(r.headers()['content-length'] ?? 0);
   });
-  await page.goto(`${url}?res=max`);
+  await page.goto(`${url}?res=max&lang=en`); // the language is known: no door to open
   await page.waitForFunction(() => window.__ARRAKIS__?.diagnostics.ready, null, { timeout: 60000 });
   const opening = bytes;
   await page.evaluate(() => window.__ARRAKIS__.stop());
-  await page.waitForFunction(() => window.__ARRAKIS__.diagnostics.complete, null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__ARRAKIS__.craft, null, { timeout: 60000 });
   return { page, errors, opening, total: () => bytes };
 }
 
@@ -90,7 +92,7 @@ const hardToRead = () => {
       if ((Math.max(ink, back) + 0.05) / (Math.min(ink, back) + 0.05) < 3) bad++;
     }
     return bad > 0.6 * (d.length / 4);
-  }).map((el) => el.dataset.ink || 'sound wave');
+  }).map((el) => el.dataset.ink);
 };
 
 async function run(view) {
@@ -103,7 +105,7 @@ async function run(view) {
   const unread = [];
   for (const p of STOPS) {
     await seek(p);
-    await page.waitForFunction(() => !window.__ARRAKIS__.reading, null, { timeout: 10000 });
+    await page.waitForFunction(() => !window.__ARRAKIS__.reading, null, { timeout: 50000 }); // a picture takes seconds without a graphics card
     await page.waitForTimeout(420); // colour of the header settles
     unread.push(...(await page.evaluate(hardToRead)).map((t) => `${t} at ${p}`));
     await page.screenshot({ path: join(out, `arrival_${view.name}_${String(Math.round(p * 100)).padStart(3, '0')}.png`) });
@@ -112,14 +114,59 @@ async function run(view) {
   const clearance = await page.evaluate(() => {
     const x = window.__ARRAKIS__;
     let lowest = Infinity;
-    for (let i = 0; i <= 200; i++) {
-      x.arrival.pose(i / 200, x.camera);
-      const c = x.camera.position;
-      lowest = Math.min(lowest, c.y - x.relief.height(c.x, c.z));
+    let before = null;
+    let jump = 0;
+    let turn = 0;
+    for (let i = 0; i <= 2000; i++) {
+      const p = i / 1000;
+      if (p > 1) x.second.pose(p - 1, x.camera);
+      else x.arrival.pose(p, x.camera);
+      const c = x.camera.position.clone();
+      lowest = Math.min(lowest, c.y - x.desert.land.height(c.x, c.z));
+      if (before) {
+        jump = Math.max(jump, c.distanceTo(before.c));
+        turn = Math.max(turn, 2 * Math.acos(Math.min(1, Math.abs(x.camera.quaternion.dot(before.q)))) * 57.3);
+      }
+      before = { c, q: x.camera.quaternion.clone() };
     }
-    return lowest;
+    // where the first scene hands the camera over to the second
+    x.arrival.pose(1, x.camera);
+    const [c, q, f] = [x.camera.position.clone(), x.camera.quaternion.clone(), x.camera.fov];
+    x.second.pose(0, x.camera);
+    const seam = [c.distanceTo(x.camera.position), 2 * Math.acos(Math.min(1, Math.abs(q.dot(x.camera.quaternion)))) * 57.3, Math.abs(f - x.camera.fov)];
+    return { lowest, jump, turn, seam };
   });
-  check(clearance > 0.9, `${view.name}: the camera stays above the sand (lowest ${clearance.toFixed(2)} m)`);
+  check(clearance.lowest > 0.9, `${view.name}: the camera stays above the sand (lowest ${clearance.lowest.toFixed(2)} m)`);
+  check(clearance.jump < 2 && clearance.turn < 0.8, `${view.name}: it never jumps (for a thousandth of a scene, at most ${clearance.jump.toFixed(2)} m and ${clearance.turn.toFixed(2)}°)`);
+  check(Math.max(...clearance.seam) < 0.03, `${view.name}: the second scene starts where the first one ends (${clearance.seam.map((v) => v.toFixed(3)).join(', ')})`);
+  // the ornithopter is brought in where nobody can see it: with it or without it, the same picture
+  const hidden = await page.evaluate(() => {
+    const x = window.__ARRAKIS__;
+    const c = document.createElement('canvas');
+    [c.width, c.height] = [x.canvas.width, x.canvas.height];
+    const g = c.getContext('2d', { willReadFrequently: true });
+    const grab = (p, there) => {
+      x.seek(p, 7, 1, 1);
+      if (!there) {
+        const { craft } = x;
+        x.craft = null;
+        x.solid.remove(craft.group);
+        x.seek(p, 7, 1, 1);
+        x.solid.add(craft.group);
+        x.craft = craft;
+      }
+      g.drawImage(x.canvas, 0, 0);
+      return g.getImageData(0, 0, c.width, c.height).data;
+    };
+    const apart = (p) => {
+      const [a, b] = [grab(p, true), grab(p, false)];
+      let n = 0;
+      for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 6) n++;
+      return n;
+    };
+    return { gate: apart(0.562), pass: apart(1) };
+  });
+  check(hidden.gate === 0 && hidden.pass > 300, `${view.name}: the ornithopter is never seen to appear (${hidden.gate} pixels of it when it is set down, ${hidden.pass} from the pass)`);
   // nor through a fallen block, and no stone shows its underside
   const beside = await page.evaluate(() => {
     const x = window.__ARRAKIS__;
@@ -174,11 +221,15 @@ async function run(view) {
   });
   check(trail < 4, `${view.name}: no trail behind what moves (${trail.toFixed(1)} levels out of 255 from the exact picture)`);
   // texts follow the scroll
-  const shown = async () => page.evaluate(() => ['.opening', '.chapter'].map((q) => Number(getComputedStyle(document.querySelector(q)).opacity)));
+  const shown = async () => page.evaluate(() => [...document.querySelectorAll('.signature, .chapter')].map((el) => Number(getComputedStyle(el.closest('.veiled')).opacity)));
   await seek(0);
-  check((await shown()).join() === '1,0', `${view.name}: the signature is there at the start`);
+  check((await shown()).join() === '1,0,0', `${view.name}: the signature is there at the start`);
   await seek(1);
-  check((await shown()).join() === '0,1', `${view.name}: the second scene is announced at the end`);
+  check((await shown()).join() === '0,1,0', `${view.name}: the endless dunes are announced on the pass`);
+  await seek(1.5);
+  check((await shown()).join() === '0,0,0', `${view.name}: nothing is written on the way down`);
+  await seek(2);
+  check((await shown()).join() === '0,0,1', `${view.name}: the ornithopter is announced at its feet`);
   const wide = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   check(wide, `${view.name}: nothing overflows sideways`);
   check(errors.length === 0, `${view.name}: no error (${[...new Set(errors)].slice(0, 3).join(' | ') || 'none'})`);

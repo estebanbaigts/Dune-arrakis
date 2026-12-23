@@ -45,11 +45,6 @@ h2 {
   display: block;
 }
 
-/* the walk: nine screens of scrolling from the first gaze to the open erg */
-.track {
-  height: 900vh;
-}
-
 .shade {
   position: fixed;
   inset: auto 0 0;
@@ -103,13 +98,11 @@ header {
   letter-spacing: 0.02em;
 }
 
-.sound {
+.tongue {
   pointer-events: auto;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: -10px;
-  padding: 10px;
+  min-height: 44px;
+  margin: -12px -10px;
+  padding: 0 10px;
   border: 0;
   background: none;
   color: inherit;
@@ -117,30 +110,54 @@ header {
   cursor: pointer;
 }
 
-.wave {
+/* two doors in the night: the language, and with the click the sound */
+.outside,
+.outside body {
+  overflow: hidden;
+}
+.doors {
+  position: fixed;
+  inset: 0;
   display: flex;
-  align-items: center;
-  gap: 3px;
-  height: 14px;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: calc(clamp(18px, 3.1vh, 36px) + env(safe-area-inset-top)) var(--edge) clamp(28px, 4.2vh, 44px);
+  transition: opacity 0.9s ease, visibility 0s 0.9s;
+  pointer-events: none;
 }
-.wave i {
-  width: 3px;
-  height: 1.5px;
-  background: currentColor;
-  box-shadow: 0 0 3px rgb(var(--halo) / 0.55);
-  transition: height 0.5s ease;
+.doors.is-open {
+  opacity: 0;
+  visibility: hidden;
 }
-.wave.is-on i {
-  height: 7px;
+.doors-names {
+  margin-top: auto;
+  display: grid;
+  justify-items: start;
 }
-.wave.is-on i:nth-child(2) {
-  height: 13px;
+.doors-names button {
+  pointer-events: auto;
+  margin-left: -0.05em;
+  padding: 0.06em 0.05em 0.1em;
+  border: 0;
+  background: none;
+  color: var(--ivory);
+  font: 700 clamp(54px, 7.4vw, 142px) / 1 var(--display);
+  letter-spacing: -0.005em;
+  cursor: pointer;
+  transition: color 0.3s ease;
 }
-.wave.is-on i:nth-child(3) {
-  height: 9px;
+.doors-names:has(button:hover) button:not(:hover) {
+  color: rgb(251 238 219 / 0.42);
 }
-.wave.is-on i:nth-child(4) {
-  height: 4px;
+.doors-names button:active {
+  color: var(--amber);
+}
+.doors-sound {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  color: rgb(251 238 219 / 0.82);
 }
 
 .opening,
@@ -243,6 +260,238 @@ header {
   cursor: default;
 }
 
+/* ---- the open desert: what one can do, how fast and how high one is */
+.playing,
+.playing body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 34px;
+  min-height: 44px;
+}
+.chapter .ways {
+  margin-top: 20px;
+}
+.coming {
+  font: 400 14px/44px var(--cockpit);
+}
+.hands {
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.cockpit {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: open 1.6s 1.4s both ease-out;
+}
+@keyframes open {
+  from {
+    opacity: 0;
+  }
+}
+.cockpit button {
+  pointer-events: auto;
+}
+.fps {
+  position: absolute;
+  top: calc(clamp(18px, 3.1vh, 36px) + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 10px;
+  border-radius: 3px;
+  background: rgb(18 10 5 / 0.42);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fps span + span {
+  margin-left: 1.1em;
+}
+.fps:empty {
+  visibility: hidden;
+}
+@media (max-width: 520px) {
+  .fps {
+    padding: 3px 7px;
+    font-size: 11px;
+  }
+  .fps span + span {
+    margin-left: 0.8em;
+  }
+}
+
+.say {
+  position: absolute;
+  left: var(--edge);
+  bottom: clamp(28px, 4.2vh, 44px);
+  max-width: min(50vw, 760px);
+  text-shadow: 0 0 14px rgb(18 10 5 / 0.4);
+}
+.say-line {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 500 clamp(25px, 2.2vw, 38px) / 1.15 var(--display);
+  text-align: left;
+}
+kbd {
+  min-width: 34px;
+  padding: 6px 9px 7px;
+  border: 1px solid rgb(251 238 219 / 0.7);
+  border-bottom-width: 3px;
+  border-radius: 5px;
+  background: rgb(18 10 5 / 0.3);
+  font: 400 14px/1 var(--cockpit);
+  text-align: center;
+}
+.teach {
+  margin-top: 12px;
+  color: rgb(251 238 219 / 0.88);
+}
+
+.flight {
+  position: absolute;
+  right: var(--edge);
+  bottom: clamp(26px, 4vh, 40px);
+  display: flex;
+  gap: 26px;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 10px rgb(18 10 5 / 0.45);
+}
+
+/* two thumbs */
+.stick {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.stick.is-held {
+  opacity: 1;
+}
+.stick::before,
+.stick i {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+}
+.stick::before {
+  inset: -58px;
+  width: 116px;
+  height: 116px;
+  border: 1.5px solid rgb(251 238 219 / 0.55);
+}
+.stick i {
+  left: -25px;
+  top: -25px;
+  width: 50px;
+  height: 50px;
+  background: rgb(251 238 219 / 0.36);
+}
+.thumbs {
+  position: absolute;
+  right: calc(var(--edge) + env(safe-area-inset-right));
+  bottom: calc(28px + env(safe-area-inset-bottom));
+  display: grid;
+  gap: 14px;
+}
+.thumbs button,
+.halt {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  padding: 0;
+  border: 1.5px solid rgb(251 238 219 / 0.55);
+  border-radius: 50%;
+  background: rgb(18 10 5 / 0.26);
+  touch-action: none;
+}
+.thumbs button:active {
+  background: rgb(251 238 219 / 0.36);
+}
+.thumbs svg {
+  width: 26px;
+  fill: none;
+  stroke: var(--ivory);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.halt {
+  position: absolute;
+  left: 50%;
+  top: calc(52px + env(safe-area-inset-top));
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  border: 0;
+  background: none;
+  grid-auto-flow: column;
+  justify-content: center;
+  gap: 5px;
+}
+.halt i {
+  width: 4px;
+  height: 16px;
+  background: var(--ivory);
+  box-shadow: 0 0 6px rgb(18 10 5 / 0.5);
+}
+
+.pause {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  padding: var(--edge);
+  background: linear-gradient(to right, rgb(18 10 5 / 0.82), rgb(18 10 5 / 0.3));
+  pointer-events: auto;
+}
+.pause h2 {
+  font: 700 clamp(44px, 5.85vw, 96px) / 1 var(--display);
+}
+.pause-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 34px;
+}
+.pause dl {
+  margin: 18px 0 0;
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: 6px 48px;
+}
+.pause dl div {
+  display: flex;
+  gap: 14px;
+}
+.pause dt {
+  min-width: 84px;
+  color: var(--amber);
+}
+.pause dd {
+  margin: 0;
+}
+
 button:focus-visible {
   outline: 2px solid var(--amber);
   outline-offset: 2px;
@@ -316,6 +565,12 @@ button:focus-visible {
     bottom: 108px;
     max-width: none;
   }
+  .doors {
+    padding-bottom: calc(112px + env(safe-area-inset-bottom));
+  }
+  .doors-names button {
+    font-size: clamp(58px, 18vw, 84px);
+  }
   .journey {
     left: var(--edge);
     width: auto;
@@ -324,11 +579,48 @@ button:focus-visible {
   .chapter h2 {
     font-size: clamp(42px, 13vw, 60px);
   }
+  .ways {
+    gap: 0 28px;
+  }
+  .pause dl {
+    grid-template-columns: max-content;
+  }
+}
+
+/* the right thumb has its buttons: everything that is read stands on the left */
+.is-touch .flight {
+  right: auto;
+  left: var(--edge);
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  flex-direction: column-reverse;
+  gap: 0;
+  white-space: nowrap;
+}
+.is-touch .say {
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  max-width: calc(100vw - 2 * var(--edge) - 84px);
+}
+.is-touch .say-line {
+  font-size: 21px;
+}
+.is-touch button.say-line {
+  min-height: 50px;
+  padding: 0 22px;
+  border: 1.5px solid rgb(251 238 219 / 0.65);
+  border-radius: 25px;
+  background: rgb(18 10 5 / 0.36);
+  touch-action: none;
+}
+.is-touch .teach {
+  max-width: 24ch;
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
   .signature {
     font-size: 28px;
+  }
+  .doors-names button {
+    font-size: 52px;
   }
   .chapter h2 {
     font-size: 40px;

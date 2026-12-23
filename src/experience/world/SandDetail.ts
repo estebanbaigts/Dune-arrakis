@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { json } from '../core/files';
-import { loadHeight, paint } from './paint';
+import { layers, loadHeight, paint } from './paint';
 
 interface RippleMeta {
   tile_m: number;
@@ -9,6 +9,14 @@ interface RippleMeta {
   /** root mean square slope, across and along the crests */
   slope: [number, number];
 }
+
+interface FlowMeta {
+  across_m: number;
+  down_m: number;
+  range_m: number;
+}
+/** Points along a side of the tiles. */
+const SIZE = 1024;
 
 // slope of the simulated ripples, and the skyline each point sees towards the
 // sun: a crest a few millimetres high shades the whole hollow behind it when
@@ -20,7 +28,7 @@ uniform float uTile;
 uniform float uRange;
 uniform vec2 uTowards;
 varying vec2 vUv;
-float at(vec2 uv) { return textureLod(uHeight, uv, 0.0).r; }
+float at(vec2 uv) { return textureLod(uHeight, vec2(uv.x, 1.0 - uv.y), 0.0).r; }   // first row: the north, as in Blender
 void main() {
   float n = float(textureSize(uHeight, 0).x);
   float g[5] = float[5](0.0545, 0.2442, 0.4026, 0.2442, 0.0545);
@@ -40,6 +48,69 @@ void main() {
     r = r * 1.07 + 0.3;
   }
   gl_FragColor = vec4(slope * uRange / cell, skyline, h);
+}`;
+
+// sand that ran down a slope (simulate_flows.py): slope across the dune, slope
+// towards its foot, how much of the sky the banks leave, height
+const flowsFragment = /* glsl */ `
+precision highp float;
+uniform sampler2D uHeight;     // eleven bits: the high ones in red
+uniform vec2 uCell;            // metres between two points
+uniform float uRange;
+varying vec2 vUv;
+float at(ivec2 q) {
+  ivec2 n = textureSize(uHeight, 0);
+  vec2 v = texelFetch(uHeight, ((q % n) + n) % n, 0).rg * 255.0;
+  return (v.x * 256.0 + v.y) / 2047.0;
+}
+void main() {
+  ivec2 q = ivec2(vUv * vec2(textureSize(uHeight, 0)));      // first row: the top of the slope
+  float g[5] = float[5](0.0545, 0.2442, 0.4026, 0.2442, 0.0545);
+  float d[5] = float[5](-0.1179, -0.2642, 0.0, 0.2642, 0.1179);
+  vec2 slope = vec2(0.0);
+  float h = 0.0, wide = 0.0;
+  for (int j = 0; j < 5; j++)
+    for (int i = 0; i < 5; i++) {
+      float s = at(q + ivec2(i, j) - 2);
+      slope += s * vec2(d[i] * g[j], g[i] * d[j]);
+      h += s * g[i] * g[j];
+    }
+  for (int k = 0; k < 24; k++) {
+    float a = 2.399963 * float(k), r = 1.5 + 0.55 * float(k);
+    wide += at(q + ivec2(round(vec2(cos(a), 0.6 * sin(a)) * r))) / 24.0;
+  }
+  float sky = clamp(1.0 - (wide - h) * uRange / 0.045, 0.55, 1.25);
+  gl_FragColor = vec4(slope * uRange / uCell, sky, h);
+}`;
+
+// the broad, low undulations of the flat sand (lib/sand_shader.py, "Megaripples"):
+// slope east, slope north, for one metre between the lowest and the highest
+const swellsFragment = /* glsl */ `
+precision highp float;
+uniform vec2 uTile;            // metres
+varying vec2 vUv;
+const float CELLS = 16.0;
+vec2 lean(vec2 i) {
+  vec3 q = fract(vec3(i.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  q += dot(q, q.yzx + 33.33);
+  float a = 6.2831853 * fract((q.x + q.y) * q.z);
+  return vec2(cos(a), sin(a));
+}
+float wave(vec2 uv, float n, float seed) {
+  vec2 q = uv * n, i = floor(q), f = q - i, u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  vec2 a = mod(i, n) + seed, b = mod(i + 1.0, n) + seed;
+  return mix(mix(dot(lean(a), f), dot(lean(vec2(b.x, a.y)), f - vec2(1.0, 0.0)), u.x),
+             mix(dot(lean(vec2(a.x, b.y)), f - vec2(0.0, 1.0)), dot(lean(b), f - 1.0), u.x), u.y);
+}
+float height(vec2 uv) {
+  float s = 0.0, a = 1.0, t = 0.0, n = CELLS;
+  for (int k = 0; k < 4; k++) { s += a * wave(uv, n, 17.0 + 131.0 * float(k)); t += a; a *= 0.45; n *= 2.0; }
+  return 0.5 + 0.5 * s / t;
+}
+void main() {
+  float e = 1.0 / 1024.0;
+  vec2 g = vec2(height(vUv + vec2(e, 0.0)) - height(vUv - vec2(e, 0.0)), height(vUv + vec2(0.0, e)) - height(vUv - vec2(0.0, e)));
+  gl_FragColor = vec4(g / (2.0 * e * uTile), height(vUv), 1.0);
 }`;
 
 const periodic = /* glsl */ `
@@ -141,8 +212,9 @@ void main() {
 
 /**
  * The sand below the size of a mesh triangle, prepared once on the graphics
- * card: ripples (simulated in Blender's pipeline, simulate_ripples.py), grains,
- * and the slow noises that vary them. Reading a prepared picture costs a
+ * card: ripples and sand that ran down the steep sides (both simulated in
+ * Blender's pipeline, simulate_ripples.py and simulate_flows.py), grains, and the
+ * slow noises that vary them. Reading a prepared picture costs a
  * phone twenty times less than computing the noise again for every pixel.
  */
 export class SandDetail {
@@ -154,30 +226,61 @@ export class SandDetail {
     uRippleTile: { value: 4.335 },
     uRippleRange: { value: 0.0086 },
     uRippleSpread: { value: new THREE.Vector2() },
+    /** metres across and down the tile of the sand that ran */
+    uFlowTile: { value: new THREE.Vector2(8, 14) },
+    /** metres across the tile of the undulations, east and north: sixteen waves of Blender's noise */
+    uSwellTile: { value: new THREE.Vector2(16 / 0.35, 16 / (0.35 * 0.45)) },
   };
-  private readonly targets: THREE.WebGLRenderTarget[] = [];
+  private readonly targets: { dispose(): void }[] = [];
+  private azimuth = 0;
+  private height!: THREE.Texture;
+  /** paints the ripples again, for a sun that stands elsewhere */
+  private ripples!: (azimuth: number) => void;
 
   static async load(base: string, renderer: THREE.WebGLRenderer, sunAzimuth: number, anisotropy: number) {
-    const [meta, height] = await Promise.all([
+    const [meta, height, run, flows] = await Promise.all([
       json<RippleMeta>(`${base}/ripples.json`),
       loadHeight(`${base}/ripples.webp`),
+      json<FlowMeta>(`${base}/flows.json`),
+      loadHeight(`${base}/flows.webp`),
     ]);
     const detail = new SandDetail();
-    const az = THREE.MathUtils.degToRad(sunAzimuth);
     detail.uniforms.uRippleTile.value = meta.tile_m;
     detail.uniforms.uRippleRange.value = meta.range_m;
     detail.uniforms.uRippleSpread.value.set(meta.slope[0] ** 2, meta.slope[1] ** 2);
-    detail.uniforms.uRipples.value = detail.paint(renderer, ripplesFragment, 1024, THREE.HalfFloatType, anisotropy, {
-      uHeight: { value: height },
-      uTile: { value: meta.tile_m },
-      uRange: { value: meta.range_m },
-      uTowards: { value: new THREE.Vector2(Math.sin(az), Math.cos(az)) },
+    detail.uniforms.uFlowTile.value.set(run.across_m, run.down_m);
+    const tiles = layers(renderer, SIZE, 3, THREE.HalfFloatType, anisotropy);
+    detail.ripples = (azimuth) => {
+      const az = THREE.MathUtils.degToRad(azimuth);
+      detail.azimuth = azimuth;
+      tiles.draw(0, ripplesFragment, {
+        uHeight: { value: height },
+        uTile: { value: meta.tile_m },
+        uRange: { value: meta.range_m },
+        uTowards: { value: new THREE.Vector2(Math.sin(az), Math.cos(az)) },
+      });
+    };
+    flows.minFilter = flows.magFilter = THREE.NearestFilter;
+    tiles.draw(1, flowsFragment, {
+      uHeight: { value: flows },
+      uCell: { value: new THREE.Vector2(run.across_m / SIZE, run.down_m / SIZE) },
+      uRange: { value: run.range_m },
     });
+    flows.dispose();
+    tiles.draw(2, swellsFragment, { uTile: detail.uniforms.uSwellTile });
+    detail.ripples(sunAzimuth);
+    detail.targets.push(tiles.target);
+    detail.uniforms.uRipples.value = tiles.target.texture;
     detail.uniforms.uGrain.value = detail.paint(renderer, grainFragment, 1024, THREE.UnsignedByteType, Math.min(4, anisotropy));
     detail.uniforms.uNoise.value = detail.paint(renderer, noiseFragment, 512, THREE.UnsignedByteType, 1);
     detail.uniforms.uStreamers.value = detail.paint(renderer, streamersFragment, 1024, THREE.UnsignedByteType, Math.min(4, anisotropy));
-    height.dispose();
+    detail.height = height;
     return detail;
+  }
+
+  /** The shadow a crest throws depends on where the sun stands. */
+  aim(azimuth: number) {
+    if (Math.abs(azimuth - this.azimuth) >= 0.5) this.ripples(azimuth);
   }
 
   private paint(...how: Parameters<typeof paint>) {
@@ -187,6 +290,7 @@ export class SandDetail {
   }
 
   dispose() {
+    this.height.dispose();
     this.targets.forEach((t) => t.dispose());
   }
 }

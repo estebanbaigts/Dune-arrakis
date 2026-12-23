@@ -83,7 +83,7 @@ void main() {
   vec2 uv = vUv;
   if (uHeat > 0.0) {
     // hot air: distant things wobble, mostly up and down, in thin flat cells
-    float far = texture2D(uScene, uv).a;
+    float far = texture2D(uScene, uv).a;             // below zero on the craft
     float reach = smoothstep(0.22, 0.95, far) * uHeat;
     if (reach > 0.001) {
       vec2 p = vec2(uv.x * uAspect, uv.y);
@@ -95,6 +95,7 @@ void main() {
     }
   }
   vec4 veils = texture2D(uVeils, vUv);
+  veils /= max(veils.a, 1.0);                       // wings that cross hide no more than everything
   vec3 c = crisp(uv) * (1.0 - veils.a) + veils.rgb + texture2D(uGlow, vUv).rgb * uGlowGain;
   vec3 o = view(c * uExposure);
   // eyes opening
@@ -122,6 +123,7 @@ void main() {
     for (int i = 0; i < 8; i++) {
       vec2 uv = a.xy + a.zw * (vec2(float(i) + 0.5, float(j) + 0.5) / 4.0 - 1.0);
       vec4 veils = texture2D(uVeils, uv);
+      veils /= max(veils.a, 1.0);
       vec3 c = texture2D(uScene, uv).rgb * (1.0 - veils.a) + veils.rgb + texture2D(uGlow, uv).rgb * uGlowGain;
       dark += step(dot(pow(view(c * uExposure) * uVeil, vec3(2.2)), vec3(0.2126, 0.7152, 0.0722)), 0.188);
     }

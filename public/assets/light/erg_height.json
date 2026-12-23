@@ -1,1 +1,0 @@
-{"file": "erg_height.bin", "resolution": 1024, "extent_m": 8192.0, "min_m": -2.9365763664245605, "max_m": 341.0250549316406, "planet_radius_m": 6000000.0, "encoding": "zlib; uint16 row deltas, low plane then high plane; row 0 = south, column 0 = west"}

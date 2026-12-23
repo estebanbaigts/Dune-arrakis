@@ -1,0 +1,83 @@
+import type { Journey } from '../experience/play/Journey';
+import { Voice } from './Voice';
+import { Wind } from './Wind';
+
+/**
+ * Everything one hears, through one door: the wind of the erg from the first
+ * touch, the ornithopter once it is there. Sound is part of the journey: no
+ * button takes it away. Browsers keep silent until the visitor clicks, taps
+ * or presses a key; from then on it only stops while the page is hidden.
+ */
+export class Sound {
+  readonly wind = new Wind();
+  readonly voice = new Voice();
+  private context: AudioContext | null = null;
+  private readonly gestures = ['pointerup', 'keydown', 'touchend', 'click'] as const;
+
+  constructor() {
+    document.addEventListener('visibilitychange', this.look);
+  }
+
+  /** From a click, a touch or a key. */
+  open = () => {
+    if (!this.context) this.build();
+    if (this.context!.state !== 'running' && !document.hidden) void this.context!.resume().catch(() => undefined);
+  };
+
+  /** Whatever the visitor does first opens the sound, and opens it again if a phone call took it away. */
+  listen() {
+    this.gestures.forEach((g) => window.addEventListener(g, this.open, { passive: true }));
+  }
+
+  /** Once per picture of the open desert: the craft, and what it leaves to hear of the wind. */
+  follow(journey: Journey) {
+    this.voice.update(journey);
+    this.wind.surround(journey.report.height, this.voice.cover);
+  }
+
+  /** On the way to the craft, for that many seconds. */
+  travel(seconds: number) {
+    this.wind.sweep(seconds);
+  }
+
+  /** The craft touches the sand: its legs first, then the calm. */
+  land() {
+    this.voice.land();
+    this.wind.rest();
+  }
+
+  /** Back to the guided visit. */
+  leave() {
+    this.voice.rest();
+    this.wind.surround(0, 0);
+  }
+
+  private look = () => {
+    if (document.hidden) void this.context?.suspend();
+    else if (this.context) this.open();
+  };
+
+  private build() {
+    // on a phone, heard as a film is, even with the ringer off
+    const session = (navigator as { audioSession?: { type: string } }).audioSession;
+    if (session) session.type = 'playback';
+    const c = (this.context = new AudioContext({ latencyHint: 'interactive' }));
+    const limit = c.createDynamicsCompressor();
+    limit.threshold.value = -7;
+    limit.knee.value = 6;
+    limit.ratio.value = 14;
+    limit.attack.value = 0.002;
+    limit.release.value = 0.14;
+    limit.connect(c.destination);
+    this.wind.connect(c, limit);
+    this.voice.connect(c, limit);
+  }
+
+  dispose() {
+    document.removeEventListener('visibilitychange', this.look);
+    this.gestures.forEach((g) => window.removeEventListener(g, this.open));
+    this.wind.dispose();
+    void this.context?.close();
+    this.context = null;
+  }
+}

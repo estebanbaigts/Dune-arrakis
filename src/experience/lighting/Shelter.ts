@@ -55,33 +55,28 @@ export interface Block {
 /**
  * The sand at the foot of a stone sees less sky: that soft darkness is what
  * makes a rock look laid on the ground. Two pictures seen from above, one of
- * the whole word and a finer one of the gate, hold the share of the sky left.
+ * the whole word and over it a finer one of the gate, hold the share of the sky left.
  */
 export class Shelter {
   readonly uniforms;
-  private readonly far: THREE.WebGLRenderTarget;
-  private readonly near: THREE.WebGLRenderTarget;
+  private readonly map: THREE.WebGLArrayRenderTarget;
   private readonly camera = new THREE.Camera();
   private readonly quad = new THREE.BufferGeometry();
 
   constructor(private readonly around: THREE.Texture, private readonly tiles: number, size = 1024) {
-    const make = () =>
-      new THREE.WebGLRenderTarget(size, size, {
-        format: THREE.RedFormat,
-        type: THREE.UnsignedByteType,
-        depthBuffer: false,
-        generateMipmaps: true,
-        minFilter: THREE.LinearMipmapLinearFilter,
-        magFilter: THREE.LinearFilter,
-      });
-    this.far = make();
-    this.near = make();
+    this.map = new THREE.WebGLArrayRenderTarget(size, size, 2, {
+      format: THREE.RedFormat,
+      type: THREE.UnsignedByteType,
+      depthBuffer: false,
+      generateMipmaps: true,
+      minFilter: THREE.LinearMipmapLinearFilter,
+      magFilter: THREE.LinearFilter,
+    });
     this.quad.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1]), 3));
     this.quad.setIndex([0, 1, 2, 0, 2, 3]);
     this.uniforms = {
-      uShelter: { value: this.far.texture },
+      uShelter: { value: this.map.texture },
       uShelterFrame: { value: new THREE.Vector3(0, 0, 1) },
-      uGateShelter: { value: this.near.texture },
       uGateFrame: { value: new THREE.Vector3(0, 0, 1) },
     };
   }
@@ -131,12 +126,12 @@ export class Shelter {
     const colour = renderer.getClearColor(new THREE.Color());
     const alpha = renderer.getClearAlpha();
     renderer.setClearColor(0xffffff, 1);
-    for (const [target, at] of [[this.far, this.uniforms.uShelterFrame], [this.near, this.uniforms.uGateFrame]] as const) {
+    [this.uniforms.uShelterFrame, this.uniforms.uGateFrame].forEach((at, layer) => {
       uFrame.value.copy(at.value);
-      renderer.setRenderTarget(target);
+      renderer.setRenderTarget(this.map, layer);
       renderer.clear();
       renderer.render(scene, this.camera);
-    }
+    });
     renderer.setClearColor(colour, alpha);
     renderer.setRenderTarget(previous);
     for (const mesh of [stones, fallen]) {
@@ -147,8 +142,7 @@ export class Shelter {
   }
 
   dispose() {
-    this.far.dispose();
-    this.near.dispose();
+    this.map.dispose();
     this.quad.dispose();
     this.around.dispose();
   }

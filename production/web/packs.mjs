@@ -4,7 +4,7 @@
 //   packs.json is written by plan_packs.mjs (which piece of terrain, at which detail)
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 
@@ -43,7 +43,7 @@ export function packs() {
     name: 'packs',
     configResolved(config) {
       building = config.command === 'build';
-      out = join(config.root, config.build.outDir, 'assets');
+      out = resolve(config.root, config.build.outDir, 'assets');
     },
     buildStart() {
       if (building) made = gather(join(root, 'public/assets'));

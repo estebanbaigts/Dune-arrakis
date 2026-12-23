@@ -8,7 +8,7 @@ import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const url = process.argv[2] ?? 'http://127.0.0.1:4173/';
+const url = `${process.argv[2] ?? 'http://127.0.0.1:4173/'}?lang=en`; // the language is known: no door to open
 const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, 'output');
 mkdirSync(out, { recursive: true });
@@ -19,10 +19,12 @@ const check = (ok, what) => {
 };
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 const COMPUTER = { viewport: { width: 1440, height: 900 } };
-const WORLD = /\/assets\/(packs|light|models|textures)\//;
+const WORLD = /\/assets\/(packs|light|models|textures|sound)\//;
 /** true once the desert is there, false as soon as the page gives up */
 const ready = (page) => page.waitForFunction(() => (window.__ARRAKIS__?.diagnostics.ready ? 'yes' : document.querySelector('[role=alert]') && 'no'), null, { timeout: 60000 }).then(async (v) => (await v.jsonValue()) === 'yes', () => false);
 const complete = (page) => page.waitForFunction(() => window.__ARRAKIS__?.diagnostics.complete, null, { timeout: 60000 }).then(() => true, () => false);
+/** the ornithopter, which follows by itself */
+const open = (page) => page.waitForFunction(() => window.__ARRAKIS__?.journey, null, { timeout: 60000 }).then(() => true, () => false);
 const alertOf = (page) => page.evaluate(() => document.querySelector('[role=alert]')?.innerText.replace(/\s+/g, ' ') ?? '');
 const rest = (page) => page.evaluate(() => window.__ARRAKIS__.stop());
 
@@ -43,7 +45,7 @@ async function together(page) {
   await ready(page);
   await rest(page);
   const early = asked.filter((f) => f.startsWith('packs/opening')).length;
-  const whole = await complete(page);
+  const whole = (await complete(page)) && (await open(page));
   const alone = asked.filter((f) => !f.startsWith('packs/'));
   const { device } = await page.evaluate(() => ({ device: innerWidth < 600 ? 'phone' : 'computer' }));
   check(whole && early > 0 && !alone.length, `${device}: ${early} downloads before the first picture, ${asked.length} in all${alone.length ? `, OUTSIDE OF THE PACKS (npm run assets:packs): ${alone.join(' ')}` : ''}`);
@@ -96,10 +98,10 @@ const scenarios = {
 
   async 'downloads cut halfway, then silent'(page) {
     const server = await badServer((name, n) => (!name.includes('/packs/') ? 'whole' : ['cut', name.includes('opening-phone') ? 'silent' : 'cut'][n - 1] ?? 'whole'));
-    await page.goto(server.url);
+    await page.goto(`${server.url}?lang=en`);
     check(await ready(page), `downloads cut halfway, then silent: the desert opens all the same ${await alertOf(page)}`);
     await rest(page);
-    const alone = [...server.seen.keys()].filter((n) => /\/assets\/(light|models|textures)\//.test(n)).length;
+    const alone = [...server.seen.keys()].filter((n) => /\/assets\/(light|models|textures|sound)\//.test(n)).length;
     check(await complete(page), `downloads cut halfway, then silent: the rest arrives too (${alone} files asked outside of the packs)`);
     server.close();
   },
@@ -112,10 +114,10 @@ const scenarios = {
 
   async 'a file that never arrives'(page) {
     let gone = true;
-    await page.route(/opening-phone|erg_2_2_lod\d\.glb/, (route) => (gone ? route.fulfill({ status: 503, body: '' }) : route.continue()));
+    await page.route(/opening-phone|ground_light\.bin/, (route) => (gone ? route.fulfill({ status: 503, body: '' }) : route.continue()));
     await page.goto(url);
     const said = await page.waitForSelector('[role=alert]', { timeout: 60000 }).then((el) => el.innerText(), () => '');
-    check(/did not arrive/.test(said) && /erg_2_2_lod\d\.glb: error 503/.test(said), `a file that never arrives: the page says which one (${said.replaceAll('\n', ' | ')})`);
+    check(/did not arrive/.test(said) && /ground_light\.bin: error 503/.test(said), `a file that never arrives: the page says which one (${said.replaceAll('\n', ' | ')})`);
     await page.screenshot({ path: join(out, 'loading_failed.png') });
     gone = false;
     await page.getByRole('button', { name: 'Try again' }).click();
@@ -124,14 +126,19 @@ const scenarios = {
   },
 
   async 'connection lost after the opening'(page, context) {
+    // what follows the first picture is asked for at once: held back until the connection is cut
+    let cut;
+    const lost = new Promise((go) => (cut = go));
+    await page.route(/packs\/(rest|play)|gate\.glb|erg_horizon\.glb/, async (route) => (await lost, route.continue()));
     await page.goto(url);
     await ready(page);
     await rest(page);
     await context.setOffline(true);
+    cut();
     await page.waitForTimeout(4000);
     const early = await page.evaluate(() => window.__ARRAKIS__.diagnostics.complete);
     await context.setOffline(false);
-    check(!early && (await complete(page)), 'connection lost after the opening: the rest arrives when it comes back');
+    check(!early && (await complete(page)) && (await open(page)), 'connection lost after the opening: the rest arrives when it comes back');
   },
 
   async 'graphics card taken back'(page) {
@@ -145,7 +152,51 @@ const scenarios = {
     const back = await page.waitForFunction(() => window.__ARRAKIS__ !== window.before && window.__ARRAKIS__.diagnostics.ready, null, { timeout: 60000 }).then(() => true, () => false);
     await rest(page);
     const at = await page.evaluate(() => window.__ARRAKIS__.goal);
-    check(back && Math.abs(at - 0.5) < 0.02, `graphics card taken back: the desert starts again at the same place (${at.toFixed(2)})`);
+    check(back && Math.abs(at - 0.875) < 0.02, `graphics card taken back: the desert starts again at the same place (${at.toFixed(2)})`);
+  },
+
+  async 'a page opened again'(page) {
+    const place = () => page.evaluate(() => window.__ARRAKIS__.goal);
+    await page.goto(url);
+    await ready(page);
+    await page.evaluate(() => window.scrollTo(0, 0.5 * (document.documentElement.scrollHeight - innerHeight)));
+    await page.waitForFunction(() => window.__ARRAKIS__.goal > 0.8, null, { timeout: 20000 }).catch(() => {});
+    const before = await place();
+    await page.reload();
+    await ready(page);
+    await page.waitForFunction(() => window.__ARRAKIS__.running, null, { timeout: 20000 }).catch(() => {});
+    check(before > 0.8 && Math.abs((await place()) - before) < 0.02, `a page opened again: one finds one's place (${before.toFixed(2)}, then ${(await place()).toFixed(2)})`);
+  },
+
+  // the visit waits for it at the gate; without it, it stops on the pass, where one may call it again
+  async 'an ornithopter that never arrives'(page) {
+    let gone = true;
+    await page.route(/packs\/play-phone|craft_light\.glb/, (route) => (gone ? route.fulfill({ status: 503, body: '' }) : route.continue()));
+    await page.goto(url);
+    await ready(page);
+    const progress = () => page.evaluate(() => window.__ARRAKIS__.state.progress);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForFunction(() => window.__ARRAKIS__.held, null, { timeout: 20000 }).catch(() => {});
+    const early = await progress();
+    const said = await page.getByText(/on its way, \d+%/).isVisible();
+    check(early < 0.565 && said, `an ornithopter that never arrives: the visit waits at the gate and says why (${early.toFixed(2)})`);
+    await page.getByRole('button', { name: /Call it again/ }).waitFor({ timeout: 45000 }).catch(() => {});
+    await page.waitForTimeout(600);
+    const pass = await progress();
+    check(pass > 0.95 && pass < 1.01 && (await page.getByRole('button', { name: /Call it again/ }).isVisible()), `an ornithopter that never arrives: the visit goes on to the pass, one may call it again (${pass.toFixed(2)})`);
+    await page.screenshot({ path: join(out, 'loading_lost.png') });
+    gone = false;
+    await page.getByRole('button', { name: /Call it again/ }).click();
+    // it is set down while the picture is dark
+    const dark = await page.waitForFunction(() => {
+      const x = window.__ARRAKIS__;
+      window.shut ??= false;
+      window.shut ||= !x.craft && x.curtain.light < 0.02;
+      return x.craft && { shut: window.shut };
+    }, null, { timeout: 30000, polling: 'raf' }).then((v) => v.jsonValue(), () => null);
+    check(!!dark, `an ornithopter that never arrives: called again, it comes ${await alertOf(page)}`);
+    const end = await page.waitForFunction(() => window.__ARRAKIS__.state.progress > 1.9, null, { timeout: 30000 }).then(() => true, () => false);
+    check(end, `an ornithopter that never arrives: and the visit goes on (${(await progress()).toFixed(2)})`);
   },
 };
 

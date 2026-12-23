@@ -1,0 +1,216 @@
+import { createContext, useContext } from 'react';
+import { flags } from './flags';
+
+/** Everything the site says, in the two languages one chooses from. */
+export type Lang = 'fr' | 'en';
+
+type Side = 'left' | 'right' | null;
+type Rows = readonly (readonly [string, string])[];
+
+export interface Words {
+  /** the names of the scenes, in the order of content/scenes.ts */
+  scenes: readonly string[];
+  scenesName: string;
+  closed(scene: string): string;
+  signature: string;
+  cue: string;
+  /** the pass, then the foot of the ornithopter */
+  second: { title: string; line: string };
+  third: { title: string; line: string };
+  notice: string;
+  loading(percent: number): string;
+  noWebgl: string;
+  failed: string;
+  again: string;
+  /** from the guided visit to the open desert, or on with the visit */
+  enter: string;
+  goOn: string;
+  coming(percent: number): string;
+  lost: string;
+  away(metres: number, side: Side): string;
+  aboard: string;
+  stepOut: string;
+  space: string;
+  takeOff: string;
+  holdUp: string;
+  land: string;
+  holdDown: string;
+  steep: string;
+  up: string;
+  down: string;
+  boost: string;
+  run: string;
+  pause: string;
+  paused: string;
+  resume: string;
+  leave: string;
+  above(metres: number): string;
+  /** the size of the finished picture, and the share of it drawn anew each time */
+  drawn(wide: number, tall: number, share: number): string;
+  teach(keys: string): { walk: string; fly: string };
+  teachTouch: { walk: string; fly: string };
+  controls(keys: string): Rows;
+  controlsTouch: Rows;
+  /** what wakes up on board; the moments are in STARTUP */
+  startup: readonly string[];
+}
+
+/** When each part of the ornithopter wakes up, seconds of the score: same numbers as Startup.ts and as the sound. */
+export const STARTUP = [0.8, 1.55, 1.95, 3.06, 4.62, 5.62, 6.02, 7.8] as const;
+
+export const WORDS: Record<Lang, Words> = {
+  en: {
+    scenes: ['Arrival', 'The endless dunes', 'The ornithopter', 'The spice', 'The sandworm', 'The Fremen', 'The planet atlas', 'The desert remains'],
+    scenesName: 'Scenes',
+    closed: (scene) => `${scene}, not open yet`,
+    signature: 'The desert is alive.',
+    cue: 'Scroll to walk in',
+    second: { title: 'The endless dunes', line: 'Nothing here stays still.' },
+    third: { title: 'The ornithopter', line: 'It is waiting for you.' },
+    notice: 'An unofficial tribute. The next scenes are being built.',
+    loading: (percent) => `Loading ${percent}%`,
+    noWebgl: 'This journey is drawn live in 3D, and this browser cannot do it. Open it in a recent version of Chrome, Safari, Firefox or Edge.',
+    failed: 'Part of the desert did not arrive. Check your connection, then try again.',
+    again: 'Try again',
+    enter: 'Enter',
+    goOn: 'Continue the journey',
+    coming: (percent) => `The ornithopter is on its way, ${percent}%`,
+    lost: 'The ornithopter did not arrive. Call it again',
+    away: (metres, side) => `The ornithopter is ${metres} m ${side ? `to your ${side}` : 'away'}`,
+    aboard: 'Step aboard',
+    stepOut: 'Step out',
+    space: 'Space',
+    takeOff: 'Take off',
+    holdUp: 'Hold the up arrow to take off',
+    land: 'Go down to land',
+    holdDown: 'Hold the down arrow to land',
+    steep: 'Too steep to land here',
+    up: 'Climb',
+    down: 'Go down',
+    boost: 'Full thrust',
+    run: 'Run',
+    pause: 'Pause',
+    paused: 'Paused',
+    resume: 'Carry on',
+    leave: 'Back to the journey',
+    above: (metres) => `${metres} m above the sand`,
+    drawn: (wide, tall, share) => `${wide} × ${tall} at ${share}%`,
+    teach: (keys) => ({
+      walk: `${keys} to walk, the mouse to look around, Shift to run`,
+      fly: `${keys} to fly, the mouse to steer, Space to climb, C to go down, Shift for full thrust`,
+    }),
+    teachTouch: {
+      walk: 'Left thumb to walk, right thumb to look around',
+      fly: 'Left thumb to fly, right thumb to steer',
+    },
+    controls: (keys) => [
+      [keys, 'Walk, fly'],
+      ['Mouse', 'Look, steer'],
+      ['Shift', 'Run, full thrust'],
+      ['Space', 'Take off, climb'],
+      ['C', 'Go down, land'],
+      ['E', 'Step aboard, step out'],
+      ['Wheel', 'Closer, farther'],
+      ['Esc', 'Pause'],
+    ],
+    controlsTouch: [
+      ['Left thumb', 'Walk, fly'],
+      ['Right thumb', 'Look, steer'],
+      ['Arrows', 'Climb, land'],
+      ['Double arrow', 'Run, full thrust'],
+    ],
+    startup: ['Sensors', 'Beacons', 'Headlights', 'Wings unfolding', 'Wings locked', 'Ignition', 'Jets lit', 'Wings beating'],
+  },
+  fr: {
+    scenes: ['L’arrivée', 'Les dunes sans fin', 'L’ornithoptère', 'L’épice', 'Le ver des sables', 'Les Fremen', 'L’atlas de la planète', 'Le désert demeure'],
+    scenesName: 'Scènes',
+    closed: (scene) => `${scene}, bientôt`,
+    signature: 'Le désert est vivant.',
+    cue: 'Faire défiler pour entrer',
+    second: { title: 'Les dunes sans fin', line: 'Ici, rien ne tient en place.' },
+    third: { title: 'L’ornithoptère', line: 'Il n’attend que vous.' },
+    notice: 'Un hommage non officiel. Les scènes suivantes sont en construction.',
+    loading: (percent) => `Chargement ${percent} %`,
+    noWebgl: 'Ce voyage est dessiné en direct, en 3D, et ce navigateur ne sait pas le faire. Il s’ouvre dans une version récente de Chrome, Safari, Firefox ou Edge.',
+    failed: 'Une partie du désert n’est pas arrivée. Vérifiez la connexion, puis réessayez.',
+    again: 'Réessayer',
+    enter: 'Entrer',
+    goOn: 'Continuer la visite',
+    coming: (percent) => `L’ornithoptère arrive, ${percent} %`,
+    lost: 'L’ornithoptère n’est pas arrivé. Le rappeler',
+    away: (metres, side) => `L’ornithoptère est à ${metres} m${side ? `, sur la ${side === 'left' ? 'gauche' : 'droite'}` : ''}`,
+    aboard: 'Monter à bord',
+    stepOut: 'Sortir',
+    space: 'Espace',
+    takeOff: 'Décoller',
+    holdUp: 'Maintenir la flèche du haut pour décoller',
+    land: 'Descendre pour se poser',
+    holdDown: 'Maintenir la flèche du bas pour se poser',
+    steep: 'Trop en pente pour se poser ici',
+    up: 'Monter',
+    down: 'Descendre',
+    boost: 'Pleine poussée',
+    run: 'Courir',
+    pause: 'Pause',
+    paused: 'En pause',
+    resume: 'Reprendre',
+    leave: 'Revenir à la visite',
+    above: (metres) => `${metres} m au-dessus du sable`,
+    drawn: (wide, tall, share) => `${wide} × ${tall} à ${share} %`,
+    teach: (keys) => ({
+      walk: `${keys} pour marcher, la souris pour regarder, Maj pour courir`,
+      fly: `${keys} pour voler, la souris pour diriger, Espace pour monter, C pour descendre, Maj pour la pleine poussée`,
+    }),
+    teachTouch: {
+      walk: 'Pouce gauche pour marcher, pouce droit pour regarder',
+      fly: 'Pouce gauche pour voler, pouce droit pour diriger',
+    },
+    controls: (keys) => [
+      [keys, 'Marcher, voler'],
+      ['Souris', 'Regarder, diriger'],
+      ['Maj', 'Courir, pleine poussée'],
+      ['Espace', 'Décoller, monter'],
+      ['C', 'Descendre, se poser'],
+      ['E', 'Monter à bord, sortir'],
+      ['Molette', 'Plus près, plus loin'],
+      ['Échap', 'Pause'],
+    ],
+    controlsTouch: [
+      ['Pouce gauche', 'Marcher, voler'],
+      ['Pouce droit', 'Regarder, diriger'],
+      ['Flèches', 'Monter, se poser'],
+      ['Double flèche', 'Courir, pleine poussée'],
+    ],
+    startup: ['Capteurs', 'Balises', 'Phares', 'Déploiement des ailes', 'Ailes verrouillées', 'Allumage', 'Réacteurs allumés', 'Battement des ailes'],
+  },
+};
+
+/** The entrance speaks both. */
+export const NAMES: Record<Lang, string> = { fr: 'Français', en: 'English' };
+export const SOUND: Record<Lang, string> = { fr: 'Le son s’allume en entrant.', en: 'Sound turns on as you enter.' };
+
+const KEPT = 'arrakis-lang';
+
+/** The language of the last visit, or the one of the browser. */
+export function likely(): Lang {
+  if (flags.lang) return flags.lang;
+  try {
+    const kept = localStorage.getItem(KEPT);
+    if (kept === 'fr' || kept === 'en') return kept;
+  } catch {
+    // a page shown inside another one may have no memory
+  }
+  return navigator.language.toLowerCase().startsWith('fr') ? 'fr' : 'en';
+}
+
+export function keep(lang: Lang) {
+  document.documentElement.lang = lang;
+  try {
+    localStorage.setItem(KEPT, lang);
+  } catch {
+    // not remembered: it will be asked again
+  }
+}
+
+export const Spoken = createContext<Words>(WORDS.en);
+export const useWords = () => useContext(Spoken);

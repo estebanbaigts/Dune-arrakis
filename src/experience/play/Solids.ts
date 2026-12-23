@@ -1,0 +1,189 @@
+import * as THREE from 'three';
+import { gently } from '../core/gently';
+import type { Stones } from '../objects/Stones';
+
+/** metres between two points of the field; how far around a letter it goes */
+const CELL = 2;
+const AROUND = 14;
+/** surfaces are walked over in steps of this length, metres */
+const STEP = 1.3;
+/** a fallen block smaller than this stops nobody, metres */
+const SMALL = 0.45;
+
+interface Letter {
+  holder: THREE.Object3D;
+  inverse: THREE.Matrix4;
+  scale: number;
+  low: THREE.Vector3;
+  size: readonly [number, number, number];
+  field: Float32Array;
+}
+
+/**
+ * The stones, as something one bumps into. Each letter keeps, every two metres,
+ * how far its surface is; the fallen blocks are balls. From these distances one
+ * is slowed down and led along the rock, never thrown back.
+ */
+export class Solids {
+  private readonly letters: Letter[] = [];
+  private balls: { x: number; y: number; z: number; r: number }[] = [];
+  private readonly q = new THREE.Vector3();
+  private readonly r = new THREE.Vector3();
+
+  private constructor(private readonly stones: Stones) {}
+
+  static async of(stones: Stones) {
+    const s = new Solids(stones);
+    for (const { holder, mesh } of stones.solid) s.letters.push(await gently(measure(holder, mesh)));
+    s.settle();
+    return s;
+  }
+
+  /** The word stands elsewhere when the window changes its shape: to call before one goes in. */
+  settle() {
+    for (const l of this.letters) {
+      l.holder.updateWorldMatrix(true, false);
+      l.inverse.copy(l.holder.matrixWorld).invert();
+      l.scale = l.holder.scale.x;
+    }
+    this.balls = this.stones.scattered
+      .map(({ position: { x, y, z }, size }) => ({ x, y, z, r: (size[0] + size[1] + size[2] / 2) / 2.4 }))
+      .filter((b) => b.r > SMALL);
+  }
+
+  /** How far the nearest stone is, metres; exact close to it, never more than the truth from afar. */
+  distance(p: THREE.Vector3) {
+    let d = Infinity;
+    for (const l of this.letters) d = Math.min(d, this.toLetter(l, p));
+    for (const b of this.balls) d = Math.min(d, Math.hypot(p.x - b.x, p.y - b.y, p.z - b.z) - b.r);
+    return d;
+  }
+
+  private toLetter(l: Letter, p: THREE.Vector3) {
+    const q = this.q.copy(p).applyMatrix4(l.inverse).sub(l.low).divideScalar(CELL);
+    const [nx, ny, nz] = l.size;
+    const x = Math.min(Math.max(q.x, 0), nx - 1.001);
+    const y = Math.min(Math.max(q.y, 0), ny - 1.001);
+    const z = Math.min(Math.max(q.z, 0), nz - 1.001);
+    const out = Math.hypot(q.x - x, q.y - y, q.z - z) * CELL;
+    if (out > 0) return (out + 0.9 * AROUND) * l.scale;
+    const [i, j, k] = [Math.floor(x), Math.floor(y), Math.floor(z)];
+    const [u, v, w] = [x - i, y - j, z - k];
+    const f = l.field;
+    const at = i + nx * (j + ny * k);
+    const sy = nx;
+    const sz = nx * ny;
+    const mix = (a: number) => f[a] + (f[a + 1] - f[a]) * u;
+    const low = mix(at) + (mix(at + sy) - mix(at)) * v;
+    const high = mix(at + sz) + (mix(at + sz + sy) - mix(at + sz)) * v;
+    return (low + (high - low) * w) * l.scale;
+  }
+
+  /** The way out: where the stones get farther. */
+  outward(p: THREE.Vector3, target: THREE.Vector3, r = 1.2) {
+    const q = this.r;
+    const along = (x: number, y: number, z: number) =>
+      this.distance(q.set(p.x + x * r, p.y + y * r, p.z + z * r)) - this.distance(q.set(p.x - x * r, p.y - y * r, p.z - z * r));
+    target.set(along(1, 0, 0), along(0, 1, 0), along(0, 0, 1));
+    const n = target.length();
+    return n > 1e-6 ? target.divideScalar(n) : target.set(0, 1, 0);
+  }
+
+  /** How far one goes from `p` along `way` (one metre long) before a stone is closer than `room`; `most` at the farthest. */
+  free(p: THREE.Vector3, way: THREE.Vector3, room: number, most: number) {
+    let s = 0;
+    for (let i = 0; i < 24 && s < most; i++) {
+      const d = this.distance(this.r.copy(p).addScaledVector(way, s)) - room;
+      if (d < 0.25) return s;
+      s += d;
+    }
+    return Math.min(s, most);
+  }
+}
+
+/** The field of distances around one letter, in the axes of its Blender stone; done a little at a time. */
+function* measure(holder: THREE.Object3D, mesh: THREE.Mesh): Generator<void, Letter> {
+  const at = mesh.geometry.getAttribute('position');
+  const index = mesh.geometry.getIndex()!;
+  const points = new Float32Array(at.count * 3);
+  const v = new THREE.Vector3();
+  const box = new THREE.Box3();
+  for (let i = 0; i < at.count; i++) {
+    v.fromBufferAttribute(at, i).applyMatrix4(mesh.matrix);
+    box.expandByPoint(v);
+    v.toArray(points, i * 3);
+    if (i % 2048 === 0) yield;
+  }
+  const low = box.min.clone().subScalar(AROUND);
+  const span = box.getSize(v).addScalar(2 * AROUND);
+  const size = [Math.ceil(span.x / CELL) + 1, Math.ceil(span.y / CELL) + 1, Math.ceil(span.z / CELL) + 1] as const;
+  const [nx, ny, nz] = size;
+  const total = nx * ny * nz;
+  const field = new Float32Array(total).fill(((2 * AROUND) / CELL) ** 2);
+  yield;
+
+  // ---- close to the surface, the true distances: squared, in points of the field
+  const mark = (x: number, y: number, z: number) => {
+    const a = (x - low.x) / CELL;
+    const b = (y - low.y) / CELL;
+    const c = (z - low.z) / CELL;
+    const [i, j, k] = [Math.floor(a), Math.floor(b), Math.floor(c)];
+    for (let q = 0; q < 8; q++) {
+      const di = q & 1;
+      const dj = (q >> 1) & 1;
+      const dk = q >> 2;
+      const n = i + di + nx * (j + dj + ny * (k + dk));
+      const d = (a - i - di) ** 2 + (b - j - dj) ** 2 + (c - k - dk) ** 2;
+      if (d < field[n]) field[n] = d;
+    }
+  };
+  for (let i = 0; i < points.length; i += 3) {
+    mark(points[i], points[i + 1], points[i + 2]);
+    if (i % 3072 === 0) yield;
+  }
+  // a large face needs more points than its corners
+  for (let t = 0; t < index.count; t += 3) {
+    if (t % 6144 === 0) yield;
+    const a = index.getX(t) * 3;
+    const b = index.getX(t + 1) * 3;
+    const c = index.getX(t + 2) * 3;
+    const ux = points[b] - points[a];
+    const uy = points[b + 1] - points[a + 1];
+    const uz = points[b + 2] - points[a + 2];
+    const wx = points[c] - points[a];
+    const wy = points[c + 1] - points[a + 1];
+    const wz = points[c + 2] - points[a + 2];
+    const long = Math.max(ux * ux + uy * uy + uz * uz, wx * wx + wy * wy + wz * wz, (ux - wx) ** 2 + (uy - wy) ** 2 + (uz - wz) ** 2);
+    if (long <= STEP * STEP) continue;
+    const n = Math.ceil(Math.sqrt(long) / STEP);
+    for (let i = 0; i <= n; i++)
+      for (let j = 0; j <= n - i; j++) mark(points[a] + (ux * i + wx * j) / n, points[a + 1] + (uy * i + wy * j) / n, points[a + 2] + (uz * i + wz * j) / n);
+  }
+  for (let n = 0; n < total; n++) field[n] = Math.sqrt(field[n]) * CELL;
+  yield;
+
+  // ---- further away, step by step from one point to the next, both ways
+  const near: [number, number][] = [];
+  for (let k = -1; k <= 1; k++)
+    for (let j = -1; j <= 1; j++)
+      for (let i = -1; i <= 1; i++) {
+        const n = i + nx * (j + ny * k);
+        if (n < 0) near.push([n, Math.hypot(i, j, k) * CELL * 0.96]);
+      }
+  const step = Int32Array.from(near, ([o]) => o);
+  const far = Float32Array.from(near, ([, d]) => d);
+  for (const way of [1, -1])
+    for (let s = 0; s < total; s++) {
+      if (s % 8192 === 0) yield;
+      const n = way > 0 ? s : total - 1 - s;
+      let d = field[n];
+      for (let i = 0; i < step.length; i++) {
+        const m = n + way * step[i];
+        if (m < 0 || m >= total) continue;
+        const e = field[m] + far[i];
+        if (e < d) d = e;
+      }
+      field[n] = d;
+    }
+  return { holder, inverse: new THREE.Matrix4(), scale: 1, low, size, field };
+}

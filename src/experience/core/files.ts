@@ -18,11 +18,11 @@ const TYPES: Record<string, string> = { png: 'image/png', webp: 'image/webp', js
 /** The pack each file is in, for the device in use. */
 const inPack = new Map<string, PackEntry>();
 const packs = new Map<PackEntry, Pack>();
-let heard: (() => void) | null = null;
+const heard = new Set<() => void>();
 
 function open(entry: PackEntry) {
   let pack = packs.get(entry);
-  if (!pack) packs.set(entry, (pack = new Pack(BASE, entry, () => heard?.())));
+  if (!pack) packs.set(entry, (pack = new Pack(BASE, entry, () => heard.forEach((f) => f()))));
   return pack;
 }
 
@@ -33,11 +33,17 @@ function open(entry: PackEntry) {
 export function prepare(device: 'phone' | 'computer', onShare: (share: number) => void) {
   inPack.clear();
   packs.clear();
+  heard.clear();
   for (const entry of list) if (entry.device === 'both' || entry.device === device) for (const [name] of entry.files) inPack.set(name, entry);
-  const opening = [...new Set(inPack.values())].filter((e) => e.when === 'opening').map(open);
-  const size = opening.reduce((n, p) => n + p.size, 0);
-  heard = () => onShare(Math.min(1, opening.reduce((n, p) => n + p.got, 0) / size));
-  return opening.length > 0;
+  return ahead('opening', onShare);
+}
+
+/** Starts the downloads of a chapter, all at once, and follows them. */
+export function ahead(when: PackEntry['when'], onShare: (share: number) => void) {
+  const own = [...new Set(inPack.values())].filter((e) => e.when === when).map(open);
+  const size = own.reduce((n, p) => n + p.size, 0);
+  if (own.length) heard.add(() => onShare(Math.min(1, own.reduce((n, p) => n + p.got, 0) / size)));
+  return own.length > 0;
 }
 
 /**
@@ -80,6 +86,9 @@ async function counted(length: number, file: Promise<ArrayBuffer>) {
 }
 
 export const bytes = (url: string, length: number) => bring(url, (file) => counted(length, file.arrayBuffer()));
+
+/** As it is: whoever reads it will know if it is broken. */
+export const raw = (url: string) => bring(url, (file) => file.arrayBuffer());
 
 /** The same, compressed with zlib. */
 export const inflated = (url: string, length: number) =>

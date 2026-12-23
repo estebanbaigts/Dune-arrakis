@@ -17,7 +17,8 @@ export function Stats({ world }: { world: RefObject<Experience | null> }) {
       setText(
         `${fps.toFixed(0)} images/s${d.rhythm > 20 ? ` (tenues à ${Math.round(1000 / d.rhythm)} par l'appareil)` : ''}\n` +
           `${d.resolution.join(' x ')} px, affinés ${Math.round(d.scale * 100)}% par ${Math.round(d.scale * 100)}%\n` +
-          `${(d.triangles / 1e6).toFixed(2)} M triangles, ${d.drawCalls} draw calls\n${d.megabytes.toFixed(1)} MB of terrain\n${d.gpu}`,
+          `carte graphique ${d.gpuMs > 0 ? `${d.gpuMs.toFixed(1)} ms` : 'muette'}, processeur ${d.cpuMs.toFixed(1)} ms par image\n` +
+          `${(d.triangles / 1e6).toFixed(2)} M triangles, ${d.drawCalls} draw calls\n${d.gpu}`,
       );
     }, 1000);
     return () => window.clearInterval(id);

@@ -1,0 +1,269 @@
+/** What the visitor asks for, whatever they hold: keyboard and mouse, or two thumbs. */
+export interface Wish {
+  /** -1..1: to the right, ahead, up */
+  side: number;
+  ahead: number;
+  rise: number;
+  fast: boolean;
+  /** radians the gaze has turned since the last picture: to the right, up */
+  turn: number;
+  tilt: number;
+  /** notches of the wheel since the last picture: away from the craft, or closer */
+  zoom: number;
+  /** asked for since the last picture: to step aboard, to step out */
+  act: boolean;
+}
+
+export type Hold = 'up' | 'down' | 'fast';
+
+/** Keys by their place on the keyboard: the same hand on a French one and on an English one. */
+const KEYS: Record<string, readonly [side: number, ahead: number, rise: number]> = {
+  KeyW: [0, 1, 0], ArrowUp: [0, 1, 0],
+  KeyS: [0, -1, 0], ArrowDown: [0, -1, 0],
+  KeyA: [-1, 0, 0], ArrowLeft: [-1, 0, 0],
+  KeyD: [1, 0, 0], ArrowRight: [1, 0, 0],
+  Space: [0, 0, 1],
+  KeyC: [0, 0, -1],
+};
+const FAST = ['ShiftLeft', 'ShiftRight'];
+const ACT = ['KeyE', 'Enter'];
+/** radians per pixel */
+const MOUSE = 0.0021;
+const THUMB = 0.0046;
+/** how far a thumb pushes the stick, pixels */
+export const STICK = 54;
+/** without the mouse to ourselves: the gaze turns by itself near the borders of the picture, radians per second; only
+ * once the pointer has left them, for the button that was just pressed may be there */
+const EDGE = { from: 0.42, speed: 1.7 };
+
+export class Controls {
+  /** the mouse belongs to the page: hidden, without borders */
+  locked = false;
+  /** the browser refused it (a page shown inside another one) */
+  refused = false;
+  /** a finger has touched the picture */
+  touch = false;
+  /** where the left thumb landed and where it is, pixels of the window */
+  stick: { x0: number; y0: number; x: number; y: number } | null = null;
+  /** the mouse was given back: the visitor wants to stop for a moment */
+  onRelease: (() => void) | null = null;
+  onKey: ((code: string) => void) | null = null;
+  /** the names of the walking keys, learnt from the ones that are pressed */
+  onLayout: ((keys: string) => void) | null = null;
+
+  private readonly held = new Set<string>();
+  private readonly buttons = new Set<Hold>();
+  private turn = 0;
+  private tilt = 0;
+  private zoom = 0;
+  private act = false;
+  private thumb: { id: number; x: number; y: number } | null = null;
+  private walker = -1;
+  private dragging = false;
+  /** pointer in the window, -1..1; has it been away from the borders? */
+  private readonly at = { x: 0, y: 0, inside: false, free: false };
+  /** the mouse has just been captured */
+  private caught = false;
+  private readonly off: (() => void)[] = [];
+  private active = false;
+  /** the mouse has been ours once: a refusal is only for a moment */
+  private ever = false;
+
+  constructor(private readonly surface: HTMLElement) {
+    const on = <K extends keyof WindowEventMap>(target: EventTarget, type: K, f: (e: WindowEventMap[K]) => void, options?: AddEventListenerOptions) => {
+      target.addEventListener(type, f as EventListener, options);
+      this.off.push(() => target.removeEventListener(type, f as EventListener, options));
+    };
+    on(window, 'keydown', (e) => {
+      if (!this.active || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.code in KEYS || FAST.includes(e.code) || ACT.includes(e.code)) {
+        // the button of a panel keeps its keys
+        if (e.target instanceof HTMLButtonElement && (e.code === 'Space' || e.code === 'Enter')) return;
+        e.preventDefault();
+      }
+      if (e.repeat) return;
+      this.held.add(e.code);
+      if (e.code === 'KeyW' && /^[wz]$/i.test(e.key)) this.onLayout?.(e.key.toLowerCase() === 'z' ? 'ZQSD' : 'WASD');
+      if (ACT.includes(e.code)) this.act = true;
+      this.onKey?.(e.code);
+    });
+    on(window, 'keyup', (e) => this.held.delete(e.code));
+    on(window, 'blur', () => this.drop());
+    on(surface, 'pointerdown', (e) => this.down(e));
+    on(window, 'pointermove', (e) => this.move(e));
+    on(window, 'pointerup', (e) => this.up(e));
+    on(window, 'pointercancel', (e) => this.up(e));
+    on(document.documentElement, 'pointerleave', () => (this.at.inside = false));
+    on(surface, 'wheel', (e) => {
+      if (!this.active) return;
+      e.preventDefault();
+      this.zoom += Math.max(-1, Math.min(1, e.deltaY / 60));
+    }, { passive: false });
+    on(surface, 'contextmenu', (e) => this.active && e.preventDefault());
+    const change = () => {
+      const was = this.locked;
+      this.locked = this.caught = document.pointerLockElement === surface;
+      this.ever ||= this.locked;
+      if (was && !this.locked && this.active) {
+        this.drop();
+        this.onRelease?.();
+      }
+    };
+    const error = () => (this.refused = !this.ever);
+    document.addEventListener('pointerlockchange', change);
+    document.addEventListener('pointerlockerror', error);
+    this.off.push(() => document.removeEventListener('pointerlockchange', change), () => document.removeEventListener('pointerlockerror', error));
+  }
+
+  /** Takes the keys and, if it can, the mouse. To call from a click or a key. */
+  take() {
+    this.active = true;
+    this.at.free = false;
+    this.drop();
+    if (this.touch || matchMedia('(pointer: coarse)').matches || this.refused || this.locked) return;
+    try {
+      const asked = this.surface.requestPointerLock?.() as unknown as Promise<void> | undefined;
+      if (!this.surface.requestPointerLock) this.refused = true;
+      asked?.catch?.(() => (this.refused = !this.ever));
+    } catch {
+      this.refused = !this.ever;
+    }
+  }
+
+  give() {
+    this.active = false;
+    this.drop();
+    if (document.pointerLockElement === this.surface) document.exitPointerLock();
+  }
+
+  /** The buttons of the screen, for thumbs. */
+  hold(button: Hold, on: boolean) {
+    if (on) this.buttons.add(button);
+    else this.buttons.delete(button);
+  }
+
+  press() {
+    this.act = true;
+  }
+
+  private drop() {
+    this.held.clear();
+    this.buttons.clear();
+    this.stick = this.thumb = null;
+    this.dragging = false;
+    this.turn = this.tilt = this.zoom = 0;
+    this.act = false;
+  }
+
+  /** A finger or a button of the mouse goes down on the picture. */
+  down(e: PointerEvent) {
+    if (!this.active) return;
+    if (e.pointerType !== 'touch') {
+      if (!this.locked && !this.refused) this.take();
+      this.dragging = true;
+      return;
+    }
+    this.touch = true;
+    e.preventDefault();
+    if (!this.stick && e.clientX < innerWidth * 0.45) {
+      this.walker = e.pointerId;
+      this.stick = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
+    } else this.thumb ??= { id: e.pointerId, x: e.clientX, y: e.clientY };
+  }
+
+  private move(e: PointerEvent) {
+    if (!this.active) return;
+    if (e.pointerType === 'touch') {
+      if (this.stick && e.pointerId === this.walker) {
+        this.stick.x = e.clientX;
+        this.stick.y = e.clientY;
+      } else if (this.thumb?.id === e.pointerId) {
+        this.turn += (e.clientX - this.thumb.x) * THUMB;
+        this.tilt -= (e.clientY - this.thumb.y) * THUMB;
+        this.thumb.x = e.clientX;
+        this.thumb.y = e.clientY;
+      }
+      return;
+    }
+    this.at.x = (2 * e.clientX) / innerWidth - 1;
+    this.at.y = (2 * e.clientY) / innerHeight - 1;
+    this.at.inside = true;
+    this.at.free ||= Math.abs(this.at.x) < EDGE.from && Math.abs(this.at.y) < EDGE.from;
+    if (!this.locked && !this.dragging) return;
+    // some browsers send a wild jump when the mouse is captured
+    const jump = this.caught || Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400;
+    this.caught = false;
+    if (jump) return;
+    const way = this.locked ? 1 : -1.6; // dragging pulls the picture along
+    this.turn += way * e.movementX * MOUSE;
+    this.tilt -= way * e.movementY * MOUSE;
+  }
+
+  private up(e: PointerEvent) {
+    if (e.pointerId === this.walker) {
+      this.stick = null;
+      this.walker = -1;
+    }
+    if (this.thumb?.id === e.pointerId) this.thumb = null;
+    if (e.pointerType !== 'touch') this.dragging = false;
+  }
+
+  /** What was asked during the last `dt` seconds. */
+  read(dt: number): Wish {
+    const w: Wish = { side: 0, ahead: 0, rise: 0, fast: false, turn: this.turn, tilt: this.tilt, zoom: this.zoom, act: this.act };
+    this.turn = this.tilt = this.zoom = 0;
+    this.act = false;
+    for (const code of this.held) {
+      const k = KEYS[code];
+      if (!k) continue;
+      w.side += k[0];
+      w.ahead += k[1];
+      w.rise += k[2];
+    }
+    w.fast = FAST.some((c) => this.held.has(c)) || this.buttons.has('fast');
+    if (this.buttons.has('up')) w.rise += 1;
+    if (this.buttons.has('down')) w.rise -= 1;
+    if (this.stick) {
+      const [x, y] = [this.stick.x - this.stick.x0, this.stick.y - this.stick.y0];
+      const d = Math.hypot(x, y);
+      if (d > 6) {
+        const k = Math.min(d / STICK, 1) / d;
+        w.side += x * k;
+        w.ahead -= y * k;
+      }
+    }
+    // the mouse stays with the page around us: the gaze turns when it comes near a border
+    if (this.refused && !this.touch && this.at.inside && this.at.free && !this.dragging) {
+      const pull = (v: number) => Math.sign(v) * Math.max(0, (Math.abs(v) - EDGE.from) / (1 - EDGE.from)) ** 1.6;
+      w.turn += pull(this.at.x) * EDGE.speed * dt;
+      w.tilt -= pull(this.at.y) * EDGE.speed * 0.55 * dt;
+    }
+    const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+    w.side = clamp(w.side);
+    w.ahead = clamp(w.ahead);
+    w.rise = clamp(w.rise);
+    const both = Math.hypot(w.side, w.ahead);
+    if (both > 1) {
+      w.side /= both;
+      w.ahead /= both;
+    }
+    return w;
+  }
+
+  dispose() {
+    this.give();
+    this.off.forEach((f) => f());
+  }
+}
+
+/** Names of the four walking keys on this keyboard. */
+export async function walkingKeys(): Promise<string> {
+  try {
+    const layout = await (navigator as unknown as { keyboard: { getLayoutMap(): Promise<Map<string, string>> } }).keyboard.getLayoutMap();
+    const names = ['KeyW', 'KeyA', 'KeyS', 'KeyD'].map((c) => layout.get(c)?.toUpperCase());
+    if (names.every(Boolean)) return names.join('');
+  } catch {
+    // Safari and Firefox do not tell
+  }
+  return /^fr(?!-CA)/i.test(navigator.language) ? 'ZQSD' : 'WASD';
+}

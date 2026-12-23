@@ -1,7 +1,9 @@
 import * as THREE from 'three';
-import { Track } from '../animation/track';
+import { smooth, Track } from '../animation/track';
 import type { Relief } from '../world/Relief';
 import type { Stones } from '../objects/Stones';
+import { angle, lay, orient, wideness } from './camera';
+import { PASS } from './ornithopter';
 
 const DEG = Math.PI / 180;
 
@@ -21,25 +23,27 @@ const TALL = 1.0;
 
 const LENS = 28;
 /** Metres travelled past the gate at the end of the sequence. */
-const BEYOND = 190;
+const BEYOND = 260;
 
 /**
  * Scene 1. Crouched on the sand, one sees the sun come out behind the dune and
  * the word standing on the ridges. Scrolling skims the valley floor, passes
- * under the bar of the middle A, then rises above the pass: the whole erg.
+ * under the bar of the middle A, then rises above the pass: the whole erg, and
+ * the ornithopter alone on the sand.
  */
 export class ArrivalScene {
   // position along the route, as a share of the way to the gate
-  private readonly travel = new Track([[0, 0], [0.05, 0.002], [0.22, 0.11], [0.45, 0.46], [0.64, 0.83], [0.77, 1.0], [0.88, 1.09], [1, 1.2]]);
-  private readonly lift = new Track([[0, 1.4], [0.05, 1.4], [0.22, 2.6], [0.45, 6.5], [0.64, 9.5], [0.77, 12], [0.88, 27], [1, 52]]);
-  private readonly yaw = new Track([[0, 0], [0.12, 0], [0.45, 1.2], [0.7, 4.5], [0.82, 7], [1, 11]]);
-  private readonly pitch = new Track([[0, 0], [0.2, 0.5], [0.45, 2.2], [0.63, 6.5], [0.74, 6], [0.84, 1.5], [1, -3.2]]);
-  private readonly lens = new Track([[0, LENS], [0.4, LENS], [0.7, 25], [0.85, 29], [1, 34]]);
+  private readonly travel = new Track([[0, 0], [0.05, 0.002], [0.22, 0.11], [0.45, 0.46], [0.64, 0.83], [0.77, 1.0], [0.87, 1.1], [0.95, 1.18], [1, 1.2], [1.1, 1.2]]); // it comes to a stop
+  private readonly lift = new Track([[0, 1.4], [0.05, 1.4], [0.22, 2.6], [0.45, 6.5], [0.64, 9.5], [0.77, 12], [0.88, 20], [1, 26]]);
+  /** the gaze, from the one of the arrival; past the gate it comes to rest on the craft (`route`) */
+  private yaw = new Track([[0, 0], [1, 0]]);
+  private pitch = this.yaw;
+  private readonly lens = new Track([[0, LENS], [0.4, LENS], [0.7, 25], [0.85, 29], [1, PASS.lens]]);
   private readonly sun = new Track([[0, 0], [0.3, 0.5], [0.75, 2.6], [1, 4.2]]);
   private tall = 0;
 
   /** stops: the eye closes as one comes out of the shade, facing the sun */
-  private readonly iris = new Track([[0, 0], [0.45, -0.05], [0.68, -0.3], [0.8, -0.75], [1, -1.0]]);
+  private readonly iris = new Track([[0, 0], [0.45, -0.05], [0.68, -0.3], [0.8, -0.75], [1, PASS.iris]]);
 
   private readonly start = new THREE.Vector3();
   private readonly gate = new THREE.Vector3();
@@ -54,23 +58,18 @@ export class ArrivalScene {
     this.basePitch = Math.atan2(ty - this.start.y, Math.hypot(AIM.x - EYE.x, AIM.z - EYE.z)) / DEG;
   }
 
-  /** Same framing as Blender: the lens covers the longer side of the picture. */
-  static fov(aspect: number, lens = LENS) {
-    return (2 * Math.atan(18 / lens / Math.max(aspect, 1))) / DEG;
-  }
-
   /** Put the camera at the point of arrival (the only place where the word reads). */
   opening(camera: THREE.PerspectiveCamera) {
     this.tall = TALL * (1 - smooth(0.7, 1.3, camera.aspect));
-    camera.fov = ArrivalScene.fov(camera.aspect);
+    camera.fov = angle(camera.aspect, LENS);
     camera.position.copy(this.start);
     orient(camera, AIM_AZIMUTH, this.basePitch);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld(true);
   }
 
-  /** Route through the middle of the gate, once the stones are in place. */
-  route(stones: Stones) {
+  /** Route through the middle of the gate, once the stones are in place; at its end the camera looks at the craft, `heart`. */
+  route(stones: Stones, heart: THREE.Vector3, aspect: number) {
     const across = new THREE.Vector3(Math.cos(stones.gate.yaw), 0, -Math.sin(stones.gate.yaw));
     this.gate.copy(stones.gate.position).addScaledVector(across, stones.gateOffset(12));
     this.gate.y = 0;
@@ -81,7 +80,7 @@ export class ArrivalScene {
     const step = 6;
     const raw: number[] = [];
     const p = new THREE.Vector3();
-    for (let s = 0; s <= this.length * 1.25; s += step) {
+    for (let s = 0; s <= this.length + BEYOND + step; s += step) {
       this.along(s, p);
       raw.push(this.relief.height(p.x, p.z));
     }
@@ -97,6 +96,11 @@ export class ArrivalScene {
       }
       this.floor.push(Math.max(sum / w, raw[i] - 1.5));
     }
+    const k = wideness(aspect);
+    const [u, v] = [0, 1].map((i) => PASS.tall[i] + (PASS.wide[i] - PASS.tall[i]) * k);
+    const end = lay(this.place(1, p), heart, u, v, angle(aspect, PASS.lens), aspect);
+    this.yaw = new Track([[0, 0], [0.12, 0], [0.45, 1.2], [0.7, 4.5], [0.8, 3], [1, end.azimuth - AIM_AZIMUTH]]);
+    this.pitch = new Track([[0, 0], [0.2, 0.5], [0.45, 2.2], [0.63, 6.5], [0.74, 6], [0.85, 0.5], [1, end.pitch - this.basePitch]]);
   }
 
   private along(s: number, target: THREE.Vector3) {
@@ -105,22 +109,23 @@ export class ArrivalScene {
     return target.lerpVectors(this.gate, this.out, (s - this.length) / BEYOND);
   }
 
-  /** Points along the route, to decide the level of detail of the terrain. */
-  waypoints(count = 14): THREE.Vector3[] {
-    return Array.from({ length: count }, (_, i) => this.along((i / (count - 1)) * (this.length + BEYOND), new THREE.Vector3()).clone());
-  }
-
-  /** Camera at a scroll position (0..1). Pure function: scrubbing is exact both ways. */
-  pose(p: number, camera: THREE.PerspectiveCamera) {
+  /** Where the eye is at a place of the scene, 0..1. */
+  place(p: number, target: THREE.Vector3) {
+    if (p <= 0) return target.copy(this.start);
     const t = this.travel.at(p);
     const s = t <= 1 ? t * this.length : this.length + ((t - 1) / 0.2) * BEYOND;
-    this.along(s, camera.position);
+    this.along(s, target);
     const f = Math.min(s / 6, this.floor.length - 1.001);
     const i = Math.floor(f);
     const ground = this.floor[i] + (this.floor[Math.min(i + 1, this.floor.length - 1)] - this.floor[i]) * (f - i);
-    camera.position.y = ground + this.lift.at(p);
-    if (p <= 0) camera.position.copy(this.start);
-    camera.fov = ArrivalScene.fov(camera.aspect, this.lens.at(p));
+    target.y = ground + this.lift.at(p);
+    return target;
+  }
+
+  /** Camera at a place of the scene, 0..1. Pure function: scrubbing is exact both ways. */
+  pose(p: number, camera: THREE.PerspectiveCamera) {
+    this.place(p, camera.position);
+    camera.fov = angle(camera.aspect, this.lens.at(p));
     orient(camera, AIM_AZIMUTH + this.yaw.at(p), this.basePitch + this.pitch.at(p));
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld(true);
@@ -136,13 +141,4 @@ export class ArrivalScene {
     const tall = this.tall * (1 - smooth(0.1, 0.8, p));
     return SUNRISE.from + (SUNRISE.to + tall - SUNRISE.from) * up + this.sun.at(p);
   }
-}
-
-function smooth(a: number, b: number, x: number) {
-  const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
-  return t * t * (3 - 2 * t);
-}
-
-function orient(camera: THREE.PerspectiveCamera, azimuth: number, pitch: number) {
-  camera.rotation.set(pitch * DEG, -azimuth * DEG, 0, 'YXZ');
 }

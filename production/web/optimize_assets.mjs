@@ -3,11 +3,13 @@
 // Reads  DIR/*.glb  (straight from export_glb.py, `blender` branch;
 //        public/assets/models/erg/raw by default), or only the names given
 // Writes public/assets/models/erg/*.glb      (what the browser downloads)
+// The site only needs `erg_horizon`: nearer than that, the ground is drawn from
+// its heights (public/assets/light/ground_*.bin, export_light.py).
 // Quantisation: 14 bits for the positions (6 cm over a chunk of 1024 m), 10 for
 // the normals (0.05 degree on average). Measured against the raw export.
-// The far dunes surround the camera: they are cut into tiles, so that those
-// out of the picture cost nothing. Their edges meet exactly: they share one
-// grid, of 16 bits (50 cm over 33 km).
+// The horizon surrounds the camera: it is cut into tiles, so that those out of
+// the picture cost nothing. Their edges meet exactly: they share one grid, of
+// 16 bits.
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { meshopt, dedup, prune, quantize } from '@gltf-transform/functions';
@@ -29,7 +31,7 @@ const io = new NodeIO()
   .registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
 
 /** tiles along each side */
-const TILES = { erg_far: 8, erg_horizon: 6 };
+const TILES = { erg_horizon: 6 };
 
 function cut(doc, across) {
   for (const node of doc.getRoot().listNodes()) {

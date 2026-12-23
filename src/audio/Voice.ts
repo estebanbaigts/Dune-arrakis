@@ -1,0 +1,193 @@
+import { raw } from '../experience/core/files';
+import type { Journey } from '../experience/play/Journey';
+import { CRANK, FULL } from '../experience/craft/Startup';
+
+/** The loops repeat themselves exactly after this long (production/blender/scripts/make_flight_sound.py). */
+const LOOP = 8.8;
+const START = 0.2;
+/** Seconds of the start-up score at which the loops take over from the recording of it. */
+const HANDOVER = 12.2;
+/** Beats per second in the recording of the wings. */
+const BEATS = 15;
+const STEPS = { count: 6, every: 0.6 };
+const LOOPS = ['beat', 'turbine', 'roar', 'air'] as const;
+const ONCE = ['wake', 'legs', 'fold', 'land', 'steps'] as const;
+type LoopName = (typeof LOOPS)[number];
+type OnceName = (typeof ONCE)[number];
+
+const clamp = (x: number, a = 0, b = 1) => Math.min(Math.max(x, a), b);
+
+/**
+ * The ornithopter heard from where one stands: the start-up of the film, note
+ * for note, then its wings, its turbines and its jets for as long as one flies.
+ * Everything follows the craft itself.
+ */
+export class Voice {
+  private context: AudioContext | null = null;
+  private readonly sounds = new Map<string, AudioBuffer>();
+  private readonly loops = new Map<LoopName, { source: AudioBufferSourceNode; gain: GainNode }>();
+  private craft!: GainNode;
+  private far!: BiquadFilterNode;
+  private side!: StereoPannerNode;
+  private master!: GainNode;
+  private ground!: GainNode;
+  /** the recording of the start-up: when its first second would have been, and when it was last put back in step */
+  private wake: { source: AudioBufferSourceNode; gain: GainNode; since: number; from: number } | null = null;
+  private wanted = false;
+  private clock = 0;
+  private foot = 0;
+  private loading: Promise<void> | null = null;
+  /** how much of everything else the craft covers from where one stands, 0..1 */
+  cover = 0;
+
+  /** To call early: nothing is heard, nothing asks for the loudspeakers yet. */
+  load(base: string) {
+    return (this.loading ??= (async () => {
+      const reader = new OfflineAudioContext(2, 1, 48000);
+      await Promise.all([...LOOPS, ...ONCE].map(async (n) => this.sounds.set(n, await reader.decodeAudioData(await raw(`${base}/${n}.mp3`)))));
+    })().catch((e: unknown) => {
+      this.loading = null; // may be asked for again
+      throw e;
+    }));
+  }
+
+  connect(c: AudioContext, out: AudioNode) {
+    this.context = c;
+    const gain = (to: AudioNode, value = 1) => {
+      const g = c.createGain();
+      g.gain.value = value;
+      g.connect(to);
+      return g;
+    };
+    this.master = gain(out, 0);
+    this.side = c.createStereoPanner();
+    this.side.connect(this.master);
+    this.far = c.createBiquadFilter();
+    this.far.type = 'lowpass';
+    this.far.frequency.value = 20000;
+    this.far.Q.value = 0.3;
+    this.far.connect(this.side);
+    this.craft = gain(this.far, 1);
+    this.ground = gain(this.master, 1);
+  }
+
+  /** The visitor goes into the open desert; pauses, or goes back to the guided visit. */
+  hear(on: boolean) {
+    this.wanted = on;
+    if (this.context) this.master.gain.setTargetAtTime(on ? 1 : 0, this.context.currentTime, on ? 0.15 : 0.08);
+    if (on) this.turn();
+  }
+
+  /** The craft sleeps, back at its place: nothing of it is left to hear. */
+  rest() {
+    this.hear(false);
+    if (!this.context) return;
+    this.quiet(0.1);
+    for (const name of LOOPS) this.aim(name, 0, 1);
+    this.clock = 0;
+  }
+
+  /** The loops turn from the start, unheard. */
+  private turn() {
+    const c = this.context;
+    if (!c || this.loops.size || !LOOPS.every((n) => this.sounds.has(n))) return;
+    for (const name of LOOPS) {
+      const source = c.createBufferSource();
+      source.buffer = this.sounds.get(name)!;
+      source.loop = true;
+      source.loopStart = START;
+      source.loopEnd = START + LOOP;
+      const gain = c.createGain();
+      gain.gain.value = 0;
+      source.connect(gain).connect(this.craft);
+      source.start(0, START + Math.random() * LOOP);
+      this.loops.set(name, { source, gain });
+    }
+  }
+
+  private once(name: OnceName, to: AudioNode, volume = 1, rate = 1, from = 0, length?: number) {
+    const buffer = this.sounds.get(name);
+    if (!buffer || !this.context) return null;
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    const gain = this.context.createGain();
+    gain.gain.value = volume;
+    source.connect(gain).connect(to);
+    source.start(0, from, length);
+    source.onended = () => gain.disconnect();
+    return { source, gain };
+  }
+
+  step(strength: number) {
+    this.foot = (this.foot + 1 + Math.floor(Math.random() * (STEPS.count - 1))) % STEPS.count;
+    this.once('steps', this.ground, 0.9 * strength, 0.93 + 0.14 * Math.random(), this.foot * STEPS.every, STEPS.every - 0.02);
+  }
+
+  legs() {
+    this.once('legs', this.craft, 0.75);
+  }
+
+  land() {
+    this.once('land', this.craft, 1);
+  }
+
+  private aim(name: LoopName, volume: number, rate: number) {
+    const l = this.loops.get(name);
+    if (!l) return;
+    const t = this.context!.currentTime;
+    l.gain.gain.setTargetAtTime(volume, t, 0.07);
+    l.source.playbackRate.setTargetAtTime(rate, t, 0.05);
+  }
+
+  /** Once per picture. */
+  update(journey: Journey) {
+    const c = this.context;
+    if (!c || !this.wanted || c.state !== 'running') return;
+    if (this.master.gain.value === 0) this.hear(true); // the first touch came after the visitor walked in
+    this.turn();
+    const f = journey.flight;
+    const r = journey.report;
+    const t = f.clock;
+    // ---- the start-up: the recording runs with the score; a picture that comes late does not part them for long
+    const waking = f.engines === 'waking' || (f.engines === 'running' && t < HANDOVER);
+    if (waking) {
+      const at = this.wake ? c.currentTime - this.wake.since : -9;
+      if (Math.abs(at - t) > 0.14 && (!this.wake || c.currentTime - this.wake.from > 1.2)) {
+        this.quiet(0.05);
+        const w = this.once('wake', this.craft, 1, 1, t);
+        if (w) this.wake = { ...w, since: c.currentTime - t, from: c.currentTime };
+      }
+    } else if (this.wake) this.quiet(f.engines === 'running' ? 0.35 : 0.12);
+
+    // ---- what lasts
+    const running = f.engines === 'running';
+    const speed = f.speed;
+    const beating = f.beating / BEATS;
+    const heard = waking ? 0 : running ? 1 : clamp(beating) ** 1.4;
+    this.aim('beat', heard * (0.92 + 0.12 * f.boost), clamp(beating, 0.12, 1.6));
+    const turbine = waking ? 0 : running ? 1 : clamp(t / CRANK) ** 1.5;
+    this.aim('turbine', 1.5 * turbine, running ? 1 + 0.16 * f.boost + 0.0012 * speed : 0.35 + 0.65 * clamp(t / FULL));
+    this.aim('roar', waking ? 0 : running ? 0.1 + 0.0035 * Math.min(speed, 60) + 1.35 * f.boost : 0.1 * turbine, 0.86 + 0.24 * f.boost);
+    this.aim('air', 0.95 * clamp(speed / 105) ** 2.4, 0.8 + 0.42 * clamp(speed / 118)); // the rush of the air belongs to high speed
+    if (f.engines === 'dozing' && this.clock > 4.9 && t <= 4.9) this.once('fold', this.craft, 0.9, 1.15);
+    this.clock = t;
+
+    // ---- from where one stands
+    const aboard = r.mode !== 'walking' && r.mode !== 'arriving';
+    const away = aboard ? 0 : Math.max(r.away - 6, 0);
+    const near = 1 / (1 + (away / 22) ** 1.5);
+    this.cover = near * (waking ? clamp(t / CRANK) : turbine);
+    this.craft.gain.setTargetAtTime(near, c.currentTime, 0.2);
+    this.far.frequency.setTargetAtTime(20000 / (1 + away / 40), c.currentTime, 0.2);
+    this.side.pan.setTargetAtTime(aboard ? 0 : 0.7 * Math.sin(r.bearing) * clamp(away / 6), c.currentTime, 0.1);
+  }
+
+  private quiet(seconds: number) {
+    if (!this.wake) return;
+    const { source, gain } = this.wake;
+    gain.gain.setTargetAtTime(0, this.context!.currentTime, seconds / 2);
+    source.stop(this.context!.currentTime + 3 * seconds);
+    this.wake = null;
+  }
+}

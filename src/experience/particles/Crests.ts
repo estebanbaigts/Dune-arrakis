@@ -25,6 +25,7 @@ ${noisePars}
 ${behindPars}
 uniform float uTime;
 uniform float uTall;
+uniform float uPresence;
 varying vec3 vWorld;
 varying float vAlong;
 varying float vHeight;
@@ -43,7 +44,7 @@ void main() {
   float wisp = fbm2(vec2((run - lean) * 0.085 + 9.0, up * 0.30 - uTime * 0.05), 3);
   float body = 0.75 * exp(-up / (1.6 + 2.0 * gust)) + 0.55 * exp(-up / (5.0 + 11.0 * gust)) * gust;
   float a = body * smoothstep(0.26, 0.70, puff * 0.6 + wisp * 0.4);
-  a *= vStrength * reach * (1.0 - smoothstep(0.55, 1.0, vHeight)) * 0.85;
+  a *= uPresence * vStrength * reach * (1.0 - smoothstep(0.55, 1.0, vHeight)) * 0.85;
   if (a < 0.004) discard;
   vec3 v = (vWorld - cameraPosition) / dist;
   float mu = max(dot(v, uSunDir), 0.0);
@@ -65,7 +66,7 @@ const TALL = 42;
  */
 export class Crests {
   readonly mesh: THREE.Mesh;
-  readonly uniforms = { uTime: { value: 0 }, uTall: { value: TALL } };
+  private readonly uniforms = { uTime: { value: 0 }, uTall: { value: TALL }, uPresence: { value: 1 } };
   private readonly geometry = new THREE.BufferGeometry();
 
   constructor(shared: Record<string, THREE.IUniform>) {
@@ -123,6 +124,13 @@ export class Crests {
       }
     }
     [position, along, up, strength].forEach((a) => (a.needsUpdate = true));
+  }
+
+  /** `presence`: 0 none .. 1 */
+  show(presence: number, time: number) {
+    this.mesh.visible = presence > 0.004;
+    this.uniforms.uPresence.value = presence;
+    this.uniforms.uTime.value = time;
   }
 
   dispose() {

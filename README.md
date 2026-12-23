@@ -2,7 +2,7 @@
 
 Un voyage interactif sur Arrakis : un désert fabriqué dans Blender, dessiné en direct dans le navigateur. Hommage non officiel, avec des créations originales.
 
-**Où on en est :** la scène 1 (l'arrivée) est jouable et s'ouvre sur les dunes de la scène 2. Les scènes suivantes sont en construction.
+**Où on en est :** la visite va de l'arrivée jusqu'à l'ornithoptère. Du haut des dunes, ou au pied de l'appareil, on peut entrer dans le désert : marcher, monter à bord, décoller, voler, se poser, puis revenir à la visite. Les scènes suivantes sont en construction.
 
 ## Lancer le site
 

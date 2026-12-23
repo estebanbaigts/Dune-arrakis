@@ -1,27 +1,36 @@
 import * as THREE from 'three';
 import { Daylight } from '../lighting/Daylight';
-import { SunShadow } from '../lighting/SunShadow';
-import { Relief } from '../world/Relief';
-import { Erg } from '../world/Erg';
+import { Shades } from '../lighting/Shades';
+import { Desert } from '../world/Desert';
+import { Land } from '../world/Land';
+import type { Relief } from '../world/Relief';
 import { SandDetail } from '../world/SandDetail';
 import { RockDetail } from '../world/RockDetail';
-import { sandMaterials } from '../world/sandMaterials';
+import { Craft, onSand } from '../craft/Craft';
 import { Stones } from '../objects/Stones';
 import { Crests } from '../particles/Crests';
-import { Drift } from '../particles/Drift';
+import { Dust } from '../particles/Dust';
 import { skyFragment, skyVertex } from '../shaders/sky.glsl';
 import { ArrivalScene, BLENDER_SUN, SUN_AZIMUTH } from '../scenes/arrival';
+import { heart, OrnithopterScene } from '../scenes/ornithopter';
+import { Curtain } from './Curtain';
 import { Pace } from './Pace';
 import { Post } from './Post';
 import { Temporal } from './Temporal';
-import { picture, prepare } from './files';
+import { Timer } from './Timer';
+import { ahead, picture, prepare } from './files';
 import { flags } from '../../content/flags';
+import { Journey } from '../play/Journey';
+import { Solids } from '../play/Solids';
+import type { Wish } from '../play/Controls';
 
 export interface ExperienceState {
-  /** scroll, smoothed: 0 arrival .. 1 end of the sequence */
+  /** the place along the journey, counted in scenes, smoothed: 0 the arrival .. 1 the pass .. 2 the ornithopter */
   progress: number;
   /** sunrise of the opening: 0 night .. 1 done */
   dawn: number;
+  /** 0 the guided visit .. 1 the visitor is on their own */
+  free: number;
 }
 
 export interface Diagnostics {
@@ -31,7 +40,9 @@ export interface Diagnostics {
   frameMs: number;
   /** time between two pictures this machine is held at, ms */
   rhythm: number;
-  megabytes: number;
+  /** work of the graphics card for a picture, ms, 0 where the browser does not tell; work of the processor */
+  gpuMs: number;
+  cpuMs: number;
   drawCalls: number;
   triangles: number;
   resolution: [number, number];
@@ -39,10 +50,45 @@ export interface Diagnostics {
   gpu: string;
 }
 
+/** Any picture of the desert: where the eye is, what it looks at, degrees, azimuth and height of the sun. */
+export interface Stage {
+  eye: [number, number, number];
+  at: [number, number, number];
+  fov: number;
+  sun: [number, number];
+  exposure?: number;
+  time?: number;
+}
+
 /** Pixels of desert drawn per picture before the machine has proved it can do more. */
 const BUDGET = { desktop: 2.6e6, phone: 1.1e6 };
+const NOTHING: Wish = { side: 0, ahead: 0, rise: 0, fast: false, turn: 0, tilt: 0, zoom: 0, act: false };
 /** Definition of the finished picture, whatever the screen. */
-const FINEST = { desktop: 8.3e6, phone: 2.9e6 };
+const FINEST = { desktop: 6.4e6, phone: 2.9e6 };
+/** Points along a side of the relief on which the stones, the camera and the long shadows rely. */
+const POINTS = 1024;
+/**
+ * The ornithopter stands behind the dunes until the camera goes through the
+ * gate, at 0.6 of the first scene. As long as it is not there the visit waits
+ * just before: it is never seen to appear.
+ */
+const HIDDEN = 0.56;
+/** Without it, the visit ends on the pass. */
+const PASS = 1;
+/** Seconds the ornithopter leaves to what comes before it: on a lost connection it does not wait for ever. */
+const POLITE = 12;
+/** Scenes per second at most: a wild scroll, or a long wait that ends, does not throw the camera across the desert. */
+const HASTE = 0.45;
+
+/** Something to do once: asked for again it gives the same answer, unless it failed. */
+function once<T>(work: () => Promise<T>) {
+  let done: Promise<T> | null = null;
+  return () =>
+    (done ??= work().catch((e: unknown) => {
+      done = null;
+      throw e;
+    }));
+}
 
 /**
  * The world of Arrakis: one scene, one camera, one clock. Everything drawn is
@@ -50,8 +96,8 @@ const FINEST = { desktop: 8.3e6, phone: 2.9e6 };
  * forth, or land anywhere, and always find the same picture.
  */
 export class Experience {
-  readonly state: ExperienceState = { progress: 0, dawn: 0 };
-  /** where the scroll wants to go; the state follows smoothly */
+  readonly state: ExperienceState = { progress: 0, dawn: 0, free: 0 };
+  /** where the scroll wants to go, in scenes; the state follows smoothly */
   goal = 0;
   onFrame: ((s: ExperienceState) => void) | null = null;
   /** where the interface writes over the picture, one rectangle of the window per letter */
@@ -67,12 +113,12 @@ export class Experience {
   private read = 0;
   private readonly dark: boolean[] = [];
   readonly diagnostics: Diagnostics = {
-    ready: false, complete: false, frames: 0, frameMs: 0, rhythm: 0, megabytes: 0, drawCalls: 0, triangles: 0, resolution: [0, 0], scale: 1, gpu: '',
+    ready: false, complete: false, frames: 0, frameMs: 0, rhythm: 0, gpuMs: 0, cpuMs: 0, drawCalls: 0, triangles: 0, resolution: [0, 0], scale: 1, gpu: '',
   };
 
   private readonly renderer: THREE.WebGLRenderer;
-  /** what never moves, and what flies over it */
-  private readonly desert = new THREE.Scene();
+  /** what stands, and what flies over it */
+  private readonly solid = new THREE.Scene();
   private readonly air = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(44, 1.6, 0.25, 160000);
   private readonly post: Post;
@@ -82,20 +128,46 @@ export class Experience {
   private relief!: Relief;
   private detail!: SandDetail;
   private rock!: RockDetail;
-  private shadow!: SunShadow;
-  private erg!: Erg;
+  desert!: Desert;
   private stones!: Stones;
-  private drift!: Drift;
   private crests!: Crests;
   private arrival!: ArrivalScene;
+  private second!: OrnithopterScene;
   private sky!: THREE.Mesh;
+  private shared!: Record<string, THREE.IUniform>;
+  /** what the sand knows of the craft */
+  private readonly print = onSand();
+  craft: Craft | null = null;
+  private dust: Dust | null = null;
+  /** what comes after the first picture, and the ornithopter after it */
+  private rest: () => Promise<unknown> = () => Promise.resolve();
+  private coming: Promise<void> | null = null;
+  /** what is changed out of sight */
+  private readonly curtain = new Curtain();
+  /** the craft being shown to the graphics card, piece by piece */
+  private rehearsal: { next: Iterator<void>; done: () => void } | null = null;
+  /** how far the visit may go: up to the gate until the craft is there, or lost */
+  private limit = HIDDEN;
+  private stage: Stage | null = null;
+  /** the visitor on their own: where they are and what they do */
+  journey: Journey | null = null;
+  playing = false;
+  /** everything stops but the wind */
+  paused = false;
+  /** what the visitor asks for; read once per picture */
+  hands: ((dt: number) => Wish) | null = null;
+  onJourney: ((journey: Journey, dt: number) => void) | null = null;
+  private stirred = -1;
   private readonly pace = new Pace(1);
+  private readonly timer: Timer;
   /** size of a finished pixel in a drawn one: how much finer than itself each picture must be */
   private readonly sharp = { value: 1 };
   private last = 0;
   private clock = 0;
   private running = false;
   private still = false;
+  /** nothing but the sand and the sky */
+  private bare = false;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
@@ -108,9 +180,23 @@ export class Experience {
     const gl = this.renderer.getContext();
     const info = gl.getExtension('WEBGL_debug_renderer_info');
     this.diagnostics.gpu = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    this.timer = new Timer(gl as WebGL2RenderingContext);
     // no graphics card at all: do not make the visitor wait for the search
     if (/swiftshader|llvmpipe|software|basic render/i.test(this.diagnostics.gpu)) this.pace.share = 0.5;
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.listen();
+  }
+
+  /** The beat of the screen: sixty pictures per second for most, twice as many for some. */
+  private listen() {
+    const at: number[] = [];
+    const next = (now: number) => {
+      at.push(now);
+      if (at.length < 50) return void requestAnimationFrame(next);
+      const gaps = at.slice(1).map((t, i) => t - at[i]).sort((a, b) => a - b);
+      this.pace.screen(gaps[Math.floor(gaps.length * 0.35)]);
+    };
+    requestAnimationFrame(next);
   }
 
   /** Everything the opening picture needs. `onProgress` goes from 0 to 1. */
@@ -120,45 +206,46 @@ export class Experience {
     // the downloads count for nearly all of the wait; without packs, the steps of the work tell where we are
     const followed = prepare(this.phone ? 'phone' : 'computer', (share) => onProgress(0.03 + 0.93 * share));
     const step = followed ? () => {} : onProgress;
-    const [light, relief] = await Promise.all([Daylight.load(`${base}/light`), Relief.load(`${base}/light`)]);
+    const { renderer, phone } = this;
+    const [light, land, skyView] = await Promise.all([
+      Daylight.load(`${base}/light`),
+      Land.load(`${base}/light`, renderer, phone),
+      picture(`${base}/light/sky_view.png`),
+    ]);
     this.light = light;
-    this.relief = relief;
-    this.shadow = new SunShadow(relief);
-    step(0.2);
-    const skyView = await picture(`${base}/light/sky_view.png`);
-    const shared: Record<string, THREE.IUniform> = {
+    this.relief = land.erg.relief(POINTS, land.radius);
+    const shades = new Shades(land, this.relief, phone ? 256 : 512);
+    step(0.4);
+    const shared: Record<string, THREE.IUniform> = (this.shared = {
       ...light.uniforms,
-      ...this.shadow.uniforms,
+      ...land.uniforms,
+      ...shades.uniforms,
       uSkyView: { value: skyView },
-      uHeights: { value: relief.texture },
+      uHeights: { value: this.relief.texture },
+      /** east, south, radius: around the craft the wind of its wings leaves no long ripples */
+      uCalm: { value: new THREE.Vector3() },
       ...this.behind,
       uSharp: this.sharp,
       uTurn: this.temporal.turn,
-    };
-    const fine = Math.min(this.phone ? 8 : 16, this.renderer.capabilities.getMaxAnisotropy());
+    });
+    const fine = Math.min(phone ? 8 : 12, renderer.capabilities.getMaxAnisotropy());
     [this.detail, this.rock] = await Promise.all([
-      SandDetail.load(`${base}/textures/sand`, this.renderer, SUN_AZIMUTH, fine),
-      RockDetail.load(`${base}/textures/rock`, this.renderer, fine),
+      SandDetail.load(`${base}/textures/sand`, renderer, SUN_AZIMUTH, fine),
+      RockDetail.load(`${base}/textures/rock`, renderer, fine),
     ]);
     Object.assign(shared, this.detail.uniforms, this.rock.uniforms);
-    this.stones = await Stones.load(`${base}/models/letters`, shared, this.phone ? 1024 : 2048);
-    Object.assign(shared, this.stones.shadowUniforms);
-    step(0.35);
-    const sand = await sandMaterials(`${base}/textures/erg`, shared, relief.extent, Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
+    step(0.6);
+    this.stones = await Stones.load(`${base}/models/letters`, shared, phone ? 1024 : 2048);
+    Object.assign(shared, this.stones.shadowUniforms, this.print);
+    this.desert = await Desert.load(base, renderer, land, shades, shared, phone);
+    step(0.8);
     this.post.uniforms.uLut.value = light.lut;
     this.post.uniforms.uLutRange.value.copy(light.lutRange);
 
     this.crests = new Crests(shared);
-    this.arrival = new ArrivalScene(relief);
+    this.arrival = new ArrivalScene(this.relief);
+    this.second = new OrnithopterScene(land);
     this.resize();
-    this.erg = new Erg(`${base}/models/erg`, sand.near, sand.far);
-    this.arrival.opening(this.camera);
-    const look = this.camera.getWorldDirection(new THREE.Vector3());
-    await this.erg.plan(this.arrival.waypoints(), this.camera.position.clone(), look, this.phone ? 1 : 0);
-    this.desert.add(this.erg.group, this.stones.group);
-
-    this.drift = new Drift(shared, this.phone ? 2 : 3);
-    if (flags.wind) this.air.add(this.drift.group, this.crests.mesh);
     const triangle = new THREE.BufferGeometry();
     triangle.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     this.sky = new THREE.Mesh(
@@ -167,38 +254,230 @@ export class Experience {
     );
     this.sky.frustumCulled = false;
     this.sky.renderOrder = 5; // after the ground: saves fill
-    this.desert.add(this.sky);
+    this.solid.add(this.desert.solid, this.stones.group, this.sky);
+    this.air.add(this.desert.drift.group, this.crests.mesh);
 
-    await this.erg.load(true, (s) => step(0.35 + 0.6 * s));
     this.draw(0);
     this.diagnostics.ready = true;
     onProgress(1);
-    const arrived = () => this.temporal.touch();
-    void Promise.all([this.stones.refine().then(arrived), this.erg.load(false, arrived)]).then(() => {
-      this.diagnostics.complete = true;
+    const arrived = () => {
+      this.temporal.touch();
+      this.pace.hold(12);
+    };
+    const near = once(() => this.stones.refine().then(arrived));
+    const far = once(() => this.desert.horizon(base).then(arrived));
+    this.rest = () =>
+      Promise.all([near(), far()]).then(() => {
+        this.diagnostics.complete = true;
+      });
+    this.rest().catch(() => undefined); // whoever waits for it will be told
+  }
+
+  /** The ornithopter: brought once the visit has everything else, and set down in the desert without a sound. */
+  bring(onShare: (share: number) => void = () => {}) {
+    return (this.coming ??= this.fetch(onShare).catch((e: unknown) => {
+      this.coming = null; // may be asked for again
+      this.limit = PASS; // the visit goes on without it
+      throw e;
+    }));
+  }
+
+  private async fetch(onShare: (share: number) => void) {
+    await Promise.race([this.rest().catch(() => undefined), new Promise((go) => setTimeout(go, 1000 * POLITE))]);
+    const base = `${import.meta.env.BASE_URL}assets`;
+    const followed = ahead('play', (share) => onShare(0.9 * share));
+    const { renderer, camera, shared } = this;
+    const { land } = this.desert;
+    const craft = await Craft.load(`${base}/models/ornithopter`, renderer, shared, this.print, this.phone);
+    if (!followed) onShare(0.9);
+    const dust = new Dust(shared, land, this.phone);
+    // the shaders are prepared apart, while the visit goes on
+    await Promise.all([craft.compile(renderer, camera, this.solid, this.air), renderer.compileAsync(dust.mesh, camera, this.air)]);
+    const journey = new Journey(craft, land, await Solids.of(this.stones));
+    await this.rehearse(craft, dust, journey);
+    // already past the gate: it had been lost, and is set down while the eyes are shut
+    if (this.running && this.state.progress > HIDDEN) await this.curtain.fall();
+    this.craft = craft;
+    this.dust = dust;
+    this.journey = journey;
+    this.solid.add(craft.group);
+    this.air.add(craft.blur.group, dust.mesh);
+    this.limit = Infinity;
+    this.pace.hold(20);
+    onShare(1);
+  }
+
+  /**
+   * The first time it draws something, a graphics card stops for a moment. So
+   * the craft is shown to it beforehand, a piece at a time, in pictures nobody
+   * sees, and while nothing moves on the screen.
+   */
+  private rehearse(craft: Craft, dust: Dust, journey: Journey) {
+    const { renderer, camera } = this;
+    const eye = new THREE.PerspectiveCamera(50, camera.aspect, camera.near, camera.far);
+    journey.preview(eye);
+    const small = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
+    const thin = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, depthBuffer: false });
+    const show = (part: THREE.Object3D, to: THREE.WebGLRenderTarget) => {
+      renderer.setRenderTarget(to);
+      renderer.render(part, eye);
+      renderer.setRenderTarget(null);
+    };
+    const sun = this.light.uniforms.uSunDir.value;
+    const { land } = this.desert;
+    function* scenes() {
+      craft.settle(land.height(craft.group.position.x, craft.group.position.z));
+      craft.update(renderer, sun);
+      yield;
+      for (const part of craft.parts()) {
+        show(part, small);
+        yield;
+      }
+      for (const part of [...craft.blur.group.children, dust.mesh]) {
+        show(part, thin);
+        yield;
+      }
+      small.dispose();
+      thin.dispose();
+    }
+    return new Promise<void>((done) => {
+      this.rehearsal = { next: scenes(), done };
+      while (!this.running && this.rehearsal) this.turnPage(); // nobody is watching yet
     });
+  }
+
+  private turnPage() {
+    if (!this.rehearsal?.next.next().done) return;
+    const { done } = this.rehearsal!;
+    this.rehearsal = null;
+    done();
+  }
+
+  /** The visitor takes over, from wherever the guided visit is. The craft must be there. */
+  play() {
+    const { journey, state } = this;
+    if (!journey || this.playing || this.curtain.moving) return;
+    this.goal = Math.max(this.goal, PASS); // the sun ends its climb
+    const go = () => {
+      this.hands?.(0); // what the hands did before does not count
+      journey.begin(this.camera, this.iris(state.progress));
+      if (this.still) {
+        journey.hurry();
+        this.temporal.reset();
+        this.pace.hold();
+      }
+      this.playing = true;
+      this.paused = false;
+    };
+    if (!this.still || !this.running) return go();
+    // for those who asked their machine to move less: no flight, one opens one's eyes there
+    void this.curtain.fall().then(go);
+  }
+
+  /** Back to the guided visit, where the scroll says; the craft is put back where it was, out of sight. */
+  leave(place = () => this.goal) {
+    if (!this.playing || this.curtain.moving) return;
+    const back = () => {
+      this.playing = this.paused = false;
+      this.journey!.home();
+      this.dust!.clear();
+      this.goal = this.state.progress = place();
+      this.temporal.reset();
+      this.pace.hold();
+    };
+    this.paused = true;
+    if (this.running) void this.curtain.fall().then(back);
+    else back();
+  }
+
+  /** The visit stands at the gate and waits for the craft. */
+  get held() {
+    return this.goal > this.limit + 0.004 && this.state.progress > this.limit - 0.03;
+  }
+
+  /** How open the eye is along the visit, stops. */
+  private iris(progress: number) {
+    return progress > PASS ? this.second.exposure(progress - PASS) : this.arrival.exposure(progress);
+  }
+
+  /** One exact picture from anywhere (tests, comparisons with Blender). */
+  still_(stage: Stage, passes = 8) {
+    this.stop();
+    this.stage = stage;
+    this.state.dawn = 1;
+    this.temporal.reset();
+    this.draw(stage.time ?? 7, passes);
   }
 
   start() {
     if (this.running) return;
     this.running = true;
-    this.last = performance.now();
-    this.renderer.setAnimationLoop(() => {
-      const now = performance.now();
-      const dt = Math.min((now - this.last) / 1000, 0.1);
-      this.adapt(now - this.last);
+    this.last = 0;
+    this.renderer.setAnimationLoop((now) => {
+      // `now` is the beat of the screen itself: the steps are even, whatever the browser did meanwhile
+      const elapsed = this.last ? Math.max(now - this.last, 1) : 1000 / 60;
+      if (this.last && this.pace.early(elapsed)) return;
+      const begun = performance.now();
+      const dt = Math.min(elapsed / 1000, 0.1);
+      if (this.last) this.adapt(elapsed);
       this.last = now;
       this.clock += dt;
       const s = this.state;
-      s.progress += (this.goal - s.progress) * (this.still ? 1 : 1 - Math.exp(-dt * 4.2));
-      if (Math.abs(this.goal - s.progress) < 1e-5) s.progress = this.goal;
+      const away = Math.min(this.goal, this.limit) - s.progress;
+      const step = away * (this.still ? 1 : 1 - Math.exp(-dt * 4.2));
+      s.progress += Math.abs(away) < 1e-5 ? away : this.still ? step : THREE.MathUtils.clamp(step, -HASTE * dt, HASTE * dt);
+      s.free += ((this.playing ? 1 : 0) - s.free) * (1 - Math.exp(-dt * 3.4));
+      this.curtain.step(dt);
+      this.tick(dt);
+      this.timer.begin();
       this.draw(this.clock);
+      this.timer.end(this.drawn);
+      this.diagnostics.cpuMs += (performance.now() - begun - this.diagnostics.cpuMs) * 0.05;
+      const calm = Math.abs(away) < 0.002 && (s.dawn === 0 || s.dawn === 1);
+      if (this.rehearsal && (calm || s.progress > 0.8 * HIDDEN)) this.turnPage();
     });
+  }
+
+  /** The journey of the visitor, a moment further. */
+  private tick(dt: number) {
+    if (!this.playing) return;
+    const journey = this.journey!;
+    if (!this.paused) this.go(dt, this.hands?.(dt) ?? NOTHING);
+    this.onJourney?.(journey, dt);
+  }
+
+  private go(dt: number, wish: Wish) {
+    const { flight } = this.journey!;
+    this.journey!.step(dt, wish, this.camera.aspect);
+    const [sin, cos] = [Math.sin(flight.heading), Math.cos(flight.heading)];
+    this.dust!.step(dt, flight.position, flight.wash, sin * flight.ahead + cos * flight.side, sin * flight.side - cos * flight.ahead);
+  }
+
+  /** There at once, or as far as the visit may go: a page opened again in the middle of it. */
+  jump(progress: number) {
+    this.goal = progress;
+    this.state.progress = Math.min(progress, this.limit);
+  }
+
+  /** A stretch of the journey without waiting for it (tests, films): `seconds` cut in pictures of `dt`. */
+  run(seconds: number, wish: Partial<Wish> = {}, dt = 1 / 60, passes = 1) {
+    this.stop();
+    const journey = this.journey!;
+    for (let t = 0; t < seconds - 1e-6; t += dt) {
+      this.clock += dt;
+      this.go(dt, { ...NOTHING, ...wish });
+      wish = { ...wish, act: false, zoom: 0 };
+    }
+    this.state.dawn = this.state.free = 1;
+    if (passes) this.draw(this.clock, passes);
+    return { ...journey.report };
   }
 
   stop() {
     this.running = false;
     this.renderer.setAnimationLoop(null);
+    while (this.rehearsal) this.turnPage();
+    this.curtain.open();
   }
 
   /** One exact picture (tests, stills): scroll, sunrise and time given, gathered over a few passes. */
@@ -214,32 +493,59 @@ export class Experience {
   /** The same picture seen by a camera of the Blender scene, without the stones (look matching). */
   matchBlender(time = 7) {
     this.stop();
-    this.stones.group.visible = this.drift.group.visible = this.crests.mesh.visible = false;
+    this.bare = true;
     this.state.progress = this.goal = 0;
     this.state.dawn = 1;
     this.temporal.reset();
     this.draw(time, 8, BLENDER_SUN);
-    this.stones.group.visible = this.drift.group.visible = this.crests.mesh.visible = true;
+    this.bare = false;
   }
 
   private draw(time: number, passes = 1, sunHeight?: number) {
     const s = this.state;
-    const { renderer, camera } = this;
-    this.arrival.pose(s.progress, camera);
-    this.light.set(sunHeight ?? this.arrival.sunHeight(s.progress, s.dawn), SUN_AZIMUTH);
+    const { renderer, camera, stage, desert, craft } = this;
+    if (stage) {
+      camera.fov = stage.fov;
+      camera.updateProjectionMatrix();
+      camera.position.set(...stage.eye);
+      camera.lookAt(...stage.at);
+      camera.updateMatrixWorld(true);
+      this.light.set(stage.sun[1], stage.sun[0]);
+    } else {
+      this.light.set(sunHeight ?? this.arrival.sunHeight(s.progress, s.dawn), SUN_AZIMUTH);
+      if (this.playing) {
+        this.journey!.sun.copy(this.light.uniforms.uSunDir.value);
+        this.journey!.aim(camera);
+      } else if (s.progress > PASS) this.second.pose(s.progress - PASS, camera);
+      else this.arrival.pose(s.progress, camera);
+    }
     const sun = this.light.uniforms.uSunDir.value;
-    this.shadow.update(renderer, sun);
+    this.detail.aim(this.light.azimuth);
+    desert.update(renderer, camera, sun, !this.running);
+    if (craft) {
+      const near = !this.bare && (!!stage || this.playing || s.progress > HIDDEN);
+      craft.group.visible = near;
+      if (near) {
+        const { x, z } = craft.group.position;
+        craft.settle(desert.land.height(x, z));
+        craft.update(renderer, sun);
+        craft.choose(camera, this.post.target.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))));
+      }
+      craft.blur.group.visible = near && craft.blur.on;
+      this.dust!.mesh.visible = near;
+    }
+    this.stones.group.visible = !this.bare;
     this.stones.updateShadow(renderer, sun);
     this.stones.detail(camera, this.canvas.height);
     const moving = this.still ? 0 : time;
-    this.drift.update(moving, camera);
-    this.crests.uniforms.uTime.value = moving;
-    this.drift.uniforms.uStrength.value = 1 - 0.25 * s.progress;
+    desert.blow(moving, camera, !this.bare);
+    this.crests.show(!stage && !this.bare && flags.wind ? 1 - s.free : 0, moving);
     const u = this.post.uniforms;
     u.uTime.value = moving;
-    u.uExposure.value = 2 ** (this.light.exposure + this.arrival.exposure(s.progress));
-    u.uVeil.value = Math.min(1, s.dawn * 3.2);
-    u.uHeat.value = this.still ? 0 : 0.35 + 0.5 * s.progress;
+    const iris = this.playing ? this.journey!.iris : this.iris(s.progress);
+    u.uExposure.value = 2 ** (stage ? stage.exposure ?? this.light.exposure : this.light.exposure + iris);
+    u.uVeil.value = Math.min(1, s.dawn * 3.2) * this.curtain.light;
+    u.uHeat.value = this.still ? 0 : 0.35 + 0.5 * Math.min(1, s.progress);
     renderer.info.reset();
     this.drawn = false;
     for (let i = 0; i < passes; i++) this.gather(sun, u.uExposure.value);
@@ -252,7 +558,6 @@ export class Experience {
     d.frames++;
     if (this.drawn) d.drawCalls = Math.round(renderer.info.render.calls / passes);
     if (this.drawn) d.triangles = Math.round(renderer.info.render.triangles / passes);
-    d.megabytes = this.erg ? (this.erg.bytes + this.stones.bytes) / 1048576 : 0;
     this.onFrame?.(s);
     if (this.onTone && !this.reading && performance.now() - this.read > 130) void this.readTone();
   }
@@ -260,14 +565,17 @@ export class Experience {
   /** Draw the desert once more, a fraction of a pixel aside, and add it to what is already known. */
   private gather(sun: THREE.Vector3, exposure: number) {
     const { renderer, camera, temporal } = this;
-    if (!temporal.begin(camera, sun, exposure)) return;
+    const craft = this.craft?.group.visible ? this.craft : null;
+    const stirs = craft !== null && craft.stirred !== this.stirred;
+    if (craft) this.stirred = craft.stirred;
+    if (!temporal.begin(camera, sun, exposure, this.desert.shades.settled, craft?.group.matrixWorld ?? null, stirs)) return;
     const { target } = this.post;
     const e = camera.projectionMatrix.elements;
     const [x, y] = [e[8], e[9]];
     e[8] += (2 * temporal.shift.x) / target.width;
     e[9] += (2 * temporal.shift.y) / target.height;
     renderer.setRenderTarget(target);
-    renderer.render(this.desert, camera);
+    renderer.render(this.solid, camera);
     e[8] = x;
     e[9] = y;
     temporal.resolve(renderer, target, camera, exposure);
@@ -320,7 +628,8 @@ export class Experience {
     this.arrival.opening(this.camera);
     this.stones.place(this.relief, this.camera);
     this.crests.place(this.relief, this.camera);
-    this.arrival.route(this.stones);
+    this.arrival.route(this.stones, heart(this.desert.land), this.camera.aspect);
+    this.second.follow(this.arrival.place(PASS, new THREE.Vector3()));
     this.temporal.reset();
     if (!this.running && this.diagnostics.ready) this.draw(this.clock, 8);
   }
@@ -339,21 +648,26 @@ export class Experience {
   private adapt(ms: number) {
     if (!this.drawn) return; // nothing was drawn anew: says nothing of the machine
     const { share } = this.pace;
-    const changed = this.pace.tick(ms);
+    const changed = this.pace.tick(ms, this.timer.read());
     this.diagnostics.frameMs = this.pace.mean;
     this.diagnostics.rhythm = this.pace.rhythm;
+    this.diagnostics.gpuMs = this.pace.load;
     if (!changed || flags.full) return;
     if (this.pace.share !== share) this.resize();
     else this.sizeTargets();
   }
 
   dispose() {
+    this.rehearsal = null;
     this.stop();
-    this.erg?.dispose();
+    this.timer.dispose();
+    this.craft?.dispose();
+    this.dust?.dispose();
     this.stones?.dispose();
-    this.drift?.dispose();
     this.crests?.dispose();
-    this.shadow?.dispose();
+    this.desert?.dispose();
+    this.desert?.shades.dispose();
+    this.desert?.land.dispose();
     this.detail?.dispose();
     this.rock?.dispose();
     this.light?.dispose();

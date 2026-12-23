@@ -1,11 +1,12 @@
-import { forwardRef, useImperativeHandle, useMemo, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import { PROFILE } from '../content/profile';
 import { SCENES } from '../content/scenes';
+import { useWords } from '../content/words';
 
 export interface ProgressLineHandle {
   /** share of the line already drawn while the desert loads */
   load(share: number): void;
-  /** position along the journey, in scenes (0 = first scene) */
+  /** place along the journey, counted in scenes */
   travel(scene: number): void;
 }
 
@@ -21,10 +22,12 @@ function along(scene: number): readonly [number, number] {
 }
 
 /** The journey, drawn on the real profile of the dunes it crosses. */
-export const ProgressLine = forwardRef<ProgressLineHandle, { onVisit: (at: number) => void; loading: boolean }>(function ProgressLine(
+export const ProgressLine = forwardRef<ProgressLineHandle, { onVisit: (place: number) => void; loading: boolean }>(function ProgressLine(
   { onVisit, loading },
   ref,
 ) {
+  const words = useWords();
+  const share = useRef(0);
   const nav = useRef<HTMLElement>(null);
   const done = useRef<SVGRectElement>(null);
   const whole = useRef<SVGRectElement>(null);
@@ -33,23 +36,33 @@ export const ProgressLine = forwardRef<ProgressLineHandle, { onVisit: (at: numbe
   const path = useMemo(() => 'M' + PROFILE.map((p) => p.join(' ')).join('L'), []);
 
   useImperativeHandle(ref, () => ({
-    load(share) {
-      whole.current?.setAttribute('width', String(share * W + 4));
-      if (label.current && share < 1) {
-        label.current.textContent = `Loading ${Math.round(share * 100)}%`;
-        place(0);
-      }
+    load(now) {
+      share.current = now;
+      whole.current?.setAttribute('width', String(now * W + 4));
+      wait();
     },
     travel(scene) {
       const [x, y] = along(scene);
       dot.current?.setAttribute('cx', String(x));
       dot.current?.setAttribute('cy', String(y));
       done.current?.setAttribute('width', String(x + 4));
-      const name = SCENES[Math.min(Math.floor(scene + 0.12), SCENES.length - 1)].title;
+      const name = words.scenes[Math.min(Math.floor(scene + 0.12), SCENES.length - 1)];
       if (label.current && label.current.textContent !== name) label.current.textContent = name;
       place(x);
     },
   }));
+
+  useEffect(() => {
+    if (loading) wait();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [words]);
+
+  /** How far the desert is; nothing once it is there. */
+  function wait() {
+    if (!label.current) return;
+    label.current.textContent = share.current < 1 ? words.loading(Math.round(share.current * 100)) : '';
+    place(0);
+  }
 
   function place(x: number) {
     const n = nav.current;
@@ -61,7 +74,7 @@ export const ProgressLine = forwardRef<ProgressLineHandle, { onVisit: (at: numbe
   }
 
   return (
-    <nav ref={nav} className={loading ? 'journey is-loading' : 'journey'} aria-label="Scenes">
+    <nav ref={nav} className={loading ? 'journey is-loading' : 'journey'} aria-label={words.scenesName}>
       <span ref={label} className="journey-label" aria-live="polite" />
       <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
         <clipPath id="journey-drawn">
@@ -83,7 +96,7 @@ export const ProgressLine = forwardRef<ProgressLineHandle, { onVisit: (at: numbe
           const [x, y] = along(i);
           return (
             <li key={s.id} style={{ left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%` }}>
-              <button type="button" disabled={s.at === null} aria-label={s.at === null ? `${s.title}, not open yet` : s.title} onClick={() => s.at !== null && onVisit(s.at)} />
+              <button type="button" disabled={s.at === null} aria-label={s.at === null ? words.closed(words.scenes[i]) : words.scenes[i]} onClick={() => s.at !== null && onVisit(s.at)} />
             </li>
           );
         })}

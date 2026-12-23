@@ -14,7 +14,8 @@
     "assets:packs": "node production/web/plan_packs.mjs",
     "test:arrival": "node tests/arrival_test.mjs",
     "test:loading": "node tests/loading_test.mjs",
-    "test:pace": "node tests/pace_test.mjs"
+    "test:pace": "node tests/pace_test.mjs",
+    "test:play": "node tests/play_test.mjs"
   },
   "dependencies": {
     "@fontsource/b612": "^5.3.1",

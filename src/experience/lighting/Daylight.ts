@@ -41,9 +41,9 @@ export class Daylight {
     uHazeGlow: { value: new THREE.Vector3(0.8, 0.9, 4) },
     uVisibility: { value: 26000 },
     uDustHeight: { value: 900 },
-    uSkyA: { value: null as THREE.DataTexture | null },
-    uSkyB: { value: null as THREE.DataTexture | null },
-    uSkyMix: { value: 0 },
+    uSky: { value: null as THREE.DataArrayTexture | null },
+    /** the two measured moments around this one, and the share of the second */
+    uSkyAt: { value: new THREE.Vector3() },
     uSunEl: { value: 0.06 },
     uSunRadius: { value: 0.0054 },
   };
@@ -56,7 +56,7 @@ export class Daylight {
 
   private constructor(
     private readonly file: LightFile,
-    private readonly skies: THREE.DataTexture[],
+    skies: THREE.DataArrayTexture,
     private readonly sh: THREE.Vector3[][],
     lut: Uint16Array<ArrayBuffer>,
   ) {
@@ -68,6 +68,7 @@ export class Daylight {
     this.lut.unpackAlignment = 1;
     this.lut.needsUpdate = true;
     this.lutRange = new THREE.Vector2(file.lut.log2_min, file.lut.log2_max);
+    this.uniforms.uSky.value = skies;
     this.uniforms.uDustHeight.value = file.dust_height_m;
     this.uniforms.uSunRadius.value = (file.sun_angular_diameter_deg / 2) * DEG;
     this.uniforms.uHazeGlow.value.set(file.haze_glow.base, file.haze_glow.forward, file.haze_glow.power);
@@ -80,12 +81,12 @@ export class Daylight {
     /** half floats, four per point */
     const points = async (name: string, count: number) => new Uint16Array(await bytes(`${base}/${name}`, 8 * count));
     const [lut, ...raw] = await Promise.all([points(file.lut.file, file.lut.size ** 3), ...file.moments.map((m) => points(m.sky, w * h))]);
-    const skies = raw.map((data) => {
-      const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
-      t.minFilter = t.magFilter = THREE.LinearFilter;
-      t.needsUpdate = true;
-      return t;
-    });
+    const all = new Uint16Array(4 * w * h * raw.length);
+    raw.forEach((data, i) => all.set(data, 4 * w * h * i));
+    const skies = new THREE.DataArrayTexture(all, w, h, raw.length);
+    skies.type = THREE.HalfFloatType;
+    skies.minFilter = skies.magFilter = THREE.LinearFilter;
+    skies.needsUpdate = true;
     const sh = file.moments.map((m, i) => projectSky(m, raw[i], w, h, file));
     return new Daylight(file, skies, sh, lut);
   }
@@ -121,9 +122,7 @@ export class Daylight {
       glow * mix(a.haze_chroma[2], b.haze_chroma[2]),
     );
     u.uVisibility.value = mix(a.visibility_m, b.visibility_m);
-    u.uSkyA.value = this.skies[i];
-    u.uSkyB.value = this.skies[Math.min(i + 1, list.length - 1)];
-    u.uSkyMix.value = t;
+    u.uSkyAt.value.set(i, Math.min(i + 1, list.length - 1), t);
     const sa = this.sh[i];
     const sb = this.sh[Math.min(i + 1, list.length - 1)];
     for (let k = 0; k < 6; k++) u.uSh.value[k].copy(sa[k]).lerp(sb[k], t);
@@ -132,7 +131,7 @@ export class Daylight {
 
   dispose() {
     this.lut.dispose();
-    this.skies.forEach((t) => t.dispose());
+    this.uniforms.uSky.value?.dispose();
   }
 }
 

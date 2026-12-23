@@ -10,7 +10,7 @@ export class SunMap {
   readonly soft = new THREE.Vector4();
   private readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 10);
 
-  constructor(private readonly size: number) {
+  constructor(readonly size: number) {
     this.map = new THREE.WebGLRenderTarget(size, size, { depthBuffer: true });
     const depth = new THREE.DepthTexture(size, size, THREE.UnsignedIntType);
     depth.compareFunction = THREE.LessEqualCompare;
@@ -20,6 +20,22 @@ export class SunMap {
 
   get texture() {
     return this.map.depthTexture as THREE.DepthTexture;
+  }
+
+  /** The same for something that moves: a ball around it. `keep`: how much its shape here may stray from the drawn one, metres. */
+  frame(centre: THREE.Vector3, radius: number, sun: THREE.Vector3, far: number, keep = 0) {
+    const c = this.camera;
+    c.position.copy(centre).addScaledVector(sun, radius + 2);
+    c.lookAt(centre);
+    c.updateMatrixWorld(true);
+    c.left = c.bottom = -radius;
+    c.right = c.top = radius;
+    c.near = 1;
+    c.far = 2 * radius + far;
+    c.updateProjectionMatrix();
+    this.matrix.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
+    const texel = (2 * radius) / this.size;
+    this.soft.set(0.5 / radius, 0.5 / radius, 1.4 * texel, 1.7 * texel + keep);
   }
 
   /** Turn towards the sun and frame `bodies`. `far`: how long their shadow may get, metres. */

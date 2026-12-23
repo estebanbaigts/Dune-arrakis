@@ -1,0 +1,212 @@
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
+import type { Experience } from '../experience/core/Experience';
+import type { Controls, Hold } from '../experience/play/Controls';
+import { STICK } from '../experience/play/Controls';
+import type { Journey, Report } from '../experience/play/Journey';
+import { STARTUP, useWords, type Words } from '../content/words';
+
+export interface CockpitHandle {
+  update(journey: Journey, dt: number): void;
+}
+
+interface Props {
+  world: Experience;
+  controls: Controls;
+  /** names of the four walking keys on this keyboard */
+  keys: string;
+  touch: boolean;
+  paused: boolean;
+  onResume(): void;
+  onLeave(): void;
+}
+
+interface Line {
+  key?: string;
+  text: string;
+  /** what a tap on it does */
+  tap?: 'act' | 'up';
+}
+
+/** What the visitor can do now. */
+function lines(r: Report, touch: boolean, words: Words): Line[] {
+  if (r.mode === 'walking') {
+    if (r.near) return [{ key: 'E', text: words.aboard, tap: 'act' }];
+    const away = r.away > 60 ? Math.round(r.away / 10) * 10 : Math.round(r.away);
+    return [{ text: words.away(away, Math.abs(r.bearing) > 1.1 ? (r.bearing > 0 ? 'right' : 'left') : null) }];
+  }
+  if (r.mode === 'boarding' || r.mode === 'waking') {
+    const now = STARTUP.filter((at) => r.score >= at).length - 1;
+    return now < 0 ? [] : [{ text: words.startup[now] }];
+  }
+  if (r.mode === 'ready') return [{ key: words.space, text: touch ? words.holdUp : words.takeOff }, { key: 'E', text: words.stepOut, tap: 'act' }];
+  if (r.mode === 'flying') {
+    if (r.steep) return [{ text: words.steep }];
+    if (r.height < 22 && r.speed < 62) return [{ key: 'C', text: touch ? words.holdDown : words.land }];
+  }
+  return [];
+}
+
+function Key({ children }: { children: ReactNode }) {
+  return <kbd>{children}</kbd>;
+}
+
+/** Everything written over the open desert: what one can do, how fast and how high one is. */
+export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world, controls, keys, touch, paused, onResume, onLeave }, ref) {
+  const words = useWords();
+  const [said, setSaid] = useState<Line[]>([]);
+  const [mode, setMode] = useState<Report['mode']>('arriving');
+  /** the sentence that tells the controls: until they have been used for a while */
+  const [taught, setTaught] = useState({ walk: false, fly: false });
+  const [pace, setPace] = useState<string[]>([]);
+  const speed = useRef<HTMLSpanElement>(null);
+  const height = useRef<HTMLSpanElement>(null);
+  const ring = useRef<HTMLDivElement>(null);
+  const knob = useRef<HTMLElement>(null);
+  const resume = useRef<HTMLButtonElement>(null);
+  const memory = useRef({ key: '', wait: 0, used: { walk: 0, fly: 0 } });
+
+  useImperativeHandle(ref, () => ({
+    update(journey, dt) {
+      const r = journey.report;
+      const m = memory.current;
+      if (controls.stick && ring.current && knob.current) {
+        const { x0, y0, x, y } = controls.stick;
+        const d = Math.hypot(x - x0, y - y0);
+        const k = d > STICK ? STICK / d : 1;
+        ring.current.style.transform = `translate(${x0}px, ${y0}px)`;
+        knob.current.style.transform = `translate(${(x - x0) * k}px, ${(y - y0) * k}px)`;
+      }
+      ring.current?.classList.toggle('is-held', controls.stick !== null);
+      if (r.mode === 'walking') m.used.walk += (r.speed * dt) / 3.6;
+      if (r.mode === 'flying') m.used.fly += dt;
+      m.wait -= dt;
+      if (m.wait > 0) return;
+      m.wait = 0.09;
+      setMode(r.mode);
+      setTaught((t) => {
+        const walk = m.used.walk > 14;
+        const fly = m.used.fly > 16;
+        return t.walk === walk && t.fly === fly ? t : { walk, fly };
+      });
+      const now = lines(r, touch, words);
+      const key = now.map((l) => (l.key ?? '') + l.text).join('|');
+      if (key !== m.key) {
+        m.key = key;
+        setSaid(now);
+      }
+      if (speed.current) speed.current.textContent = `${Math.round(r.speed)} km/h`;
+      if (height.current) height.current.textContent = r.height > 1.5 ? words.above(Math.round(r.height)) : '';
+    },
+  }));
+
+  // what this machine really draws: pictures per second, their size, and how long the graphics card works on one where it says so
+  useEffect(() => {
+    let frames = world.diagnostics.frames;
+    let since = performance.now();
+    const id = window.setInterval(() => {
+      const now = performance.now();
+      const d = world.diagnostics;
+      const fps = Math.round(((d.frames - frames) * 1000) / (now - since));
+      setPace([`${fps} fps`, words.drawn(d.resolution[0], d.resolution[1], Math.round(d.scale * 100)), ...(d.gpuMs > 0 ? [`GPU ${d.gpuMs.toFixed(d.gpuMs < 10 ? 1 : 0)} ms`] : [])]);
+      frames = d.frames;
+      since = now;
+    }, 700);
+    return () => window.clearInterval(id);
+  }, [world, words]);
+
+  useEffect(() => {
+    if (paused) resume.current?.focus({ preventScroll: true });
+  }, [paused]);
+
+  const walking = mode === 'walking' || mode === 'arriving' || mode === 'leaving';
+  const teach = walking ? !taught.walk && mode === 'walking' : !taught.fly && (mode === 'ready' || mode === 'flying');
+  const button = (hold: Hold, name: string, sign: ReactNode) => (
+    <button
+      type="button"
+      aria-label={name}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        controls.touch = true;
+        controls.hold(hold, true);
+      }}
+      onPointerUp={() => controls.hold(hold, false)}
+      onPointerCancel={() => controls.hold(hold, false)}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {sign}
+    </button>
+  );
+
+  return (
+    <div className={touch ? 'cockpit is-touch' : 'cockpit'}>
+      <p className="fps" aria-hidden="true">
+        {pace.map((x, i) => (
+          <span key={i}>{x}</span>
+        ))}
+      </p>
+      <div className="say" aria-live="polite">
+        {said.map((l) =>
+          touch && l.tap ? (
+            // it lies where the left thumb walks: a finger that slides from it walks too, only a tap presses it
+            <button key={l.text} type="button" className="say-line" onPointerDown={(e) => controls.down(e.nativeEvent)} onClick={() => controls.press()}>
+              {l.text}
+            </button>
+          ) : (
+            <p key={l.key ?? 'line'} className="say-line">
+              {l.key && !touch && <Key>{l.key}</Key>}
+              <span>{l.text}</span>
+            </p>
+          ),
+        )}
+        {teach && <p className="teach">{(touch ? words.teachTouch : words.teach(keys))[walking ? 'walk' : 'fly']}</p>}
+      </div>
+      <p className="flight">
+        <span ref={height} />
+        <span ref={speed} />
+      </p>
+      {touch && !paused && (
+        <>
+          <div ref={ring} className="stick" aria-hidden="true">
+            <i ref={knob} />
+          </div>
+          <div className="thumbs">
+            {!walking && button('up', words.up, <Arrow turn={0} />)}
+            {!walking && button('down', words.down, <Arrow turn={180} />)}
+            {button('fast', walking ? words.run : words.boost, <Arrow turn={90} twice />)}
+          </div>
+        </>
+      )}
+      {touch && !paused && (
+        <button type="button" className="halt" aria-label={words.pause} onClick={() => controls.onRelease?.()}>
+          <i />
+          <i />
+        </button>
+      )}
+      {paused && (
+        <div className="pause" role="dialog" aria-label={words.paused}>
+          <h2>{words.paused}</h2>
+          <p className="pause-choices">
+            <button ref={resume} type="button" className="again" onClick={onResume}>{words.resume}</button>
+            <button type="button" className="again" onClick={onLeave}>{words.leave}</button>
+          </p>
+          <dl>
+            {(touch ? words.controlsTouch : words.controls(keys)).map(([k, what]) => (
+              <div key={k}>
+                <dt>{k}</dt>
+                <dd>{what}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+    </div>
+  );
+});
+
+function Arrow({ turn, twice = false }: { turn: number; twice?: boolean }) {
+  return (
+    <svg viewBox="-12 -12 24 24" aria-hidden="true" style={{ transform: `rotate(${turn}deg)` }}>
+      {twice ? <path d="M-6 1L0 -5L6 1M-6 8L0 2L6 8" /> : <path d="M-7 4L0 -4L7 4" />}
+    </svg>
+  );
+}

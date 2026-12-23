@@ -35,6 +35,37 @@ export function paint(
   return target;
 }
 
+/**
+ * Several tiling pictures of the same size, one above the other: they count for
+ * one, where the chips of Apple read sixteen at most in a shader.
+ */
+export function layers(renderer: THREE.WebGLRenderer, size: number, count: number, type: THREE.TextureDataType, anisotropy: number) {
+  const target = new THREE.WebGLArrayRenderTarget(size, size, count, {
+    type,
+    format: THREE.RGBAFormat,
+    depthBuffer: false,
+    generateMipmaps: true,
+    minFilter: THREE.LinearMipmapLinearFilter,
+    magFilter: THREE.LinearFilter,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.RepeatWrapping,
+    anisotropy,
+  });
+  return {
+    target,
+    draw(layer: number, fragmentShader: string, uniforms: Record<string, THREE.IUniform>) {
+      const material = new THREE.ShaderMaterial({ uniforms, vertexShader: vertex, fragmentShader, depthTest: false, depthWrite: false });
+      const quad = new FullScreenQuad(material);
+      const previous = renderer.getRenderTarget();
+      renderer.setRenderTarget(target, layer);
+      quad.render(renderer);
+      renderer.setRenderTarget(previous);
+      quad.dispose();
+      material.dispose();
+    },
+  };
+}
+
 /** A height map simulated in Blender's pipeline, as data: no colour space, no flip, tiling. */
 export async function loadHeight(url: string) {
   const height = await picture(url);

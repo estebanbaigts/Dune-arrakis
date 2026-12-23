@@ -1,0 +1,347 @@
+// The whole visit in one's own hands, with real clicks, keys and fingers: the door and its two languages, the
+// sound, the ornithopter one sees from the pass, on with the visit or into the desert: the way down to the craft,
+// walk, step aboard, take off, fly, land, step out, come back. Then the door of those who asked for less movement.
+//   npm run build && npx vite preview --port 4173 &   then   npm run test:play [http://127.0.0.1:4173/] [desktop|phone|calm]
+// The software renderer draws a few pictures per second: it proves what happens, never how fast it runs.
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const url = process.argv[2] ?? 'http://127.0.0.1:4173/';
+const only = process.argv[3];
+const out = join(dirname(fileURLToPath(import.meta.url)), 'output');
+mkdirSync(out, { recursive: true });
+/** Milliseconds given to something that takes a few seconds of the journey: a step never counts for more than a tenth of a second, so a busy machine that draws one picture a second needs ten times as long. */
+const PATIENCE = 60000;
+let failed = 0;
+const check = (ok, what) => {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
+  if (!ok) failed++;
+};
+
+/** Before the page: what reaches the loudspeakers can be measured. */
+function listen() {
+  const Real = window.AudioContext;
+  const connect = AudioNode.prototype.connect;
+  window.AudioContext = class extends Real {
+    constructor(...a) {
+      super(...a);
+      window.__SOUND__ = this;
+      this.tap = this.createAnalyser();
+      this.tap.fftSize = 32768;
+    }
+  };
+  AudioNode.prototype.connect = function (to, ...rest) {
+    if (to instanceof AudioDestinationNode && this.context.tap) connect.call(this, this.context.tap);
+    return connect.call(this, to, ...rest);
+  };
+  window.__LEVEL__ = () => {
+    const c = window.__SOUND__;
+    if (!c || c.state !== 'running') return -120;
+    const d = new Float32Array(c.tap.fftSize);
+    c.tap.getFloatTimeDomainData(d);
+    return Math.round(10 * Math.log10(d.reduce((s, v) => s + v * v, 0) / d.length + 1e-12));
+  };
+}
+
+/**
+ * In the page: the sand alone, drawn white from many places. From above it covers everything under its own horizon,
+ * so an empty pixel below a full one is a hole through which one sees the sky.
+ */
+function holes(places) {
+  const { desert, renderer, camera } = window.__ARRAKIS__;
+  const { ground, land } = desert;
+  const { mesh } = ground;
+  const gl = renderer.getContext();
+  const [phone, sand] = [camera.aspect < 1, mesh.material];
+  const [width, height] = phone ? [195, 422] : [600, 338];
+  const eye = camera.clone();
+  Object.assign(eye, { fov: phone ? 62 : 47, aspect: width / height, near: 0.3, far: 40000 });
+  eye.updateProjectionMatrix();
+  mesh.material = new sand.constructor({ uniforms: sand.uniforms, defines: sand.defines, vertexShader: sand.vertexShader, fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }', side: 2 });
+  renderer.setRenderTarget(null);
+  renderer.setPixelRatio(1);
+  renderer.setSize(width, height, false);
+  renderer.setClearColor(0, 0);
+  let seed = 7919;
+  const any = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const seen = new Uint8Array(width * height * 4);
+  let worst = 0;
+  for (let i = 0; i < places; i++) {
+    // two out of three around the craft, one anywhere; on foot, and in flight now and then
+    const [x, z] = i % 3 ? [-1128 + (any() - 0.5) * 300, 1232 + (any() - 0.5) * 300] : [(any() - 0.5) * 7000, (any() - 0.5) * 7000];
+    eye.position.set(x, land.height(x, z) + (i % 5 ? 1.7 : 5 + any() * 160), z);
+    eye.rotation.set((any() * 70 - 50) * (Math.PI / 180), any() * 2 * Math.PI, 0, 'YXZ');
+    eye.updateMatrixWorld(true);
+    ground.update(eye);
+    renderer.clear();
+    renderer.render(mesh, eye);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, seen);
+    let empty = 0;
+    for (let c = 0; c < width; c++)
+      for (let r = height - 1, sandy = false; r >= 0; r--) {
+        if (seen[(r * width + c) * 4]) sandy = true;
+        else if (sandy) empty++;
+      }
+    worst = Math.max(worst, empty);
+  }
+  mesh.material = sand;
+  return worst;
+}
+
+/** In the page: pictures read by each stage of each shader, counted by the driver itself (each stage linked again with an empty partner). */
+function pictures() {
+  const gl = window.__ARRAKIS__.renderer.getContext();
+  const kinds = new Set([gl.SAMPLER_2D, gl.SAMPLER_3D, gl.SAMPLER_CUBE, gl.SAMPLER_2D_SHADOW, gl.SAMPLER_2D_ARRAY, gl.SAMPLER_2D_ARRAY_SHADOW, gl.INT_SAMPLER_2D, gl.UNSIGNED_INT_SAMPLER_2D]);
+  const link = (vertex, fragment) => {
+    const p = gl.createProgram();
+    for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, text);
+      gl.compileShader(s);
+      gl.attachShader(p, s);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    let n = 0;
+    for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
+      const u = gl.getActiveUniform(p, i);
+      if (kinds.has(u.type)) n += u.size;
+    }
+    gl.deleteProgram(p);
+    return n;
+  };
+  let most = 0;
+  const { programs } = window.__ARRAKIS__.renderer.info;
+  for (const { program } of programs) {
+    const [v, f] = [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].map((type) => gl.getShaderSource(gl.getAttachedShaders(program).find((s) => gl.getShaderParameter(s, gl.SHADER_TYPE) === type)));
+    const given = [...f.matchAll(/^\s*((?:flat|centroid)\s+)?(?:varying|in)\s+((?:highp|mediump|lowp)\s+)?(\w+)\s+(\w+)\s*;/gm)];
+    const zero = (t) => ({ float: '0.0', int: '0', uint: '0u' })[t] ?? `${t}(0)`;
+    const empty = `#version 300 es\nprecision highp float; precision highp int;\n${given.map((m) => `${m[1] ?? ''}out ${m[2] ?? ''}${m[3]} ${m[4]};`).join('\n')}\nvoid main() { ${given.map((m) => `${m[4]} = ${zero(m[3])};`).join(' ')} gl_Position = vec4(0.0); }`;
+    most = Math.max(most, link(empty, f), link(v, '#version 300 es\nprecision highp float; out vec4 o; void main() { o = vec4(1.0); }'));
+  }
+  return { most, programs: programs.length };
+}
+
+async function visit(phone) {
+  const name = phone ? 'phone' : 'desktop';
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const page = await browser.newPage(phone ? { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true } : { viewport: { width: 640, height: 360 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.addInitScript(listen);
+  const say = (ok, what) => check(ok, `${name}: ${what}`);
+  const level = () => page.evaluate(() => window.__LEVEL__());
+  const button = (label) => page.getByRole('button', { name: label, exact: true });
+  const push = (label) => (phone ? button(label).tap({ timeout: 60000 }) : button(label).click({ timeout: 60000 }));
+  const mode = (wanted, ms = PATIENCE) => page.waitForFunction((m) => window.__ARRAKIS__.journey?.mode === m, wanted, { timeout: ms }).then(() => true, () => false);
+  const read = () => page.evaluate(() => {
+    const { journey, desert } = window.__ARRAKIS__;
+    const [w, f] = [journey.walker.position, journey.flight.position];
+    return { ...journey.report, walker: [w.x, w.z], craft: [f.x, f.y, f.z], over: f.y - desert.land.height(f.x, f.z), engines: journey.flight.engines };
+  });
+  const shot = (n) => page.screenshot({ path: join(out, `play_${name}_${n}.png`) });
+
+  // ---- the door
+  await page.goto(`${url}#play`);
+  await button('Français').waitFor();
+  await page.waitForFunction(() => window.__ARRAKIS__?.diagnostics.ready, null, { timeout: 60000 });
+  await page.waitForTimeout(400);
+  const waiting = await page.evaluate(() => ({ english: !!document.querySelector('.doors'), frames: window.__ARRAKIS__.diagnostics.frames, sound: !!window.__SOUND__ }));
+  say((await button('English').isVisible()) && !waiting.sound && waiting.frames < 3, 'two languages at the door, not a sound and no drawing before one has chosen');
+  await push('Français');
+  await page.waitForFunction(() => window.__LEVEL__() > -60, null, { timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(1200);
+  const wind = await level();
+  say(wind > -45 && wind < -12, `the wind rises with the door (${wind} dB)`);
+  say((await page.evaluate(() => document.documentElement.lang)) === 'fr', 'the page speaks French');
+  await button('Entrer').waitFor({ timeout: 60000 });
+  const buttons = await page.locator('header button .only-read').allTextContents();
+  say((await page.locator('header button').count()) === 1 && buttons[0] === 'English', `nothing to cut the sound: the header only offers the other language (${buttons})`);
+  await push('English');
+  const english = await button('Enter').waitFor({ timeout: 5000 }).then(() => true, () => false);
+  await push('Français');
+  say(english && (await button('Entrer').isVisible()), 'the language changes at any time');
+
+  // ---- the pass: the craft is there, one goes on or goes in
+  const place = () => page.evaluate(() => {
+    const { state, craft, camera } = window.__ARRAKIS__;
+    const at = craft.group.position.clone().project(camera);
+    return { progress: state.progress, seen: craft.group.visible && Math.abs(at.x) < 0.8 && Math.abs(at.y) < 0.8 && at.z < 1, craft: craft.group.position.toArray() };
+  });
+  await page.waitForFunction(() => window.__ARRAKIS__.state.progress > 0.985, null, { timeout: 20000 }).catch(() => {});
+  const pass = await place();
+  say(pass.seen && (await button('Continuer la visite').isVisible()), `the ornithopter stands below the pass (${pass.progress.toFixed(2)}), one may enter or go on`);
+  await shot('pass');
+  if (!phone) {
+    await push('Continuer la visite');
+    const there = await page.waitForFunction(() => window.__ARRAKIS__.state.progress > 1.97, null, { timeout: 40000 }).then(() => true, () => false);
+    const title = await page.getByRole('heading', { name: 'L’ornithoptère' }).isVisible();
+    say(there && title && (await place()).seen, 'the visit goes on by itself, down to the ornithopter');
+    await shot('craft');
+  }
+
+  // ---- the way to the craft, then on foot
+  const left = await page.evaluate(() => window.__ARRAKIS__.camera.position.toArray());
+  await push('Entrer');
+  await page.waitForFunction(() => window.__ARRAKIS__.playing, null, { timeout: 8000 }).catch(() => {});
+  const way = await page.evaluate(() => new Promise((done) => {
+    // picture after picture: how far the eye and the gaze go at once, and whether the craft leaves the frame
+    const x = window.__ARRAKIS__;
+    const most = { step: 0, turn: 0, side: 0, pictures: 0 };
+    let before = null;
+    const look = x.onJourney;
+    x.onJourney = (journey, dt) => {
+      look(journey, dt);
+      if (journey.mode !== 'arriving') {
+        x.onJourney = look;
+        return done(most);
+      }
+      const [p, q] = [journey.eye.clone(), journey.turn.clone()];
+      if (before) {
+        most.step = Math.max(most.step, p.distanceTo(before.p) / dt);
+        most.turn = Math.max(most.turn, (2 * Math.acos(Math.min(1, Math.abs(q.dot(before.q)))) * 57.3) / dt);
+      }
+      before = { p, q };
+      const at = x.craft.group.position.clone().project(x.camera);
+      if (most.pictures++) most.side = Math.max(most.side, Math.abs(at.x));
+    };
+  }));
+  say(await mode('walking'), `down to the craft in one movement (${way.pictures} pictures, at most ${way.step.toFixed(0)} m/s and ${way.turn.toFixed(0)}° per second)`);
+  say(way.step < 75 && way.turn < 75 && way.side < 0.6, `it stays in the picture all the way (at most ${way.side.toFixed(2)} from the middle)`);
+  const from = await read();
+  say(from.near && from.away < 22, `on one's feet in front of it, ${from.away.toFixed(1)} m from its heart, close enough to step aboard`);
+  await shot('there');
+  const cdp = phone && (await page.context().newCDPSession(page));
+  const touch = (type, points = []) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y, id]) => ({ x, y, id })) });
+  if (phone) {
+    await touch('touchStart', [[90, 600, 1]]);
+    await touch('touchMove', [[90, 540, 1]]);
+  } else await page.keyboard.down('KeyW');
+  await page.waitForFunction(([x, z]) => Math.hypot(window.__ARRAKIS__.journey.walker.position.x - x, window.__ARRAKIS__.journey.walker.position.z - z) > 3, from.walker, { timeout: PATIENCE }).catch(() => {});
+  if (phone) await touch('touchEnd');
+  else await page.keyboard.up('KeyW');
+  const walked = await read();
+  say(from.away - walked.away > 2.5, `walks towards the craft (${from.away.toFixed(1)} m, then ${walked.away.toFixed(1)} m)`);
+  // the rest of the way is the same: straight to the hull
+  await page.evaluate(() => { const { walker, flight } = window.__ARRAKIS__.journey; walker.place(flight.position.x - 5.2, flight.position.z + 7); });
+
+  // ---- aboard
+  if (phone) await push('Monter à bord');
+  else {
+    await page.getByText('Monter à bord').waitFor({ timeout: 8000 });
+    await page.keyboard.press('KeyE');
+  }
+  await page.waitForFunction(() => window.__ARRAKIS__.journey.flight.clock > 2, null, { timeout: PATIENCE });
+  await page.waitForTimeout(600);
+  const waking = await level();
+  say(['boarding', 'waking'].includes((await read()).mode) && waking > wind + 3, `the craft wakes up, and one hears it (${waking} dB)`);
+  await shot('waking');
+  await page.evaluate(() => { window.__ARRAKIS__.journey.flight.clock = 10.8; }); // the rest of the score is the business of the ears
+  say(await mode('ready'), 'the wings beat, ready to leave');
+  await page.waitForTimeout(1200);
+
+  // ---- in the air
+  if (phone) {
+    const up = await button('Monter').boundingBox();
+    await touch('touchStart', [[up.x + up.width / 2, up.y + up.height / 2, 3]]);
+  } else await page.keyboard.down('Space');
+  say(await mode('flying'), 'takes off');
+  await page.waitForFunction(() => window.__ARRAKIS__.journey.report.height > 7, null, { timeout: PATIENCE }).catch(() => {});
+  if (phone) await touch('touchEnd');
+  else await page.keyboard.up('Space');
+  const [high, loud] = [await read(), await level()];
+  say(high.height > 7 && loud > waking - 3, `${high.height.toFixed(0)} m up, engines at full voice (${loud} dB)`);
+  await shot('flying');
+  if (phone) {
+    await touch('touchStart', [[90, 600, 1]]);
+    await touch('touchMove', [[90, 540, 1]]);
+  } else await page.keyboard.down('KeyW');
+  await page.waitForFunction(([x, , z]) => Math.hypot(window.__ARRAKIS__.journey.flight.position.x - x, window.__ARRAKIS__.journey.flight.position.z - z) > 25, high.craft, { timeout: PATIENCE }).catch(() => {});
+  if (phone) await touch('touchEnd');
+  else await page.keyboard.up('KeyW');
+  const gone = await read();
+  const far = Math.hypot(gone.craft[0] - high.craft[0], gone.craft[2] - high.craft[2]);
+  say(far > 25 && gone.over > 2, `flies (${far.toFixed(0)} m away, ${gone.speed.toFixed(0)} km/h, ${gone.over.toFixed(0)} m over the sand)`);
+
+  // every shader of the visit has been used by now. The chips of Apple read sixteen pictures at most in one stage; this machine reads more, and would say nothing
+  const read_ = await page.evaluate(pictures);
+  say(read_.most <= 16, `no shader reads more than the 16 pictures an Apple chip allows (at most ${read_.most}, ${read_.programs} shaders)`);
+
+  // ---- and down again
+  if (phone) {
+    const down = await button('Descendre').boundingBox();
+    await touch('touchStart', [[down.x + down.width / 2, down.y + down.height / 2, 3]]);
+  } else await page.keyboard.down('KeyC');
+  // it may first glide to flatter sand: twenty seconds of flight, however long this machine takes to draw them
+  await page.evaluate(() => { window.__ARRAKIS__.until = window.__ARRAKIS__.journey.flight.clock + 20; });
+  await page.waitForFunction(() => window.__ARRAKIS__.journey.mode === 'ready' || window.__ARRAKIS__.journey.flight.clock > window.__ARRAKIS__.until, null, { timeout: 120000 });
+  const landed = (await read()).mode === 'ready';
+  const since = Date.now();
+  if (phone) await touch('touchEnd');
+  else await page.keyboard.up('KeyC');
+  const at = await read();
+  say(landed && at.over > 2.3 && at.over < 3.4, `lands on its legs (${at.over.toFixed(2)} m from its heart to the sand)`);
+  await page.waitForTimeout(500);
+  if (phone) await push('Sortir');
+  else await page.keyboard.press('KeyE');
+  say(await mode('walking'), 'steps out');
+  await page.waitForTimeout(400);
+  await shot('out');
+
+  // ---- a pause, then back to the guided visit
+  if (phone) await push('Pause');
+  else await page.keyboard.press('Escape');
+  await button('Reprendre').waitFor({ timeout: 8000 });
+  await page.waitForTimeout(1500);
+  const still = await level();
+  // a landing leaves fourteen seconds of calm; a machine that needed longer to come this far may already be in the next gust
+  const calm = Date.now() - since < 11000;
+  say((await page.evaluate(() => window.__ARRAKIS__.paused)) && still > -72 && (!calm || still < wind - 10), `a pause stops the journey, not the wind, which ${calm ? 'has calmed down since the landing' : 'may be rising again'} (${still} dB)`);
+  await push('Revenir à la visite');
+  await page.waitForFunction(() => !window.__ARRAKIS__.playing, null, { timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+  const back = await page.evaluate(() => ({ playing: window.__ARRAKIS__.playing, free: document.documentElement.classList.contains('playing') }));
+  const home = await place();
+  const apart = Math.hypot(...home.craft.map((v, i) => v - pass.craft[i]));
+  say(!back.playing && !back.free, 'back to the guided visit');
+  say(home.seen && apart < 0.01 && Math.abs(home.progress - (phone ? 1 : 2)) < 0.03, `at the same place of it (${home.progress.toFixed(2)}), and the ornithopter is back at its own (${apart.toFixed(3)} m away)`);
+  await shot('back');
+  const empty = await page.evaluate(`window.__ARRAKIS__.stop(); (${holes})(45)`);
+  say(empty <= 2, `the sand has no hole (45 places, ${empty} empty pixels in the worst picture)`);
+  say(!errors.length, `no error in the console ${errors.join(' | ').slice(0, 400)}`);
+  await browser.close();
+}
+
+/** For those who asked their machine to move less: no way to travel, one opens one's eyes in front of the craft. */
+async function calm() {
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const page = await browser.newPage({ viewport: { width: 480, height: 270 }, reducedMotion: 'reduce' });
+  await page.goto(`${url}?lang=fr#play`);
+  await page.getByRole('button', { name: 'Entrer', exact: true }).waitFor({ timeout: PATIENCE });
+  await page.evaluate(() => {
+    const { journey } = window.__ARRAKIS__;
+    const seen = (window.__SEEN__ = { pictures: 0, apart: 0, aside: 0 });
+    const step = journey.step;
+    journey.step = function (...a) {
+      step.apply(this, a);
+      const { eye, walker, turn, flight } = this;
+      seen.pictures++;
+      seen.apart = Math.max(seen.apart, eye.distanceTo(walker.position));
+      const ahead = eye.clone().set(0, 0, -1).applyQuaternion(turn);
+      seen.aside = Math.max(seen.aside, ahead.angleTo(flight.position.clone().sub(eye)) * 57.3);
+    };
+  });
+  await page.getByRole('button', { name: 'Entrer', exact: true }).click();
+  await page.waitForFunction(() => window.__SEEN__.pictures > 8, null, { timeout: PATIENCE }).catch(() => {});
+  const { pictures, apart, aside } = await page.evaluate(() => window.__SEEN__);
+  check(pictures > 8 && apart < 2 && aside < 12, `less movement: one opens one's eyes in front of the craft, and nothing moves (${pictures} pictures, eyes at most ${apart.toFixed(1)} m from one's feet, gaze at most ${aside.toFixed(0)}° from the craft)`);
+  await browser.close();
+}
+
+for (const phone of [false, true]) if (!only || only === (phone ? 'phone' : 'desktop')) await visit(phone);
+if (!only || only === 'calm') await calm();
+process.exit(failed ? 1 : 0);

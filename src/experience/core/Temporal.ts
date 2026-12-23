@@ -22,12 +22,14 @@ uniform vec3 uRight;           // half-width of the picture one metre ahead
 uniform vec3 uUp;
 uniform vec3 uEyeBefore;
 uniform mat4 uBefore;          // world -> previous picture
+uniform mat4 uBody;            // where a point of the craft was in the previous picture; its distances are kept below zero
+uniform float uStirs;          // 1 when parts of the craft move on their own
 uniform float uRate;           // share of this picture in the new average
 uniform float uSteady;         // 1 when the camera has not moved
 uniform float uExposure;
 varying vec2 vUv;
 ${foldPars}
-float metres(float a) { return -1500.0 * log(max(1.0 - a, 1e-5)); }
+float metres(float a) { return -1500.0 * log(max(1.0 - abs(a), 1e-5)); }
 
 // Catmull-Rom in five reads: moving the past does not blur it
 vec4 past(vec2 uv) {
@@ -40,14 +42,15 @@ vec4 past(vec2 uv) {
   vec3 fa = fold(a.rgb), fb = fold(b.rgb), fm = fold(m.rgb), fd = fold(d.rgb), fe = fold(e.rgb);
   vec3 s = (fa * ka + fb * kb + fm * km + fd * kd + fe * ke) / (ka + kb + km + kd + ke);
   // sharp, never brighter or darker than what is there: no fringe against the sun
-  return vec4(clamp(s, min(fm, min(min(fa, fb), min(fd, fe))), max(fm, max(max(fa, fb), max(fd, fe)))), m.a);
+  return vec4(clamp(s, min(fm, min(min(fa, fb), min(fd, fe))), max(fm, max(max(fa, fb), max(fd, fe)))), texelFetch(uPast, ivec2(p), 0).a);
 }
 
 void main() {
   vec2 at = vUv * uFreshSize;
   ivec2 k0 = ivec2(floor(at - uShift)), top = ivec2(uFreshSize) - 1;
   vec3 sum = vec3(0.0), lo = vec3(1.0), hi = vec3(0.0);
-  float w = 0.0, near_ = 1.0, far_ = 0.0, here = 1.0, trust = 0.0;
+  float w = 0.0, near_ = 1.0, far_ = 0.0, here = 1.0, trust = 0.0, ours = 0.0;
+  bool craft = false;
   for (int j = -1; j <= 1; j++)
     for (int i = -1; i <= 1; i++) {
       ivec2 k = k0 + ivec2(i, j);
@@ -59,8 +62,10 @@ void main() {
       w += g;
       lo = min(lo, c);
       hi = max(hi, c);
-      near_ = min(near_, s.a);
-      far_ = max(far_, s.a);
+      float a = abs(s.a);
+      if (a < near_) { near_ = a; craft = s.a < 0.0; }
+      far_ = max(far_, a);
+      if (s.a < 0.0) ours += 1.0;
       if (i == 0 && j == 0) { here = s.a; trust = g; }
     }
   vec3 now = sum / max(w, 1e-6);
@@ -74,19 +79,23 @@ void main() {
     // where was this point of the desert in the previous picture?
     float dist = min(metres(near_), 60000.0);
     vec3 world = uEye + normalize(uAhead + uRight * (2.0 * vUv.x - 1.0) + uUp * (2.0 * vUv.y - 1.0)) * dist;
-    vec4 q = uBefore * vec4(world, 1.0);
+    vec3 there = craft ? (uBody * vec4(world, 1.0)).xyz : world;
+    vec4 q = uBefore * vec4(there, 1.0);
     vec2 was = q.xy / max(q.w, 1e-4) * 0.5 + 0.5;
     if (q.w <= 0.0 || any(lessThan(was, vec2(0.0))) || any(greaterThan(was, vec2(1.0)))) { gl_FragColor = vec4(unfold(now), here); return; }
     old = past(was);
     // it may have been hidden behind something nearer
-    float moved = distance(world, uEyeBefore) - dist;
+    float moved = distance(there, uEyeBefore) - dist;
     float stored = metres(old.a), a = metres(near_) + moved, b = metres(far_) + moved;
     float lost = max(a * 0.93 - 0.3 - stored, stored - b * 1.07 - 0.3) / max(dist * 0.05, 0.3);
     vec3 margin = (hi - lo) * 0.2 + 0.004;
     old.rgb = clamp(old.rgb, lo - margin, hi + min(margin, 0.5 * (1.0 - hi)));
+    if (old.a < 0.0 ? ours == 0.0 : ours == 9.0) lost = 1.0;    // what was the craft is now desert, or the other way round
     rate = max(rate, clamp(lost, 0.0, 1.0));
+    if (craft) rate = max(rate, 0.3 * uStirs);
   }
-  gl_FragColor = vec4(unfold(clamp(mix(old.rgb, now, rate), 0.0, 0.99988)), mix(old.a, here, max(rate, 1.0 - uSteady)));
+  float a = mix(abs(old.a), abs(here), max(rate, 1.0 - uSteady));
+  gl_FragColor = vec4(unfold(clamp(mix(old.rgb, now, rate), 0.0, 0.99988)), here < 0.0 ? -a : a);
 }`;
 
 /** Low-discrepancy sequence: where to look inside a pixel, picture after picture. */
@@ -122,6 +131,7 @@ export class Temporal {
   private readonly now = new THREE.Matrix4();
   private readonly eyeBefore = new THREE.Vector3();
   private readonly lightBefore = new THREE.Vector4(9, 9, 9, 9);
+  private readonly bodyBefore = new THREE.Matrix4();
   private readonly quad: FullScreenQuad;
   private readonly material: THREE.ShaderMaterial;
   private readonly uniforms = {
@@ -137,6 +147,8 @@ export class Temporal {
     uUp: { value: new THREE.Vector3() },
     uEyeBefore: { value: this.eyeBefore },
     uBefore: { value: this.before },
+    uBody: { value: new THREE.Matrix4() },
+    uStirs: { value: 0 },
     uRate: { value: 1 },
     uSteady: { value: 0 },
     uExposure: { value: 1 },
@@ -180,13 +192,22 @@ export class Temporal {
     this.count = Math.min(this.count, 5);
   }
 
-  /** To call once the camera and the light are set. False: nothing left to learn. */
-  begin(camera: THREE.PerspectiveCamera, sun: THREE.Vector3, exposure: number): boolean {
+  /**
+   * To call once the camera, the light and the craft are set. False: nothing left to learn.
+   * `settled`: the shadows are where the sun wants them; `body`: where the craft is;
+   * `stirs`: its wings, its legs or its lamps have moved.
+   */
+  begin(camera: THREE.PerspectiveCamera, sun: THREE.Vector3, exposure: number, settled: boolean, body: THREE.Matrix4 | null, stirs: boolean): boolean {
     this.now.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    const same = this.now.elements.every((v, i) => Math.abs(v - this.before.elements[i]) <= 1e-7 * Math.max(1, Math.abs(v)));
-    this.steady = this.count > 0 && same;
+    const close = (a: THREE.Matrix4, b: THREE.Matrix4) => a.elements.every((v, i) => Math.abs(v - b.elements[i]) <= 1e-7 * Math.max(1, Math.abs(v)));
+    this.uniforms.uStirs.value = stirs ? 1 : 0;
+    this.steady = this.count > 0 && !stirs && close(this.now, this.before) && (!body || close(body, this.bodyBefore));
+    if (body) {
+      this.uniforms.uBody.value.copy(body).invert().premultiply(this.bodyBefore);
+      this.bodyBefore.copy(body);
+    }
     const l = this.lightBefore;
-    this.lightMoves = Math.abs(l.x - sun.x) + Math.abs(l.y - sun.y) + Math.abs(l.z - sun.z) > 1e-6 || Math.abs(l.w - exposure) > 1e-6 * exposure;
+    this.lightMoves = !settled || Math.abs(l.x - sun.x) + Math.abs(l.y - sun.y) + Math.abs(l.z - sun.z) > 1e-6 || Math.abs(l.w - exposure) > 1e-6 * exposure;
     l.set(sun.x, sun.y, sun.z, exposure);
     if (this.steady && !this.lightMoves && this.count >= 72) return false;
     this.index = (this.index % 128) + 1;

@@ -239,6 +239,14 @@ export class Stones {
     this.moved = true;
   }
 
+  /** What one can bump into: each letter in its light shape, and the blocks around their feet. */
+  get solid() {
+    return this.letters.map((mesh, i) => ({ holder: this.holders[i], mesh }));
+  }
+  get scattered() {
+    return this.fallen.filter((f) => !this.fine.includes(f.mesh)).flatMap((f) => f.blocks);
+  }
+
   /** Middle of the opening of the gate at a given height, in metres to the right of the stone's axis. */
   gateOffset(height: number): number {
     const stone = this.letters[GATE];

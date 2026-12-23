@@ -23,7 +23,7 @@ void main() {
   float clear = exp(-path / uVisibility);
   vec3 col = mix(horizonDust(d), clearSky(asin(up), fromSun(d)), clear);
   // the disc, softened at the limb; its light is the same as uSunE
-  float away = length(cross(d, uSunDir)) + (dot(d, uSunDir) < 0.0 ? 2.0 : 0.0);
+  float away = dot(d, uSunDir) > 0.0 ? length(cross(d, uSunDir)) : 1.0;   // no step behind us: fwidth would see an edge there
   float edge = fwidth(away) + uSunRadius * 0.06;
   float disc = 1.0 - smoothstep(uSunRadius - edge, uSunRadius + edge, away);
   float limb = 0.6 + 0.4 * sqrt(max(1.0 - pow(min(away / uSunRadius, 1.0), 2.0), 0.0));

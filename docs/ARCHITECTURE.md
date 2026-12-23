@@ -1,23 +1,40 @@
 # How the site works
 
-One world, one camera, one clock. Every picture is a pure function of the scroll, the sunrise and the time, so going back and forth, or landing in the middle, always gives the same picture. The texts read the same smoothed scroll as the camera: they cannot drift apart.
+One world, one camera, one clock. During the guided visit every picture is a pure function of the scroll, the sunrise and the time, so going back and forth, or landing in the middle, always gives the same picture. The texts read the same smoothed scroll as the camera: they cannot drift apart. From the pass, and again at the foot of the ornithopter, the visitor may take over: the scroll is the entrance of an open desert, and both are the same one.
+
+## The door
+
+One enters by choosing a language, « Français » or « English ». Browsers keep every page silent until the first click or touch, so this choice also opens the sound: the page says so, and from there on the sound belongs to the journey, with nothing to turn it off. The language is remembered; the header offers the other one at any time. All the words are in `src/content/words.ts`.
 
 The header is written over a moving picture. Each of its letters takes the ink, ivory or brown, that reads on what lies behind it at that moment (`Post.darkness`): when a stone passes behind a word, the word changes letter by letter.
+
+## The visit
+
+Places along the journey are counted in scenes: 0 the arrival, 1 the pass, 2 the ornithopter. `content/scenes.ts` says how many screens of scrolling lead from one to the next, and slows down on the pass, where there is something to choose.
+
+1. **Arrival** (`scenes/arrival.ts`): from the sand of the valley, under the bar of the middle A, up to the pass. At its end the camera comes to rest on the ornithopter, clear of the words: on their right on a wide screen, above them on a tall one.
+2. **Ornithopter** (`scenes/ornithopter.ts`): down the slope against the sun, around the nose of the craft, to its lit side.
+
+The ornithopter is brought after everything else, while one is still in the valley, and set down behind the dunes: it cannot be seen before the camera goes through the gate. If it is not there yet the visit waits just before the gate and says so; if it is lost the visit stops on the pass, where one may call it again. A graphics card stops for a moment the first time it draws something, so every piece of the craft is first shown to it in pictures nobody sees, one at a time, while nothing moves (`Experience.rehearse`).
+
+« Entrer » goes from the camera of the visit to the feet of the visitor in one movement (`play/Travel.ts`): down the slope, along the sand, in front of the craft. The craft stays in the picture all the way, and the gaze is handed over to the visitor little by little. Those who asked their machine to move less open their eyes there after a moment in the dark. « Continuer la visite » scrolls by itself until a hand takes the page back. On the way back from the open desert, the craft is put back at its place while the picture is dark (`core/Curtain.ts`).
 
 ## Where things are
 
 | Folder | Role |
 |---|---|
-| `src/app` | React page: loading, scroll (GSAP ScrollTrigger), sunrise, texts, sound button |
-| `src/interface` | The progress line (real profile of the dunes) and the `#stats` panel |
-| `src/content` | Words, list of scenes, test switches |
-| `src/audio` | The wind, synthesised; silent until asked for |
-| `src/experience/core` | `Experience` (loop), `files` and `Pack` (loading), `Temporal` (pictures that complete one another), `Pace` (how many pixels this machine can draw), `Post` (glow, hot air, tone curve) |
-| `src/experience/scenes` | One file per scene: route, gaze, lens, sun, exposure |
-| `src/experience/lighting` | `Daylight` (Blender's light), `SunShadow` (shadows of the dunes), `SunMap` (shadows of the stones), `Shelter` (sky they hide) |
-| `src/experience/world` | `Relief` (heights), `Erg` (terrain streaming), `SandDetail` (ripples, grains), `RockDetail` (skin of the stones), sand materials |
+| `src/app` | React page: loading, scroll (GSAP ScrollTrigger), sunrise, texts, passage to the open desert |
+| `src/interface` | The door, the progress line (real profile of the dunes), the cockpit, the `#stats` panel |
+| `src/content` | Words in both languages, list of scenes, test switches |
+| `src/audio` | `Sound` (one output, opened by a gesture), `Wind` (synthesised), `Voice` (the ornithopter) |
+| `src/experience/core` | `Experience` (loop), `files` and `Pack` (loading), `Temporal` (pictures that complete one another), `Pace` (how many pixels this machine can draw), `Post` (glow, hot air, tone curve), `Curtain` (the eyes shut for a moment), `gently` (long work, a little at a time) |
+| `src/experience/scenes` | One file per scene: route, gaze, lens, sun, exposure; `camera` places what one looks at in the picture, whatever the screen |
+| `src/experience/lighting` | `Daylight` (Blender's light), `Sweep` (shadows of the dunes) and `Shades` (three of them, finer and finer around the eye), `Bounce` (light the dunes throw back), `SunMap` (shadows of the stones), `Shelter` (sky they hide) |
+| `src/experience/play` | The open desert: `Travel` (from the visit to the craft), `Journey` (who one is, where the camera stands), `Controls` (keys, mouse, thumbs), `Walker`, `Flight`, `Solids` (the stones one bumps into) |
+| `src/experience/craft` | The ornithopter: skeleton, wing beat, start-up, pieces, metal and reflections, blurred wings |
+| `src/experience/world` | `Desert` (all that is made of sand), `Land` (its heights), `Ground` (its shape, finer near the eye), `Relief` (a coarse copy for the stones and the camera), `SandDetail` (ripples, grains), `RockDetail` (skin of the stones) |
 | `src/experience/objects` | `Stones`, the letters standing on the ridges, and `Fallen`, the blocks at their feet |
-| `src/experience/particles` | `Drift` (sand snakes), `Crests` (smoking ridges) |
+| `src/experience/particles` | `Drift` (sand snakes), `Crests` (smoking ridges), `Dust` (what the wings blow away) |
 | `src/experience/shaders` | GLSL shared by all of them |
 
 ## Light: measured, not imitated
@@ -42,13 +59,27 @@ Dunes are geometry. Everything smaller is a relief read from pictures prepared o
 
 1. **Undulations** a stride long, and **ripples** 8.5 cm apart: the same tile, simulated grain by grain (`simulate_ripples.py`, `blender` branch), laid in shifted patches so that it never shows a repeat. Each point also knows how high the next crest stands towards the sun: with a sun this low, that is what draws the ripples.
 2. **Grains**, and the crumbs they gather in, up close.
-3. **Furrows** running down the steep faces.
+3. **Flows of sand** on the steep faces, where the dune slides: a tile of small avalanches, each with its scar, its banks and its rounded toe (`simulate_flows.py`, `blender` branch), laid down the slope in shifted strips.
+
+The three tiles are the layers of one single picture: the chips of Apple read sixteen pictures at most in a shader, and the sand needs thirteen. `npm run test:play` counts them.
 
 From afar a ripple is smaller than a pixel. It is then replaced by its average effect: low down, one mostly sees the faces turned towards the eye, and crests shade one another. Without this the distant sand turns pale.
 
+## The open desert
+
+One walks, boards the ornithopter, takes off, flies, lands and walks again (`Journey`), anywhere in the erg, eight kilometres across, and beyond. It is the desert of the visit: the same sand, the same light, the same craft.
+
+- `Ground` draws it as squares of the same small grid, large ones far away, smaller and smaller ones towards the eye, each vertex reading its height from the pictures `export_light.py` wrote. Neighbouring sizes melt into one another: no seam, nothing pops.
+- The craft (`Craft`) is one skeleton of 63 bones for its left side; the right side is its mirror. Above three beats per second the eye no longer sees wings but the fan they draw: `Blur` draws that fan.
+- The light the dunes throw back at one another comes from Blender too (`Bounce`).
+- On foot or on board, the eye opens in the shade of a dune and closes in front of the sun or of sand in full light, slowly, as one's own does (`Journey.shade`).
+- The wind blows in gusts, with long calms between them, stays near the ground and falls after a landing (`Wind`). The craft covers it when it is close (`Sound.follow`).
+
 ## Shadows
 
-The sun is so low that shadows run for kilometres. `SunShadow` computes, on the relief itself, the altitude under which the sun is hidden at each point (a dozen small passes when the sun moves, one lookup per pixel afterwards).
+The sun is so low that shadows run for kilometres. `Sweep` computes, on the relief itself, the altitude under which the sun is hidden at each point: a dozen small passes, then one lookup per pixel.
+
+`Shades` keeps three of these pictures: one of the whole erg, one of the surroundings of the eye, a third one finer still. The finest are made on the full relief, because beside a crest a coarse one loses a metre or two, and the sun gets through where Blender leaves the slope in the shade. They follow the eye and the sun: the next one is made a few passes per picture behind the one in use, then one melts into the other, so that shadows glide while the sun rises and nothing jumps. Against rays marched on the full relief of the great dune, wrong places went from 1 % to 0.01 % (0.2 % on a phone). The three are the layers of one picture, read once per pixel.
 
 The stones have two shadow maps (`SunMap`): one for the whole word, a finer one for the gate and the blocks at its foot. The sun is half a degree wide, so the shadow of the gate melts with the distance: sharp at its foot, several metres wide where one stands.
 
@@ -73,23 +104,29 @@ The desert does not move, only the eye does. So nothing already seen is thrown a
 
 The flying sand and the smoking ridges are drawn apart, at half definition, and laid over the finished desert.
 
-`Pace` looks for the number of pixels a machine can draw at sixty pictures per second. Phones saving their battery, and pages shown inside another page, are held at thirty by the system: before giving up any pixel, a one-second trial checks that pixels are what takes the time.
+`Pace` looks for the number of pixels a machine can draw at sixty pictures per second, and goes on looking: a rough moment never lowers the definition for good. Only one thing decides: whether the pictures arrive on time. When they do, the definition climbs step by step, and a step that makes two pictures late is taken back at once. Where the browser tells how long the graphics card works on a picture (`Timer`), that figure shortens the climb and sizes a step down, but it never lowers the definition by itself: a chip that has little to do slows itself down to save energy, Apple's above all, and then looks busy at any size. Phones saving their battery, and pages shown inside another page, are held at thirty by the system: before giving up any pixel, a one-second trial checks that pixels are what takes the time. A screen that beats 120 times per second gets one picture every two beats, evenly.
+
+In the open desert the line at the top of the screen says what this machine does: pictures per second, size of the finished picture, share of it (on a side) drawn anew each time, and the time the graphics card needs where it is known.
 
 | | Computer | Phone |
 |---|---|---|
-| Finished picture, at most | 8.3 million pixels | 2.9 million |
+| Finished picture, at most | 6.4 million pixels | 2.9 million |
 | Drawn each time, at the start | 2.6 million at most | 1.1 million at most |
-| Downloaded before the first picture, page included | 4.9 MB | 4.3 MB |
-| Whole sequence | 8.7 MB | 7.8 MB |
-| Triangles in a picture | 0.9 to 1.4 million | 0.5 to 0.9 million |
+| Downloaded before the first picture, page included | 10.4 MB | 6.0 MB |
+| Everything, open desert and craft included | 18.5 MB | 10.7 MB |
+| Triangles in a picture | 0.6 to 1.4 million | 0.2 to 0.9 million |
 
-The camera's route is known, so each piece of terrain gets once and for all the detail it needs: nothing pops. The far dunes surround the camera; they are cut into tiles (`production/web/optimize_assets.mjs`), and only those in the picture are drawn. The gate has two shapes: the fine one takes over where its difference with the light one is still smaller than a pixel.
+The computer reads the relief of the erg every two metres, the phone every four: that is most of what it downloads first. The visit and the open desert share it, so nothing of the sand is downloaded twice.
+
+The gate and the ornithopter have several shapes: a finer one takes over where its difference with the lighter one is still smaller than a pixel. The mountains on the horizon are cut into tiles (`production/web/optimize_assets.mjs`), and only those in the picture are drawn.
+
+What is long to compute is done a few milliseconds at a time, between two pictures (`core/gently.ts`): the distances around the stones, the shaders of the craft.
 
 On a tall screen the sun rises one degree higher: the picture shows the sand at one's feet, which would otherwise stay in the shade of the dune.
 
 ## Loading
 
-The world is made of a hundred files. A browser that asks for them one by one waits for a hundred answers, and one lost answer is enough to stop everything. So `npm run build` joins them in a few packs (`production/web/packs.mjs`), compressed, in the order they are needed: three before the first picture, three after. A phone and a computer do not get the same detail of the terrain, so each has its own.
+The world is made of some forty files. A browser that asks for them one by one waits for forty answers, and one lost answer is enough to stop everything. So `npm run build` joins them in a few packs (`production/web/packs.mjs`), compressed, in the order they are needed: those of the first picture, then the rest of the visit, then the craft and its voice. A phone and a computer do not get the same detail, so each has its own.
 
 A pack is unpacked while it arrives (`Pack`), so its first files do not wait for its last. The loading figure counts the bytes received.
 
@@ -99,6 +136,7 @@ Nothing on the way is taken for granted (`files`, `download`):
 - if it still does not come, its files are asked for one by one;
 - if one of them is missing too, the page shows a still picture of the desert, says so, names the file, and offers to try again;
 - what comes after the first picture is asked for until the connection is back;
+- the craft waits for it, but not for ever; if it is lost itself, the visit goes on without it up to the pass, where one may call it again;
 - if the system takes the graphics card back (a phone short of memory), the desert starts again where the visitor was.
 
 The list of what travels together is in `production/web/packs.json`, written by `npm run assets:packs`, which watches what the site asks for. Run it again when the route of the camera or the terrain changes; the loading test fails if it was forgotten. While developing there are no packs, files are read one by one.
@@ -115,13 +153,19 @@ npm run build && npx vite preview --port 4173
 npm run test:arrival
 ```
 
-At 1440 x 900 and 390 x 844: nine stops along the walk, every letter of the header readable at each of them, camera always above the sand and away from the fallen blocks, stones rooted in the dunes, same picture whichever way one comes from, no trail behind what moves, texts at the right moment, nothing overflowing, no error. Pictures go to `tests/output/`. Playwright must be installed on the machine. Tested in Chromium only; Safari and Firefox still have to be checked.
+At 1440 x 900 and 390 x 844: thirteen stops along the visit, every letter of the header readable at each of them, camera always above the sand and away from the fallen blocks, never a jump, not even from one scene to the next, an ornithopter that is never seen to appear (with it or without it, the picture is the same when it is set down), stones rooted in the dunes, same picture whichever way one comes from, no trail behind what moves, texts at the right moment, nothing overflowing, no error. Pictures go to `tests/output/`. Playwright must be installed on the machine. Tested in Chromium only; Safari and Firefox still have to be checked.
 
 ```bash
 npm run test:loading
 ```
 
-What a phone and a computer download, then six scenarios where things go wrong. Part of a scenario's name runs it alone: `npm run test:loading -- http://127.0.0.1:4173/ "cut halfway"`.
+What a phone and a computer download, then eight scenarios: the page opened again in the middle of the visit, and seven where things go wrong. Part of a scenario's name runs it alone: `npm run test:loading -- http://127.0.0.1:4173/ "cut halfway"`.
+
+```bash
+npm run test:play
+```
+
+The whole journey with real clicks, keys and fingers, on a computer and on a phone: the door and its two languages, the sound that reaches the loudspeakers, the ornithopter below the pass, on with the visit, down to the craft in one movement that never loses it from sight, walking, boarding, taking off, flying, landing, stepping out, a pause, the way back to the same place of the visit, the craft at its own; no shader above sixteen pictures; and, from forty-five places, no hole in the sand through which one would see the sky. Last, for those who asked their machine to move less: no way to travel, one opens one's eyes in front of the craft.
 
 ```bash
 npm run test:pace

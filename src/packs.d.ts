@@ -3,7 +3,7 @@ declare module 'virtual:packs' {
   export interface PackEntry {
     /** compressed with zlib */
     file: string;
-    when: 'opening' | 'rest';
+    when: 'opening' | 'rest' | 'play';
     device: 'both' | 'phone' | 'computer';
     /** bytes, once unpacked */
     size: number;

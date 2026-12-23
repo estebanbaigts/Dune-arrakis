@@ -4,48 +4,14 @@ import { lightPars } from './light.glsl';
 // (production/blender/scripts/lib/sand_shader.py): same palette, same masks,
 // same relief amplitudes, same energy-preserving Oren-Nayar diffuser.
 
-export const sandVertex = /* glsl */ `
-varying vec3 vWorld;
-varying vec3 vNormalW;
-varying vec2 vUv;
-void main() {
-  vec4 w = modelMatrix * vec4(position, 1.0);
-  vWorld = w.xyz;
-  vNormalW = mat3(modelMatrix) * normal;
-  vUv = uv;
-  gl_Position = projectionMatrix * viewMatrix * w;
-}`;
-
-export const sandFragment = /* glsl */ `
-${lightPars}
-uniform sampler2D uMasks;      // G bare reg, B spice
-uniform sampler2D uRelief;     // R crest, G trough, B slip face
-uniform sampler2D uRipples;    // slope east, slope north, skyline towards the sun, height
-uniform sampler2D uGrain;      // tone, slope east, slope north, number of the grain
+/** Colours and laws of the sand, whatever draws it. */
+const sandPars = /* glsl */ `
 uniform sampler2D uNoise;      // four slow noises
-uniform float uRippleTile;     // metres
-uniform float uRippleRange;    // metres
-uniform vec2 uRippleSpread;    // mean square slope, east and north
 uniform vec3 uIvory, uBeige, uOchre, uCopper, uBrown, uCompact, uSpice;
-uniform float uSharp;          // the finished pixel is that much smaller than the one drawn
-uniform sampler2D uShelter;    // share of the sky the stones leave: the word, then the gate
-uniform sampler2D uGateShelter;
-uniform vec3 uShelterFrame;    // centre (east, south), half-width
-uniform vec3 uGateFrame;
-uniform float uHeroClip;       // far field only: half-size of the erg it must not cover
-varying vec3 vWorld;
-varying vec3 vNormalW;
-varying vec2 vUv;
-
-const float RIPPLE = 0.085;    // wavelength, metres
-const float MEGA = 38.0;       // the same wind, on ripples a stride long
-
-float shelter(vec2 xz, float footprint) {
-  vec2 q = (xz - uGateFrame.xy) / uGateFrame.z;
-  if (max(abs(q.x), abs(q.y)) < 1.0) return textureLod(uGateShelter, 0.5 + vec2(0.5, -0.5) * q, log2(max(footprint * 512.0 / uGateFrame.z, 1.0))).r;
-  q = (xz - uShelterFrame.xy) / uShelterFrame.z;
-  return max(abs(q.x), abs(q.y)) < 1.0 ? textureLod(uShelter, 0.5 + vec2(0.5, -0.5) * q, log2(max(footprint * 512.0 / uShelterFrame.z, 1.0))).r : 1.0;
-}
+uniform vec2 uRippleSpread;    // mean square slope of the ripples, east and north
+const vec3 COAT = vec3(1.0, 0.86, 0.68);   // tint of the finest dust
+/* where nothing was measured: share of crests, troughs and slip faces */
+const vec3 PLAIN = vec3(0.157, 0.118, 0.078);
 
 // energy-preserving Oren-Nayar at full roughness (Portsmouth, Kutz, Hill 2024)
 float eonAlbedo(float mu) {
@@ -99,15 +65,86 @@ float grainGloss(vec3 l, vec3 v, vec3 n, float nl, float nv, float rough, float 
   return d * g * 0.5 * r * r * (1.0 + k * k);
 }
 
-// what the sun gives back towards the eye, for one orientation of the surface
-// (spread: mean square slope of what is too small to be drawn)
-vec3 sunlit(vec3 rho, vec3 n, vec3 v, float coat, vec3 tint, float rough, vec3 gloss, float spread) {
+// what the sun gives back towards the eye (face_: how much the grains let their flat faces be seen)
+vec3 sunlit(vec3 rho, vec3 n, vec3 v, float nv, float coat, float rough, float face_) {
   float nl = dot(n, uSunDir);
-  nl = 0.5 * (nl + sqrt(nl * nl + 0.64 * spread));
   if (nl <= 0.0) return vec3(0.0);
-  float nv = max(dot(n, v), 0.02);
-  return (eon(rho, nl, nv, dot(uSunDir, v)) + gloss * grainGloss(uSunDir, v, n, nl, nv, rough, 1.0)) * nl * (1.0 - coat)
-       + tint * coat * coatLobe(uSunDir, v, n, nv, 0.45);
+  return (eon(rho, nl, nv, dot(uSunDir, v)) + grainGloss(uSunDir, v, n, nl, nv, rough, face_)) * nl * (1.0 - coat)
+       + COAT * coat * coatLobe(uSunDir, v, n, nv, 0.45);
+}
+// colour of the sand of a place. bare, spice: shares of the ground; relief: crest, trough, slip face; meso: noise of the place
+vec3 sandColour(vec2 p, float bare, float spice, vec3 relief, out float meso) {
+  float macro = texture2D(uNoise, p / 5000.0).r;
+  meso = texture2D(uNoise, p / 267.0 + 0.31).g;
+  vec3 sand = mix(uBeige, uOchre, smoothstep(0.35, 0.65, macro));
+  sand = mix(sand, uCopper, 0.35 * smoothstep(0.4, 0.7, meso));
+  sand = mix(sand, uIvory, 0.75 * relief.r);
+  sand = mix(sand, uIvory, 0.3 * relief.b);
+  sand = mix(sand, uCopper, 0.55 * relief.g);
+  sand = mix(sand, uCompact, 0.85 * bare);
+  return mix(sand, uSpice, 0.7 * spice);
+}
+// opposition effect: with the sun behind the viewer, grains hide their shadows
+float opposition(vec3 v) {
+  float phase = sqrt(max(2.0 * (1.0 - dot(v, uSunDir)), 0.0));
+  return 1.0 + 0.45 * exp(-phase / 0.09) + 0.12 * exp(-phase / 0.5);
+}`;
+
+export const sandFragment = /* glsl */ `
+${lightPars}
+${sandPars}
+uniform sampler2DArray uLand;  // first G bare reg, B spice, A share of the sky seen; then R crest, G trough, B slip face
+uniform sampler2DArray uRipples;   // first the ripples: slope east, slope north, skyline towards the sun, height; then the
+                                   // sand that ran down: slope across, slope downhill, open sky, height; then the
+                                   // broad undulations: slope east, slope north
+uniform sampler2D uGrain;      // tone, slope east, slope north, number of the grain
+uniform float uRippleTile;     // metres
+uniform float uRippleRange;    // metres
+uniform vec2 uFlowTile;        // metres, across and downhill
+uniform vec2 uSwellTile;       // metres, east and north
+uniform float uSharp;          // the finished pixel is that much smaller than the one drawn
+uniform sampler2DArray uShelter;   // share of the sky the stones leave: the word, then the gate
+uniform vec3 uShelterFrame;    // centre (east, south), half-width
+uniform vec3 uGateFrame;
+varying vec3 vWorld;
+uniform sampler2D uFineSlopes; // rise per metre, east and north: the erg, then the country around it
+uniform sampler2D uFarSlopes;
+uniform vec2 uSeam;
+varying vec4 vWind;            // the wind of Blender (ground.glsl.ts)
+uniform sampler2DArray uBounce;    // light the dunes send to one another (lighting/Bounce.ts), before and now
+uniform vec3 uBounceAt;
+
+uniform highp sampler2DShadow uCraftShadow;   // the ornithopter
+uniform mat4 uCraftMatrix;
+uniform vec4 uCraftSoft;
+uniform vec4 uCraftAt;                        // its heart, and how far its shadow reaches around it
+uniform vec4 uCraftHull[6];                   // balls that stand for its hull: what they hide of the sky
+float craftShadow(vec3 p, vec3 n) {
+  vec3 q = uCraftAt.xyz - p;
+  float along = dot(q, uSunDir), blur = max(along - 1.5, 0.0) * uSunRadius, r = uCraftAt.w + blur;
+  if (along < -r || dot(q, q) - along * along > r * r) return 1.0;
+  return shadowOf(uCraftShadow, uCraftMatrix, uCraftSoft, blur, p, n);
+}
+float craftOpen(vec3 p, vec3 n) {
+  vec3 q = uCraftAt.xyz - p;
+  if (dot(q, q) > 1600.0) return 1.0;
+  float hidden = 0.0;
+  for (int i = 0; i < 6; i++) {
+    vec3 d = uCraftHull[i].xyz - p;
+    float l2 = max(dot(d, d), uCraftHull[i].w * uCraftHull[i].w * 1.05);
+    hidden += max(dot(n, d), 0.0) / sqrt(l2) * uCraftHull[i].w * uCraftHull[i].w / l2;
+  }
+  return exp(-1.15 * hidden);                 // several balls in a row hide the same sky
+}
+
+const float RIPPLE = 0.085;    // wavelength, metres
+const float MEGA = 38.0;       // the same wind, on ripples a stride long
+
+float shelter(vec2 xz, float footprint) {
+  vec2 q = (xz - uGateFrame.xy) / uGateFrame.z;
+  if (max(abs(q.x), abs(q.y)) < 1.0) return textureLod(uShelter, vec3(0.5 + vec2(0.5, -0.5) * q, 1.0), log2(max(footprint * 512.0 / uGateFrame.z, 1.0))).r;
+  q = (xz - uShelterFrame.xy) / uShelterFrame.z;
+  return max(abs(q.x), abs(q.y)) < 1.0 ? textureLod(uShelter, vec3(0.5 + vec2(0.5, -0.5) * q, 0.0), log2(max(footprint * 512.0 / uShelterFrame.z, 1.0))).r : 1.0;
 }
 
 // The simulated tile, laid in patches that never line up: from one patch to
@@ -116,10 +153,32 @@ vec3 sunlit(vec3 rho, vec3 n, vec3 v, float coat, vec3 tint, float rough, vec3 g
 vec4 ripples(vec2 at, vec2 dx, vec2 dy, float pick) {
   float i = floor(pick), f = pick - i;
   const vec2 hop = vec2(0.754877666, 0.569840291);
-  vec4 a = textureGrad(uRipples, at + fract(hop * i), dx, dy);
+  if (f > 0.94) return textureGrad(uRipples, vec3(at + fract(hop * (i + 1.0)), 0.0), dx, dy);
+  vec4 a = textureGrad(uRipples, vec3(at + fract(hop * i), 0.0), dx, dy);
   if (f < 0.4) return a;
-  vec4 b = textureGrad(uRipples, at + fract(hop * (i + 1.0)), dx, dy);
+  vec4 b = textureGrad(uRipples, vec3(at + fract(hop * (i + 1.0)), 0.0), dx, dy);
   return mix(a, b, smoothstep(0.52, 0.88, f + 0.9 * f * (1.0 - f) * (b.a - a.a)));
+}
+
+// Sand that ran down the steep sides, tongue over tongue. The tile knows only
+// one way down: it is laid in sixteen directions, the closest one wins.
+// Slope east, slope north, share of the sky the banks leave
+vec3 flows(vec2 at, vec2 dx, vec2 dy, vec2 down) {
+  float t = atan(down.y, down.x) * 2.54647909, i = floor(t), f = smoothstep(0.36, 0.64, t - i);
+  vec3 sum = vec3(0.0);
+  for (int k = 0; k < 2; k++) {
+    float share = k == 0 ? 1.0 - f : f;
+    if (share < 0.01) continue;
+    float a = (i + float(k)) * 0.39269908, id = mod(i + float(k), 16.0);
+    vec2 d = vec2(cos(a), sin(a)), s = vec2(-d.y, d.x), per = 1.0 / uFlowTile;
+    vec2 q = vec2(dot(at, s), dot(at, d)) * per + vec2(0.271, 0.619) * id;
+    // no two strips of the slope are alike
+    float strip = floor(q.x + 0.05 * sin(6.2831853 * q.y) + 0.02 * sin(37.7 * q.y + 1.0));
+    q.y += fract(sin(strip * 12.9898 + id) * 43758.5453);
+    vec4 r = textureGrad(uRipples, vec3(q, 1.0), vec2(dot(dx, s), dot(dx, d)) * per, vec2(dot(dy, s), dot(dy, d)) * per);
+    sum += share * vec3(s * r.x + d * r.y, r.z);
+  }
+  return sum;
 }
 vec3 tilt(vec3 n, vec2 slope) {
   vec3 g = vec3(slope.x, 0.0, -slope.y);
@@ -128,89 +187,83 @@ vec3 tilt(vec3 n, vec2 slope) {
 float tangent(float s) { return s / sqrt(max(1.0 - s * s, 1e-4)); }
 
 void main() {
-  if (uHeroClip > 0.0 && max(abs(vWorld.x), abs(vWorld.z)) < uHeroClip) discard;
   vec2 p = vec2(vWorld.x, -vWorld.z);                    // east, north
-  vec3 n0 = normalize(vNormalW);
+  vec2 px = dFdx(p), py = dFdy(p);
+  vec2 vUv = vWorld.xz / uErgExtent + 0.5, at0 = p / uErgExtent + 0.5, at1 = p / uFarExtent + 0.5;
+  float beyond = smoothstep(uSeam.x, uSeam.y, max(abs(vWorld.x), abs(vWorld.z)));
+  // each picture is only read where it is seen: most of the time that is one out of two
+  vec2 lean = vec2(0.0);
+  if (beyond < 1.0) lean = texture2D(uFineSlopes, at0).rg;
+  if (beyond > 0.0) lean = mix(lean, texture2D(uFarSlopes, at1).rg, beyond);
+  vec3 n0 = normalize(vec3(-lean.x, 1.0, lean.y));
   vec3 toEye = cameraPosition - vWorld;
   float dist = length(toEye);
   vec3 v = toEye / dist;
-  vec2 px = dFdx(p) * uSharp, py = dFdy(p) * uSharp;
+  px *= uSharp;
+  py *= uSharp;
   float footprint = max(length(px), length(py));
   float along = length(vec2(px.x, py.x));                // metres of wind direction in one pixel
 
-  vec4 masks = texture2D(uMasks, vUv);
-  vec3 relief = texture2D(uRelief, vUv).rgb;
-  float bare = masks.g, spice = masks.b;
-  vec4 slow = texture2D(uNoise, p / 96.0);
-  vec2 bend = textureLod(uNoise, p / 230.0, 4.0).rg - 0.5; // the wind turns a little from place to place
-  float steep = 1.0 - smoothstep(0.84, 0.93, n0.y);
+  vec4 masks = vec4(1.0, 0.0, 0.0, 1.0);
+  vec3 relief = PLAIN;
+  if (beyond < 1.0) {
+    masks = mix(texture(uLand, vec3(vUv, 0.0)), masks, beyond);
+    relief = mix(texture(uLand, vec3(vUv, 1.0)).rgb, relief, beyond);
+  }
+  float bare = masks.g;
+  float steep = 1.0 - smoothstep(0.855, 0.918, n0.y);
 
   // ---- relief finer than the mesh. Every layer melts into its own average
   // before a pixel is too coarse for it
   vec3 n = n0;
   float past = 1.0;                                      // sun that gets past the neighbouring crests
   float megaSeen = 1.0 - smoothstep(0.16, 0.5, along / (RIPPLE * MEGA));
-  float mega = 0.62 * smoothstep(0.950, 0.990, n0.y) * (1.0 - 0.7 * bare) * smoothstep(0.40, 0.60, slow.g);
-  float swell = 0.5;
+  float even = 0.60 * smoothstep(0.950, 0.990, n0.y) * (1.0 - max(relief.r, relief.b)), mega = even * vWind.z;
+  vec2 swellAt = p / uSwellTile;
+  if (even > 0.01 && footprint < 1.0) n = tilt(n, texture(uRipples, vec3(swellAt, 2.0)).rg * 0.072 * even * (1.0 - smoothstep(0.45, 1.0, footprint)));
+  vec2 carried = p + vWind.xy;
   vec2 lost = uRippleSpread * mega * mega * (1.0 - megaSeen);
   if (mega * megaSeen > 0.004) {
     float k = 1.0 / (uRippleTile * MEGA);
-    vec4 m = ripples((p + bend * vec2(26.0, 8.0)) * k, px * k, py * k, bend.x * 16.0 + 31.0);
+    vec4 m = ripples(carried * k, px * k, py * k, vWind.w * 5.0);
     float up = tangent(dot(n, uSunDir));
     past *= mix(1.0, smoothstep(-0.016, 0.016, up - m.z * mega), megaSeen);
     n = tilt(n, m.xy * mega);
-    swell = mix(0.5, m.a, megaSeen);
   }
   float rippleSeen = 1.0 - smoothstep(0.24, 0.72, along / RIPPLE);
-  float ripple = smoothstep(0.885, 0.965, n0.y) * (1.0 - 0.85 * bare) * mix(0.35, 1.05, smoothstep(0.32, 0.62, slow.b));
+  float ripple = smoothstep(0.862, 0.965, n0.y) * (1.0 - 0.85 * bare);
   float crest = 0.5;
   if (ripple * rippleSeen > 0.004) {
     float k = 1.0 / uRippleTile;
-    vec2 at = (p + bend * vec2(15.0, 4.0)) * k;
-    vec2 dx = px * k, dy = py * k;
-    float pick = bend.y * 60.0 + 77.0;
+    vec2 at = carried * k;
+    float pick = vWind.w * 26.0;
     // seen at an angle the crests hide the hollows: slide along the eye's ray
     float near_ = 1.0 - smoothstep(8.0, 14.0, dist);
     if (near_ > 0.0) {
       vec2 ray = vec2(v.x, -v.z) / max(v.y, 0.16) * uRippleRange * ripple * near_ * k;
       vec2 from = at, shift = fract(vec2(0.754877666, 0.569840291) * floor(pick + 0.3));
       float level = log2(max(footprint * k * 1024.0, 1.0)) * 0.6;
-      for (int i = 0; i < 2; i++) at = from - ray * (1.0 - textureLod(uRipples, at + shift, level).a);
+      for (int i = 0; i < 2; i++) at = from - ray * (1.0 - textureLod(uRipples, vec3(at + shift, 0.0), level).a);
     }
-    vec4 r = ripples(at, dx, dy, pick);
+    vec4 r = ripples(at, px * k, py * k, pick);
     float up = tangent(dot(n, uSunDir));
     past *= mix(1.0, smoothstep(-0.018, 0.018, up - r.z * ripple), rippleSeen);
     n = tilt(n, r.xy * ripple);
     crest = mix(0.5, r.a, rippleSeen * ripple);
   }
   lost += uRippleSpread * ripple * ripple * (1.0 - rippleSeen);
-  // what is too small to be drawn still counts: from low down one mostly sees
-  // the faces turned towards the eye, and every crest shades the next one
-  float spread = 0.0;
-  if (lost.x > 1e-6) {
-    vec2 eye = normalize(vec2(v.x, -v.z) + 1e-5), sunward = normalize(vec2(uSunDir.x, -uSunDir.z));
-    float t = tangent(clamp(dot(n0, v), 0.0, 0.999)), up = tangent(dot(n0, uSunDir));
-    n = tilt(n, -lost * eye / sqrt(t * t + 0.64 * dot(eye * eye, lost)));
-    spread = dot(sunward * sunward, lost);
-    past *= 1.0 - exp(-1.3 * pow(max(up, 0.0) / sqrt(spread), 1.3));
-  }
-  // avalanche furrows run straight down the slip faces
-  if (steep > 0.02 && footprint < 0.6) {
-    vec2 down = normalize(n0.xz * vec2(1.0, -1.0));
-    float h = 0.0, w = 0.0;
-    vec2 across = vec2(0.0);
-    for (int k = 0; k < 4; k++) {
-      float a = 0.785398 * float(k);
-      vec2 d = vec2(cos(a), sin(a)), s = vec2(-d.y, d.x);
-      float share = pow(abs(dot(down, d)), 18.0);
-      if (share < 0.03) continue;
-      vec2 q = vec2(dot(p, d) / 90.0, dot(p, s) / 11.0);
-      float e = max(footprint, 0.03) / 11.0;
-      float l = texture2D(uNoise, q - vec2(0.0, e)).r, r = texture2D(uNoise, q + vec2(0.0, e)).r;
-      across += share * s * (r - l) / (2.0 * e * 11.0);
-      w += share;
-    }
-    n = tilt(n, across / max(w, 1e-3) * 0.55 * steep * (1.0 - smoothstep(0.1, 0.6, footprint)));
+  // what is too small to be drawn still counts. Blender's own pictures say it:
+  // from afar rippled sand is as bright as smooth sand; the faces turned towards
+  // the eye only show it more of their shine
+  vec2 eye = normalize(vec2(v.x, -v.z) + 1e-5);
+  float seen = dot(n0, v), facing = max(dot(n, v), sqrt(seen * seen + 0.64 * dot(eye * eye, lost)));
+  // where it is too steep, the sand ran
+  float banks = 1.0;
+  if (steep > 0.01 && footprint < 1.6) {
+    float much = steep * (1.0 - smoothstep(0.8, 1.6, footprint));
+    vec3 run = flows(p, px, py, normalize(n0.xz * vec2(1.0, -1.0)));
+    n = tilt(n, run.xy * 1.15 * much);
+    banks = mix(1.0, run.z, much);
   }
   // grains, and the crumbs they gather in
   float grainSeen = 1.0 - smoothstep(0.004, 0.030, footprint);
@@ -224,38 +277,38 @@ void main() {
   }
 
   // ---- colour
-  float macro = texture2D(uNoise, p / 5000.0).r;
-  float meso = texture2D(uNoise, p / 267.0 + 0.31).g;
-  vec3 sand = mix(uBeige, uOchre, smoothstep(0.35, 0.65, macro));
-  sand = mix(sand, uCopper, 0.35 * smoothstep(0.4, 0.7, meso));
-  sand = mix(sand, uIvory, 0.75 * relief.r);
-  sand = mix(sand, uIvory, 0.3 * relief.b);
-  sand = mix(sand, uCopper, 0.55 * relief.g);
-  sand = mix(sand, uCompact, 0.85 * bare);
-  sand = mix(sand, uSpice, 0.7 * spice);
+  float meso;
+  vec3 sand = sandColour(p, masks.g, masks.b, relief, meso);
   // the wind leaves the coarse, darker grains on the crests
-  sand *= 1.0 - 0.16 * (crest - 0.5) - 0.10 * (swell - 0.5) * megaSeen;
+  sand *= 1.0 - 0.16 * (crest - 0.5);
   sand *= 0.5 + grain.r;
-  // opposition effect: with the sun behind the viewer, grains hide their shadows
-  float phaseAngle = sqrt(max(2.0 * (1.0 - dot(v, uSunDir)), 0.0));
-  vec3 rho = sand * (1.0 + 0.45 * exp(-phaseAngle / 0.09) + 0.12 * exp(-phaseAngle / 0.5));
+  vec3 rho = sand * opposition(v);
 
   // ---- light
   float nv = max(dot(n, v), 0.02);
-  float sun = duneShadow(vWorld + vec3(0.0, 0.12, 0.0)) * past;
+  // a slope that turns its back to the sun has no need to look for what hides it
+  float sun = dot(n0, uSunDir) < -0.32 ? 0.0 : past * sandShadow(vWorld);
   if (sun > 0.0) sun *= stoneShadow(vWorld, n0);
-  float open = texture2D(uSkyView, ergTexel(vWorld)).r;
-  open = uHeroClip > 0.0 ? 1.0 : open * shelter(vWorld.xz, footprint);
-  open *= 1.0 - 0.34 * (0.5 - crest);                    // hollows see less of the sky
-  vec3 tint = vec3(1.0, 0.86, 0.68);
+  if (sun > 0.0) sun *= craftShadow(vWorld, n0);
+  float open = masks.a * mix(shelter(vWorld.xz, footprint), 1.0, beyond) * craftOpen(vWorld, n0);
+  open *= (1.0 - 0.44 * (0.5 - crest)) * banks;          // hollows see less of the sky
   float coat = 0.21 * coatAlbedo(nv, 0.45);
-  // dry sand never shines like water: seen from low down its grains hide their
-  // flat faces from one another, and what comes through them takes their colour
-  vec3 gloss = mix(sand * 1.7, vec3(1.0), 0.6) * smoothstep(0.05, 0.42, dot(n0, v));
+  // dry sand never shines like water: seen from low down its grains hide their flat faces from one another
+  float face_ = smoothstep(0.06, 0.50, facing);
+  nv = max(nv, 0.5 * facing);
   float rough = mix(0.9 + (meso - 0.5) * 0.08, 0.78, 0.8 * bare);
-  vec3 light = (rho * mix(1.0, eonAlbedo(nv), 0.8) * (1.0 - coat) + tint * coat) * skyIrradiance(n) * open / PI;
+  vec3 around = skyIrradiance(n) * open;
+  // the sunlit dunes around warm the shade. Sand throws the light back where it came from: a slope
+  // in the shade receives far more of it than from a plain white wall (13: measured in Blender)
+  vec4 sent = texture(uBounce, vec3(at0, uBounceAt.y));
+  if (uBounceAt.z < 1.0) sent = mix(texture(uBounce, vec3(at0, uBounceAt.x)), sent, uBounceAt.z);
+  sent *= 1.0 - beyond;
+  vec3 sandy = vec3(0.565, 0.378, 0.214) / PI;
+  around += sandy * (13.0 * uSunE * max(dot(sent.xyz, n), 0.0) + around * sent.w) * open;
+  vec3 light = (rho * mix(1.0, eonAlbedo(nv), 0.8) * (1.0 - coat) + COAT * coat) * around / PI;
   if (sun > 0.0) {
-    light += sunlit(rho, n, v, coat, tint, rough, gloss, spread) * uSunE * sun;
+    sun *= 1.05;                                         // ripples lift part of the sand towards a low sun
+    light += sunlit(rho, n, v, nv, coat, rough, face_) * uSunE * sun;
     // a grain in a thousand has a flat face that throws the sun back
     float spark = (1.0 - smoothstep(0.0012, 0.0045, footprint)) * step(0.968, grain.a);
     if (spark > 0.0) {
@@ -264,6 +317,37 @@ void main() {
       light += uSunE * sun * spark * 1.6 * smoothstep(0.975, 0.998, dot(face, h));
     }
   }
+  float d;
+  vec3 col = throughAir(light, vWorld, d);
+  gl_FragColor = vec4(clamp(col, 0.0, 6e4), packDistance(d));
+}`;
+
+export const horizonVertex = /* glsl */ `
+varying vec3 vWorld;
+varying vec3 vNormalW;
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vWorld = w.xyz;
+  vNormalW = mat3(modelMatrix) * normal;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+
+/** Mountains and dunes seventeen kilometres away and beyond: the same sand, nothing finer than the mesh, no shadow known. */
+export const horizonFragment = /* glsl */ `
+${lightPars}
+${sandPars}
+varying vec3 vWorld;
+varying vec3 vNormalW;
+void main() {
+  vec3 n = normalize(vNormalW), v = normalize(cameraPosition - vWorld);
+  float meso;
+  vec3 rho = sandColour(vec2(vWorld.x, -vWorld.z), 0.0, 0.0, PLAIN, meso) * opposition(v);
+  float ripple = smoothstep(0.862, 0.965, n.y), seen = dot(n, v);
+  vec2 eye = normalize(vec2(v.x, -v.z) + 1e-5);
+  float facing = sqrt(seen * seen + 0.64 * ripple * ripple * dot(eye * eye, uRippleSpread));
+  float nv = max(max(seen, 0.02), 0.5 * facing), coat = 0.21 * coatAlbedo(max(seen, 0.02), 0.45);
+  vec3 light = (rho * mix(1.0, eonAlbedo(nv), 0.8) * (1.0 - coat) + COAT * coat) * skyIrradiance(n) / PI;
+  light += 1.05 * sunlit(rho, n, v, nv, coat, 0.9 + (meso - 0.5) * 0.08, smoothstep(0.06, 0.50, facing)) * uSunE;
   float d;
   vec3 col = throughAir(light, vWorld, d);
   gl_FragColor = vec4(clamp(col, 0.0, 6e4), packDistance(d));
