@@ -54,6 +54,34 @@ Every grain is a separate object with its own colour, drawn between the hues of 
 - **Distant ground** (`Spice_Ground`): a mesh tuned to those measurements, with the haze of the desert.
 - **Powder** (`Spice_Veil`): a volume, threads 1.7 cm wide and 8.5 cm long, dense in the first centimetre above the sand.
 
+## Ornithopter (`Thopter_*`, `lib/thopter_shader.py`)
+
+Every material reads the same weather (group `NG_Thopter_Weather`): how far a point is from the edge of its sheet, a random number per sheet, heat, the direction it faces. Those numbers are written on the mesh when the sheet is cut, so wear follows the real edges, and there is no texture file.
+
+**Brushed sheets** (`Thopter_Shell`), the livery the owner asked for: military, dark, brushed. Each sheet has its own alloy and is brushed in its own direction, so the light slides along each one differently.
+
+| Finish | Linear reflectance | Share of the sheets |
+|---|---|---|
+| gunmetal | 0.128, 0.110, 0.092 | 34 % |
+| smoked | 0.082, 0.069, 0.057 | 20 % |
+| oiled | 0.170, 0.142, 0.112 | 22 % |
+| burnt by the heat | 0.150, 0.102, 0.066 | 14 % |
+| worn down to the steel | 0.270, 0.232, 0.188 | 10 % |
+
+- **Armour plates** (`Thopter_Armour`): the same, darker (smoked, blackened, gunmetal), thicker, more dented.
+- **Wear:** bright metal along the edges, fine scratches, oil under the rivets, dents, heat colours near the jets.
+- **Other metals:** `Bronze`, `Cast`, `Steel`, `Chrome`, `Titan` for the machinery; `Frame` and `Spar`, dark forged pieces with paint chips; `Bar`, blackened and dull, around the panes of the eyes.
+- **Leaves of the wings** (`Thopter_Leaf`): beaten bronze, thin enough for the sun to glow through.
+- **Glass** (`Thopter_Glass`): amber tint, a mirror at a grazing look, dust along the frames. When the craft wakes, the panes of the eyes glow in small cells, like the eye of an insect.
+- **Lights and fire** (`Glow`, `Eye`, `Fire`, `Plume`): their strength is the object property `glow` (0 to 1), driven by the rig. They are made to be seen in the full sun of Arrakis; indoors a tenth is enough. The flame of a jet also tints what is seen through it: in the sun, light that is only added looks like a pale veil.
+- **Dust:** the scene property `thopter_dust` (0 to 1) goes from a craft that just left its hangar to one that stood outside for days.
+
+## Sand at rest and in the wind (`lib/sand_rest.py`, `lib/thopter_wind.py`)
+
+- **Lying sand** (`MAT_Sand_At_Rest`): the sand of the desert. Where it gets thinner than a few grains, single grains are left on the metal.
+- **Sand in the air:** the veil material of the crests, in volumes made of filaments (over the craft) or billows (thrown out by the wings). The same sand in a thicker stream is less dense: density is the load divided by the thickness.
+- **Haze:** in these pictures it is part of the sand's own material, so what is seen through the glass or between the leaves of a wing is veiled as it should be.
+
 ## Sandstone (`MAT_Sandstone`, `build_letters.py`)
 
 The stone of ARRAKIS and of the fallen blocks. Its shape comes from the weathering simulation (`lib/rock.py`), its colour from the bedding.

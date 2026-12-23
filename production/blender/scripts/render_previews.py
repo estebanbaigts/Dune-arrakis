@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import math
+import os
 import sys
 import time
 from pathlib import Path
@@ -236,6 +237,9 @@ def sun_strength_for(sky_node, el_deg):
     cam.location = (0, 0, 100001.0)
     scene.collection.objects.link(cam)
     hidden = [o for o in scene.objects if o.type in ("MESH", "LIGHT") and o not in (plane,)]
+    bound = [(m, m.camera) for m in scene.timeline_markers if m.camera]      # markers that change the camera would take ours away
+    for m, _ in bound:
+        m.camera = None
     for o in hidden:
         o.hide_render = True
     scene.camera = cam
@@ -249,16 +253,19 @@ def sun_strength_for(sky_node, el_deg):
     lighting_sky = world.node_tree.nodes.get("Sky Lighting", sky_node)
     for disc in (True, False):
         lighting_sky.sun_disc = disc
-        scene.render.filepath = str(ROOT / "cache" / "_calib.exr")
+        scene.render.filepath = str(ROOT / "cache" / f"_calib_{os.getpid()}.exr")      # its own: several renders may start together
         scene.render.image_settings.file_format = "OPEN_EXR"
         bpy.ops.render.render(write_still=True)
         img = bpy.data.images.load(scene.render.filepath, check_existing=False)
         px = list(img.pixels)
         vals.append(sum(px[0::4]) / (len(px) / 4))
         bpy.data.images.remove(img)
+        os.remove(scene.render.filepath)
     lighting_sky.sun_disc = lighting_sky is sky_node
     for o in hidden:
         o.hide_render = False
+    for m, c in bound:
+        m.camera = c
     bpy.data.objects.remove(plane)
     bpy.data.objects.remove(cam)
     bpy.data.meshes.remove(me)
@@ -330,7 +337,7 @@ def apply_light(name, cam, **changes):
     nt.nodes["Dust Radiance"].outputs[0].default_value = (*haze, 1)
     nt.nodes["Dust Visibility m"].outputs[0].default_value = p["vis"]
     nt.nodes["Dust Amount"].outputs[0].default_value = 0.0 if p["flat"] >= 1.0 else 1.0
-    print("haze radiance", [round(c, 2) for c in haze], "ground irradiance %.1f" % e_ground)
+    print("haze radiance", [round(c, 2) for c in haze], "ground irradiance %.1f" % e_ground, "sun %.1f" % sun.data.energy)
     comp = scene.compositing_node_group
     if comp and "Haze Color" in comp.nodes:                          # close-ups carry their haze in the material
         comp.nodes["Haze Color"].outputs[0].default_value = (*haze, 1)

@@ -108,3 +108,26 @@ def set_modifier_inputs(mod, **values):
                 getattr(props.inputs, item.identifier).value = values[item.name]
             else:                                                 # Blender 4.x
                 mod[item.identifier] = values[item.name]
+
+
+def modifier_input(mod, name):
+    """The value of a geometry-nodes modifier input."""
+    for item in mod.node_group.interface.items_tree:
+        if item.item_type == "SOCKET" and item.in_out == "INPUT" and item.name == name:
+            props = getattr(mod, "properties", None)
+            return getattr(props.inputs, item.identifier).value if props is not None and hasattr(props, "inputs") else mod[item.identifier]
+    raise KeyError(name)
+
+
+def key_modifier_input(mod, name, value, frame):
+    """Record the value of a geometry-nodes modifier input at a frame."""
+    for item in mod.node_group.interface.items_tree:
+        if item.item_type == "SOCKET" and item.in_out == "INPUT" and item.name == name:
+            props = getattr(mod, "properties", None)
+            if props is not None and hasattr(props, "inputs"):   # Blender 5.x
+                slot = getattr(props.inputs, item.identifier)
+                slot.value = value
+                slot.keyframe_insert("value", frame=frame)
+            else:                                                 # Blender 4.x
+                mod[item.identifier] = value
+                mod.keyframe_insert(f'["{item.identifier}"]', frame=frame)

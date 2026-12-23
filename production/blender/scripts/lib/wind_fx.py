@@ -272,9 +272,13 @@ def _veil_group():
     return ng
 
 
-def veil_material():
-    """Optics of airborne sand; the density comes from the voxel grid."""
-    name = "MAT_SpindriftVeil"
+def veil_material(bank=False):
+    """Optics of airborne sand; the density comes from the voxel grid.
+
+    bank: thick enough to shade itself. Cycles follows the light from grain to grain two or three times, in a real bank it
+    goes on through dozens, mostly forwards. So the light on its way in is weakened less than the view is (diffusion in a
+    cloud: sqrt(3 (1 - albedo) (1 - albedo x mean cosine)) of the extinction), least in the red: its shadows stay warm."""
+    name = "MAT_SandBank" if bank else "MAT_SpindriftVeil"
     mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -291,15 +295,24 @@ def veil_material():
     # opposition effect as on the sand surface), so a veil lit from behind the
     # camera keeps the brightness of the sand instead of turning to soot.
     albedo = (0.9, 0.76, 0.58, 1.0)
-    lobes = []
+    seen, lobes = dens, []
+    if bank:
+        light = t.n("ShaderNodeLightPath", "Light On Its Way")
+        seen = t.math("MULTIPLY", dens, t.math("SUBTRACT", 1.0, (light, "Is Shadow Ray")), label="Scatters")
     for label, g, wgt in (("Diffraction Lobe", 0.85, 0.45), ("Broad Lobe", 0.3, 0.4), ("Backward Lobe", -0.4, 0.15)):
         sc_ = t.n("ShaderNodeVolumeScatter", label)
         sc_.inputs["Color"].default_value = albedo
         sc_.inputs["Anisotropy"].default_value = g
-        t.l(t.math("MULTIPLY", dens, wgt), sc_.inputs["Density"])
+        t.l(t.math("MULTIPLY", seen, wgt), sc_.inputs["Density"])
         lobes.append(sc_)
     ab = t.n("ShaderNodeVolumeAbsorption", "Grain Absorption")
     ab.inputs["Color"].default_value = albedo
+    if bank:
+        mix = t.n("ShaderNodeMix", "Weakened Less", data_type="RGBA")
+        t.l((light, "Is Shadow Ray"), mix.inputs["Factor"])
+        mix.inputs[6].default_value = albedo
+        mix.inputs[7].default_value = (1 - 0.47, 1 - 0.63, 1 - 0.75, 1.0)
+        t.l(mix.outputs[2], ab.inputs["Color"])
     t.l(dens, ab.inputs["Density"])
     vol = ab
     for k, lobe in enumerate(lobes):

@@ -10,7 +10,6 @@ animation (Ctrl+F12) to get an MP4 in `rendus/`.
 from __future__ import annotations
 
 import argparse
-import math
 import shutil
 import sys
 from pathlib import Path
@@ -36,6 +35,7 @@ SHOTS = [
 
 
 DESERT = tuple(shot[0] for shot in SHOTS)
+THOPTER = ("06_ornithoptere_decollage", "07_ornithoptere_au_repos")
 GUIDE = [       # text, and the scenes it is about: it is left out when none of them is in the folder
     ("""DUNE - ARRAKIS : le desert dans Blender
 ========================================
@@ -43,7 +43,7 @@ GUIDE = [       # text, and the scenes it is about: it is left out when none of 
 Il faut Blender 5.3 ou plus recent (blender.org). Garde le dossier entier :
 les scenes lisent les textures du dossier "textures".
 
-LES SCENES (6 secondes chacune)
+LES SCENES (6 secondes chacune, sauf mention contraire)
 """, ()),
     ("""  01_crete_dans_le_vent    le sable decolle de la crete et court sur les rides
                            (rides simulees grain a grain, vent au sol renforce)
@@ -66,6 +66,36 @@ DANS LA SCENE DE L'EPICE
   La fenetre 3D ne montre qu'un grain sur dix, simplifie ; le rendu les
   montre tous.
 """, ("05_epice",)),
+    ("""  06_ornithoptere_decollage  l'appareil se reveille piece par piece, avec le son :
+                           les yeux, les phares, les verrous, les six ailes, les
+                           reacteurs, puis il part au-dessus de la camera (17 s)
+""", THOPTER[:1]),
+    ("""  07_ornithoptere_au_repos  le meme apres quelques jours dehors : du sable pose sur
+                           le dos et les ailes, le vent qui passe par-dessus
+""", THOPTER[1:]),
+    ("""
+DANS LES SCENES DE L'ORNITHOPTERE
+  Scene 06 : les reperes de la timeline changent de camera tout seuls (Yeux,
+  Ailes, Reacteurs, Decollage). Le son est dans l'editeur Sequencer. Autres
+  cameras : CAM_Cockpit, CAM_Racine_Des_Ailes, CAM_Pattes.
+  Scene 07 : CAM_Au_Repos, CAM_Dos, CAM_Face, CAM_Vent_Au_Sol.
+  Pour changer : clique une camera dans la liste en haut a droite, puis
+  View > Cameras > Set Active Object as Camera.
+  Le sable en l'air n'est calcule qu'au rendu : la fenetre 3D reste rapide.
+  Scene 07 sans vent : dans la liste en haut a droite, decoche l'appareil photo
+  de la collection FX_Wind.
+  Scene 07 : les yeux sont allumes. Pour les eteindre : clique le squelette
+  (RIG_Ornithopter), mode Pose, os "body", icone de l'os > Custom Properties :
+  eyes_L et eyes_R a 0. Meme chose pour les phares (beam) et les feux (nav).
+  Ces deux scenes sont lourdes (4 millions de triangles pour l'appareil) :
+  commence a 25 %, et ferme les autres logiciels avant une image en 4K.
+  Le film complet fait 413 images. Pour aller plus vite, rends un plan a la
+  fois : Output Properties > Frame Range > Frame Start et End
+    Yeux 0 a 65, Ailes 66 a 131, Reacteurs 132 a 179, Decollage 180 a 412.
+  Le decollage est le plus long : a chaque image, Blender calcule le nuage de
+  sable avant de commencer. Pour un essai sans sable, decoche l'appareil photo
+  de la collection FX_Wind.
+""", THOPTER),
     ("""
 AVANT LE PREMIER RENDU (une seule fois)
   Edit > Preferences > System > Cycles Render Devices : Metal,
@@ -87,7 +117,8 @@ RENDRE
   2. Image 4K : remets 100 %, puis Render > Render Image.
      Dans la fenetre du rendu : Image > Save As.
   3. Video : Render > Render Animation. Le MP4 arrive dans "rendus"
-     (144 images). C'est fini quand la barre du bas a disparu.
+     (24 images par seconde de film). C'est fini quand la barre du bas a
+     disparu.
 """, ()),
     ("""
 REGLER LE VENT DU DESERT
@@ -174,10 +205,16 @@ def output_settings(scene, name):
     r.ffmpeg.codec = "H264"
     r.ffmpeg.constant_rate_factor = "PERC_LOSSLESS"
     r.ffmpeg.gopsize = 12
+    r.ffmpeg.audio_codec, r.ffmpeg.audio_bitrate, r.ffmpeg.audio_mixrate = "AAC", 256, 48000
 
 
 def save(out, name):
-    """Save the open file in the folder, with its textures next to it."""
+    """Save the open file in the folder, with its textures and its sounds next to it."""
+    for snd in bpy.data.sounds:
+        src = Path(bpy.path.abspath(snd.filepath))
+        (out / "sons").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, out / "sons" / f"{name}.wav")
+        snd.filepath = f"//sons/{name}.wav"
     for img in bpy.data.images:
         src = Path(bpy.path.abspath(img.filepath))
         if img.source != "FILE" or not src.is_file():
@@ -186,6 +223,7 @@ def save(out, name):
         (out / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, out / rel)
         img.filepath_raw = "//" + rel.as_posix()
+    bpy.context.preferences.filepaths.save_version = 0                       # no copy of the previous file in the folder
     bpy.ops.wm.save_as_mainfile(filepath=str(out / f"{name}.blend"), compress=True, relative_remap=False)
     print("SAVED", name)
 
@@ -220,6 +258,23 @@ def build(shot, out):
     save(out, name)
 
 
+def ornithopter(name, out):
+    """The craft in the desert: taking off, or at rest with the sand on it."""
+    import render_ornithopter as O
+    import thopter_package as T
+    scene_of = {THOPTER[0]: lambda: T.takeoff(O), THOPTER[1]: lambda: T.at_rest(O, FRAMES)}
+    first, last = scene_of[name]()
+    scene = bpy.context.scene
+    viewer_layer(scene)
+    output_settings(scene, name)
+    scene.frame_start, scene.frame_end = first, last
+    scene.frame_set(first)
+    bpy.ops.outliner.orphans_purge(do_recursive=True)
+    if bpy.data.objects["SUN_Arrakis"].data.energy < 1.0:
+        raise SystemExit(f"{name}: the sun is out")
+    save(out, name)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(R.ROOT / "package" / "DUNE_ARRAKIS_Blender"))
@@ -238,6 +293,9 @@ def main():
             output_settings(scene, "05_" + scene.name.lower().replace(" ", "_"))
         bpy.data.scenes["Spice Sample"].frame_end = 1                                # nothing moves in it
         save(out, "05_epice")
+    for name in THOPTER:                                                     # built by build_ornithopter.py
+        if args.only in ("", name):
+            ornithopter(name, out)
     if args.only in ("", "bibliotheque_materiaux_sable"):
         bpy.ops.wm.open_mainfile(filepath=str(R.ROOT / "assets" / "materials" / "sand_library.blend"))
         save(out, "bibliotheque_materiaux_sable")

@@ -325,7 +325,8 @@ def build_erg_sand():
     disp = t.n("ShaderNodeDisplacement", "Sand Displacement", loc=(1200, -300))
     disp.inputs["Midlevel"].default_value = 0.0
     disp.inputs["Scale"].default_value = 1.0
-    t.l((g, "Height"), (disp, "Height"))
+    calm = t.n("ShaderNodeAttribute", "Relief Already In The Mesh", attribute_name="sand_calm", attribute_type="GEOMETRY")
+    t.l(t.math("MULTIPLY", (g, "Height"), t.math("SUBTRACT", 1.0, (calm, "Fac"))), (disp, "Height"))
     t.l((disp, 0), (out, "Displacement"))
     # true displacement only: chunks that are not subdivided move by a few
     # millimetres (invisible) and keep the explicit bump stack for their detail

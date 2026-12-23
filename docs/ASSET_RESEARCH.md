@@ -23,3 +23,36 @@ What was looked up before modelling, and what was kept. References guide the mat
 - Wind-blown quartz is rounded, frosted, and sorted by size. Amber is broken resin: angular and clear. The contrast between the two makes the mixture readable.
 - The wind carries grains in hops that stay close to the ground, and drops them where it slackens: behind the brink of the ripples.
 - **Dropped:** a rosette of amber blades, inspired by desert roses. It looked like a flower, not like sand.
+
+## Ornithopter
+
+**The question:** is there a ready-made model good enough, that this project may use? If not, what should ours be?
+
+**What exists** (searched in December 2026; read in search results, the pages themselves were out of reach):
+
+| Model | What it is | Why it was not kept |
+|---|---|---|
+| Sketchfab: [lemonjuice162](https://sketchfab.com/3d-models/ornithopter-dune-2020-fb03d4aa0d42452fa8e8ea348b7ffce5), [jorafe](https://sketchfab.com/3d-models/atreides-ornithopter-dune-cf7ff8d98ed34258a041d5873291a3f2), [StormTown](https://sketchfab.com/3d-models/dune-2021-ornithopter-rigged-fan-made-a3ce0992a5a34c19ae891bde6695d1e6), [razzie_mbessai](https://sketchfab.com/3d-models/denis-villeneuve-dune-ornithopter-uv-rigged-2167c358e08143aa83f44c626e54c881) | the craft of the 2021 film, made by fans | the project copies no design from the films; a free licence on the file does not clear the design |
+| [BlenderKit](https://www.blenderkit.com/asset-gallery-detail/22b280a9-e03a-423d-a114-8a41d9869033/), [ArtStation](https://www.artstation.com/marketplace/p/kkeXA/dune-ornithopter), CGTrader | the same craft, some of them paid | same reason; besides, CGTrader and BlenderKit forbid passing the file on, and this repository is public |
+| [Flycatcher](https://sketchfab.com/3d-models/ornithopter-flycatcher-fantasy-plane-828eb683e95d412aa5da8e5b13699a67) (CC BY) | an original flying machine, 3 300 triangles | far too simple to be seen from close |
+| [Yamahata's](https://sketchfab.com/3d-models/flying-machine-40bdbc05e69b464baca9fe547280e522), after Leonardo da Vinci | wood and canvas | non-commercial licence, another world |
+
+So it is modelled here from scratch.
+
+**What the sources say**
+- The novel's craft beats its wings « in the manner of birds », has « delicate metal interleavings » that open and close, and jets for speed. (Excerpts quoted by [Technovelgy](http://www.technovelgy.com/ct/content.asp?Bnum=44) and [Lore Fortress](https://www.lorefortress.com/dune/ornithopter), not checked in the book.)
+- The 2021 film gave it eight thin wings and a dragonfly's bearing. That design is theirs: ours must be told apart at a glance.
+- **Dragonflies** beat their two pairs of wings against each other to hover and closer together to travel ([Journal of Fluid Mechanics](https://www.cambridge.org/core/journals/journal-of-fluid-mechanics/article/interplay-of-kinematics-and-aerodynamics-in-multiple-flight-modes-of-a-dragonfly/5FB083E29F543FD25D5B8DB50CEB2C57), [PMC2607445](https://pmc.ncbi.nlm.nih.gov/articles/PMC2607445)). The veins of their wings make long cells near the leading edge and small polygons towards the trailing edge ([Hoffmann 2018](https://pmc.ncbi.nlm.nih.gov/articles/PMC6176563)).
+- **Helicopter rotor heads** carry a blade on three hinges: up and down, back and forth, and about its own length ([PolyU](https://www.polyu.edu.hk/aae/AAEVirtualLab/modules/helicopter-atlas/rotor.html)). The roots of our wings do the same.
+
+**Kept for the model**
+- A war machine of our own, half insect. The dragonfly gives the leaning thorax, the long jointed tail and the six legs. The hornet and the scorpion give the low head under a hard brow, the hunched back and the raised tail with its sting. Attack helicopters give the flat armoured glass, the plates that meet in sharp creases and the guns under the jaw.
+- **Six wings, in three pairs a third of a beat apart.** One pair alone throws a craft up and down at every beat. Three pairs add up to a lift that hardly changes, like the three phases of an electric motor: this is why the hull does not shake while the wings are a blur.
+- Between 13.5 and 18 beats per second. (A large dragonfly beats at about 30; the owner found the 3 beats per second of the first version far too slow.)
+- The wings are driven for real: a motor turns a crank, a rod pushes an arm, and the arm swings the wing from 16 degrees below to 28 degrees above.
+- The « interleavings » are metal leaves held between the veins. They shut on the way down, to bite the air, and open on the way up, to let it through.
+- Six legs that fold like an insect's: thigh against the hull, shin back over the thigh, foot turned over the shin.
+- Brushed military metal, dark: sheets of gunmetal that are smoked, oiled or burnt, each brushed in its own direction, with scratches, oil and faded markings. No bare plastic look, no neon.
+- A start-up that is read and heard part by part: batteries, eyes, lights, pumps, locks, wings, igniters, jets, turbines, beat. Pictures and sounds are made from the same list of moments (`lib/startup.py`).
+- **The sound** follows a video that the owner chose: « [Dune Ornithopter start // sound redesign](https://youtu.be/ZZlkkdBoKUs) » by ricoo_prod, a sound designer's own work. It is a reference, not a source: its layers, blows, whistles and rhythms were measured, then computed again (`lib/thopter_voice.py`). No sample of it is used, nor of the films.
+- **Dropped:** the whole first version (four wings, a round head, 18 m), a first pair of legs like landing struts, an ivory livery, and a first sound made of pure notes, which rang like bells.

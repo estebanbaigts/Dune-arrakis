@@ -23,6 +23,29 @@ Every asset is original: modelled or simulated by the scripts of this repository
 | Licence | original work of this project |
 | State | validated in Blender on 22 December 2026; not on the site yet |
 
+## Ornithopter
+
+| | |
+|---|---|
+| Source | `production/blender/scenes/ornithopter.blend`, built by `build_ornithopter.py` |
+| What it is | A war machine of our own, half insect: an armoured head with two faceted eyes under a hard brow, a hunched back with nine spines, six beating wings, a scorpion's tail of seven rings, six folding legs, two jets, two guns under the jaw |
+| Size | 23.0 m long (24.5 m from its probes to its fins), 29.2 m across, 5.8 m high with its spines, belly 1.2 m above the sand; wings of 12.0, 12.8 and 11.6 m |
+| Crew | 2 pilots, 4 passengers |
+| Pieces | 185 objects on 112 meshes (right-hand pieces mirror the left ones) |
+| Triangles | 4 195 565 shown, 2 736 455 stored |
+| Skeleton | 117 bones; each lamp and each jet reads its own number on the rig |
+| Animations | loops at 24 fps: `Hover` (5 beats in 8 images), `Cruise` (9 in 16), `Climb` (3 in 4), `Glide` (72 images); `Unfold` 41 images, `Legs_Up` and `Legs_Down` 61; `Parked` |
+| Materials | 28, all named `Thopter_*`: brushed sheets and armour plates, blackened bars, forged frames, bronze, cast metal, steel, chrome, titanium, paint of the marks, glass, leaves of the wings, leather, rubber, lamps, fire and flame of the jets, dials (see `docs/MATERIALS.md`) |
+| Textures | none: numbers on the mesh and procedural noise |
+| Sounds | thirteen layers, one for each part that starts, and their mix (17.2 s, 48 kHz stereo), computed by `make_ornithopter_sound.py` from the measures of a model video (see `docs/ASSET_RESEARCH.md`); nothing is recorded or sampled |
+| Fonts | B612 (SIL Open Font License, `assets/fonts/`) for the stencils |
+| Reviews | `renders/reviews/ornithopter_rest_dune.png`, `ornithopter_rest_back.png`, `ornithopter_rest_eye.png`, `ornithopter_wind_back.png`, `ornithopter_wind_ground.png`, `ornithopter_hover.png`, `ornithopter_takeoff.png`, `ornithopter_lights.png` |
+| Technical sheet | `production/blender/documentation/ornithopter_plan.jpg` |
+| .blend | 64 MB |
+| GLB | not exported yet: levels of detail come with its scene on the site |
+| Licence | original work of this project |
+| State | second version: the wings of the first were too slow, its hull shook at take-off, its shape was too mild. Not on the site yet |
+
 ## The erg
 
 | | |

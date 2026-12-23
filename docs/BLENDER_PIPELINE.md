@@ -9,7 +9,7 @@ All scripts run with the `bpy` module (Blender 5.3.1 as a Python package) or wit
 | | |
 |---|---|
 | Blender | 5.3.1, `bpy` module in a Python 3.13 venv |
-| Python packages | numpy, scipy, numba, pillow, imageio (see `production/blender/requirements.txt`) |
+| Python packages | numpy, scipy, numba, pillow, imageio, shapely (see `production/blender/requirements.txt`) |
 | Render device | **CPU only**: 4 cores, Cycles on CPU, OpenImageDenoise on CPU. No GPU was available. |
 | Compositor | CPU (GPU compositing needs EGL, which is absent here) |
 
@@ -34,6 +34,9 @@ simulate_rock_face.py     ->  textures/rock/sandstone_height.png   (6 m of bare 
 build_letters.py          ->  scenes/arrakis_letters.blend, letters_raw.glb, reviews
 simulate_spice.py         ->  (used by the next one) grains, their fall, the ripples they lie on, their flight
 build_spice.py            ->  scenes/spice.blend, reviews
+build_ornithopter.py      ->  scenes/ornithopter.blend   (the craft, its skeleton, eight movements, a small studio)
+draw_ornithopter.py       ->  documentation/ornithopter_plan.jpg   (technical sheet traced from the model)
+render_ornithopter.py     ->  the craft in the desert: at rest, in the wind, in flight; reviews and films
 ```
 
 ### 1. Dune families (`simulate_dune_fields.py`, `lib/werner.py`)
@@ -132,7 +135,65 @@ python production/blender/scripts/build_spice.py --shoot veins --film 1-96 --out
 
 `--shoot` takes `veins`, `grains`, `sample` (a handful of spice, under one `--light` of six) or `lights` (the same handful under five of them, side by side). `--film` works in three layers: the sand at rest once, the powder every four images, the flying grains for each image. Compared with a direct render of the same image: average colour within one level out of 255.
 
-### 10. Light for the browser (`export_light.py`)
+### 10. The ornithopter (`build_ornithopter.py`, `render_ornithopter.py`, `make_ornithopter_sound.py`)
+
+A war machine of our own, half insect, 23 m long and 29 m across. Every sheet, rib, rivet and rod is computed from one plan (`lib/thopter_plan.py`); nothing is imported.
+
+| File in `lib/` | What it holds |
+|---|---|
+| `thopter_plan.py`, `wing_plan.py` | dimensions, sections of the hull, veins and cells of the wings |
+| `skin.py`, `parts.py` | sheet metal: cut, bent, folded, riveted; frames, tubes, turned pieces |
+| `hull_parts.py`, `armour_parts.py`, `detail_parts.py`, `cabin_parts.py` | hull and tail; brow, cheekbones, shields, spines, guns; fittings; cockpit with its seats, sticks and instruments, and the lights behind its panes |
+| `wing_parts.py`, `gear_parts.py` | wings with their metal leaves; motors, cranks, rods, fins, jets and their burners |
+| `leg_parts.py` | six legs: turret, trussed thigh, telescopic shin with spines, three toe joints, claws |
+| `thopter_marks.py`, `thopter_shader.py` | numbers and stencils; brushed metals, glass, leaves of the wings, lamps, fire |
+| `rig.py`, `flight.py` | the skeleton; what each bone does along a wing beat, a take-off, a landing |
+| `startup.py`, `thopter_sound.py`, `thopter_voice.py` | the score of the start-up, second by second; the sound placed on it; the sounds themselves, one by one |
+
+- **The wing beat is mechanical.** The crank turns at a steady pace, the rod pushes the arm, the arm swings the wing from 16 degrees below to 28 above. On the way down the leaves are shut and bite the air; on the way up the wing turns on edge and they open.
+- **The hull does not shake.** Three pairs of wings beat a third of a stroke apart, so that their efforts cancel out at every moment. Nothing in the way of the hull follows the beat: its speeds start and stop gently (`startup._course`). Measured on the pictures of the film, the hull standing on the sand moves by less than 0.04 pixel from one image to the next. In flight, the two landing lights, which are fixed to it, keep to a smooth curve within a tenth of a pixel.
+- **The wings are fast:** 15 beats per second in the hover, 18 at full thrust. A frame therefore holds more than half a beat: the movement is recorded 14 times per beat, and Cycles looks at eight parts of the time the shutter is open (sixteen take longer and show nothing more: same distance from a clean render). The wings are a blur, as they would be to the eye.
+- **Eight actions:** `Hover` (5 beats in 8 images), `Cruise` (9 in 16), `Climb` (3 in 4), `Glide`, `Unfold`, `Legs_Up`, `Legs_Down`, `Parked`. Wings and legs are apart, so that both can play at once.
+- **Low on its legs:** belly 1.2 m above the sand, knees high, feet ten metres apart, like a hunter before it leaps. The stance is two numbers and three lines of the plan (`GROUND`, `LEG_SCALE`, `LEGS`); the sand at rest, the cameras and the film follow it.
+- **Folding legs:** pair after pair, the shin slides in, the hip turns while the thigh lies against the hull, the toes shut over the shin. The path was checked for collisions, and so were the wings: no pair touches another, in any of the three beats. Checked against the ground too: the craft leaps two metres before the first legs turn, so that claws stay 0.75 m clear of the sand, wing tips 0.65 m.
+
+```bash
+python production/blender/scripts/build_ornithopter.py
+python production/blender/scripts/render_ornithopter.py rest_dune rest_back wind_back
+python production/blender/scripts/make_ornithopter_sound.py --mix
+```
+
+**At rest** (`lib/sand_rest.py`, `lib/thopter_desert.py`): the craft stands on the real dune. The ground under it is measured from straight above, its feet sink into it, small drifts lean on them. Sand settles on whatever faces the sky, thicker behind what breaks the wind, and slides off slopes steeper than sand can hold.
+
+**In the wind** (`lib/thopter_wind.py`): the craft is measured from above too. Walking down the wind, the stream follows what it meets, picks up the sand that lies there, leaves the edges nearly level, then sinks, thickens and thins out. Three maps (height, load, thickness) come out of it; Geometry Nodes turns them into a volume of filaments at any moment.
+
+**In flight**: the beating wings throw the sand outwards. A skin of streaks races along the ground, then rises in billows from 8 to 15 m away, higher at each beat. Such a bank shades itself, and Cycles only follows the light through two or three grains; the light on its way in is therefore weakened less than the view (`veil_material(bank=True)`), as diffusion in a thick cloud requires.
+
+**Start-up and take-off** (`lib/startup.py`, `depart()`): seventeen seconds in four shots, recorded frame by frame. Eyes: the batteries come on line, the light bars strike behind the panes, then the beacons and the two landing lights. Wings: the pumps, the locks, the three pairs that swing out one after the other, their leaves tried from the root to the tip. Jets: igniters, then one jet and the other. Away: the wings beat, faster and faster, the sand flies, the craft leaps, folds its legs, drops its nose and passes a metre above the camera.
+
+**Sound** (`lib/thopter_voice.py`, `lib/thopter_sound.py`): thirteen layers placed on the same list of moments as the pictures, so that a lock is heard when it opens. The model is a video chosen for the project, « Dune Ornithopter start // sound redesign » by ricoo_prod. Nothing of it is in here: it was measured, and every sound is computed again from the numbers.
+
+| Measured in the model | What it became |
+|---|---|
+| the colour of each layer of background, in thirds of octave | `STANDBY`, `AWAKE`, `MOTOR`, `MOTORS`, `FIRE`, `CLOSE`, `SPEED`, `BEAT`: tables of 29 levels, laid on white noise by `bed()` |
+| each blow: height and time to die, band by band | `clunk`, `tick`, `cog`, `ratchet`, `clank`, `igniter` |
+| each whistle: its path, how much it wanders and flickers | `spin_up`, `motors`, `servo`, `chopper`, `choir`, `murmur`, `swarm` |
+| the full beat: a flap at 127 Hz, then a single wave at 35 Hz 78 thousandths of a second later, 8.2 times a second, never quite on time | `flap`, `thud` |
+| behind the beat: two engines out of tune (70 and 76.5 turns per second) and a flutter that is the same from 170 to 6500 Hz, 32 times a second | `engine`, `purr` |
+
+The wings are counted one by one at first (`sweep`: a bite, a push, leaves that shiver). From nine strokes a second on they pair up: one stroke flaps, the next one thuds. At fifteen strokes a second that makes 7.5 double blows, close to the 8.2 of the model. Once the wings are at full speed, the whistles of the turbine step back: the beat reigns alone.
+
+Checked by measurement, not by ear. In the full beat, each third of octave is within 3 dB of the model (1.7 dB rms). A sound recogniser (YAMNet) gives the same portrait of both: vehicle 0.28 against 0.26, helicopter 0.22 and 0.22, aircraft 0.22 and 0.17. Loudness -12.5 LUFS, true peak -0.7 dB. Files in `cache/sound/`, one per part and the mix; all of it is made in ten seconds.
+
+**Films** (`lib/plates.py`) are made in passes, `--film still` then `--film air`, and put together by `--film develop`: what does not move is rendered once, only the sand in the air is rendered for each image. In flight the beat is a loop of eight images, so there are eight still pictures. They are rendered larger than the film, so that the slow push of the camera never softens the metal. The sand in the air is a loop of 56 images: the last 16 of the 72 rendered melt into the first ones. `--film poster` makes a large picture from the same plates. The quick settings of the sand in the air miss the light that has met two grains. Measured against complete renders, the same share is missing at every moment, so `develop` gives it back (`light` in `FILMS`).
+
+The film of the take-off adds two more ways. While the lamps wake, nothing moves: one picture is rendered without them, one with each of them alone, and light adds up (`eyes`). While the wings open and the jets light, the desert is one picture, and the craft is rendered alone with its shadow (`--film craft`).
+
+The camera of the wings looks almost into the sun. Cycles cuts down the brightest samples to keep the metal clean, and the sun with them: `sun_behind()` paints it back when the picture is put together, at its place in the sky, behind the craft, with its glare over everything. A wing that goes past it dims the glare.
+
+In the last shot everything moves, but the camera only turns and opens its view: it never leaves its place. The desert is therefore still rendered once, in one picture wide enough for the whole way (`--film still`), and each image of the film is cut out of it, exactly as the turning camera would see it (difference with a direct render: 0.0002 for a mean of 0.49). When the craft is nearly overhead the camera looks up and lets it go: turning after it would need a picture of half the horizon. `--film craft` renders the craft alone and the shadow it casts, `--film air` the sand in the air. The dust darkens the ground too: five moments of its shadow are rendered and averaged, and the result spreads with the bank, on the side away from the sun.
+
+### 11. Light for the browser (`export_light.py`)
 
 The site does not imitate the renders: it reads what Blender measures.
 
@@ -169,6 +230,14 @@ python production/blender/scripts/render_previews.py --shot CAM_BrinkAlong --lig
 | Spice, `CAM_Veins`, 2560×1440, 24 spp | 11 min 23 s |
 | Spice, `CAM_Veins`, 640×360, 24 spp | 49 s |
 | Spice, film of 96 images, 960×540, `--samples 5` | 20 min |
+| Ornithopter at rest, 1920×1080, 28 spp | 3 to 6 min, 10.5 GB of memory |
+| the same in the wind, 1920×1080 | 16 min |
+| the same under five lights, 960×540 each, 32 spp | 6 min |
+| Take-off film, 413 images, 1920×1080: the desert, once per shot | 43 min |
+| the craft alone, 324 images, 10 spp, two at a time | 1 to 2.5 min per image, 3 h 35 in all |
+| the sand in the air, 204 images, 960×540, 4 spp, two at a time | 37 s per image, 1 h 05 in all |
+| the images put together | 36 min |
+| Blender scene of the craft at rest, then of the take-off | 1.5 min, 1 min |
 
 Evaluating the veils in the shader instead of on a grid cost about 11 s per veil before the first ray; the grids replaced it.
 
@@ -178,4 +247,4 @@ Evaluating the veils in the shader instead of on a grid cost about 11 s per veil
 python production/blender/scripts/build_blender_package.py
 ```
 
-Writes `production/blender/package/DUNE_ARRAKIS_Blender/`: five animated scenes, the shared textures and a French guide. `--only 05_epice` writes a single scene. Paths are relative, there is no cache and no add-on. Checked by unpacking it elsewhere, opening each scene, rendering two frames of each and a short MP4, with the `bpy` module on a CPU. Not checked: the Blender window itself and GPU rendering.
+Writes `production/blender/package/DUNE_ARRAKIS_Blender/`: seven animated scenes, the shared textures and a French guide. `--only 05_epice` writes a single scene. The two scenes of the ornithopter (`lib/thopter_package.py`) record its take-off frame by frame and read the worked sand around its feet from a 16-bit picture, which keeps the files under 100 MB. The motion blur makes Blender work the sand in the air out nine times per image: the packaged scene has a coarser grid than our film, and nothing to work out as long as no sand flies. An image is prepared in 34 seconds (9 to 17 before the sand rises), instead of 117 at first. Paths are relative, there is no cache and no add-on. Checked by unpacking it elsewhere, opening each scene, rendering two frames of each and a short MP4, with the `bpy` module on a CPU. Not checked: the Blender window itself and GPU rendering.
