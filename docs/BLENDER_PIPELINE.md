@@ -9,7 +9,7 @@ All scripts run with the `bpy` module (Blender 5.3.1 as a Python package) or wit
 | | |
 |---|---|
 | Blender | 5.3.1, `bpy` module in a Python 3.13 venv |
-| Python packages | numpy, scipy, numba, pillow, imageio, shapely (see `production/blender/requirements.txt`) |
+| Python packages | numpy, scipy, numba, pillow, imageio, shapely, embreex (see `production/blender/requirements.txt`) |
 | Render device | **CPU only**: 4 cores, Cycles on CPU, OpenImageDenoise on CPU. No GPU was available. |
 | Compositor | CPU (GPU compositing needs EGL, which is absent here) |
 
@@ -20,13 +20,14 @@ Every time quoted in this repository was measured on that CPU. None of them is a
 ```
 simulate_dune_fields.py   ->  cache/sim_{transverse,linear,barchan}.npy   (Werner slab model)
 simulate_ripples.py       ->  textures/terrain/ripples_height.png   (4.3 m of wind ripples, tiling)
+simulate_flows.py         ->  textures/terrain/flows_height.png     (8 x 14 m of sand that ran down a slope, tiling)
 generate_dunes.py         ->  cache/erg_hero_height.npy (8.192 km, 2 m/px)
                               cache/erg_far_height.npy  (32.8 km)
                               textures/terrain/* (16-bit heights, masks, relief)
 build_environment.py      ->  scenes/arrakis_environment.blend
 create_materials.py       ->  assets/materials/sand_library.blend, scenes/lookdev_studio.blend
 render_previews.py        ->  review and hero renders
-export_glb.py             ->  public/assets/environments/erg_*.glb   (terrain chunks, LODs)
+export_glb.py             ->  public/assets/environments/erg_*.glb   (terrain chunks, LODs; the site keeps the horizon)
 export_light.py           ->  public/assets/light/* (sky, sun, haze, tone curve, relief), textures/erg/*.webp
 simulate_rock.py          ->  cache/rock/letter_*.npz    (the title's seven stones, weathered)
 simulate_boulders.py      ->  cache/rock/boulder_*.npz   (six shapes of fallen blocks)
@@ -37,6 +38,7 @@ build_spice.py            ->  scenes/spice.blend, reviews
 build_ornithopter.py      ->  scenes/ornithopter.blend   (the craft, its skeleton, eight movements, a small studio)
 draw_ornithopter.py       ->  documentation/ornithopter_plan.jpg   (technical sheet traced from the model)
 render_ornithopter.py     ->  the craft in the desert: at rest, in the wind, in flight; reviews and films
+export_ornithopter.py     ->  craft.json, craft.bin: what shows of the craft from outside, for the branch `main`
 ```
 
 ### 1. Dune families (`simulate_dune_fields.py`, `lib/werner.py`)
@@ -62,6 +64,7 @@ See `docs/MATERIALS.md`. In short:
 - **Shading:** Principled BSDF with EON diffuse roughness (Oren-Nayar, matte grains), an opposition hot spot towards the sun, and rare mineral glints. At grazing angles the grains mask one another, so gloss and glints fade: without it a low sun drew a wet-looking streak on the sand.
 - **Relief:** a stack of physical relief layers (megaripples up to 20 cm, streaks 2.5 cm, wind ripples 9 mm, grain 0.3 mm).
 - **Ripples:** simulated, not drawn (`simulate_ripples.py`). Grains hop downwind and land on the face turned to the wind, then creep, and slopes that get too steep collapse. The forks and dead ends of real ripples come out of it. The tile is laid in shifted patches so that it never shows a repeat; the same tile, 38 times larger, gives the megaripples.
+- **Slip faces** (`simulate_flows.py`): sand gives way on a slope as steep as it can stand, a tongue runs down between two small banks and stops in a rounded toe; the next one covers part of it, the wind wears the old ones away. A few dozen of them make a tile, 8 m along the dune and 14 m down it. Written for the site, where one walks on those slopes; the Blender scenes, seen from further away, keep their streaks.
 - **Close-ups** (`render_previews.py --closeup`): the chunks near the camera are diced by adaptive subdivision down to 1.5 px. The relief then becomes true geometry, and the bump is switched off on those chunks so the relief is not counted twice.
 
 ### 5. Wind (`lib/wind_fx.py`)
@@ -193,6 +196,12 @@ The camera of the wings looks almost into the sun. Cycles cuts down the brightes
 
 In the last shot everything moves, but the camera only turns and opens its view: it never leaves its place. The desert is therefore still rendered once, in one picture wide enough for the whole way (`--film still`), and each image of the film is cut out of it, exactly as the turning camera would see it (difference with a direct render: 0.0002 for a mean of 0.49). When the craft is nearly overhead the camera looks up and lets it go: turning after it would need a picture of half the horizon. `--film craft` renders the craft alone and the shadow it casts, `--film air` the sand in the air. The dust darkens the ground too: five moments of its shadow are rendered and averaged, and the result spreads with the bank, on the side away from the sun.
 
+**On the site** (`export_ornithopter.py`): the model has 4.2 million triangles, and many of them never show. Rays are sent out from both faces of every triangle in three poses (parked, on its feet with the wings spread, in flight with the legs folded): what never reaches the open air is left out, but for the neighbours of what does. The same rays tell which face of a sheet is the outer one and how much of the sky each point sees. A piece that exists on both sides is written once. `production/web/optimize_ornithopter.mjs`, on the branch `main`, turns the result into files of 8.8 MB for a computer and 3.5 MB for a phone, with lighter and lighter versions of each piece for when it is further away. The skeleton is not baked: the site moves the same bones by the same laws as `rig.py`, `flight.py` and `startup.py`.
+
+```bash
+python production/blender/scripts/export_ornithopter.py --out DIR --rays 40 --sky 128
+```
+
 ### 11. Light for the browser (`export_light.py`)
 
 The site does not imitate the renders: it reads what Blender measures.
@@ -201,6 +210,7 @@ The site does not imitate the renders: it reads what Blender measures.
 - **Sun, sky and haze:** irradiances in Blender's units, by the same laws as `apply_light`.
 - **Tone curve:** AgX Medium High Contrast baked as a 40³ table, so a given radiance has the same colour in Blender and in the browser.
 - **Relief:** 1024², for the dunes' shadows, the camera and the flying sand.
+- **Ground** (`--only ground`): the relief one can walk on and fly over. The erg with a point every 2 m for a computer, every 4 m for a phone, and the country around it over 32.8 km. Each point is written as its distance to the plane through its neighbours: dunes are smooth, so 32 MB of heights fit in 4.5.
 
 The site lives on the `main` branch. After an export, copy the `public/` folder there.
 

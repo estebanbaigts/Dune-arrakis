@@ -18,6 +18,7 @@ instead of imitating it. Written to public/assets/light/:
                        hollows and slip faces receive less ambient light.
   erg_height.bin/.json the relief at 8 m per texel, for the sun's shadows, the
                        camera and the flying sand
+  ground_*.bin, ground.json  the relief one can walk on: the erg at 2 or 4 m, the country around it at 16 or 32 m
 
 and to public/assets/textures/erg/: erg_masks.webp, erg_relief.webp (the masks
 of generate_dunes.py, light enough for a phone).
@@ -184,7 +185,7 @@ def sky_view(height, step, directions=20, reach=1400.0):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(ROOT.parent.parent / "public" / "assets" / "light"))
-    ap.add_argument("--only", default="", help="comma list: sky,lut,height,view,maps")
+    ap.add_argument("--only", default="", help="comma list: sky,lut,height,view,maps,ground")
     args = ap.parse_args()
     only = set(filter(None, args.only.split(",")))
     out = Path(args.out).resolve()
@@ -244,6 +245,32 @@ def main():
             file="erg_height.bin", resolution=n, extent_m=8192.0, min_m=lo, max_m=hi, planet_radius_m=6.0e6,
             encoding="zlib; uint16 row deltas, low plane then high plane; row 0 = south, column 0 = west")))
         print("HEIGHT %.2f MB -> %.2f MB" % (len(raw) / 1e6, len(z) / 1e6), flush=True)
+    if not only or "ground" in only:
+        # what the visitor walks on and flies over, each in one piece: the erg with a point every 2 metres for a computer and every 4 for
+        # a phone, and the thirty kilometres around it
+        import zlib
+        near, around = np.load(ROOT / "cache" / "erg_hero_height.npy"), np.load(ROOT / "cache" / "erg_far_height.npy")
+        sheets = {}
+        for name, h, k, extent, step in (("fine", near, 1, 8192.0, 0.0), ("light", near, 2, 8192.0, 0.0), ("far", around, 1, 32768.0, 0.03), ("far_light", around, 2, 32768.0, 0.05)):
+            n = h.shape[0] // k
+            a = h.reshape(n, k, n, k).mean(axis=(1, 3))
+            lo, hi = float(a.min()), float(a.max())
+            step = max(step, (hi - lo) / 65535)
+            q = np.round((a - lo) / step).astype(np.int64)
+            # how far each point is from the plane through its neighbours: the dunes are smooth, next to nothing is left
+            d = q.copy()
+            d[1:, 1:] = q[1:, 1:] - q[1:, :-1] - q[:-1, 1:] + q[:-1, :-1]
+            d[0, 1:], d[1:, 0] = np.diff(q[0]), np.diff(q[:, 0])
+            d = ((d + 32768) & 0xFFFF) - 32768
+            d = ((d << 1) ^ (d >> 63)) & 0xFFFF
+            raw = (d & 0xFF).astype(np.uint8).tobytes() + (d >> 8).astype(np.uint8).tobytes()
+            z = zlib.compress(raw, 7)
+            (out / f"ground_{name}.bin").write_bytes(z)
+            sheets[name] = dict(file=f"ground_{name}.bin", resolution=n, extent_m=extent, min_m=lo, step_m=step)
+            print("GROUND %s: %d points a side, %.2f MB -> %.2f MB" % (name, n, len(raw) / 1e6, len(z) / 1e6), flush=True)
+        (out / "ground.json").write_text(json.dumps(dict(
+            planet_radius_m=6.0e6, sheets=sheets,
+            encoding="zlib; uint16, distance to the plane through the three neighbours before it, zigzag, low bytes then high bytes; row 0 = south, column 0 = west")))
     if not only or "maps" in only:
         from PIL import Image
         tex = out.parent / "textures" / "erg"

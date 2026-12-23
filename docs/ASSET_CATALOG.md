@@ -42,9 +42,10 @@ Every asset is original: modelled or simulated by the scripts of this repository
 | Reviews | `renders/reviews/ornithopter_rest_dune.png`, `ornithopter_rest_back.png`, `ornithopter_rest_eye.png`, `ornithopter_wind_back.png`, `ornithopter_wind_ground.png`, `ornithopter_hover.png`, `ornithopter_takeoff.png`, `ornithopter_lights.png` |
 | Technical sheet | `production/blender/documentation/ornithopter_plan.jpg` |
 | .blend | 64 MB |
-| GLB | not exported yet: levels of detail come with its scene on the site |
+| Files on the site | `craft.glb` 8.8 MB for computers, `craft_light.glb` 3.5 MB for phones, `craft.json` (pieces, materials, skeleton). What never shows from outside is left out, a piece that exists on both sides is stored once |
+| Triangles on the site | stored: 1 192 095 in six versions of detail, 394 580 in five for phones |
 | Licence | original work of this project |
-| State | second version: the wings of the first were too slow, its hull shook at take-off, its shape was too mild. Not on the site yet |
+| State | second version: the wings of the first were too slow, its hull shook at take-off, its shape was too mild. On the site, in the open desert: one walks up to it, steps aboard and flies it |
 
 ## The erg
 
@@ -52,10 +53,10 @@ Every asset is original: modelled or simulated by the scripts of this repository
 |---|---|
 | Source | `production/blender/scenes/arrakis_environment.blend`, built by `generate_dunes.py` and `build_environment.py` |
 | Size | 8.2 km around the visitor at 2 m per point, 32.8 km beyond, 120 km of horizon |
-| Triangles on the site | 133 120, 33 792 or 8 704 for each of the 64 pieces, depending on the distance; 524 288 for the far field; 150 968 for the horizon |
+| Triangles on the site | the relief is drawn finer and finer towards the eye, a few hundred thousand at a time; 150 968 for the horizon |
 | Materials | `MAT_ErgSand` |
-| Textures | heights (4096², 16 bit), masks, relief, ripples |
-| Files on the site | 194 GLB, 52 MB in all; the site loads only the ones it needs |
+| Textures | heights (4096², 16 bit), masks, relief, ripples, avalanches of the slip faces |
+| Files on the site | `ground_*.bin`: the whole relief in one piece, 7.1 MB for a computer, 2.5 MB for a phone; `erg_horizon.glb`: the mountains far away, 0.4 MB |
 | Animation | none; the wind is separate (`lib/wind_fx.py`) |
 | Licence | original work of this project |
 | State | renders seen by the owner, on the site |
