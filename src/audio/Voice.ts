@@ -1,6 +1,5 @@
 import { raw } from '../experience/core/files';
 import type { Journey } from '../experience/play/Journey';
-import { IGNITION } from '../experience/craft/Power';
 import { CRANK, FULL } from '../experience/craft/Startup';
 
 /** The loops repeat themselves exactly after this long (production/blender/scripts/make_flight_sound.py). */
@@ -20,8 +19,8 @@ const clamp = (x: number, a = 0, b = 1) => Math.min(Math.max(x, a), b);
 
 /**
  * The ornithopter heard from where one stands: the start-up of the film, note
- * for note, then its wings and what drives them, or its jets alone once the
- * wings are locked. Everything follows the craft itself.
+ * for note, then its wings and what drives them, or the air alone once the wings
+ * are locked, and its jets for as long as they burn. Everything follows the craft itself.
  */
 export class Voice {
   private context: AudioContext | null = null;
@@ -136,10 +135,9 @@ export class Voice {
     this.once('land', this.craft, 1);
   }
 
-  /** The wings lock, pair after pair, for the jets to take over; or they are let go, and the jets are out. */
-  shift(jets: boolean) {
-    this.once(jets ? 'lock' : 'free', this.craft, jets ? 0.8 : 0.9);
-    if (!jets) this.douse(0.12);
+  /** The wings lock, pair after pair; or they are let go. */
+  lock(locked: boolean) {
+    this.once(locked ? 'lock' : 'free', this.craft, locked ? 0.8 : 0.9);
   }
 
   ignite() {
@@ -181,11 +179,15 @@ export class Voice {
     const beating = f.beating / BEATS;
     this.aim('beat', waking ? 0 : running ? power.beaten : clamp(beating) ** 1.4, clamp(beating, 0.12, 1.6));
     const turbine = running ? 1 : clamp(t / CRANK) ** 1.5;
-    this.aim('turbine', waking ? 0 : 1.5 * turbine * (0.5 + 0.5 * power.beaten), running ? 1 + 0.16 * thrust + 0.0012 * speed : 0.35 + 0.65 * clamp(t / FULL));
+    // wings locked and jets out, nothing works any more: one glides, and hears the air
+    const { beaten, lit } = power;
+    const still = running ? (1 - beaten) * (1 - lit) : 0;
+    this.aim('turbine', waking ? 0 : 1.5 * turbine * (0.12 + 0.88 * beaten + 0.38 * lit * (1 - beaten)), running ? 1 + 0.16 * thrust + 0.0012 * speed : 0.35 + 0.65 * clamp(t / FULL));
     // the recording of the ignition holds the first second of the flames
-    const burning = power.jets ? clamp((power.since - IGNITION - 0.8) / 1.6) : 0;
+    const burning = power.jets ? clamp((power.burning - 0.8) / 1.6) : 0;
     this.aim('roar', burning * (0.95 + 1.0 * thrust), 0.86 + 0.24 * thrust);
-    this.aim('air', 0.95 * clamp(speed / 105) ** 2.4, 0.8 + 0.42 * clamp(speed / 118)); // the rush of the air belongs to high speed
+    // the rush of the air belongs to high speed, and to the silence of a glide
+    this.aim('air', Math.max(0.95 * clamp(speed / 105) ** 2.4, 0.6 * still * clamp(speed / 60) ** 1.5), 0.8 + 0.42 * clamp(speed / 118));
     if (f.engines === 'dozing' && this.clock > 4.9 && t <= 4.9) this.once('fold', this.craft, 0.9, 1.15);
     this.clock = t;
 
@@ -193,7 +195,7 @@ export class Voice {
     const aboard = r.mode !== 'walking' && r.mode !== 'arriving';
     const away = aboard ? 0 : Math.max(r.away - 6, 0);
     const near = 1 / (1 + (away / 22) ** 1.5);
-    this.cover = near * (waking ? clamp(t / CRANK) : turbine);
+    this.cover = near * (waking ? clamp(t / CRANK) : turbine) * (1 - 0.6 * still);
     this.craft.gain.setTargetAtTime(near, c.currentTime, 0.2);
     this.far.frequency.setTargetAtTime(20000 / (1 + away / 40), c.currentTime, 0.2);
     this.side.pan.setTargetAtTime(aboard ? 0 : 0.7 * Math.sin(r.bearing) * clamp(away / 6), c.currentTime, 0.1);
@@ -204,7 +206,8 @@ export class Voice {
     this.wake = null;
   }
 
-  private douse(seconds: number) {
+  /** The jets go out, and with them what is left of their ignition. */
+  douse(seconds: number) {
     if (this.spark) this.fade(this.spark, seconds);
     this.spark = null;
   }

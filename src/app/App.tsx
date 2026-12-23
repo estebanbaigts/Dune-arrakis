@@ -262,8 +262,9 @@ export function App() {
     walker.onStep = (strength) => voice?.step(strength);
     flight.onGear = () => voice?.legs();
     flight.onTouch = () => heard?.land();
-    power.onOrder = (jets) => voice?.shift(jets);
+    power.onLock = (locked) => voice?.lock(locked);
     power.onIgnite = () => voice?.ignite();
+    power.onDouse = () => voice?.douse(0.12);
     voice?.hear(true);
     experience.play();
     setPlay('on');

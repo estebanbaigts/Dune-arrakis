@@ -28,7 +28,7 @@ const GLIDE = { board: 3.4, leave: 2.6 };
 const SOONER = 2.9;
 /** the camera goes round the craft that wakes up, between these two moments of the score */
 const ROUND = [2.6, FULL - 0.4] as const;
-/** share of the lean of the craft that the eye takes when it flies on its jets */
+/** share of the lean of the craft that the eye takes when its wings are locked */
 const LEAN = 0.14;
 /** gaze, radians */
 const LOOK = { low: -1.35, high: 1.35 };
@@ -50,10 +50,13 @@ export interface Report {
   landed: boolean;
   /** the sand here is too steep to land on */
   steep: boolean;
-  /** on its jets, wings locked; asked to change, and not yet able to; how many times it was asked */
-  jets: boolean;
+  /** wings locked; asked to lock them, and not yet able to; how many times the visitor changed by hand */
+  gliding: boolean;
   pending: boolean;
   asks: number;
+  /** its jets burn; how many times the visitor lit them */
+  jets: boolean;
+  fires: number;
   /** seconds of the start-up score */
   score: number;
 }
@@ -86,7 +89,7 @@ export class Journey {
   mode: Mode = 'arriving';
   readonly walker: Walker;
   readonly flight: Flight;
-  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, near: false, away: 0, bearing: 0, landed: true, steep: false, jets: false, pending: false, asks: 0, score: 0 };
+  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, near: false, away: 0, bearing: 0, landed: true, steep: false, gliding: false, pending: false, asks: 0, jets: false, fires: 0, score: 0 };
   /** direction of the gaze: azimuth, 0 the north, a quarter turn the east; height; radians */
   azimuth = 0;
   pitch = 0;
@@ -275,9 +278,11 @@ export class Journey {
     r.height = Math.max(0, flight.height - 2.7);
     r.landed = flight.grounded;
     r.steep = flight.steep < 1.2;
-    r.jets = flight.gliding;
+    r.gliding = flight.gliding;
     r.pending = flight.pending;
     r.asks = flight.asks;
+    r.jets = flight.power.jets;
+    r.fires = flight.fires;
     r.score = flight.clock;
   }
 
@@ -389,7 +394,7 @@ export class Journey {
       lift = Math.max(lift, (this.land.height(x, z) + 1.1 - y) / s);
     }
     this.eye.y += lift;
-    this.lean += ((this.calm ? 0 : LEAN * f.roll * f.power.lit) - this.lean) * ease(dt, 3);
+    this.lean += ((this.calm ? 0 : LEAN * f.roll * (1 - f.power.beaten)) - this.lean) * ease(dt, 3);
     this.turn.setFromEuler(this.e.set(this.pitch, -this.azimuth, -this.lean, 'YXZ'));
     if (lift > 0) {
       // keep the craft in the picture

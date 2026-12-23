@@ -267,25 +267,41 @@ async function visit(phone) {
   const far = Math.hypot(gone.craft[0] - high.craft[0], gone.craft[2] - high.craft[2]);
   say(far > 25 && gone.over > 2, `flies (${far.toFixed(0)} m away, ${gone.speed.toFixed(0)} km/h, ${gone.over.toFixed(0)} m over the sand)`);
 
-  // ---- the two ways of flying: on its wings with the jets out, then on its jets with the wings locked, and back
-  const power = () => page.evaluate(() => { const { flight, report } = window.__ARRAKIS__.journey; return { lit: Math.max(...flight.power.flame), beats: flight.beating, jets: report.jets, speed: report.speed }; });
+  // ---- the two ways of flying: on its wings, then with the wings locked: it falls, one lights the jets and puts them out; and back
+  const power = () => page.evaluate(() => { const { flight, report } = window.__ARRAKIS__.journey; return { lit: Math.max(...flight.power.flame), beats: flight.beating, gliding: report.gliding, jets: report.jets, speed: report.speed, up: flight.up }; });
   const until = (test) => page.waitForFunction(test, null, { timeout: PATIENCE }).then(() => true, () => false);
   const wings = await power();
-  say(wings.lit === 0 && wings.beats > 5 && !wings.jets, `on its wings, no flame (${wings.beats.toFixed(0)} beats a second)`);
-  if (phone) await page.locator('.thumbs').getByLabel('Planer aux réacteurs').tap();   // the tip says the same words
+  say(wings.lit === 0 && wings.beats > 5 && !wings.gliding && !wings.jets, `on its wings, no flame (${wings.beats.toFixed(0)} beats a second)`);
+  const thumb = (label) => page.locator('.thumbs').getByLabel(label).tap();   // a tip may say the same words
+  // high enough for all that follows, however long this machine takes between two pictures
+  await page.evaluate(() => { window.__ARRAKIS__.journey.flight.position.y += 260; });
+  if (phone) await thumb('Bloquer les ailes et planer');
   else await page.keyboard.press('ShiftLeft');
-  await until(() => { const { flight } = window.__ARRAKIS__.journey; return flight.beating === 0 && Math.min(...flight.power.flame) > 0.3; });
+  await until(() => { const { flight } = window.__ARRAKIS__.journey; return flight.gliding && flight.beating === 0 && flight.power.since > 1.5 && flight.up < -4; });
   const glide = await power();
   await shot('glide');
-  say(glide.jets && glide.beats === 0 && glide.lit > 0.3, `glides: wings locked, both jets lit (${glide.beats.toFixed(0)} beats, flame ${glide.lit.toFixed(2)})`);
+  say(glide.gliding && !glide.jets && glide.beats === 0 && glide.lit === 0 && glide.up < -4, `glides and falls: wings locked, not a flame (${glide.beats.toFixed(0)} beats, ${glide.up.toFixed(1)} m/s)`);
+  if (phone) await thumb('Allumer les réacteurs');
+  else await page.keyboard.press('Space');
+  await until(() => Math.min(...window.__ARRAKIS__.journey.flight.power.flame) > 0.3);
+  const lit = await power();
   await until(() => window.__ARRAKIS__.journey.report.speed > 220);
   const fast = await power();
-  say(fast.speed > 220, `faster on its jets (${fast.speed.toFixed(0)} km/h)`);
-  if (phone) await page.locator('.thumbs').getByLabel('Reprendre les ailes').tap();   // the tip says the same words
+  await shot('jets');
+  say(lit.gliding && lit.jets && lit.lit > 0.3 && fast.speed > 220, `both jets light when asked, and push (flame ${lit.lit.toFixed(2)}, ${fast.speed.toFixed(0)} km/h)`);
+  if (phone) await thumb('Éteindre les réacteurs');
+  else await page.keyboard.press('Space');
+  await until(() => Math.max(...window.__ARRAKIS__.journey.flight.power.flame) < 0.02);
+  const out_ = await power();
+  say(out_.gliding && !out_.jets && out_.beats === 0 && out_.lit < 0.02, `asked again, they go out, and it still glides (flame ${out_.lit.toFixed(2)})`);
+  if (phone) await thumb('Reprendre les ailes');
   else await page.keyboard.press('ShiftLeft');
   await until(() => { const { flight } = window.__ARRAKIS__.journey; return flight.beating > 5 && Math.max(...flight.power.flame) < 0.02; });
   const again = await power();
-  say(!again.jets && again.beats > 5 && again.lit < 0.02, `back on its wings, the jets go out (${again.beats.toFixed(0)} beats, flame ${again.lit.toFixed(2)})`);
+  say(!again.gliding && !again.jets && again.beats > 5 && again.lit < 0.02, `back on its wings, the jets cold (${again.beats.toFixed(0)} beats, flame ${again.lit.toFixed(2)})`);
+
+  // back above the flat it left from, at the height one lands from: elsewhere it may look for flatter sand for a long time
+  await page.evaluate(([x, , z]) => window.__ARRAKIS__.journey.flight.position.set(x, window.__ARRAKIS__.desert.land.height(x, z) + 60, z), pass.craft);
 
   // every shader of the visit has been used by now. The chips of Apple read sixteen pictures at most in one stage; this machine reads more, and would say nothing
   const read_ = await page.evaluate(pictures);
@@ -297,13 +313,13 @@ async function visit(phone) {
     await touch('touchStart', [[down.x + down.width / 2, down.y + down.height / 2, 3]]);
   } else await page.keyboard.down('KeyC');
   // it may first glide to flatter sand: thirty seconds of flight, however long this machine takes to draw them
-  // (it comes back from its jets, high and fast: this machine draws one picture for four steps of the flight)
+  // (it comes back from a glide, high and fast: this machine draws one picture for four steps of the flight)
   await page.evaluate(() => {
     const x = window.__ARRAKIS__;
     x.until = x.journey.flight.clock + 30;
     const { step } = x.journey;
     x.journey.step = function (dt, wish, ...rest) {
-      for (let i = 0; i < 4 && (i === 0 || this.mode === 'flying'); i++) step.call(this, dt, i ? { ...wish, turn: 0, tilt: 0, act: false, swap: false } : wish, ...rest);
+      for (let i = 0; i < 4 && (i === 0 || this.mode === 'flying'); i++) step.call(this, dt, i ? { ...wish, turn: 0, tilt: 0, act: false, swap: false, jets: false } : wish, ...rest);
     };
   });
   await page.waitForFunction(() => window.__ARRAKIS__.journey.mode === 'ready' || window.__ARRAKIS__.journey.flight.clock > window.__ARRAKIS__.until, null, { timeout: 120000 });

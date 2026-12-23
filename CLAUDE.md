@@ -30,11 +30,11 @@ Le compte Blender a codé le vol jusqu'ici, puis le propriétaire a demandé d'a
 L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, « The open desert ») :
 
 - **Sur les ailes** : démarrage, décollage, vol, atterrissage. Réacteurs éteints et muets.
-- **Plané** : Maj (ou le bouton à double flèche, ou un plongeon) bloque les ailes, ouvertes sur les côtés ; les réacteurs s'allument alors **tout seuls**. Maj, trop peu de vitesse ou une descente près du sable : retour aux ailes.
+- **Plané** : Maj (ou le bouton à double flèche) bloque les ailes, ouvertes sur les côtés, réacteurs éteints : l'appareil plane et tombe. Espace (ou le bouton flamme) allume les réacteurs, un nouvel appui les éteint. Maj, plus assez de vitesse près du sable ou une descente pour se poser : retour aux ailes.
 
 | Fichier | Rôle |
 |---|---|
-| `src/experience/craft/Power.ts` (nouveau) | passage ailes / réacteurs, seconde par seconde ; flammes |
+| `src/experience/craft/Power.ts` (nouveau) | ailes bloquées ou non (`locked`), réacteurs allumés ou non (`jets`), seconde par seconde ; flammes |
 | `src/experience/play/Flight.ts` | `choose()` décide du mode, `flap()` vole sur les ailes, `glide()` plane, `fly()` applique et pose |
 | `src/experience/play/Controls.ts`, `Journey.ts` | touches et boutons (`Wish`), caméra, `Report` lu par l'interface et le son |
 | `src/audio/Voice.ts` | sons ; nouveaux : `lock`, `free`, `ignite` |
@@ -47,13 +47,8 @@ Tests passés sur cette version : jeu (ordinateur, téléphone, mouvement rédui
 
 Le vol n'est **pas validé**. Dans cet ordre :
 
-1. **La qualité de l'image a nettement baissé** selon lui (« médiocre »), alors qu'elle était très bien avant. **Cause pas trouvée.**
-   - Référence qu'il aimait : le commit `dcbe5c2`.
-   - Mesuré sans carte graphique, 640 × 360, définition fixe : images presque identiques avant et après (netteté 1 à 2 % plus basse), même nombre de triangles à pied. Le dessin coûte 3 à 6 % de plus, mais l'ancienne version passait toujours en premier : écart à confirmer.
-   - Piste, pas prouvée : `core/Pace.ts` baisse la définition quand la machine ne suit pas ; un petit surcoût pourrait suffire. Lire l'échelle et les images par seconde sur sa machine avec `?stats`, avant et après, et lui demander sur quel appareil et à quel moment il le voit.
-   - Suspects : `firelight()` dans `hullFragment` et `exhaust()` dans `Post.ts` ; dans `Temporal.ts`, `uStirs` suit maintenant `craft.moved` et non plus `craft.stirred`.
-2. **Plané sans moteur, réacteurs à la demande.** Maj bloque les ailes, réacteurs éteints : le vaisseau plane et tombe. Espace allume les réacteurs, un nouvel appui les éteint. Maj change de mode. Aujourd'hui `Power.jets` veut dire à la fois « ailes bloquées » et « réacteurs allumés » : il faut séparer les deux, dans `Flight`, `Journey.report`, `Voice`, `Cockpit` et le test. En plané, Espace sert déjà à monter (`PATH.keys`) : ce rôle doit disparaître. Prévoir le bouton du téléphone.
-3. **Atterrir vite, n'importe où.** Il appuie sur C et se pose là où il est, sans message ni recherche d'un endroit plat. Ce qui freine aujourd'hui, dans `Flight.ts` : `SPEED.down` (11 m/s), la descente ralentie près du sol dans `flap()`, `seek()` qui l'emmène vers du plat, l'attente à 7 m tant qu'il n'y est pas (`aside`), et le refus au-delà de 19° (`FLAT`, message `steep`). `stance.ts` sait déjà coucher l'appareil sur une pente. Garder un contact doux (0,9 m/s aujourd'hui) : la coque ne doit jamais trembler.
+1. **Plané sans moteur, réacteurs à la demande** : fait et testé, à valider par lui. Un plongeon ne bloque plus les ailes tout seul : seul Maj change de mode.
+2. **Atterrir vite, n'importe où.** Il appuie sur C et se pose là où il est, sans message ni recherche d'un endroit plat. Ce qui freine aujourd'hui, dans `Flight.ts` : `SPEED.down` (11 m/s), la descente ralentie près du sol dans `flap()`, `seek()` qui l'emmène vers du plat, l'attente à 7 m tant qu'il n'y est pas (`aside`), et le refus au-delà de 19° (`FLAT`, message `steep`). `stance.ts` sait déjà coucher l'appareil sur une pente. Garder un contact doux (0,9 m/s aujourd'hui) : la coque ne doit jamais trembler. Mesuré avant ce travail : C tenu depuis 60 m à 80 endroits, 7,5 s en médiane, 28,5 s au pire, et 6 endroits où il ne se pose pas en 30 s. `test:play` se pose sur le plat du départ à cause de cela : le faire se poser là où il est une fois ce point réglé.
 
 ### Ensuite, une chose à la fois
 

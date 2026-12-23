@@ -15,24 +15,38 @@ const SPEED = { ahead: 46, back: 13, side: 15, up: 13, down: 11 };
 const TURN = { slow: 1.25, fast: 0.86 };
 /**
  * On its jets, metres and seconds: how hard they push at most; the share of it that is there without asking; what the
- * air holds back at one metre per second, how many times more with everything out to brake, and what that adds. Level,
- * 82 m/s without asking, 118 at most. A dive gives more than it should, a climb takes more: one must feel them.
+ * air holds back at one metre per second. Level, 82 m/s without asking, 118 at most.
  */
-const JETS = { push: 29.2, cruise: 0.483, air: 0.0021, brake: 1.6, hold: 7, fall: 1.35 * G };
+const JETS = { push: 29.2, cruise: 0.483, air: 0.0021 };
+/**
+ * Wings locked, jets or not: how many times more the air holds back with everything out to brake, and what that adds;
+ * between which speeds the brakes come out: it does not stop in the air. A dive gives more than it should, a climb
+ * takes more: one must feel them.
+ */
+const GLIDE = { brake: 1.6, hold: 7, from: 26, to: 42, fall: 1.35 * G };
+/**
+ * Without its jets: what the air holds back at one metre per second; how steep it falls when it has no speed left,
+ * radians, and the speeds between which the wings carry it less and less. Left alone, it settles at 42 m/s and loses
+ * eight metres each second.
+ */
+const FREE = { air: 0.0014, least: -0.9, from: 26, to: 62 };
 /**
  * Wings locked: how far the craft leans, radians, and how fast it goes from one side to the other, radians per second;
  * how sharply it turns: radians per second, and metres per second squared.
  */
 const BANK = { lean: 1.08, over: 2.1, turn: 0.9, load: 55 };
-/** how firmly the hull takes the attitude it is asked, on its wings and on its jets, per second */
-const FIRM = { wings: 3.8, jets: 6.5 };
-/** the path it can take on its jets, radians: how steep down, up; what the keys add to the gaze */
-const PATH = { down: -1.05, up: 0.8, keys: 0.42 };
-/** the wings stop by themselves when one dives steeper than this, radians, faster than this and higher than this over the sand */
-const DIVE = { slope: 0.33, speed: 28, over: 32, time: 0.3 };
-/** speed at which the locked wings carry the craft; below the second one they beat again; height they need to stop */
-const CARRIED = { from: 24, until: 26, over: 9 };
-/** metres per second, each second: how hard the wings hold back a craft that comes from its jets */
+/** how firmly the hull takes the attitude it is asked, on its wings and with locked ones, per second */
+const FIRM = { wings: 3.8, locked: 6.5 };
+/** the path it can take with locked wings, radians: how steep down, up; what the key that goes down adds to the gaze */
+const PATH = { down: -1.05, up: 0.8, key: 0.42 };
+/**
+ * When the wings may lock: speed and height for jets that will be lit at once; without them, height at full speed, and
+ * what it takes more for each (m/s)² that is missing: it must find its speed by falling.
+ */
+const CARRIED = { from: 24, over: 9, high: 18, more: 0.022, full: 40 };
+/** they beat again by themselves near the sand, below this height and this speed; anywhere, below the last one */
+const SPENT = { over: 26, speed: 27, still: 12 };
+/** metres per second, each second: how hard the wings hold back a craft that comes from a glide */
 const CATCH = 17;
 /** height of the heart of the craft over the sand: on its legs; the lowest it flies with folded legs */
 const STANDING = 2.7;
@@ -91,8 +105,9 @@ interface Gaze {
 /**
  * How the ornithopter wakes, leaves the ground, flies and lands. It has two
  * ways to fly. On its wings: they beat, the jets are cold; so it leaves, hovers
- * and lands. On its jets: the wings are locked, spread and still, they only
- * steer. The hull never shakes: every force comes in and fades away smoothly.
+ * and lands. Gliding: the wings are locked, spread and still, they only steer;
+ * it falls, unless one lights the jets. The hull never shakes: every force
+ * comes in and fades away smoothly.
  * Angles in radians; heading 0 is the north, a quarter turn the east.
  */
 export class Flight {
@@ -121,8 +136,9 @@ export class Flight {
   roll = 0;
   /** how far the keys turned it since the last picture, radians: the gaze goes along */
   led = 0;
-  /** how many times the visitor asked for the jets, or for the wings, by hand */
+  /** how many times the visitor locked the wings, or let them go, by hand; how many times they lit the jets */
   asks = 0;
+  fires = 0;
   onTouch: (() => void) | null = null;
   /** the legs start to fold, or to unfold */
   onGear: ((folded: boolean) => void) | null = null;
@@ -130,20 +146,19 @@ export class Flight {
   private readonly feet: THREE.Vector3[];
   private spin = 0;
   private nose = 0;
-  /** radians per second: how fast it leans and tips now; the lean it is asked for, once its jets carry it */
+  /** radians per second: how fast it leans and tips now; the lean it is asked for, once its wings are locked */
   private leaning = 0;
   private tipping = 0;
   private bank = 0;
   /** weights of the craft the wings carry, and which way they are asked to lean it, -1..1 */
   private load = 1;
   private lift = 0;
-  /** jets, or wings, asked for and not there yet */
-  private wanted: 'jets' | 'wings' | null = null;
-  /** seconds spent in a dive; seconds spent asking for the ground */
-  private diving = 0;
+  /** wings to lock, or to let go: asked for and not there yet */
+  private wanted: 'glide' | 'wings' | null = null;
+  /** the jets were asked for before the wings could lock: they light as soon as they can */
+  private eager = false;
+  /** seconds spent asking for the ground */
   private sinking = 0;
-  /** the wings were just asked for: no dive stops them until it is over */
-  private wary = false;
   private legs: [number, number, number] = [0, 0, 0];
   /** legs asked for: 0 unfolded, 1 folded, and since when */
   private gear = 0;
@@ -187,9 +202,9 @@ export class Flight {
     return this.craft.power;
   }
 
-  /** On its jets, wings locked. */
+  /** Wings locked, jets or not. */
   get gliding() {
-    return this.power.jets;
+    return this.power.locked;
   }
 
   /** Asked to change, and waiting to be fast enough, or high enough. */
@@ -208,11 +223,11 @@ export class Flight {
     this.engines = 'asleep';
     this.power.reset();
     this.clock = this.ahead = this.side = this.up = this.spin = this.roll = this.nose = this.led = 0;
-    this.thrust = this.climb = this.cruise = this.beats = this.wash = this.lift = this.diving = this.sinking = 0;
+    this.thrust = this.climb = this.cruise = this.beats = this.wash = this.lift = this.sinking = 0;
     this.leaning = this.tipping = this.bank = 0;
     this.stretch = this.load = 1;
     this.wanted = null;
-    this.wary = false;
+    this.eager = false;
     this.legs = [0, 0, 0];
     this.from = [0, 0, 0];
     this.gear = 0;
@@ -316,35 +331,49 @@ export class Flight {
     return found;
   }
 
-  /** On its wings or on its jets: what the visitor asks for, and what the flight itself commands. */
-  private choose(dt: number, w: Wish | null, gaze: Gaze, over: number) {
+  /** Beating wings or locked ones, jets or none: what the visitor asks for, and what the flight itself commands. */
+  private choose(dt: number, w: Wish | null, over: number) {
     const { power } = this;
     const rise = w?.rise ?? 0;
+    const pace = Math.hypot(this.ahead, this.up);
     if (w?.swap) {
       this.asks++;
-      this.wanted = power.jets === (this.wanted === null) ? 'wings' : 'jets';
+      this.eager = false;
+      this.wanted = power.locked === (this.wanted === null) ? 'wings' : 'glide';
     }
-    if (!power.jets) {
-      if (gaze.pitch > -0.6 * DIVE.slope) this.wary = false;
-      const dive = gaze.pitch < -DIVE.slope && (w?.ahead ?? 0) > 0.3 && this.ahead > DIVE.speed && over > DIVE.over && rise >= 0 && !this.wary;
-      this.diving = dive ? this.diving + dt : 0;
-      if (this.diving > DIVE.time) this.wanted = 'jets';
+    if (!power.locked) {
       if (this.wanted === 'wings' || (rise < 0 && over < 24)) this.wanted = null;
-      if (this.wanted && power.settled && this.ahead > CARRIED.from && over > CARRIED.over) this.swap(true);
+      if (this.wanted && w?.jets) this.eager = true;
+      if (!this.wanted || !power.settled) return;
+      const carried = this.ahead > CARRIED.from && over > CARRIED.over;
+      if (this.eager ? carried : over > this.high(pace)) this.swap(true);
     } else {
-      // asking for the ground when it is near, or no speed left: the wings take over
+      if (w?.jets) {
+        power.fire(!power.jets);
+        if (power.jets) this.fires++;
+      }
+      // asking for the ground when it is near, or no speed left to stay above it: the wings take over
       this.sinking = rise < 0 && over < 34 ? this.sinking + dt : 0;
-      const slow = power.since > 2.6 && Math.hypot(this.ahead, this.up) < CARRIED.until;
-      if (!power.settled || !(slow || this.sinking > 0.25 || this.wanted === 'wings')) return;
-      this.wary = this.wanted === 'wings';
-      this.swap(false);
+      const lighting = power.jets && power.burning < 2.6;
+      const spent = power.since > 1.6 && !lighting && (pace < SPENT.still || (pace < SPENT.speed && over < SPENT.over));
+      if (power.settled && (spent || this.sinking > 0.25 || this.wanted === 'wings')) this.swap(false);
     }
   }
 
-  private swap(jets: boolean) {
+  /** Height over the sand from which it can glide without its jets, when it goes that fast. */
+  private high(pace: number) {
+    return CARRIED.high + CARRIED.more * Math.max(CARRIED.full ** 2 - pace ** 2, 0);
+  }
+
+  private swap(glide: boolean) {
     this.wanted = null;
-    this.diving = this.sinking = 0;
-    this.power.order(jets);
+    this.sinking = 0;
+    this.power.lock(glide);
+    if (glide && this.eager) {
+      this.power.fire(true);
+      this.fires++;
+    }
+    this.eager = false;
   }
 
   /** How far the gaze is from the heading. Far behind, it is as close by one side as by the other: it does not change its mind. */
@@ -363,8 +392,8 @@ export class Flight {
   private flap(dt: number, w: Wish | null, gaze: Gaze, over: number): Course {
     const rise = w?.rise ?? 0;
     const sideways = w?.side ?? 0;
-    // the jets are asked for: a run on its wings, up and away, until they can be locked
-    const run = this.wanted === 'jets';
+    // the wings are to be locked: a run, up and away, until they can be
+    const run = this.wanted === 'glide';
     const ahead = run ? 1 : (w?.ahead ?? 0);
     const landing = over < 24 && rise < 0 && this.ahead < 24;
     const { beaten } = this.power;
@@ -382,7 +411,7 @@ export class Flight {
     this.spin += (spin - this.spin) * ease(dt, 3.2);
     this.veer(dt, Math.abs(keys));
 
-    // ---- how fast; when it comes from its jets, the wings hold it back as they find their beat
+    // ---- how fast; when it comes from a glide, the wings hold it back as they find their beat
     const near = step(over, STANDING, 9);                    // close to the sand, slowly
     const to = ahead > 0 ? ahead * SPEED.ahead * (0.25 + 0.75 * near) : ahead * SPEED.back * near;
     const slower = (to - this.ahead) * ease(dt, to > this.ahead ? 0.62 : ahead < 0 ? 1.15 : 0.55);
@@ -413,7 +442,7 @@ export class Flight {
     let up = lead + (rise > 0 ? rise * SPEED.up * leaving : rise * Math.min(SPEED.down, 0.6 + 0.62 * Math.max(over - STANDING, 0)));
     up *= up > 0 ? 1 - step(this.position.y, LIMIT.up, LIMIT.top) : 1;
     if (aside > 2.5) up = Math.max(up, 1.2 * (7 - over));
-    if (run) up = Math.max(up, 1.6 * (CARRIED.over + 5 - over));
+    if (run) up = Math.max(up, Math.min(1.6 * ((this.eager ? CARRIED.over : this.high(this.ahead)) + 5 - over), SPEED.up));
 
     // ---- attitude: it leans into its turns and into its speed
     const { modes } = this.craft.rig.file;
@@ -430,7 +459,7 @@ export class Flight {
     };
   }
 
-  /** The wings are locked: they bank the craft, the bank turns it, the jets push it. It does not stop. */
+  /** The wings are locked: they bank the craft, the bank turns it. It falls, or its jets push it. It does not stop. */
   private glide(dt: number, w: Wish | null, gaze: Gaze): Course {
     const ahead = w?.ahead ?? 0;
     const sideways = w?.side ?? 0;
@@ -451,24 +480,27 @@ export class Flight {
     this.spin = (this.roll / BANK.lean) * most;
     this.veer(dt, Math.max(hand, back));
 
-    // ---- how steep: the gaze leads, the keys help
-    let path = clamp(gaze.pitch + PATH.keys * (w?.rise ?? 0), PATH.down, PATH.up);
+    // ---- how steep: the gaze leads; without jets, the nose goes down as the speed goes, and the speed comes back
+    const { lit } = this.power;
+    let path = clamp(gaze.pitch + PATH.key * Math.min(w?.rise ?? 0, 0), PATH.down, PATH.up);
     if (path > 0) path *= 1 - step(p.y, LIMIT.up, LIMIT.top);
+    const carried = FREE.least + (PATH.up - FREE.least) * step(pace, FREE.from, FREE.to);
+    path = Math.min(path, carried + (PATH.up - carried) * lit);
     const bend = clamp(2.4 * (path - slope), -most, most);
     const to = slope + bend * dt;
 
     // ---- how fast: the jets push, the air holds back, a dive gives, a climb takes
-    const { lit } = this.power;
-    const brake = Math.max(-ahead, 0);
+    const brake = Math.max(-ahead, 0) * step(pace, GLIDE.from, GLIDE.to);
     const asked = lit * (JETS.cruise * (1 - brake) + (1 - JETS.cruise) * Math.max(ahead, 0));
     this.thrust += (asked - this.thrust) * ease(dt, 3.4);
-    const held = JETS.air * pace * pace * (1 + JETS.brake * brake) + JETS.hold * brake;
-    const v = Math.max(pace + (JETS.push * this.thrust - held - JETS.fall * Math.sin(slope)) * dt, 0);
+    const air = FREE.air + (JETS.air - FREE.air) * lit;
+    const held = air * pace * pace * (1 + GLIDE.brake * brake) + GLIDE.hold * brake;
+    const v = Math.max(pace + (JETS.push * this.thrust - held - GLIDE.fall * Math.sin(slope)) * dt, 0);
     this.ahead = v * Math.cos(to);
     this.side += (0 - this.side) * ease(dt, 2.2);
     this.cruise += (1 - this.cruise) * ease(dt, 1.5);
     this.climb += (0 - this.climb) * ease(dt, 1.5);
-    return { up: v * Math.sin(to), quickly: 14, nose: slope + 0.02, roll: this.bank, low: LOW + 0.05 * pace, pace: v };
+    return { up: v * Math.sin(to), quickly: 14, nose: slope + 0.02 + 0.08 * (1 - lit) * (1 - step(pace, 34, 62)), roll: this.bank, low: LOW + 0.05 * pace, pace: v };
   }
 
   private fly(dt: number, w: Wish | null, gaze: Gaze) {
@@ -476,7 +508,7 @@ export class Flight {
     this.airborne += dt;
     const rise = w?.rise ?? 0;
     const over = p.y - this.land.height(p.x, p.z);
-    this.choose(dt, w, gaze, over);
+    this.choose(dt, w, over);
     const { gliding } = this;
     const course = gliding ? this.glide(dt, w, gaze) : this.flap(dt, w, gaze, over);
     let { up, quickly } = course;
@@ -550,7 +582,7 @@ export class Flight {
     }
 
     // ---- its attitude follows
-    const firm = gliding ? FIRM.jets : FIRM.wings;
+    const firm = gliding ? FIRM.locked : FIRM.wings;
     [this.nose, this.tipping] = follow(this.nose, this.tipping, clamp(course.nose, gliding ? -1.1 : -0.7, gliding ? 0.95 : 0.7), firm, dt);
     [this.roll, this.leaning] = follow(this.roll, this.leaning, course.roll, firm, dt);
     if (!gliding) this.bank = this.roll;

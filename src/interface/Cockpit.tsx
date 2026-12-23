@@ -24,11 +24,13 @@ interface Line {
   key?: string;
   text: string;
   /** what a tap on it does */
-  tap?: 'act' | 'swap';
+  tap?: 'act' | 'swap' | 'jets';
 }
 
-/** Once the visitor has gone from the wings to the jets and back by hand, nobody tells them any more. */
+/** Once the visitor has locked the wings and let them go by hand, or lit the jets as many times, nobody tells them any more. */
 const LEARNT = 2;
+/** below this height, metres, a craft that falls is told again what holds it up */
+const LOW = 45;
 
 /** What the visitor can do now. */
 function lines(r: Report, touch: boolean, words: Words): Line[] {
@@ -45,8 +47,11 @@ function lines(r: Report, touch: boolean, words: Words): Line[] {
   if (r.mode === 'flying') {
     if (r.steep) return [{ text: words.steep }];
     if (r.pending) return [{ text: words.gathering }];
-    if (!r.jets && r.height < 22 && r.speed < 62) return [{ key: 'C', text: touch ? words.holdDown : words.land }];
-    if (r.asks < LEARNT) return [{ key: words.shift, text: r.jets ? words.flap : words.glide, tap: 'swap' }];
+    if (!r.gliding && r.height < 22 && r.speed < 62) return [{ key: 'C', text: touch ? words.holdDown : words.land }];
+    const say: Line[] = [];
+    if (r.gliding && (r.fires < LEARNT || (!r.jets && r.height < LOW))) say.push({ key: words.space, text: r.jets ? words.douse : words.ignite, tap: 'jets' });
+    if (r.asks < LEARNT) say.push({ key: words.shift, text: r.gliding ? words.flap : words.glide, tap: 'swap' });
+    return say;
   }
   return [];
 }
@@ -60,6 +65,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const words = useWords();
   const [said, setSaid] = useState<Line[]>([]);
   const [mode, setMode] = useState<Report['mode']>('arriving');
+  const [gliding, setGliding] = useState(false);
   const [jets, setJets] = useState(false);
   /** the sentence that tells the controls: until they have been used for a while */
   const [taught, setTaught] = useState({ walk: false, fly: false });
@@ -89,6 +95,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
       if (m.wait > 0) return;
       m.wait = 0.09;
       setMode(r.mode);
+      setGliding(r.gliding);
       setJets(r.jets);
       setTaught((t) => {
         const walk = m.used.walk > 14;
@@ -178,9 +185,9 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
             <i ref={knob} />
           </div>
           <div className="thumbs">
-            {!walking && button('up', words.up, <Arrow turn={0} />)}
+            {!walking && (gliding ? button('up', jets ? words.douse : words.ignite, <Flame />, jets) : button('up', words.up, <Arrow turn={0} />))}
             {!walking && button('down', words.down, <Arrow turn={180} />)}
-            {button('fast', walking ? words.run : jets ? words.flap : words.glide, <Arrow turn={90} twice />, !walking && jets)}
+            {button('fast', walking ? words.run : gliding ? words.flap : words.glide, <Arrow turn={90} twice />, !walking && gliding)}
           </div>
         </>
       )}
@@ -215,6 +222,14 @@ function Arrow({ turn, twice = false }: { turn: number; twice?: boolean }) {
   return (
     <svg viewBox="-12 -12 24 24" aria-hidden="true" style={{ transform: `rotate(${turn}deg)` }}>
       {twice ? <path d="M-6 1L0 -5L6 1M-6 8L0 2L6 8" /> : <path d="M-7 4L0 -4L7 4" />}
+    </svg>
+  );
+}
+
+function Flame() {
+  return (
+    <svg viewBox="-12 -12 24 24" aria-hidden="true">
+      <path d="M0 -9C1 -4 6 -2 6 3A6 6 0 0 1 -6 3C-6 0 -4 -1 -3 -4C-1 -3 0 -5 0 -9Z" />
     </svg>
   );
 }

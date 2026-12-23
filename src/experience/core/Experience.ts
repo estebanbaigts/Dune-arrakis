@@ -62,7 +62,7 @@ export interface Stage {
 
 /** Pixels of desert drawn per picture before the machine has proved it can do more. */
 const BUDGET = { desktop: 2.6e6, phone: 1.1e6 };
-const NOTHING: Wish = { side: 0, ahead: 0, rise: 0, fast: false, swap: false, turn: 0, tilt: 0, zoom: 0, act: false };
+const NOTHING: Wish = { side: 0, ahead: 0, rise: 0, fast: false, swap: false, jets: false, turn: 0, tilt: 0, zoom: 0, act: false };
 /** Definition of the finished picture, whatever the screen. */
 const FINEST = { desktop: 6.4e6, phone: 2.9e6 };
 /** Points along a side of the relief on which the stones, the camera and the long shadows rely. */
@@ -468,7 +468,7 @@ export class Experience {
     for (let t = 0; t < seconds - 1e-6; t += dt) {
       this.clock += dt;
       this.go(dt, { ...NOTHING, ...wish });
-      wish = { ...wish, act: false, swap: false, zoom: 0 };
+      wish = { ...wish, act: false, swap: false, jets: false, zoom: 0 };
     }
     this.state.dawn = this.state.free = 1;
     if (passes) this.draw(this.clock, passes);
