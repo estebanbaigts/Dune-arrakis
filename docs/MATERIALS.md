@@ -1,6 +1,6 @@
 # Materials — DUNE · ARRAKIS
 
-Everything here is procedural or simulated by the scripts of this repository. No photograph and no downloaded texture is used, so no licence is attached to any surface. Colours are linear albedos.
+Everything here is procedural or simulated by the scripts of this repository. No photograph and no downloaded texture is used, so no licence is attached to any surface. (The relief of the dunes is another matter: it was measured on real deserts, see `BLENDER_PIPELINE.md`, section 2.) Colours are linear albedos.
 
 ## Sand (`MAT_ErgSand`, `lib/sand_shader.py`)
 

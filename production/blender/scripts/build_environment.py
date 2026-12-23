@@ -8,7 +8,7 @@ Scene content
   Erg_Far       32.8 km field (same world-space definition), sunk under the hero
   Erg_Horizon   120 km ring of low dune silhouettes beyond the far field
   Sun / sky     physical sky (multiple scattering) + sun lamp, driven by presets
-  Cameras       lookdev shots (Arrival, Aerial, Crest, Star dune, Ground, Map)
+  Cameras       lookdev shots (Arrival, Aerial, Crest, Great dune, wind, Arena, Map)
   Compositor    aerial perspective from the mist pass, mild glare, grading
 Materials come from lib/sand_shader.py (clay is used for the geometry pass).
 """
@@ -302,42 +302,54 @@ def build_cameras(hs: HeightSampler):
         look_at(obj, target)
         return obj
 
+    def brink(x, y, reach=60.0):
+        """East of or west of x, the edge from which the sand falls."""
+        xs = np.arange(x - reach, x + reach, 1.0)
+        return float(xs[int(np.argmax([2 * hs(v, y) - hs(v - 14.0, y) - hs(v + 14.0, y) for v in xs]))])
+
     ax, ay = L.ARRIVAL_CAMERA
-    sx, sy = L.STAR_DUNE["center"]
     shots = {}
     # 01 Arrival: eye level on the sand, looking up at the nearest crest
     tx, ty = ax + 180.0, ay + 420.0
     shots["CAM_Arrival"] = cam("CAM_Arrival", (ax, ay, hs(ax, ay) + 1.4), (tx, ty, hs(tx, ty) + 6.0), 28)
-    # 02 Endless dunes: low aerial travelling over the erg towards the star dune
+    # 02 Endless dunes: low aerial travelling over the erg, along the arena
     px, py = -3300.0, -3500.0
-    shots["CAM_Aerial"] = cam("CAM_Aerial", (px, py, hs(px, py) + 260.0), (sx, sy, 60.0), 40)
+    shots["CAM_Aerial"] = cam("CAM_Aerial", (px, py, hs(px, py) + 260.0), (1450.0, 1850.0, 60.0), 40)
     # crest: standing high on a dune ridge, long lens across the ranks
     cx_, cy_ = -900.0, -1200.0
     shots["CAM_Crest"] = cam("CAM_Crest", (cx_, cy_, hs(cx_, cy_) + 25.0), (cx_ + 900, cy_ + 2600, hs(cx_ + 900, cy_ + 2600)), 70)
-    # star dune from the barchan plain
-    bx, by = 3300.0, -1400.0
-    shots["CAM_StarDune"] = cam("CAM_StarDune", (bx, by, hs(bx, by) + 30.0), (sx, sy, 120.0), 50)
-    # ground: crouching on a sunlit stoss slope, the ripples running away and
-    # the sand streaming across them (the first spot sat in a dune's shadow)
-    gx, gy = -3112.0, 30.0
-    shots["CAM_Ground"] = cam("CAM_Ground", (gx, gy, hs(gx, gy) + 0.62), (gx + 9.0, gy + 20.0, hs(gx + 9.0, gy + 20.0) + 0.1), 30)
-    # spindrift: a transverse brink (N-S crest at x=-3095, 116 m, 30 deg slip face
-    # to the east). Wind blows east, over the brink, into the morning sun.
-    bx_, by_ = -3095.0, 175.0
-    # backlit: on the stoss slope, looking up at the brink and the sun beyond
-    vx, vy = bx_ - 75.0, by_ - 22.0
-    shots["CAM_Spindrift"] = cam("CAM_Spindrift", (vx, vy, hs(vx, vy) + 1.7),
-                                 (bx_ + 120.0, by_ + 12.0, hs(bx_, by_) + 8.0), 35)
+    # the greatest dune of the erg, from the foot of its slip face
+    gy = -271.0
+    gx = brink(2445.0, gy)
+    bx, by = gx + 640.0, gy - 760.0
+    shots["CAM_GreatDune"] = cam("CAM_GreatDune", (bx, by, hs(bx, by) + 40.0), (gx - 60.0, gy, hs(gx - 60.0, gy) - 20.0), 40)
+    # spindrift: a dune across the wind, 45 m of slip face to the east. The wind
+    # blows east, over the brink, into the morning sun.
+    by_ = 965.0
+    bx_ = brink(1033.0, by_)
+    # ground: crouching on its long back, the ripples running away and the sand streaming across them
+    px, py = bx_ - 60.0, by_ - 84.0
+    shots["CAM_Ground"] = cam("CAM_Ground", (px, py, hs(px, py) + 0.62), (px + 9.0, py + 20.0, hs(px + 9.0, py + 20.0) + 0.1), 30)
+    # backlit: on the wind side, looking up at the brink and the sun beyond
+    vx, vy = bx_ - 62.0, by_ - 40.0
+    shots["CAM_Spindrift"] = cam("CAM_Spindrift", (vx, vy, hs(vx, vy) + 1.7), (bx_ + 10.0, by_ + 20.0, hs(bx_ + 10.0, by_ + 20.0) + 6.0), 32)
     # along the brink: standing just behind the crest line, the curtain of sand
     # streams to the right along the whole ridge
-    wx, wy = bx_ - 14.0, by_ - 170.0
+    wy = by_ - 90.0
+    wx = brink(bx_, wy) - 14.0
+    ex_ = brink(bx_, by_ + 110.0)
     shots["CAM_BrinkAlong"] = cam("CAM_BrinkAlong", (wx, wy, hs(wx, wy) + 1.8),
-                                  (bx_ + 25.0, by_ + 260.0, hs(bx_, by_ + 260.0) - 2.0), 32)
-    # smoking crest: 360 m upwind of a 17 m slip face, the brink on the skyline,
-    # the morning sun just out of frame on the right: the veils glow against it
-    kx, ky, kz = 1649.0, 1041.0, hs(1649.0, 1041.0)
-    ox, oy = kx - 360.0, ky - 54.0
-    shots["CAM_Smoke"] = cam("CAM_Smoke", (ox, oy, hs(ox, oy) + 5.0), (kx + 22.0, ky, kz + 5.0), 70)
+                                  (ex_ + 12.0, by_ + 110.0, hs(ex_, by_ + 110.0) - 2.0), 32)
+    # smoking crest: 420 m upwind of the greatest dune, its brink on the skyline, the
+    # morning sun just out of frame on the right: the veils glow against it
+    ox, oy = gx - 420.0, gy - 60.0
+    shots["CAM_Smoke"] = cam("CAM_Smoke", (ox, oy, hs(ox, oy) + 6.0), (gx + 20.0, gy, hs(gx + 20.0, gy) + 14.0), 70)
+    # the worm's arena: from above its rim, across the plain; then standing among the spice, the rim all around
+    qx, qy = L.ARENA["center"]
+    ex, ey = qx - 820.0, qy - 1900.0
+    shots["CAM_Arena"] = cam("CAM_Arena", (ex, ey, hs(ex, ey) + 420.0), (qx + 120.0, qy + 60.0, 0.0), 26)
+    fx, fy = qx - 260.0, qy - 330.0
+    shots["CAM_ArenaFloor"] = cam("CAM_ArenaFloor", (fx, fy, hs(fx, fy) + 1.7), (fx - 420.0, fy + 900.0, hs(fx, fy) + 62.0), 26)
     # map: straight down over the whole erg
     data = bpy.data.cameras.get("CAM_Map") or bpy.data.cameras.new("CAM_Map")
     data.type = "ORTHO"

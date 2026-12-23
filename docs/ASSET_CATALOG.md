@@ -2,7 +2,7 @@
 
 One sheet per asset. Sizes are measured on the files, not estimated. "Validated" means that the project's owner has seen the renders and said yes.
 
-Every asset is original: modelled or simulated by the scripts of this repository. No photograph, no downloaded model and no element taken from the films is used.
+Every model is original: built or simulated by the scripts of this repository. No photograph, no downloaded model and no element taken from the films is used. One exception, the relief of the dunes: it was measured on two real deserts, and carries a credit (see The erg).
 
 ## Spice
 
@@ -51,15 +51,17 @@ Every asset is original: modelled or simulated by the scripts of this repository
 
 | | |
 |---|---|
-| Source | `production/blender/scenes/arrakis_environment.blend`, built by `generate_dunes.py` and `build_environment.py` |
+| Source | `production/blender/scenes/arrakis_environment.blend`, built by `fetch_real_dunes.py`, `generate_dunes.py` and `build_environment.py` |
 | Size | 8.2 km around the visitor at 2 m per point, 32.8 km beyond, 120 km of horizon |
 | Triangles on the site | the relief is drawn finer and finer towards the eye, a few hundred thousand at a time; 150 968 for the horizon |
 | Materials | `MAT_ErgSand` |
 | Textures | heights (4096², 16 bit), masks, relief, ripples, avalanches of the slip faces |
-| Files on the site | `ground_*.bin`: the whole relief in one piece, 7.1 MB for a computer, 2.5 MB for a phone; `erg_horizon.glb`: the mountains far away, 0.4 MB |
+| Files on the site | `ground_*.bin`: the whole relief in one piece, 9.4 MB for a computer, 3.4 MB for a phone; `erg_horizon.glb`: the mountains far away, 0.4 MB |
+| Dunes | real ones: Great Sand Dunes (Colorado) around the visitor, Liwa (Empty Quarter) out to the horizon (`lib/real_dunes.py`); the first relief is kept around the title's stones and the ornithopter |
+| The worm's arena | centre (-1400, 2150) in Blender: a flat plain 2.1 km across, closed in by eleven dunes, spice on the ground (blue channel of the masks) |
 | Animation | none; the wind is separate (`lib/wind_fx.py`) |
-| Licence | original work of this project |
-| State | renders seen by the owner, on the site |
+| Licence | near dunes: U.S. Geological Survey, 3D Elevation Program, public domain. Far dunes: Copernicus WorldDEM-30, free to use and adapt, credit compulsory (full text in `BLENDER_PIPELINE.md`, section 2). Arena, spice, sand: original work of this project |
+| State | arena and spice approved by the owner on 23 December 2026; dunes redone from real deserts and approved the same day |
 
 ## The title's stones
 

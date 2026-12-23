@@ -9,7 +9,7 @@ All scripts run with the `bpy` module (Blender 5.3.1 as a Python package) or wit
 | | |
 |---|---|
 | Blender | 5.3.1, `bpy` module in a Python 3.13 venv |
-| Python packages | numpy, scipy, numba, pillow, imageio, shapely, embreex (see `production/blender/requirements.txt`) |
+| Python packages | numpy, scipy, numba, pillow, imageio, shapely, embreex, rasterio (see `production/blender/requirements.txt`) |
 | Render device | **CPU only**: 4 cores, Cycles on CPU, OpenImageDenoise on CPU. No GPU was available. |
 | Compositor | CPU (GPU compositing needs EGL, which is absent here) |
 
@@ -21,6 +21,7 @@ Every time quoted in this repository was measured on that CPU. None of them is a
 simulate_dune_fields.py   ->  cache/sim_{transverse,linear,barchan}.npy   (Werner slab model)
 simulate_ripples.py       ->  textures/terrain/ripples_height.png   (4.3 m of wind ripples, tiling)
 simulate_flows.py         ->  textures/terrain/flows_height.png     (8 x 14 m of sand that ran down a slope, tiling)
+fetch_real_dunes.py       ->  cache/real_{sand_dunes,liwa}.npz      (two real dune fields, measured)
 generate_dunes.py         ->  cache/erg_hero_height.npy (8.192 km, 2 m/px)
                               cache/erg_far_height.npy  (32.8 km)
                               textures/terrain/* (16-bit heights, masks, relief)
@@ -43,11 +44,27 @@ export_ornithopter.py     ->  craft.json, craft.bin: what shows of the craft fro
 
 ### 1. Dune families (`simulate_dune_fields.py`, `lib/werner.py`)
 
-Sand slabs hop downwind and settle in the lee of the crests, and slopes above the angle of repose avalanche. Run on periodic tiles, these rules alone grow transverse ridges, linear seif dunes and barchans.
+Sand slabs hop downwind and settle in the lee of the crests, and slopes above the angle of repose avalanche. Run on periodic tiles, these rules alone grow transverse ridges, linear seif dunes and barchans. They made the whole first erg, where the repeated tiles showed: ranks of dunes all alike. They now only carry the sand around the arrival (`KEPT` in `lib/arrakis_layout.py`), where the title's stones, the craft and the camera of the visit stand: there the ground is the same as before, to a few millimetres.
 
-### 2. The erg (`generate_dunes.py`, `lib/terrain_ops.py`, `lib/world_noise.py`)
+### 2. The erg (`fetch_real_dunes.py`, `lib/real_dunes.py`, `generate_dunes.py`)
 
-The three families are blended across the map through masks, and a star dune is added. Everything is evaluated in world metres, so the hero field (2 m/px) and the far field agree wherever they overlap.
+**The dunes are real.** Dunes invented one by one and scattered at random looked invented: their crests crossed for no reason. In a real sand sea the crests follow one another and bend together. So the relief is measured, then laid on Arrakis:
+
+| | Where it was measured | How | On Arrakis |
+|---|---|---|---|
+| Up close | Great Sand Dunes, Colorado | laser, from a plane, one height a metre | the 8.2 km around the visitor, half as large again as in life |
+| Out to the horizon | Liwa, at the edge of the Empty Quarter | radar, from space, one height every 30 m | life size: giant chains with flat ground between them |
+
+- **What is changed:** slopes stay true, because the scale is the same in every direction. The slow rise of the ground is reduced to a third. The small dunes that crowd the hollows are lowered, so that the great crests read at a glance (`_calm`); so are the lumps on the backs of the giants of Liwa, whose brinks get their edge back. The wind blows towards +X in both.
+- **The two deserts meet** about 5 km from the centre, over 1.1 km, along a line that winds.
+- **The worm's arena** (`ARENA`, `RING`, `lib/dune_ridges.py`): a flat plain 2.1 km across, 3.4 km north of the craft, closed in by eleven long dunes of 90 to 235 m that overlap like the plates of a shell, steep side inwards. Two low gaps let a walker in. These are sculpted, not measured. The spice lies there (`spice_bed`, blue channel of the masks): beds the wind pulls into tongues and streaks, clean sand between them, richest in the middle. Spice is darker and duller than sand (`MAT_ErgSand`): without the pale velvet of dry grains, or its colour drowns when seen from low down.
+- **Older scenes:** the ornithopter's (579, 709) and the spice's (1589, -1600) were shot on the first relief, on flat ground, with a great star dune behind. That dune is gone and both places are now slopes of 10°: give them a new flat place (`PLACE`) before rendering them again.
+- **Avalanche:** first on a grid of 8 m, where a high face can settle, then on the final one. Steepest slope of the finished relief: 38.5°.
+
+The download takes about half a minute and stays in `cache/`, out of the repository. **Credits, to be shown wherever the desert is distributed:**
+
+- Near dunes: U.S. Geological Survey, 3D Elevation Program, project `CO_SanLuisJuanMiguel_2020_D20`. Public domain.
+- Far dunes: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.
 
 ### 3. The scene (`build_environment.py`, `lib/erg_geonodes.py`)
 
@@ -55,7 +72,7 @@ The three families are blended across the map through masks, and a star dune is 
 - **`Erg_Far`** and **`Erg_Horizon`**: the 32.8 km field and the 120 km silhouette ring.
 - **Dust layer**: the sky and the terrain's aerial perspective share one haze radiance, computed from the light that falls on the ground (`apply_light`). The far dunes melt into the horizon and the sky is a single gradient.
 - **Light**: physical sky (multiple scattering) and a sun lamp, driven by the presets `neutral`, `hard`, `warm`, `backlight` and `arrakis`.
-- **Cameras**: `CAM_Arrival`, `CAM_Aerial`, `CAM_Crest`, `CAM_StarDune`, `CAM_Ground`, `CAM_Spindrift`, `CAM_BrinkAlong`, `CAM_Smoke`, `CAM_Map`.
+- **Cameras**: `CAM_Arrival`, `CAM_Aerial`, `CAM_Crest`, `CAM_GreatDune`, `CAM_Ground`, `CAM_Spindrift`, `CAM_BrinkAlong`, `CAM_Smoke`, `CAM_Arena`, `CAM_ArenaFloor`, `CAM_Map`.
 - **Compositor** `COMP_Arrakis`: see below.
 
 ### 4. Sand (`lib/sand_shader.py`)
@@ -129,7 +146,7 @@ Spice is sand: pale quartz, and among it grains of amber and copper that catch t
 - **Ground:** the grains fall one by one on the simulated ripples and roll until they rest in a hollow. Only those in sight of the camera are kept. Further away the ground is a mesh whose colour was measured on the grains themselves.
 - **Where the spice goes:** the wind drops it over the brink of the ripples and down their sheltered side, in winding veins.
 - **Wind:** each grain hops with drag, in a wind that weakens near the ground, seen twenty times slower. Its position is a formula of time, not a baked simulation: Geometry Nodes evaluates it at any frame, and the web page can use the same one. Checked at four frames: the grains in Blender sit where the formula puts them, within a thousandth of a millimetre. Tiny scales drift above, and a thin veil of powder runs along the ground.
-- **Light:** the sky and the sun of the desert (`apply_light`), with the great star dune 3.5 km behind.
+- **Light:** the sky and the sun of the desert (`apply_light`).
 
 ```bash
 python production/blender/scripts/build_spice.py --shoot veins --out veins.png

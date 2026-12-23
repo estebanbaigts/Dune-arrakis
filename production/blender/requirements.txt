@@ -7,3 +7,4 @@ pillow==13.0.0
 imageio==2.39.0
 shapely==2.2.0
 embreex==4.4.0.post1
+rasterio==1.5.2

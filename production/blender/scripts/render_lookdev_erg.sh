@@ -13,7 +13,7 @@ for light in neutral hard warm backlight arrakis; do
 done
 "$PY" "$DIR/render_previews.py" --shot CAM_Arrival --light backlight --material sand \
   --res 1600x900 --samples 64 --out "$OUT/erg_arrival_backlight.png"
-"$PY" "$DIR/render_previews.py" --shot CAM_StarDune --light warm --material sand \
-  --res 1600x900 --samples 64 --out "$OUT/erg_stardune_warm.png"
+"$PY" "$DIR/render_previews.py" --shot CAM_GreatDune --light warm --material sand \
+  --res 1600x900 --samples 64 --out "$OUT/erg_greatdune_warm.png"
 "$PY" "$DIR/render_previews.py" --shot CAM_Crest --light arrakis --material sand \
   --res 1600x900 --samples 64 --out "$OUT/erg_crest_arrakis.png"

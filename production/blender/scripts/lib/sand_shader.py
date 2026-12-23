@@ -34,7 +34,7 @@ PALETTE = {
     "copper": (0.38, 0.18, 0.075),
     "brown": (0.21, 0.12, 0.07),
     "compact": (0.33, 0.215, 0.13),
-    "spice": (0.47, 0.17, 0.06),
+    "spice": (0.30, 0.085, 0.02),
 }
 
 # The seven materials of the library: one node group, seven parameter sets
@@ -289,7 +289,7 @@ def build_erg_sand():
     col = t.mix_color(t.math("MULTIPLY", slip, 0.3), col, _rgba(PALETTE["ivory"]), label="Slip Face Sorting")
     col = t.mix_color(t.math("MULTIPLY", trough, 0.55), col, _rgba(PALETTE["copper"]), label="Trough Lag")
     col = t.mix_color(t.math("MULTIPLY", bare, 0.85), col, _rgba(PALETTE["compact"]), label="Reg")
-    col = t.mix_color(t.math("MULTIPLY", spice, 0.7), col, _rgba(PALETTE["spice"]), label="Spice")
+    col = t.mix_color(t.math("MULTIPLY", spice, 0.92), col, _rgba(PALETTE["spice"]), label="Spice")
     # coarse grains gather on ripple crests: they read slightly darker
     rip_dark = t.math("SUBTRACT", 1.0, t.math("MULTIPLY", g.outputs["Ripple Crest"], 0.10))
     col = t.mix_color(1.0, col, t.n("ShaderNodeCombineColor", "Ripple Shade").outputs[0], blend="MULTIPLY", label="Ripple Darkening")
@@ -314,7 +314,8 @@ def build_erg_sand():
     # or a low sun draws a wet-looking streak across the desert
     openness = _openness(t, geo)
     t.l(t.math("MULTIPLY", openness, 0.32), bsdf.inputs["Specular IOR Level"])
-    bsdf.inputs["Sheen Weight"].default_value = 0.25
+    # the spice is oily: its grains do not carry the pale velvet of dry sand, which would hide its colour from low down
+    t.l(t.math("MULTIPLY", t.math("SUBTRACT", 1.0, t.math("MULTIPLY", spice, 0.85)), 0.25), bsdf.inputs["Sheen Weight"])
     bsdf.inputs["Sheen Roughness"].default_value = 0.45
     bsdf.inputs["Sheen Tint"].default_value = (1.0, 0.86, 0.66, 1.0)
     shader = _glints(t, (bsdf, 0), geo, g, openness)

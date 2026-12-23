@@ -52,6 +52,15 @@ MOMENTS = [
 ]
 
 
+# the relief was measured on two real deserts (fetch_real_dunes.py): these lines go wherever it goes
+CREDITS = [
+    "Near dunes: U.S. Geological Survey, 3D Elevation Program (public domain).",
+    "Far dunes: produced using Copernicus WorldDEM-30 \u00a9 DLR e.V. 2010-2014 and \u00a9 Airbus Defence and Space GmbH 2014-2018 "
+    "provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus "
+    "programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.",
+]
+
+
 def half_bytes(a):
     return np.asarray(a, np.float16).astype("<f2").tobytes()
 
@@ -269,7 +278,7 @@ def main():
             sheets[name] = dict(file=f"ground_{name}.bin", resolution=n, extent_m=extent, min_m=lo, step_m=step)
             print("GROUND %s: %d points a side, %.2f MB -> %.2f MB" % (name, n, len(raw) / 1e6, len(z) / 1e6), flush=True)
         (out / "ground.json").write_text(json.dumps(dict(
-            planet_radius_m=6.0e6, sheets=sheets,
+            planet_radius_m=6.0e6, sheets=sheets, credits=CREDITS,
             encoding="zlib; uint16, distance to the plane through the three neighbours before it, zigzag, low bytes then high bytes; row 0 = south, column 0 = west")))
     if not only or "maps" in only:
         from PIL import Image

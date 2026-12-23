@@ -30,7 +30,7 @@ SHOTS = [
     # seen from 1.5 km the veils still read as separate puffs: calm air here, heat and haze only
     ("02_erg_vu_du_ciel", "CAM_Aerial", "arrakis", 0.0, 0, False, False, (90.0, 0.0, 0.0)),
     ("03_sable_au_ras_du_sol", "CAM_Ground", "arrakis", 10.0, 0, True, True, (0.5, 0.35, 0.0)),
-    ("04_grande_dune", "CAM_StarDune", "warm", 11.0, 10, False, False, (20.0, 25.0, 0.0)),
+    ("04_grande_dune", "CAM_GreatDune", "warm", 11.0, 10, False, False, (20.0, 25.0, 0.0)),
 ]
 
 
@@ -52,7 +52,7 @@ LES SCENES (6 secondes chacune, sauf mention contraire)
 """, DESERT[1:2]),
     ("""  03_sable_au_ras_du_sol   gros plan : grains, rides, sable qui serpente
 """, DESERT[2:3]),
-    ("""  04_grande_dune           la grande dune en etoile, lumiere chaude, une crete fume
+    ("""  04_grande_dune           la plus haute dune de l'erg, lumiere chaude, sa crete fume
 """, DESERT[3:4]),
     ("""  05_epice                 l'epice : 613 000 grains de sable et d'ambre, un par un,
                            sur les rides, dans le vent (20 fois plus lent que nature)
