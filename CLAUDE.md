@@ -44,19 +44,17 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 
 Tests passés sur cette version : jeu (ordinateur, téléphone, mouvement réduit), arrivée, chargement, rythme. Jamais mesuré : la vitesse sur une vraie carte graphique, Safari, Firefox.
 
-### À corriger d'abord : les retours du propriétaire sur ce vol
+### À valider par le propriétaire
 
-Le plané et les réacteurs sont validés. Reste :
-
-1. **Atterrir vite, n'importe où** : fait et testé, à valider par lui. Un appui sur C suffit ; Espace, ou toute autre commande, l'annule.
+- **Nouveau désert dans le site** (dunes, arène du ver, épice au sol, crédits des relevés) : intégré et testé.
 
 ### Ensuite, une chose à la fois
 
+Le vol est validé en entier : ailes, plané, réacteurs, atterrissage.
+
 1. Pattes avec une physique : chaque pied trouve son sol, la coque suit la pente. Le côté droit a déjà sa propre ligne d'os (`RIGHT` dans `Craft.ts`).
 2. Vue libre (regarder autour sans tourner le vaisseau), vaisseau qu'on peut rappeler, dunes qu'on remonte à pied.
-3. Dunes moins régulières, grandes et petites (compte Blender, puis intégration).
-4. Immense rond de dunes avec une plaine plate pleine d'épice au milieu, pour le ver et la moissonneuse (compte Blender, puis intégration).
-5. Système de bruit (pas, vaisseau) qui attire le ver, puis le ver lui-même, qu'on pourra chevaucher. « Le percé » : sans doute sa percée hors du sable, à confirmer avec lui.
+3. Système de bruit (pas, vaisseau) qui attire le ver, puis le ver lui-même, qu'on pourra chevaucher. « Le percé » : sans doute sa percée hors du sable, à confirmer avec lui.
 
 ### Ce que le propriétaire a demandé, toujours valable
 

@@ -496,6 +496,47 @@ kbd {
   margin: 0;
 }
 
+/* who measured the dunes */
+.credit {
+  align-self: flex-start;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 400 13px/1.5 var(--cockpit);
+  text-decoration: underline 1px;
+  text-underline-offset: 0.28em;
+  cursor: pointer;
+}
+.credits {
+  width: min(620px, calc(100vw - 2 * var(--edge)));
+  max-height: calc(100vh - 2 * var(--edge));
+  padding: 0;
+  border: 0;
+  background: rgb(18 10 5 / 0.94);
+  color: var(--ivory);
+  overflow: auto;
+}
+.credits::backdrop {
+  background: rgb(18 10 5 / 0.5);
+}
+.credits > div {
+  display: grid;
+  gap: 14px;
+  padding: 28px;
+}
+.credits h2 {
+  font: 700 38px/1 var(--display);
+}
+.credits p {
+  margin: 0;
+  font: 400 14px/1.6 var(--cockpit);
+}
+.credits .again {
+  justify-self: start;
+}
+
 button:focus-visible {
   outline: 2px solid var(--amber);
   outline-offset: 2px;

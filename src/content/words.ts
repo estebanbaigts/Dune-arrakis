@@ -18,6 +18,10 @@ export interface Words {
   second: { title: string; line: string };
   third: { title: string; line: string };
   notice: string;
+  /** who measured the dunes */
+  credits: string;
+  dunes: string;
+  close: string;
   loading(percent: number): string;
   noWebgl: string;
   failed: string;
@@ -74,6 +78,9 @@ export const WORDS: Record<Lang, Words> = {
     second: { title: 'The endless dunes', line: 'Nothing here stays still.' },
     third: { title: 'The ornithopter', line: 'It is waiting for you.' },
     notice: 'An unofficial tribute. The next scenes are being built.',
+    credits: 'Credits',
+    dunes: 'The dunes have the shape of real ones: the Great Sand Dunes in Colorado, and Liwa in the Rub al Khali.',
+    close: 'Close',
     loading: (percent) => `Loading ${percent}%`,
     noWebgl: 'This journey is drawn live in 3D, and this browser cannot do it. Open it in a recent version of Chrome, Safari, Firefox or Edge.',
     failed: 'Part of the desert did not arrive. Check your connection, then try again.',
@@ -141,6 +148,9 @@ export const WORDS: Record<Lang, Words> = {
     second: { title: 'Les dunes sans fin', line: 'Ici, rien ne tient en place.' },
     third: { title: 'L’ornithoptère', line: 'Il n’attend que vous.' },
     notice: 'Un hommage non officiel. Les scènes suivantes sont en construction.',
+    credits: 'Crédits',
+    dunes: 'Ces dunes ont la forme de vraies dunes : les Great Sand Dunes, au Colorado, et Liwa, dans le Rub al-Khali.',
+    close: 'Fermer',
     loading: (percent) => `Chargement ${percent} %`,
     noWebgl: 'Ce voyage est dessiné en direct, en 3D, et ce navigateur ne sait pas le faire. Il s’ouvre dans une version récente de Chrome, Safari, Firefox ou Edge.',
     failed: 'Une partie du désert n’est pas arrivée. Vérifiez la connexion, puis réessayez.',

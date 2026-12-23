@@ -4,6 +4,7 @@ import type { Controls, Hold } from '../experience/play/Controls';
 import { STICK } from '../experience/play/Controls';
 import type { Journey, Report } from '../experience/play/Journey';
 import { STARTUP, useWords, type Words } from '../content/words';
+import { Credits } from './Credits';
 
 export interface CockpitHandle {
   update(journey: Journey, dt: number): void;
@@ -212,6 +213,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
               </div>
             ))}
           </dl>
+          <Credits lines={world.desert.land.credits} />
         </div>
       )}
     </div>

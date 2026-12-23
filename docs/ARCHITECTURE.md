@@ -24,7 +24,7 @@ The ornithopter is brought after everything else, while one is still in the vall
 | Folder | Role |
 |---|---|
 | `src/app` | React page: loading, scroll (GSAP ScrollTrigger), sunrise, texts, passage to the open desert |
-| `src/interface` | The door, the progress line (real profile of the dunes), the cockpit, the `#stats` panel |
+| `src/interface` | The door, the progress line (real profile of the dunes), the cockpit, the credits of the dunes (their text comes from `ground.json`), the `#stats` panel |
 | `src/content` | Words in both languages, list of scenes, test switches |
 | `src/audio` | `Sound` (one output, opened by a gesture), `Wind` (synthesised), `Voice` (the ornithopter) |
 | `src/experience/core` | `Experience` (loop), `files` and `Pack` (loading), `Temporal` (pictures that complete one another), `Pace` (how many pixels this machine can draw), `Post` (glow, hot air, tone curve), `Curtain` (the eyes shut for a moment), `gently` (long work, a little at a time) |

@@ -9,6 +9,7 @@ import { Experience } from '../experience/core/Experience';
 import { smooth } from '../experience/animation/track';
 import { Controls, walkingKeys } from '../experience/play/Controls';
 import { Cockpit, type CockpitHandle } from '../interface/Cockpit';
+import { Credits } from '../interface/Credits';
 import { Entrance } from '../interface/Entrance';
 import { ProgressLine, type ProgressLineHandle } from '../interface/ProgressLine';
 import { Stats } from '../interface/Stats';
@@ -377,7 +378,9 @@ export function App() {
           <h2>{words.third.title}</h2>
           <p>{words.third.line}</p>
           <p className="ways">{way(words.enter, enter)}</p>
-          <p className="notice">{words.notice}</p>
+          <p className="notice">
+            {words.notice} <Credits lines={world.current?.desert?.land.credits ?? []} />
+          </p>
         </section>
       </main>
       <div ref={hands} className="hands" hidden={!playing} />

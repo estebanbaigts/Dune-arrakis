@@ -14,6 +14,8 @@ interface Sheet {
 interface LandFile {
   planet_radius_m: number;
   sheets: Record<'fine' | 'light' | 'far' | 'far_light', Sheet>;
+  /** what those who measured these dunes ask to have written */
+  credits?: string[];
 }
 
 /** Around the erg, the relief of the country beyond takes over on this width, metres. */
@@ -158,6 +160,7 @@ export class Land {
     readonly erg: Heights,
     readonly country: Heights,
     readonly radius: number,
+    readonly credits: readonly string[],
     anisotropy: number,
   ) {
     this.slopes = [slopes(renderer, erg, anisotropy), slopes(renderer, country, anisotropy)];
@@ -176,9 +179,9 @@ export class Land {
   }
 
   static async load(base: string, renderer: THREE.WebGLRenderer, phone: boolean) {
-    const { sheets, planet_radius_m } = await json<LandFile>(`${base}/ground.json`);
+    const { sheets, planet_radius_m, credits = [] } = await json<LandFile>(`${base}/ground.json`);
     const [erg, country] = await Promise.all([Heights.load(base, phone ? sheets.light : sheets.fine), Heights.load(base, phone ? sheets.far_light : sheets.far)]);
-    return new Land(renderer, erg, country, planet_radius_m, Math.min(phone ? 4 : 12, renderer.capabilities.getMaxAnisotropy()));
+    return new Land(renderer, erg, country, planet_radius_m, credits, Math.min(phone ? 4 : 12, renderer.capabilities.getMaxAnisotropy()));
   }
 
   /** Height of the sand, metres. */

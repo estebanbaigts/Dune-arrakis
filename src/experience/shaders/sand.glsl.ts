@@ -82,7 +82,7 @@ vec3 sandColour(vec2 p, float bare, float spice, vec3 relief, out float meso) {
   sand = mix(sand, uIvory, 0.3 * relief.b);
   sand = mix(sand, uCopper, 0.55 * relief.g);
   sand = mix(sand, uCompact, 0.85 * bare);
-  return mix(sand, uSpice, 0.7 * spice);
+  return mix(sand, uSpice, 0.92 * spice);
 }
 // opposition effect: with the sun behind the viewer, grains hide their shadows
 float opposition(vec3 v) {
@@ -292,7 +292,7 @@ void main() {
   if (sun > 0.0) sun *= craftShadow(vWorld, n0);
   float open = masks.a * mix(shelter(vWorld.xz, footprint), 1.0, beyond) * craftOpen(vWorld, n0);
   open *= (1.0 - 0.44 * (0.5 - crest)) * banks;          // hollows see less of the sky
-  float coat = 0.21 * coatAlbedo(nv, 0.45);
+  float coat = 0.21 * coatAlbedo(nv, 0.45) * (1.0 - 0.85 * masks.b); // spice does not shine as sand does
   // dry sand never shines like water: seen from low down its grains hide their flat faces from one another
   float face_ = smoothstep(0.06, 0.50, facing);
   nv = max(nv, 0.5 * facing);

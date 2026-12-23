@@ -12,7 +12,7 @@ const PALETTE = {
   uCopper: [0.38, 0.18, 0.075],
   uBrown: [0.21, 0.12, 0.07],
   uCompact: [0.33, 0.215, 0.13],
-  uSpice: [0.47, 0.17, 0.06],
+  uSpice: [0.30, 0.085, 0.02],
 } as const;
 
 /**
