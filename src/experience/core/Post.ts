@@ -70,6 +70,8 @@ uniform float uAspect;
 uniform vec2 uTexel;
 uniform vec4 uJets[2];         // hot air behind the jets of the craft, in heights of the picture: where it starts, where it is lost
 uniform vec3 uHeats[2];        // how wide there and there, how hot
+uniform vec4 uFlow;            // how far the eye goes while the shutter is open, metres, right, up and back; how much of it shows
+uniform vec2 uLens;            // half-width and half-height of the picture one metre ahead
 varying vec2 vUv;
 ${foldPars}
 // seen through it, the desert trembles
@@ -99,6 +101,29 @@ vec3 crisp(vec2 uv) {
   vec3 k = -0.155 * sqrt(clamp(min(lo, 1.0 - hi) / max(hi, vec3(1e-4)), 0.0, 1.0));
   return unfold(clamp((c + (n + s + e + w) * k) / (1.0 + 4.0 * k), 0.0, 0.99988));
 }
+// What one rushes past leaves a trace on the film; the craft, which the eye follows, does not. From high up nothing is close
+// enough for that: beyond so many metres, all but the sky is taken to be as close as that. Heights of the picture, at most
+const float CLOSE = 105.0, LONGEST = 0.05;
+vec2 trail(vec2 uv, float far) {
+  vec3 p = vec3((2.0 * uv - 1.0) * uLens, -1.0);
+  vec3 q = p * min(-1500.0 * log(max(1.0 - far, 1e-5)), CLOSE) / length(p) + uFlow.xyz;
+  vec2 d = (uv - 0.5 - 0.5 * q.xy / (max(-q.z, 0.5) * uLens)) * uFlow.w;
+  float l = length(d * vec2(uAspect, 1.0));
+  return l > LONGEST ? d * (LONGEST / l) : d;
+}
+vec3 streak(vec2 uv, vec2 way, vec3 here) {
+  vec3 s = fold(here);
+  float w = 1.0, at = hash12(gl_FragCoord.xy + fract(uTime * 5.31) * 523.0);
+  ivec2 top = textureSize(uScene, 0) - 1;
+  for (int i = 0; i < TAPS; i++) {
+    vec2 p = uv + way * ((float(i) + at) / float(TAPS) - 0.5);
+    vec4 c = texelFetch(uScene, clamp(ivec2(p / uTexel), ivec2(0), top), 0);
+    if (c.a <= 0.0) continue;
+    s += fold(c.rgb);
+    w += 1.0;
+  }
+  return unfold(min(s / w, 0.99988));
+}
 void main() {
   vec2 uv = vUv;
   float far = texture2D(uScene, uv).a;               // below zero on the craft
@@ -120,7 +145,13 @@ void main() {
   }
   vec4 veils = texture2D(uVeils, vUv);
   veils /= max(veils.a, 1.0);                       // wings that cross hide no more than everything
-  vec3 c = crisp(uv) * (1.0 - veils.a) + veils.rgb + texture2D(uGlow, vUv).rgb * uGlowGain;
+  vec3 c = crisp(uv);
+  if (uFlow.w > 0.0 && far > 0.0 && far < 0.9999) {
+    vec2 way = trail(uv, far);
+    float run = length(way / uTexel);
+    if (run > 0.8) c = mix(c, streak(uv, way, c), smoothstep(0.8, 2.4, run));
+  }
+  c = c * (1.0 - veils.a) + veils.rgb + texture2D(uGlow, vUv).rgb * uGlowGain;
   vec3 o = view(c * uExposure);
   // eyes opening
   o *= uVeil;
@@ -175,6 +206,8 @@ export class Post {
     uTexel: { value: new THREE.Vector2(1, 1) },
     uJets: { value: [new THREE.Vector4(), new THREE.Vector4()] },
     uHeats: { value: [new THREE.Vector3(), new THREE.Vector3()] },
+    uFlow: { value: new THREE.Vector4() },
+    uLens: { value: new THREE.Vector2(1, 1) },
   };
   private readonly levels: THREE.WebGLRenderTarget[] = [];
   private readonly quad = new FullScreenQuad();
@@ -184,7 +217,8 @@ export class Post {
   private readonly tone: THREE.ShaderMaterial;
   private readonly toneTarget = new THREE.WebGLRenderTarget(LETTERS, 1, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
 
-  constructor(private readonly depth = 6) {
+  /** `depth`: how far the glow spreads; `taps`: how many points make a trace. */
+  constructor(private readonly depth = 6, taps = 9) {
     this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.veils = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false });
     this.uniforms.uVeils.value = this.veils.texture;
@@ -207,7 +241,7 @@ export class Post {
       blendDst: THREE.OneFactor,
       transparent: true,
     });
-    this.final = new THREE.ShaderMaterial({ ...base, fragmentShader: finalFragment, uniforms: this.uniforms });
+    this.final = new THREE.ShaderMaterial({ ...base, fragmentShader: finalFragment, uniforms: this.uniforms, defines: { TAPS: taps } });
     this.tone = new THREE.ShaderMaterial({
       ...base,
       fragmentShader: toneFragment,

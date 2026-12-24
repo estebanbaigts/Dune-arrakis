@@ -125,6 +125,25 @@ function pictures() {
   return { most, programs: programs.length };
 }
 
+/**
+ * In the page: a browser without a screen puts a captured mouse back in the middle again and again, and tells the page each
+ * time, thousands of moves nobody made, until it draws one picture in ten seconds. Once the click is seen to have captured
+ * it, that browser lets go of the mouse, and the page is not told before it gives the mouse back itself.
+ */
+function letGo() {
+  const surface = document.pointerLockElement;
+  if (!surface) return false;
+  window.addEventListener('pointerlockchange', (e) => e.stopImmediatePropagation(), { capture: true, once: true });
+  document.exitPointerLock();
+  Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => surface });
+  document.exitPointerLock = () => {
+    delete document.pointerLockElement;
+    delete document.exitPointerLock;
+    document.dispatchEvent(new Event('pointerlockchange'));
+  };
+  return surface.classList.contains('hands');
+}
+
 async function visit(phone) {
   const name = phone ? 'phone' : 'desktop';
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -188,6 +207,10 @@ async function visit(phone) {
   const left = await page.evaluate(() => window.__ARRAKIS__.camera.position.toArray());
   await push('Entrer');
   await page.waitForFunction(() => window.__ARRAKIS__.playing, null, { timeout: 8000 }).catch(() => {});
+  if (!phone) {
+    await page.waitForFunction(() => document.pointerLockElement, null, { timeout: 8000 }).catch(() => {});
+    say(await page.evaluate(letGo), 'the same click hands the mouse over to the game');
+  }
   const way = await page.evaluate(() => new Promise((done) => {
     // picture after picture: how far the eye and the gaze go at once, and whether the craft leaves the frame
     const x = window.__ARRAKIS__;
@@ -275,6 +298,33 @@ async function visit(phone) {
   const thumb = (label) => page.locator('.thumbs').getByLabel(label).tap();   // a tip may say the same words
   // high enough for all that follows, however long this machine takes between two pictures
   await page.evaluate(() => { window.__ARRAKIS__.journey.flight.position.y += 420; });
+  // the wings locked in the middle of a climb, straight up: it must fall into its dive all the same, not take its wings back
+  const leap = await page.evaluate(() => {
+    const { journey, desert: { land } } = window.__ARRAKIS__;
+    const { flight } = journey;
+    const from = flight.position.clone();
+    const none = { side: 0, ahead: 0, rise: 0, fast: false, swap: false, jets: false, land: false, turn: 0, tilt: 0, zoom: 0, act: false };
+    const go = (seconds, wish, pitch) => {
+      let glided = true;
+      for (let t = 0; t < seconds; t += 1 / 60) {
+        flight.step(1 / 60, { ...none, ...wish }, { azimuth: flight.heading, pitch });
+        glided &&= flight.gliding;
+        wish = { ...wish, swap: false };
+      }
+      return glided;
+    };
+    go(4, {}, 0);
+    go(3, { rise: 1 }, 0);
+    const up = flight.up;
+    const { dives } = flight;
+    const glided = go(1, { rise: 1, swap: true }, 0) && go(5, {}, -0.9);
+    const seen = { up, glided, dives: flight.dives - dives, down: Math.atan2(flight.up, flight.ahead) * 57.3, speed: flight.speed * 3.6 };
+    go(3, { swap: true }, 0);
+    go(4, {}, 0);
+    flight.position.set(from.x, land.height(from.x, from.z) + 430, from.z);
+    return { ...seen, wings: !flight.gliding };
+  });
+  say(leap.up > 8 && leap.glided && leap.dives === 1 && leap.down < -34 && leap.wings, `wings locked while it climbs at ${leap.up.toFixed(0)} m/s: it dives all the same (${leap.down.toFixed(0)}°, ${leap.speed.toFixed(0)} km/h)`);
   if (phone) await thumb('Bloquer les ailes et planer');
   else await page.keyboard.press('ShiftLeft');
   await until(() => { const { flight } = window.__ARRAKIS__.journey; return flight.gliding && flight.beating === 0 && flight.power.since > 1.5 && flight.up < -4; });
@@ -282,12 +332,17 @@ async function visit(phone) {
   await shot('glide');
   say(glide.gliding && !glide.jets && glide.beats === 0 && glide.lit === 0 && glide.up < -4, `glides and falls: wings locked, not a flame (${glide.beats.toFixed(0)} beats, ${glide.up.toFixed(1)} m/s)`);
   // one looks down: the wings lie back along the hull; one looks up: they open, and it glides
-  const wingsAre = () => page.evaluate(() => { const { flight, report } = window.__ARRAKIS__.journey; return { spread: flight.power.spread, steep: Math.atan2(flight.up, flight.ahead) * 57.3, speed: report.speed, gliding: report.gliding }; });
+  const wingsAre = () => page.evaluate(() => { const { journey, camera, rush } = window.__ARRAKIS__; const { flight, report } = journey; return { spread: flight.power.spread, steep: Math.atan2(flight.up, flight.ahead) * 57.3, speed: report.speed, gliding: report.gliding, rush: journey.rush, open: camera.fov, air: rush.group.visible }; });
+  const before = await wingsAre();
   await page.evaluate(() => { window.__ARRAKIS__.journey.pitch = -0.9; });
   await until(() => { const { flight } = window.__ARRAKIS__.journey; return flight.power.spread === 0 && Math.atan2(flight.up, flight.ahead) < -0.6; });
   const dive = await wingsAre();
   await shot('dive');
   say(dive.gliding && dive.spread === 0 && dive.steep < -34, `looks down: it dives, wings against the hull (${dive.steep.toFixed(0)}°, ${dive.speed.toFixed(0)} km/h)`);
+  // and one feels it: the sand of the air streams past, the eye opens
+  await until(() => window.__ARRAKIS__.journey.rush > 0.75);
+  const rushing = await wingsAre();
+  say(rushing.air && rushing.rush > 0.75 && rushing.open > before.open + 5, `one feels the speed: the air streams past, the eye opens from ${before.open.toFixed(0)} to ${rushing.open.toFixed(0)}° (${rushing.speed.toFixed(0)} km/h)`);
   await page.evaluate(() => { window.__ARRAKIS__.journey.pitch = 0.2; });
   await until(() => { const { flight } = window.__ARRAKIS__.journey; return flight.power.spread === 1 && Math.atan2(flight.up, flight.ahead) > -0.1; });
   const rise = await wingsAre();
@@ -354,6 +409,8 @@ async function visit(phone) {
   // the legs, from the very numbers the graphics card reads: the sole of each foot against the sand under it, once the hull has settled
   await until(() => window.__ARRAKIS__.journey.flight.stance.standing === 6);
   await page.waitForTimeout(500);
+  const calmed = await wingsAre();
+  say(calmed.rush === 0 && !calmed.air, 'on the sand nothing streams past any more');
   const soles = await page.evaluate(() => {
     const { craft, desert: { land }, journey: { flight } } = window.__ARRAKIS__;
     const [data, file, v] = [craft.bones.image.data, craft.rig.file, flight.position.clone()];
@@ -422,6 +479,24 @@ async function calm() {
   await page.waitForFunction(() => window.__SEEN__.pictures > 8, null, { timeout: PATIENCE }).catch(() => {});
   const { pictures, apart, aside } = await page.evaluate(() => window.__SEEN__);
   check(pictures > 8 && apart < 2 && aside < 12, `less movement: one opens one's eyes in front of the craft, and nothing moves (${pictures} pictures, eyes at most ${apart.toFixed(1)} m from one's feet, gaze at most ${aside.toFixed(0)}° from the craft)`);
+  // a dive neither shakes nor stretches the picture for them, and nothing streams past: the same picture as a craft no faster than its wings
+  const dive = await page.evaluate(() => {
+    const x = window.__ARRAKIS__;
+    const { journey } = x;
+    const { flight } = journey;
+    x.stop();
+    x.run(0.1, { act: true }, 1 / 60, 0);
+    x.run(16, {}, 1 / 60, 0);
+    x.run(3, { rise: 1 }, 1 / 60, 0);
+    flight.position.y += 300;
+    x.run(1 / 60, { swap: true }, 1 / 60, 0);
+    x.run(1, {}, 1 / 60, 0);
+    journey.pitch = -0.9;
+    x.run(4.5, {}, 1 / 60, 0);
+    x.run(1 / 60, {}, 1 / 60, 1);
+    return { speed: journey.report.speed, folded: flight.power.spread === 0, felt: flight.rush, shown: journey.rush, open: x.camera.fov, air: x.rush.group.visible, trace: x.post.uniforms.uFlow.value.w };
+  });
+  check(dive.folded && dive.felt > 0.75 && dive.shown === 0 && !dive.air && dive.trace === 0 && dive.open < 56, `less movement: a dive at ${dive.speed.toFixed(0)} km/h, and the picture stays still (${dive.open.toFixed(0)}° wide, nothing streams past)`);
   await browser.close();
 }
 

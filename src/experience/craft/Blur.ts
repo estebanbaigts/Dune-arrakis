@@ -4,7 +4,7 @@ import type { Zone } from './Craft';
 import type { Blades, Rig } from './Rig';
 
 /** The shutter of the Blender film stays open this long, seconds. */
-const SHUTTER = 1 / 48;
+export const SHUTTER = 1 / 48;
 /** Beats per second above which the eye no longer follows the wings. */
 const LOST = 3.1;
 

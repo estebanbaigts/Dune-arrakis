@@ -35,10 +35,16 @@ const FREE = { air: 0.0014, least: -0.9, from: 26, to: 62 };
  * A dive, radians: how steep the path it is asked to take must be for the wings to lie back along the hull; how flat
  * that path, or the one it is on, must become again for them to come out. Metres of air and seconds left before the sand
  * it takes to start one, and seconds at which the wings come out by themselves. What the air holds back then, jets out
- * and jets lit, and how sharply it turns aside, against 1 with its wings out: without its jets it falls at 420 km/h at
- * most. `keen`: how much more sharply it goes down, and comes up again right after.
+ * and jets lit, how sharply it turns aside, and how hard it is pulled down, against 1 with its wings out: without its jets
+ * it falls at 467 km/h at most. `keen`: how much more sharply it goes down, and comes up again right after.
  */
-const DIVE = { look: -0.36, up: -0.2, flat: -0.14, over: 60, room: 2.6, last: 1.5, air: 0.6, lit: 0.85, turn: 0.6, keen: 2.4 };
+const DIVE = { look: -0.36, up: -0.2, flat: -0.14, over: 60, room: 2.6, last: 1.5, air: 0.78, lit: 0.95, turn: 0.6, pull: 1.6, keen: 2.4 };
+/**
+ * Wings that lock in the middle of a climb: what is steeper than `from` metres up for one ahead is no flight, only a leap.
+ * It dies out as for a stone thrown up, while the nose already goes down; the wings go back once less than `over`
+ * metres per second of it are left.
+ */
+const LEAP = { from: 0.7, over: 4 };
 /**
  * Wings locked: how far the craft leans, radians, and how fast it goes from one side to the other, radians per second;
  * how sharply it turns: radians per second, and metres per second squared.
@@ -53,8 +59,17 @@ const PATH = { down: -1.05, up: 0.8 };
  * what it takes more for each (m/s)² that is missing: it must find its speed by falling.
  */
 const CARRIED = { from: 24, over: 9, high: 18, more: 0.022, full: 40 };
-/** they beat again by themselves near the sand, below this height and this speed; anywhere, below the last one */
-const SPENT = { over: 26, speed: 27, still: 12 };
+/**
+ * They beat again by themselves near the sand, below this height and this speed; below the slowest one, wherever it is so
+ * many metres too low to fall into a glide, and anywhere after so many seconds: something holds it back.
+ */
+const SPENT = { over: 26, speed: 27, still: 12, under: 14, last: 5 };
+/**
+ * How much of its speed one feels, 0..1: between which speeds it grows, metres per second, the first out of reach of the
+ * wings; in a dive, much sooner. How quickly it comes, per second. Near the sand, what the air it pushes aside then throws
+ * up, and up to which height.
+ */
+const RUSH = { from: 48, to: 104, dive: 14, full: 64, comes: 2.8, wake: 1, low: 11, high: 32 };
 /** metres per second, each second: how hard the wings hold back a craft that comes from a glide */
 const CATCH = 17;
 /** height of the heart of the craft over the sand: on its legs; the lowest it flies with folded legs */
@@ -148,6 +163,8 @@ export class Flight {
   landing = false;
   /** 0..1: how hard the landing or the take-off blows on the sand */
   wash = 0;
+  /** 0..1: how much of its speed one feels: a little on the jets, all of it in a dive */
+  rush = 0;
   /** how fast the wings beat now, times per second */
   beating = 0;
   /** how far it leans to the right, radians */
@@ -181,6 +198,10 @@ export class Flight {
   private lift = 0;
   /** 1 in a dive; it fades once the wings are out: the time to come up again */
   private stoop = 0;
+  /** what is left of the climb the wings gave before they locked, metres per second */
+  private leap = 0;
+  /** when it last had some speed, on the clock of its wings since they locked, seconds */
+  private moved = 0;
   /** wings to lock, or to let go: asked for and not there yet */
   private wanted: 'glide' | 'wings' | null = null;
   /** the jets were asked for before the wings could lock: they light as soon as they can */
@@ -227,6 +248,16 @@ export class Flight {
     return Math.hypot(this.ahead, this.side, this.up);
   }
 
+  /** Which way it goes, and how fast, metres per second: east, up, south. */
+  get velocity(): Readonly<THREE.Vector3> {
+    return this.before;
+  }
+
+  /** How many times its own weight the wings carry. */
+  get weight() {
+    return this.load;
+  }
+
   get power() {
     return this.craft.power;
   }
@@ -256,7 +287,7 @@ export class Flight {
     this.engines = 'asleep';
     this.power.reset();
     this.clock = this.ahead = this.side = this.up = this.spin = this.roll = this.nose = this.led = 0;
-    this.thrust = this.climb = this.cruise = this.beats = this.wash = this.lift = this.look = this.stoop = 0;
+    this.thrust = this.climb = this.cruise = this.beats = this.wash = this.rush = this.lift = this.look = this.stoop = this.leap = 0;
     this.leaning = this.tipping = this.bank = 0;
     this.stretch = this.load = 1;
     this.wanted = null;
@@ -421,9 +452,11 @@ export class Flight {
         power.fire(!power.jets);
         if (power.jets) this.fires++;
       }
-      // no speed left to stay above the sand: the wings take over
+      // no speed left to stay above the sand, nor the height to find some by falling: the wings take over
       const lighting = power.jets && power.burning < 2.6;
-      const spent = power.since > 1.6 && !lighting && ((pace < SPENT.still && !power.swept) || (pace < SPENT.speed && over < SPENT.over));
+      const stuck = pace < SPENT.still && !power.swept && (over < this.high(pace) - SPENT.under || power.since - this.moved > SPENT.last);
+      const spent = power.since > 1.6 && !lighting && (stuck || (pace < SPENT.speed && over < SPENT.over));
+      if (pace > SPENT.still) this.moved = power.since;
       if (power.settled && (spent || this.wanted === 'wings')) this.swap(false);
     }
   }
@@ -436,6 +469,8 @@ export class Flight {
   private swap(glide: boolean) {
     this.wanted = null;
     this.power.lock(glide);
+    this.leap = glide ? Math.max(this.up - LEAP.from * Math.max(this.ahead, 0), 0) : 0;
+    this.moved = 0;
     if (glide && this.eager) {
       this.power.fire(true);
       this.fires++;
@@ -563,8 +598,12 @@ export class Flight {
     const ahead = w?.ahead ?? 0;
     const sideways = w?.side ?? 0;
     const p = this.position;
-    const pace = Math.max(Math.hypot(this.ahead, this.up), 6);
-    const slope = Math.atan2(this.up, Math.max(this.ahead, 1));
+    const lost = Math.min(this.leap, GLIDE.fall * dt);
+    this.leap -= lost;
+    this.up -= lost;
+    const climb = this.up - this.leap;
+    const pace = Math.max(Math.hypot(this.ahead, climb), 6);
+    const slope = Math.atan2(climb, Math.max(this.ahead, 1));
     this.fold(true);
 
     // ---- which way: towards the gaze, or as the keys say; at the edge of the country it comes back by itself
@@ -598,12 +637,13 @@ export class Flight {
     const thin = DIVE.air + (DIVE.lit - DIVE.air) * lit;
     const air = (FREE.air + (JETS.air - FREE.air) * lit) * (thin + (1 - thin) * spread);
     const held = air * pace * pace * (1 + GLIDE.brake * brake) + GLIDE.hold * brake;
-    const v = Math.max(pace + (JETS.push * this.thrust - held - GLIDE.fall * Math.sin(slope)) * dt, 0);
+    const fall = GLIDE.fall * (slope < 0 ? 1 + (DIVE.pull - 1) * this.stoop : 1);
+    const v = Math.max(pace + (JETS.push * this.thrust - held - fall * Math.sin(slope)) * dt, 0);
     this.ahead = v * Math.cos(to);
     this.side += (0 - this.side) * ease(dt, 2.2);
     this.cruise += (1 - this.cruise) * ease(dt, 1.5);
     this.climb += (0 - this.climb) * ease(dt, 1.5);
-    return { up: v * Math.sin(to), quickly: 14, nose: slope + 0.02 + 0.08 * spread * (1 - lit) * (1 - step(pace, 34, 62)), roll: this.bank, low: LOW + 0.05 * pace, pace: v };
+    return { up: v * Math.sin(to) + this.leap, quickly: 14, nose: slope + 0.02 + 0.08 * spread * (1 - lit) * (1 - step(pace, 34, 62)), roll: this.bank, low: LOW + 0.05 * pace, pace: v };
   }
 
   /** Down goes the nose, back go the wings; they come out when one looks up again, or when the sand is near. */
@@ -613,7 +653,7 @@ export class Flight {
     const left = (over - LOW) / Math.max(-this.up, 1);
     if (power.swept) {
       if (left < DIVE.last || (power.steady && path > DIVE.up) || (power.turned > 2 && slope > DIVE.flat)) power.sweep(false);
-    } else if (power.steady && power.since > 0.3 && path < DIVE.look && over > DIVE.over && left > DIVE.room) {
+    } else if (power.steady && power.since > 0.3 && this.leap < LEAP.over && path < DIVE.look && over > DIVE.over && left > DIVE.room) {
       power.sweep(true);
       this.dives++;
     }
@@ -667,7 +707,7 @@ export class Flight {
     }
     this.up += (up - this.up) * ease(dt, quickly);
     const { pace } = course;
-    if (pace) this.ahead = Math.sqrt(Math.max(pace ** 2 - this.up ** 2, (0.4 * pace) ** 2));
+    if (pace) this.ahead = Math.sqrt(Math.max(pace ** 2 - (this.up - this.leap) ** 2, (0.4 * pace) ** 2));
 
     // ---- the stones: it sees them coming, brakes and turns aside; close to them, it follows them
     const v = this.v.set(sin * this.ahead + cos * this.side, this.up, -cos * this.ahead + sin * this.side);
@@ -779,7 +819,14 @@ export class Flight {
     };
     if (this.engines !== 'asleep' || dt === 0 || this.hold < 1 || this.sway.lengthSq() > 0) craft.pose(pose, startup.lamps(t, power.flame));
     const strength = clamp(this.beating / rate(modes.Hover));
-    this.wash = Math.max(strength * (1 - step(this.height, 5, 26)), 0.75 * power.lit * (1 - step(this.height, 9, 24)));
+    const rush = this.grounded ? 0 : Math.max(step(this.speed, RUSH.from, RUSH.to), this.stoop * step(this.speed, RUSH.dive, RUSH.full));
+    this.rush += (rush - this.rush) * ease(dt, RUSH.comes);
+    if (this.rush < 1e-3) this.rush = 0;
+    this.wash = Math.max(
+      strength * (1 - step(this.height, 5, 26)),
+      0.75 * power.lit * (1 - step(this.height, 9, 24)),
+      RUSH.wake * rush * (1 - step(this.height, RUSH.low, RUSH.high)),
+    );
     craft.beat = { at: this.beats, rate: this.beating, blades: (at) => wings(at, 1) };
     craft.flow(dt * (6 + 16 * this.thrust));
     craft.group.updateMatrixWorld(true);

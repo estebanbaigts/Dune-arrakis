@@ -30,6 +30,13 @@ const SOONER = 2.9;
 const ROUND = [2.6, FULL - 0.4] as const;
 /** share of the lean of the craft that the eye takes when its wings are locked */
 const LEAN = 0.14;
+/**
+ * What the camera makes of a rush, all of it at most: degrees by which it opens, in a wide picture and in a tall one;
+ * share of its way to the craft it makes up, so that the craft stays as large while the desert stretches; how far the
+ * craft leaps ahead of it, seconds; how hard the air shakes it, radians, how much more for each weight the wings carry
+ * beyond the first, and when they fold or open.
+ */
+const RUSH = { wide: 16, tall: 8, close: 0.32, leap: 0.2, shake: 0.0045, load: 0.35, jolt: 1.6 };
 /** gaze, radians */
 const LOOK = { low: -1.35, high: 1.35 };
 const ORBIT = { low: -1.2, high: 0.62 };
@@ -80,6 +87,9 @@ const smooth = (x: number) => {
   return t * t * t * (t * (6 * t - 15) + 10);
 };
 const wrap = (a: number) => towards(0, a);
+/** The air that shakes the camera: -1..1, never twice the same way. `i`: which of its three turns. */
+const tremble = (t: number, i: number) =>
+  (0.45 * Math.sin((57 + 11 * i) * t) + 0.35 * Math.sin((83 - 9 * i) * t + 2 * i) + 0.3 * Math.sin((31 + 5 * i) * t + i)) * (0.7 + 0.3 * Math.sin(5.3 * t + 2.1 * i));
 /** Angle of the picture on foot, degrees, from its top to its bottom. */
 const sight = (aspect: number) => (aspect > 1 ? 47 : 62);
 
@@ -120,6 +130,8 @@ export class Journey {
   /** share of the way behind the craft that no stone takes */
   private reach = 1;
   private readonly lag = new THREE.Vector3();
+  /** the speed of the craft the camera has made its own, metres per second */
+  private readonly caught = new THREE.Vector3();
   private readonly v = new THREE.Vector3();
   private readonly w = new THREE.Vector3();
   private readonly q = new THREE.Quaternion();
@@ -365,6 +377,11 @@ export class Journey {
     this.fov += (target - this.fov) * ease(dt, 4);
   }
 
+  /** 0..1: how much of its speed the visitor is made to feel; none for those who asked for less movement. */
+  get rush() {
+    return this.calm ? 0 : this.flight.rush;
+  }
+
   /** Behind the craft, wherever one looks. */
   private follow(dt: number, aspect: number) {
     const f = this.flight;
@@ -377,16 +394,19 @@ export class Journey {
     } else if (this.guided) this.guided = t < FULL;
     const fast = THREE.MathUtils.smoothstep(f.speed, 8, 110);
     const tall = aspect > 1 ? 1 : 1.32;
-    const d = (21.5 + 5.5 * fast) * this.distance * tall;
+    const { rush } = this;
+    const d = (21.5 + 5.5 * fast) * (1 - RUSH.close * rush) * this.distance * tall;
     const dir = this.v.set(Math.sin(this.azimuth) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.azimuth) * Math.cos(this.pitch));
     // the camera is dragged along: one feels the craft pull away
     this.w.set(Math.sin(f.heading) * f.ahead + Math.cos(f.heading) * f.side, f.up, -Math.cos(f.heading) * f.ahead + Math.sin(f.heading) * f.side);
     this.lag.lerp(this.w.multiplyScalar(-0.055), ease(dt, 2.2));
+    this.caught.lerp(f.velocity, ease(dt, 1.3));
     const up = 1.2 + 0.075 * d;
     this.w.copy(dir).negate();
     const room = this.solids.free(f.position, this.w, 1.6, d) / d;
     this.reach += (room - this.reach) * ease(dt, room < this.reach ? 9 : 1.4);
     this.eye.copy(f.position).addScaledVector(dir, -d * this.reach).add(this.lag);
+    this.eye.addScaledVector(this.w.subVectors(f.velocity, this.caught), -RUSH.leap * rush);
     this.eye.y += up;
     // never under the sand, never behind a dune
     let lift = 0;
@@ -404,7 +424,12 @@ export class Journey {
       const down = Math.atan2(lift, d);
       this.turn.multiply(this.q.setFromAxisAngle(this.w.set(1, 0, 0), -down * 0.8));
     }
-    const target = (aspect > 1 ? 44 : 56) + 13 * fast + 5 * f.thrust;
+    if (rush > 0) {
+      const { turned } = f.power;
+      const hard = RUSH.shake * (rush * rush * (1 + RUSH.load * Math.max(f.weight - 1, 0)) + RUSH.jolt * rush * 13 * turned * Math.exp(-5 * turned));
+      this.turn.multiply(this.q.setFromEuler(this.e.set(hard * tremble(t, 0), hard * tremble(t, 1), 0.6 * hard * tremble(t, 2))));
+    }
+    const target = (aspect > 1 ? 44 : 56) + 13 * fast + 5 * f.thrust + (aspect > 1 ? RUSH.wide : RUSH.tall) * rush;
     this.fov += (target - this.fov) * ease(dt, 2.4);
   }
 

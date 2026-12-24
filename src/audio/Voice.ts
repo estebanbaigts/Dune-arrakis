@@ -10,6 +10,11 @@ const HANDOVER = 10;
 /** Beats per second in the recording of the wings. */
 const BEATS = 15;
 const STEPS = { count: 6, every: 0.6 };
+/**
+ * What speed makes of the air: it howls, higher and higher, between these two pitches, and throws sand at the hull, whose
+ * hiss starts there: Hz. Between which speeds, metres per second.
+ */
+const GALE = { low: 430, high: 1650, hiss: 2600, from: 22, to: 114 };
 const LOOPS = ['beat', 'turbine', 'roar', 'air'] as const;
 const ONCE = ['wake', 'lock', 'free', 'ignite', 'legs', 'fold', 'land', 'steps'] as const;
 type LoopName = (typeof LOOPS)[number];
@@ -26,6 +31,7 @@ export class Voice {
   private context: AudioContext | null = null;
   private readonly sounds = new Map<string, AudioBuffer>();
   private readonly loops = new Map<LoopName, { source: AudioBufferSourceNode; gain: GainNode }>();
+  private gale: { howl: BiquadFilterNode; loud: GainNode; hiss: GainNode } | null = null;
   private craft!: GainNode;
   private far!: BiquadFilterNode;
   private side!: StereoPannerNode;
@@ -87,6 +93,7 @@ export class Voice {
     this.quiet(0.1);
     this.douse(0.1);
     for (const name of LOOPS) this.aim(name, 0, 1);
+    this.blow(0, 0);
     this.clock = 0;
   }
 
@@ -94,18 +101,49 @@ export class Voice {
   private turn() {
     const c = this.context;
     if (!c || this.loops.size || !LOOPS.every((n) => this.sounds.has(n))) return;
-    for (const name of LOOPS) {
+    const spin = (name: LoopName) => {
       const source = c.createBufferSource();
       source.buffer = this.sounds.get(name)!;
       source.loop = true;
       source.loopStart = START;
       source.loopEnd = START + LOOP;
+      source.start(0, START + Math.random() * LOOP);
+      return source;
+    };
+    const mute = (from: AudioNode) => {
       const gain = c.createGain();
       gain.gain.value = 0;
-      source.connect(gain).connect(this.craft);
-      source.start(0, START + Math.random() * LOOP);
-      this.loops.set(name, { source, gain });
+      from.connect(gain).connect(this.craft);
+      return gain;
+    };
+    for (const name of LOOPS) {
+      const source = spin(name);
+      this.loops.set(name, { source, gain: mute(source) });
     }
+    // the same air once more, of which speed only lets the high notes through
+    const air = spin('air');
+    const sift = (type: BiquadFilterType, frequency: number, q: number) => {
+      const filter = c.createBiquadFilter();
+      filter.type = type;
+      filter.frequency.value = frequency;
+      filter.Q.value = q;
+      air.connect(filter);
+      return filter;
+    };
+    const howl = sift('bandpass', GALE.low, 2.6);
+    this.gale = { howl, loud: mute(howl), hiss: mute(sift('highpass', GALE.hiss, 0.5)) };
+  }
+
+  /** `rush`: 0..1, how much of the speed one feels; `speed`: metres per second. It comes in gusts. */
+  private blow(rush: number, speed: number) {
+    if (!this.gale) return;
+    const t = this.context!.currentTime;
+    const { howl, loud, hiss } = this.gale;
+    const fast = clamp((speed - GALE.from) / (GALE.to - GALE.from));
+    const gust = () => 0.8 + 0.4 * Math.random();
+    howl.frequency.setTargetAtTime(GALE.low * (GALE.high / GALE.low) ** fast * (0.95 + 0.1 * Math.random()), t, 0.14);
+    loud.gain.setTargetAtTime(7 * rush ** 1.3 * (0.35 + 0.65 * fast) * gust(), t, 0.12);
+    hiss.gain.setTargetAtTime(4 * rush ** 2 * (0.3 + 0.7 * fast) * gust(), t, 0.1);
   }
 
   private once(name: OnceName, to: AudioNode, volume = 1, rate = 1, from = 0, length?: number) {
@@ -193,7 +231,9 @@ export class Voice {
     const burning = power.jets ? clamp((power.burning - 0.8) / 1.6) : 0;
     this.aim('roar', burning * (0.95 + 1.0 * thrust), 0.86 + 0.24 * thrust);
     // the rush of the air belongs to high speed, and to the silence of a glide
-    this.aim('air', Math.max(0.95 * clamp(speed / 105) ** 2.4, (0.6 + 0.4 * (1 - power.spread)) * still * clamp(speed / 60) ** 1.5), 0.8 + 0.42 * clamp(speed / 118));
+    const carried = Math.max(0.95 * clamp(speed / 105) ** 2.4, (0.6 + 0.4 * (1 - power.spread)) * still * clamp(speed / 60) ** 1.5);
+    this.aim('air', carried + 0.7 * f.rush * clamp(speed / 105) ** 2, 0.8 + 0.42 * clamp(speed / 118));
+    this.blow(running ? f.rush : 0, speed);
     if (f.engines === 'dozing' && this.clock > 4.9 && t <= 4.9) this.once('fold', this.craft, 0.9, 1.15);
     this.clock = t;
 

@@ -6,10 +6,12 @@ import { Land } from '../world/Land';
 import type { Relief } from '../world/Relief';
 import { SandDetail } from '../world/SandDetail';
 import { RockDetail } from '../world/RockDetail';
+import { SHUTTER } from '../craft/Blur';
 import { Craft, onSand } from '../craft/Craft';
 import { Stones } from '../objects/Stones';
 import { Crests } from '../particles/Crests';
 import { Dust } from '../particles/Dust';
+import { Rush } from '../particles/Rush';
 import { skyFragment, skyVertex } from '../shaders/sky.glsl';
 import { ArrivalScene, BLENDER_SUN, SUN_AZIMUTH } from '../scenes/arrival';
 import { heart, OrnithopterScene } from '../scenes/ornithopter';
@@ -139,6 +141,10 @@ export class Experience {
   private readonly print = onSand();
   craft: Craft | null = null;
   private dust: Dust | null = null;
+  private rush: Rush | null = null;
+  /** how far the eye goes while a shutter is open, metres */
+  private readonly flow = new THREE.Vector3();
+  private readonly q = new THREE.Quaternion();
   /** what comes after the first picture, and the ornithopter after it */
   private rest: () => Promise<unknown> = () => Promise.resolve();
   private coming: Promise<void> | null = null;
@@ -177,7 +183,7 @@ export class Experience {
     this.renderer.info.autoReset = false;
     this.phone = Math.min(innerWidth, innerHeight) < 600 || matchMedia('(pointer: coarse)').matches;
     this.renderer.setClearColor(0x000000, 0);
-    this.post = new Post(this.phone ? 5 : 6);
+    this.post = this.phone ? new Post(5, 6) : new Post(6, 9);
     const gl = this.renderer.getContext();
     const info = gl.getExtension('WEBGL_debug_renderer_info');
     this.diagnostics.gpu = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
@@ -292,18 +298,20 @@ export class Experience {
     const craft = await Craft.load(`${base}/models/ornithopter`, renderer, shared, this.print, this.phone);
     if (!followed) onShare(0.9);
     const dust = new Dust(shared, land, this.phone);
+    const rush = new Rush(shared, this.phone);
     // the shaders are prepared apart, while the visit goes on
-    await Promise.all([craft.compile(renderer, camera, this.solid, this.air), renderer.compileAsync(dust.mesh, camera, this.air)]);
+    await Promise.all([craft.compile(renderer, camera, this.solid, this.air), renderer.compileAsync(dust.mesh, camera, this.air), renderer.compileAsync(rush.group, camera, this.air)]);
     const journey = new Journey(craft, land, await Solids.of(this.stones));
     journey.calm = this.still;
-    await this.rehearse(craft, dust, journey);
+    await this.rehearse(craft, [dust.mesh, ...rush.group.children], journey);
     // already past the gate: it had been lost, and is set down while the eyes are shut
     if (this.running && this.state.progress > HIDDEN) await this.curtain.fall();
     this.craft = craft;
     this.dust = dust;
+    this.rush = rush;
     this.journey = journey;
     this.solid.add(craft.group);
-    this.air.add(craft.blur.group, dust.mesh);
+    this.air.add(craft.blur.group, dust.mesh, rush.group);
     this.limit = Infinity;
     this.pace.hold(20);
     onShare(1);
@@ -314,7 +322,7 @@ export class Experience {
    * the craft is shown to it beforehand, a piece at a time, in pictures nobody
    * sees, and while nothing moves on the screen.
    */
-  private rehearse(craft: Craft, dust: Dust, journey: Journey) {
+  private rehearse(craft: Craft, air: THREE.Object3D[], journey: Journey) {
     const { renderer, camera } = this;
     const eye = new THREE.PerspectiveCamera(50, camera.aspect, camera.near, camera.far);
     journey.preview(eye);
@@ -335,7 +343,7 @@ export class Experience {
         show(part, small);
         yield;
       }
-      for (const part of [...craft.blur.group.children, dust.mesh]) {
+      for (const part of [...craft.blur.group.children, ...air]) {
         show(part, thin);
         yield;
       }
@@ -545,6 +553,7 @@ export class Experience {
     const u = this.post.uniforms;
     if (craft) for (const side of [0, 1]) craft.exhaust(side, camera, u.uJets.value[side], u.uHeats.value[side]);
     u.uTime.value = moving;
+    this.hasten(moving);
     const iris = this.playing ? this.journey!.iris : this.iris(s.progress);
     u.uExposure.value = 2 ** (stage ? stage.exposure ?? this.light.exposure : this.light.exposure + iris);
     u.uVeil.value = Math.min(1, s.dawn * 3.2) * this.curtain.light;
@@ -563,6 +572,21 @@ export class Experience {
     if (this.drawn) d.triangles = Math.round(renderer.info.render.triangles / passes);
     this.onFrame?.(s);
     if (this.onTone && !this.reading && performance.now() - this.read > 130) void this.readTone();
+  }
+
+  /** What makes one feel how fast the craft goes: the air that streams past, the trace the desert leaves on the film. */
+  private hasten(time: number) {
+    const { camera, flow, journey } = this;
+    const { uFlow, uLens } = this.post.uniforms;
+    const rush = this.playing && !this.stage ? journey!.rush : 0;
+    if (rush > 0) flow.copy(journey!.flight.velocity).multiplyScalar(SHUTTER);
+    this.rush?.update(rush, flow, time);
+    uFlow.value.w = THREE.MathUtils.smoothstep(rush, 0.02, 0.4);
+    if (!uFlow.value.w) return;
+    const { x, y, z } = flow.applyQuaternion(this.q.copy(camera.quaternion).invert());
+    uFlow.value.set(x, y, z, uFlow.value.w);
+    const tall = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    uLens.value.set(tall * camera.aspect, tall);
   }
 
   /** Draw the desert once more, a fraction of a pixel aside, and add it to what is already known. */
@@ -672,6 +696,7 @@ export class Experience {
     this.timer.dispose();
     this.craft?.dispose();
     this.dust?.dispose();
+    this.rush?.dispose();
     this.stones?.dispose();
     this.crests?.dispose();
     this.desert?.dispose();

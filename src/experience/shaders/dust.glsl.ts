@@ -16,6 +16,7 @@ varying vec4 vSky;             // what it sends with the light of the sky, dista
 varying vec4 vSun;             // what the sun adds on a face turned to it; how much it shines through towards the eye
 varying vec3 vSide;            // where the sun is, seen from the puff: right, up, towards the eye
 varying float vThick;
+varying float vMelt;           // metres over which it melts into the sand: the larger, the longer
 void main() {
   vec3 c = puff.xyz, v = cameraPosition - c;
   float dist = length(v);
@@ -25,6 +26,7 @@ void main() {
   float s = sin(look.y), k = cos(look.y);
   vAt = mat2(k, s, -s, k) * position.xy * 0.105 + vec2(fract(look.z * 0.618), fract(look.z * 0.381)) + look.w * vec2(0.035, -0.02);
   vThick = look.x * smoothstep(1.2, 5.0, dist);
+  vMelt = max(1.1, 0.9 * puff.w);
   vSide = vec3(dot(uSunDir, right), dot(uSunDir, up), dot(uSunDir, v));
   vec3 rho = vec3(0.52, 0.36, 0.215);
   float mu = max(dot(-v, uSunDir), 0.0);
@@ -47,6 +49,7 @@ varying vec4 vSky;
 varying vec4 vSun;
 varying vec3 vSide;
 varying float vThick;
+varying float vMelt;
 void main() {
   float r2 = dot(vQ, vQ);
   if (r2 >= 1.0) discard;
@@ -54,7 +57,7 @@ void main() {
   // rags: dense in the middle, torn at the edge
   float rags = 0.62 * texture2D(uNoise, vAt).g + 0.38 * texture2D(uNoise, vAt * 2.7 + 0.37).b;
   float a = vThick * smoothstep(0.12, 0.80, body * (0.10 + 2.1 * rags));
-  a *= smoothstep(0.0, 1.1, behind() - vSky.a);
+  a *= smoothstep(0.0, 1.0, (behind() - vSky.a) / vMelt + 0.3 * smoothstep(1.1, 4.0, vMelt));
   if (a < 0.003) discard;
   // a low sun lights the side of a cloud much more than it lights the ground, and shines through its thin edges
   vec3 n = normalize(vec3(vQ + 0.9 * (rags - 0.5), sqrt(1.0 - r2) + 0.05));

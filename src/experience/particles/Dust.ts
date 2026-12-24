@@ -4,6 +4,11 @@ import type { Land } from '../world/Land';
 
 /** the wind of the erg carries what flies: metres per second, east */
 const WIND = 3.4;
+/**
+ * A craft that rushes low over the sand leaves a wake, all of it between these two speeds, metres per second: seconds
+ * behind it where it rises, how much narrower it starts, how many times larger, higher and thicker than what the wings blow away.
+ */
+const WAKE = { from: 48, to: 100, behind: 0.1, narrow: 0.35, size: 2.2, grow: 2.6, up: 3.2, thick: 0.9 };
 
 interface Puff {
   x: number;
@@ -124,21 +129,22 @@ export class Dust {
     const i = this.next;
     this.next = (i + 1) % this.puffs.length;
     const p = this.puffs[i];
+    const fast = THREE.MathUtils.smoothstep(Math.hypot(vx, vz), WAKE.from, WAKE.to);
     const a = Math.random() * 2 * Math.PI;
-    const r = 2.2 + 5.2 * Math.sqrt(Math.random());
-    const back = Math.random() * dt;
+    const r = (2.2 + 5.2 * Math.sqrt(Math.random())) * (1 - WAKE.narrow * fast);
+    const back = Math.random() * dt + WAKE.behind * fast;
     p.x = at.x + Math.cos(a) * r - vx * back;
     p.z = at.z + Math.sin(a) * r - vz * back;
     const out = (5.5 + 8 * Math.random()) * (0.45 + 0.55 * wash);
     p.vx = Math.cos(a) * out + 0.12 * vx;
     p.vz = Math.sin(a) * out + 0.12 * vz;
-    p.vy = 0.5 + 1.9 * Math.random() * wash;
-    p.size = 0.8 + 1.1 * Math.random();
-    p.grow = 1.5 + 1.7 * Math.random();
+    p.vy = 0.5 + 1.9 * Math.random() * wash * (1 + WAKE.up * fast);
+    p.size = (0.8 + 1.1 * Math.random()) * (1 + WAKE.size * fast);
+    p.grow = (1.5 + 1.7 * Math.random()) * (1 + WAKE.grow * fast);
     p.y = this.land.height(p.x, p.z) + 0.2 * p.size;
     p.turn = Math.random() * 6.3;
     p.spin = (Math.random() - 0.5) * 0.7;
-    p.thick = (0.2 + 0.36 * Math.random()) * wash * (this.phone ? 1.25 : 1);
+    p.thick = (0.2 + 0.36 * Math.random()) * wash * (this.phone ? 1.25 : 1) * (1 + WAKE.thick * fast);
     p.age = 0;
     p.life = 1.9 + 2.3 * Math.random();
     (this.look.array as Float32Array)[4 * i + 2] = i + 40 * Math.random();

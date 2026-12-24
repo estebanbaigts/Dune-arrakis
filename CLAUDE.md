@@ -21,7 +21,7 @@ Deux comptes Claude travaillent sur ce projet en même temps : un « compte Blen
 - Récupérer le travail de l'autre (`git fetch`), au début d'une tâche et avant de pousser. Ne jamais forcer un envoi.
 - `main` est mis en ligne automatiquement (GitHub Pages) : n'y envoyer que du travail vérifié, au minimum `npm run build`.
 
-## Reprise du code : commencer ici (23 décembre 2026)
+## Reprise du code : commencer ici (24 décembre 2026)
 
 Le compte Blender a codé le vol jusqu'ici, puis le propriétaire a demandé d'arrêter et de passer le code au compte code. Tout est sur `main`. Retirer chaque point de cette section une fois qu'il est fait et validé.
 
@@ -33,6 +33,7 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 - **Plané** : Maj (ou le bouton à double flèche) bloque les ailes, ouvertes sur les côtés, réacteurs éteints : l'appareil plane et tombe. Espace (ou le bouton flamme) allume les réacteurs, un nouvel appui les éteint. Maj, plus assez de vitesse près du sable ou un atterrissage : retour aux ailes.
 - **Piqué** : en plané, regarder vers le bas replie les ailes contre la coque et il plonge ; regarder vers le haut les rouvre et il plane (`dive()`). Près du sable, elles s'ouvrent seules.
 - **Atterrissage** : un appui sur C (ou la flèche du bas) et il se pose seul là où il est, même sur une pente (`descend()`). Chaque pied trouve son sol.
+- **Vitesse** : `Flight.rush`, de 0 à 1, dit à quel point on doit la sentir (rien sur les ailes, tout en piqué). La caméra, les grains de sable qui filent, le flou, le sillage et le vent le suivent. Rien de tout cela, sauf le son, en mouvement réduit.
 
 | Fichier | Rôle |
 |---|---|
@@ -40,19 +41,21 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 | `src/experience/play/Flight.ts` | `choose()` décide du mode, `flap()` vole sur les ailes, `glide()` plane, `dive()` plonge, `descend()` se pose, `fly()` applique ; la coque sur un ressort (`settleDown()`) |
 | `src/experience/play/Legs.ts`, `craft/Reach.ts` (nouveaux) | les six pattes : où chaque pied se plante, comment la patte se plie pour l'atteindre |
 | `src/experience/play/Controls.ts`, `Journey.ts` | touches et boutons (`Wish`), caméra, `Report` lu par l'interface et le son |
-| `src/audio/Voice.ts` | sons ; nouveaux : `lock`, `free`, `ignite` |
+| `src/experience/particles/Rush.ts`, `shaders/rush.glsl.ts` (nouveaux) | le sable de l'air qui file à côté de soi, et quelques voiles au loin |
+| `src/audio/Voice.ts` | sons ; nouveaux : `lock`, `free`, `ignite`, `blow` (le vent qui hurle avec la vitesse) |
 | `src/interface/Cockpit.tsx`, `src/content/words.ts` | phrases et boutons, français et anglais |
-| `src/experience/shaders/craft.glsl.ts`, `core/Post.ts` | flammes plus longues, leur lumière sur la coque, air qui tremble derrière |
+| `src/experience/shaders/craft.glsl.ts`, `core/Post.ts` | flammes plus longues, leur lumière sur la coque, air qui tremble derrière ; trace de ce qui défile (`streak`) |
 
 Tests passés sur cette version : jeu (ordinateur, téléphone, mouvement réduit), arrivée, chargement, rythme. Jamais mesuré : la vitesse sur une vraie carte graphique, Safari, Firefox.
 
 ### À valider par le propriétaire
 
-- **Piqué, ailes collées au vaisseau** et **pattes avec une physique** (chaque pied trouve son sol, la coque suit la pente) : faits et testés.
+- **Sensation de vitesse en piqué** : faite et testée.
+- **Maj en pleine montée** : l'appareil ne reprend plus ses ailes tout seul, il plane ou plonge (`LEAP`, `SPENT`).
 
 ### Ensuite, une chose à la fois
 
-Le reste du vol est validé (ailes, plané, réacteurs, atterrissage), le nouveau désert aussi. La collision du vaisseau est mise de côté par lui : « on verra plus tard ».
+Le reste du vol est validé (ailes, plané, réacteurs, atterrissage, piqué ailes collées, pattes), le nouveau désert aussi. La collision du vaisseau est mise de côté par lui : « on verra plus tard ».
 
 1. Vue libre (regarder autour sans tourner le vaisseau), vaisseau qu'on peut rappeler, dunes qu'on remonte à pied.
 2. Système de bruit (pas, vaisseau) qui attire le ver, puis le ver lui-même, qu'on pourra chevaucher. « Le percé » : sans doute sa percée hors du sable, à confirmer avec lui.
