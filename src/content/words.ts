@@ -32,6 +32,9 @@ export interface Words {
   coming(percent: number): string;
   lost: string;
   away(metres: number, side: Side): string;
+  /** on foot, far from it: it comes by itself */
+  call: string;
+  onItsWay(metres: number, side: Side): string;
   aboard: string;
   stepOut: string;
   space: string;
@@ -51,6 +54,10 @@ export interface Words {
   douse: string;
   /** wings locked: what the gaze does then */
   dive: string;
+  /** look around without leading the craft, how a thumb does it, and look ahead again */
+  look: string;
+  slide: string;
+  ahead: string;
   run: string;
   pause: string;
   paused: string;
@@ -92,6 +99,8 @@ export const WORDS: Record<Lang, Words> = {
     coming: (percent) => `The ornithopter is on its way, ${percent}%`,
     lost: 'The ornithopter did not arrive. Call it again',
     away: (metres, side) => `The ornithopter is ${metres} m ${side ? `to your ${side}` : 'away'}`,
+    call: 'Call the ornithopter',
+    onItsWay: (metres, side) => `The ornithopter is coming, ${metres} m ${side ? `to your ${side}` : 'away'}`,
     aboard: 'Step aboard',
     stepOut: 'Step out',
     space: 'Space',
@@ -108,6 +117,9 @@ export const WORDS: Record<Lang, Words> = {
     ignite: 'Light the jets',
     douse: 'Put out the jets',
     dive: 'Look down to dive, up to glide again',
+    look: 'Look around',
+    slide: 'Slide from the eye to look around',
+    ahead: 'Back behind the ornithopter',
     run: 'Run',
     pause: 'Pause',
     paused: 'Paused',
@@ -126,16 +138,19 @@ export const WORDS: Record<Lang, Words> = {
     controls: (keys) => [
       [keys, 'Walk, fly'],
       ['Mouse', 'Look, steer; in a glide, down to dive, up to glide again'],
+      ['V or right click', 'Hold to look around without steering'],
       ['Shift', 'Run, glide, back to the wings'],
       ['Space', 'Take off, climb; in a glide, light or put out the jets'],
       ['C', 'Land where you are'],
       ['E', 'Step aboard, step out'],
+      ['R', 'Call the ornithopter'],
       ['Wheel', 'Closer, farther'],
       ['Esc', 'Pause'],
     ],
     controlsTouch: [
       ['Left thumb', 'Walk, fly'],
       ['Right thumb', 'Look, steer; in a glide, down to dive'],
+      ['Eye', 'Slide from it to look around without steering'],
       ['Arrows', 'Climb, land'],
       ['Double arrow', 'Run, glide, back to the wings'],
       ['Flame', 'In a glide, light or put out the jets'],
@@ -163,6 +178,8 @@ export const WORDS: Record<Lang, Words> = {
     coming: (percent) => `L’ornithoptère arrive, ${percent} %`,
     lost: 'L’ornithoptère n’est pas arrivé. Le rappeler',
     away: (metres, side) => `L’ornithoptère est à ${metres} m${side ? `, sur la ${side === 'left' ? 'gauche' : 'droite'}` : ''}`,
+    call: 'Rappeler l’ornithoptère',
+    onItsWay: (metres, side) => `L’ornithoptère arrive, ${metres} m${side ? `, sur la ${side === 'left' ? 'gauche' : 'droite'}` : ''}`,
     aboard: 'Monter à bord',
     stepOut: 'Sortir',
     space: 'Espace',
@@ -179,6 +196,9 @@ export const WORDS: Record<Lang, Words> = {
     ignite: 'Allumer les réacteurs',
     douse: 'Éteindre les réacteurs',
     dive: 'Regarder en bas pour plonger, en haut pour planer',
+    look: 'Regarder autour',
+    slide: 'Glisser depuis l’œil pour regarder autour',
+    ahead: 'Revenir derrière l’ornithoptère',
     run: 'Courir',
     pause: 'Pause',
     paused: 'En pause',
@@ -197,16 +217,19 @@ export const WORDS: Record<Lang, Words> = {
     controls: (keys) => [
       [keys, 'Marcher, voler'],
       ['Souris', 'Regarder, diriger ; en plané, vers le bas pour plonger, vers le haut pour planer'],
+      ['V ou clic droit', 'Maintenir pour regarder autour sans tourner'],
       ['Maj', 'Courir, planer, reprendre les ailes'],
       ['Espace', 'Décoller, monter ; en plané, allumer ou éteindre les réacteurs'],
       ['C', 'Se poser là où l’on est'],
       ['E', 'Monter à bord, sortir'],
+      ['R', 'Rappeler l’ornithoptère'],
       ['Molette', 'Plus près, plus loin'],
       ['Échap', 'Pause'],
     ],
     controlsTouch: [
       ['Pouce gauche', 'Marcher, voler'],
       ['Pouce droit', 'Regarder, diriger ; en plané, vers le bas pour plonger'],
+      ['Œil', 'Glisser depuis lui pour regarder autour sans tourner'],
       ['Flèches', 'Monter, se poser'],
       ['Double flèche', 'Courir, planer, reprendre les ailes'],
       ['Flamme', 'En plané, allumer ou éteindre les réacteurs'],

@@ -24,7 +24,7 @@ import { ahead, picture, prepare } from './files';
 import { flags } from '../../content/flags';
 import { Journey } from '../play/Journey';
 import { Solids } from '../play/Solids';
-import type { Wish } from '../play/Controls';
+import { nothing, type Wish } from '../play/Controls';
 
 export interface ExperienceState {
   /** the place along the journey, counted in scenes, smoothed: 0 the arrival .. 1 the pass .. 2 the ornithopter */
@@ -64,7 +64,6 @@ export interface Stage {
 
 /** Pixels of desert drawn per picture before the machine has proved it can do more. */
 const BUDGET = { desktop: 2.6e6, phone: 1.1e6 };
-const NOTHING: Wish = { side: 0, ahead: 0, rise: 0, fast: false, swap: false, jets: false, land: false, turn: 0, tilt: 0, zoom: 0, act: false };
 /** Definition of the finished picture, whatever the screen. */
 const FINEST = { desktop: 6.4e6, phone: 2.9e6 };
 /** Points along a side of the relief on which the stones, the camera and the long shadows rely. */
@@ -452,7 +451,7 @@ export class Experience {
   private tick(dt: number) {
     if (!this.playing) return;
     const journey = this.journey!;
-    if (!this.paused) this.go(dt, this.hands?.(dt) ?? NOTHING);
+    if (!this.paused) this.go(dt, this.hands?.(dt) ?? nothing());
     this.onJourney?.(journey, dt);
   }
 
@@ -475,8 +474,8 @@ export class Experience {
     const journey = this.journey!;
     for (let t = 0; t < seconds - 1e-6; t += dt) {
       this.clock += dt;
-      this.go(dt, { ...NOTHING, ...wish });
-      wish = { ...wish, act: false, swap: false, jets: false, land: false, zoom: 0 };
+      this.go(dt, { ...nothing(), ...wish });
+      wish = { ...wish, act: false, call: false, swap: false, jets: false, land: false, zoom: 0 };
     }
     this.state.dawn = this.state.free = 1;
     if (passes) this.draw(this.clock, passes);
@@ -580,7 +579,7 @@ export class Experience {
     const { uFlow, uLens } = this.post.uniforms;
     const rush = this.playing && !this.stage ? journey!.rush : 0;
     if (rush > 0) flow.copy(journey!.flight.velocity).multiplyScalar(SHUTTER);
-    this.rush?.update(rush, flow, time);
+    this.rush?.update(rush && journey!.stream, flow, time);
     uFlow.value.w = THREE.MathUtils.smoothstep(rush, 0.02, 0.4);
     if (!uFlow.value.w) return;
     const { x, y, z } = flow.applyQuaternion(this.q.copy(camera.quaternion).invert());

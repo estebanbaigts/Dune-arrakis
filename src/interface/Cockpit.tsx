@@ -25,22 +25,27 @@ interface Line {
   key?: string;
   text: string;
   /** what a tap on it does */
-  tap?: 'act' | 'swap' | 'jets';
+  tap?: 'act' | 'call' | 'swap' | 'jets' | 'look';
 }
 
-/** Once the visitor has locked the wings and let them go by hand, or lit the jets as many times, nobody tells them any more. */
+/** Once the visitor has locked the wings and let them go by hand, or lit the jets or looked around as many times, nobody tells them any more. */
 const LEARNT = 2;
+/** a finger that moved less than this, pixels, has only tapped */
+const TAP = 12;
 /** below this height, metres, a craft that falls is told again what holds it up */
 const LOW = 45;
 /** above this one, there is room for a dive */
 const HIGH = 90;
 
-/** What the visitor can do now. */
-function lines(r: Report, touch: boolean, words: Words): Line[] {
+/** What the visitor can do now; `kept`: they go on looking around without holding anything. */
+function lines(r: Report, kept: boolean, touch: boolean, words: Words): Line[] {
+  if (kept && r.looking) return [{ key: 'V', text: words.ahead, tap: 'look' }, ...lines(r, false, touch, words)];
   if (r.mode === 'walking') {
     if (r.near) return [{ key: 'E', text: words.aboard, tap: 'act' }];
     const away = r.away > 60 ? Math.round(r.away / 10) * 10 : Math.round(r.away);
-    return [{ text: words.away(away, Math.abs(r.bearing) > 1.1 ? (r.bearing > 0 ? 'right' : 'left') : null) }];
+    const side = Math.abs(r.bearing) > 1.1 ? (r.bearing > 0 ? 'right' : 'left') : null;
+    if (r.coming) return [{ text: words.onItsWay(away, side) }];
+    return [{ key: 'R', text: words.call, tap: 'call' }, { text: words.away(away, side) }];
   }
   if (r.mode === 'boarding' || r.mode === 'waking') {
     const now = STARTUP.filter((at) => r.score >= at).length - 1;
@@ -55,6 +60,7 @@ function lines(r: Report, touch: boolean, words: Words): Line[] {
     if (r.gliding && (r.fires < LEARNT || (!r.jets && r.height < LOW))) say.push({ key: words.space, text: r.jets ? words.douse : words.ignite, tap: 'jets' });
     if (r.gliding && r.dives < LEARNT && r.height > HIGH) say.push({ text: words.dive });
     if (r.asks < LEARNT) say.push({ key: words.shift, text: r.gliding ? words.flap : words.glide, tap: 'swap' });
+    if (!r.looking && r.looks < LEARNT && say.length < 2) say.push({ key: 'V', text: touch ? words.slide : words.look });
     return say;
   }
   return [];
@@ -71,6 +77,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const [mode, setMode] = useState<Report['mode']>('arriving');
   const [gliding, setGliding] = useState(false);
   const [jets, setJets] = useState(false);
+  const [looking, setLooking] = useState(false);
   /** the sentence that tells the controls: until they have been used for a while */
   const [taught, setTaught] = useState({ walk: false, fly: false });
   const [pace, setPace] = useState<string[]>([]);
@@ -80,6 +87,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const knob = useRef<HTMLElement>(null);
   const resume = useRef<HTMLButtonElement>(null);
   const memory = useRef({ key: '', wait: 0, used: { walk: 0, fly: 0 } });
+  const tap = useRef({ id: -1, x: 0, y: 0 });
 
   useImperativeHandle(ref, () => ({
     update(journey, dt) {
@@ -101,12 +109,13 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
       setMode(r.mode);
       setGliding(r.gliding);
       setJets(r.jets);
+      setLooking(r.looking);
       setTaught((t) => {
         const walk = m.used.walk > 14;
         const fly = m.used.fly > 16;
         return t.walk === walk && t.fly === fly ? t : { walk, fly };
       });
-      const now = lines(r, touch, words);
+      const now = lines(r, controls.kept, touch, words);
       const key = now.map((l) => (l.key ?? '') + l.text).join('|');
       if (key !== m.key) {
         m.key = key;
@@ -157,7 +166,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   );
 
   return (
-    <div className={touch ? 'cockpit is-touch' : 'cockpit'}>
+    <div className={`cockpit${touch ? ' is-touch' : ''}${paused ? ' is-paused' : ''}`}>
       <p className="fps" aria-hidden="true">
         {pace.map((x, i) => (
           <span key={i}>{x}</span>
@@ -166,8 +175,22 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
       <div className="say" aria-live="polite">
         {said.map((l) =>
           touch && l.tap ? (
-            // it lies where the left thumb walks: a finger that slides from it walks too, only a tap presses it
-            <button key={l.text} type="button" className="say-line" onPointerDown={(e) => controls.down(e.nativeEvent)} onClick={() => controls.press(l.tap!)}>
+            // it lies where the left thumb walks: a finger that slides from it walks too, only a tap presses it. Browsers
+            // make no click of a second finger, the one that is free while the other steers: the tap is known without them
+            <button
+              key={l.text}
+              type="button"
+              className="say-line"
+              onPointerDown={(e) => {
+                tap.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+                controls.down(e.nativeEvent);
+              }}
+              onPointerUp={(e) => {
+                const { id, x, y } = tap.current;
+                if (id === e.pointerId && Math.hypot(e.clientX - x, e.clientY - y) < TAP) controls.press(l.tap!);
+              }}
+              onClick={(e) => e.detail === 0 && controls.press(l.tap!)}
+            >
               {l.text}
             </button>
           ) : (
@@ -192,6 +215,23 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
             {!walking && (gliding ? button('up', jets ? words.douse : words.ignite, <Flame />, jets) : button('up', words.up, <Arrow turn={0} />))}
             {!walking && button('down', words.down, <Arrow turn={180} />)}
             {button('fast', walking ? words.run : gliding ? words.flap : words.glide, <Arrow turn={90} twice />, !walking && gliding)}
+            {!walking && (
+              <button
+                type="button"
+                aria-label={words.look}
+                className={looking ? 'eye is-lit' : 'eye'}
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  controls.touch = true;
+                  controls.look(true, e.nativeEvent);
+                }}
+                onPointerUp={(e) => controls.look(false, e.nativeEvent)}
+                onPointerCancel={(e) => controls.look(false, e.nativeEvent)}
+                onContextMenu={(e) => e.preventDefault()}
+              >
+                <Eye />
+              </button>
+            )}
           </div>
         </>
       )}
@@ -227,6 +267,15 @@ function Arrow({ turn, twice = false }: { turn: number; twice?: boolean }) {
   return (
     <svg viewBox="-12 -12 24 24" aria-hidden="true" style={{ transform: `rotate(${turn}deg)` }}>
       {twice ? <path d="M-6 1L0 -5L6 1M-6 8L0 2L6 8" /> : <path d="M-7 4L0 -4L7 4" />}
+    </svg>
+  );
+}
+
+function Eye() {
+  return (
+    <svg viewBox="-12 -12 24 24" aria-hidden="true">
+      <path d="M-10.5 0C-6 -7.4 6 -7.4 10.5 0C6 7.4 -6 7.4 -10.5 0Z" />
+      <circle r="2.9" />
     </svg>
   );
 }

@@ -249,6 +249,28 @@ async function visit(phone) {
   else await page.keyboard.up('KeyW');
   const walked = await read();
   say(from.away - walked.away > 2.5, `walks towards the craft (${from.away.toFixed(1)} m, then ${walked.away.toFixed(1)} m)`);
+  // the steepest sand around: one stands on it without sliding, and climbs it
+  const face = await page.evaluate(() => {
+    const { journey: { walker }, desert: { land } } = window.__ARRAKIS__;
+    const [p, n] = [walker.position, walker.position.clone()];
+    let best = { up: 1 };
+    for (let i = 0; i < 4000; i++) {
+      const [x, z] = [p.x - 800 + 25 * (i % 64), p.z - 800 + 25 * Math.floor(i / 64)];
+      const { y } = land.normal(x, z, n, 5);
+      if (y < best.up) best = { up: y, x, z };
+    }
+    const go = (wish) => {
+      walker.place(best.x, best.z);
+      const from = p.y;
+      for (let i = 0; i < 300; i++) {
+        land.normal(p.x, p.z, n, 4);
+        walker.step(1 / 60, { side: 0, ahead: 0, fast: false, ...wish }, Math.atan2(-n.x, n.z));
+      }
+      return { up: (p.y - from) / 5, off: Math.hypot(p.x - best.x, p.z - best.z) };
+    };
+    return { slope: Math.acos(best.up) * 57.3, slid: go({}).off, walks: go({ ahead: 1 }).up, runs: go({ ahead: 1, fast: true }).up };
+  });
+  say(face.slope > 28 && face.slid < 0.01 && face.walks > 0.5 && face.runs > 1, `on a slope of ${face.slope.toFixed(0)}° one stands without sliding and climbs ${face.walks.toFixed(1)} m a second, ${face.runs.toFixed(1)} running`);
   // the rest of the way is the same: straight to the hull
   await page.evaluate(() => { const { walker, flight } = window.__ARRAKIS__.journey; walker.place(flight.position.x - 5.2, flight.position.z + 7); });
 
@@ -284,6 +306,66 @@ async function visit(phone) {
     await touch('touchMove', [[90, 540, 1]]);
   } else await page.keyboard.down('KeyW');
   await page.waitForFunction(([x, , z]) => Math.hypot(window.__ARRAKIS__.journey.flight.position.x - x, window.__ARRAKIS__.journey.flight.position.z - z) > 25, high.craft, { timeout: PATIENCE }).catch(() => {});
+  // ---- meanwhile one looks around: the craft keeps to its way, and the eye comes back behind it once let go
+  const gaze = () => page.evaluate(() => {
+    const { journey: { azimuth, aside, flight, report }, camera } = window.__ARRAKIS__;
+    const d = camera.getWorldDirection(flight.position.clone());
+    const off = Math.atan2(d.x, -d.z) - azimuth;
+    return { lead: azimuth, heading: flight.heading, aside: aside.azimuth * 57.3, seen: Math.atan2(Math.sin(off), Math.cos(off)) * 57.3, speed: report.speed, looking: report.looking };
+  });
+  const steady = () => page.waitForFunction(() => { const { azimuth, flight } = window.__ARRAKIS__.journey; return Math.abs(Math.sin((flight.heading - azimuth) / 2)) < 0.004; }, null, { timeout: PATIENCE }).catch(() => {});
+  const turned = (way) => page.waitForFunction((w) => { const { journey } = window.__ARRAKIS__; return journey.report.looking && journey.aside.azimuth * w > 1; }, way, { timeout: PATIENCE }).catch(() => {});
+  const faces = () => page.waitForFunction(() => { const { report, aside } = window.__ARRAKIS__.journey; return !report.looking && aside.azimuth === 0; }, null, { timeout: PATIENCE }).then(() => true, () => false);
+  const loose = (a, b) => b.looking && Math.abs(b.aside) > 57 && Math.abs(b.seen - b.aside) < 3 && b.lead === a.lead && Math.abs(b.heading - a.heading) < 0.02 && b.speed > 20;
+  const tell = (a, b) => `the eye turns by ${b.seen.toFixed(0)}°, the craft by ${Math.abs((b.heading - a.heading) * 57.3).toFixed(1)}°, at ${b.speed.toFixed(0)} km/h`;
+  const middle = async (what) => { const b = await what.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  /** One finger more, for a short touch, while the left thumb steers. */
+  const second = async (what) => {
+    const at = [...(await middle(what)), 8];
+    await Promise.all([touch('touchStart', [[90, 540, 1], at]), touch('touchEnd', [at])]); // one after the other, a busy machine would make it a long one
+  };
+  if (phone) {
+    const [x, y] = await middle(button('Regarder autour'));
+    await steady();
+    const ahead = await gaze();
+    await touch('touchStart', [[90, 540, 1], [x, y, 7]]);
+    for (let i = 1; i <= 6; i++) await touch('touchMove', [[90, 540, 1], [x - 20 * i, y, 7]]);
+    await turned(-1);
+    const aside = await gaze();
+    await shot('around');
+    say(loose(ahead, aside), `a thumb slides from the eye: ${tell(ahead, aside)}`);
+    await touch('touchEnd', [[x - 120, y, 7]]); // this finger leaves, the other one stays
+    say(await faces(), 'let go, the eye comes back behind the craft');
+  } else {
+    await page.mouse.move(20, 180);
+    await page.waitForTimeout(400);
+    await steady();
+    const ahead = await gaze();
+    await page.keyboard.down('KeyV');
+    await page.mouse.move(620, 180, { steps: 6 });
+    await turned(1);
+    const aside = await gaze();
+    await shot('around');
+    say(loose(ahead, aside), `V held, the mouse looks around: ${tell(ahead, aside)}`);
+    await page.keyboard.up('KeyV');
+    say(await faces(), 'let go, the eye comes back behind the craft');
+    const before = await gaze();
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.move(20, 180, { steps: 6 });
+    await turned(-1);
+    const right = await gaze();
+    say(loose(before, right), `so does its right button: ${tell(before, right)}`);
+    await page.mouse.up({ button: 'right' });
+    await faces();
+  }
+  // a short touch goes on without holding anything, and the page says how to come back
+  if (phone) await second(button('Regarder autour'));
+  else await page.keyboard.press('KeyV');
+  const back_ = page.locator('.say').getByText('Revenir derrière l’ornithoptère');
+  const kept = await back_.waitFor({ timeout: PATIENCE }).then(() => true, () => false);
+  if (phone) await second(back_);
+  else await page.keyboard.press('KeyV');
+  say(kept && (await faces()), 'a short touch goes on looking around, until the next one');
   if (phone) await touch('touchEnd');
   else await page.keyboard.up('KeyW');
   const gone = await read();
@@ -390,19 +472,20 @@ async function visit(phone) {
   const above = await read();
   const clock = () => page.evaluate(() => window.__ARRAKIS__.journey.flight.clock);
   const asked = await clock();
-  // this machine draws one picture for four steps of the flight, or it would take minutes
-  await page.evaluate(() => {
+  /** This machine draws one picture for four steps of the flight, or it would take minutes. */
+  const quicken = (during) => page.evaluate((during) => {
     const { journey } = window.__ARRAKIS__;
+    delete journey.step;
     const { step } = journey;
-    journey.step = function (dt, wish, ...rest) {
-      for (let i = 0; i < 4 && (i === 0 || this.mode === 'flying'); i++) step.call(this, dt, i ? { ...wish, turn: 0, tilt: 0, act: false, swap: false, jets: false, land: false } : wish, ...rest);
+    if (during) journey.step = function (dt, wish, ...rest) {
+      for (let i = 0; i < 4 && (i === 0 || this.mode === during); i++) step.call(this, dt, i ? { ...wish, turn: 0, tilt: 0, act: false, call: false, swap: false, jets: false, land: false } : wish, ...rest);
     };
-  });
+  }, during);
+  await quicken('flying');
   if (phone) await thumb('Se poser');
   else await page.keyboard.press('KeyC');
   const landed = await mode('ready', 120000);
-  await page.evaluate(() => { delete window.__ARRAKIS__.journey.step; });
-  const since = Date.now();
+  await quicken(null);
   const [at, took] = [await read(), (await clock()) - asked];
   const aside = Math.hypot(at.craft[0] - above.craft[0], at.craft[2] - above.craft[2]);
   say(landed && slope > 20 && at.over > 2 && at.over < 3.6 && aside < 15 && took < 12, `one touch and it lands where it is, on a slope of ${slope.toFixed(0)}° (${took.toFixed(1)} s from ${above.over.toFixed(0)} m, ${aside.toFixed(0)} m aside, ${at.over.toFixed(2)} m from its heart to the sand)`);
@@ -432,6 +515,35 @@ async function visit(phone) {
   await page.waitForTimeout(400);
   await shot('out');
 
+  // ---- a walk away from it, and one calls it: it comes over the dunes by itself and lands in front of its visitor
+  const afar = await page.evaluate(() => {
+    const { journey: { walker, flight, solids }, desert: { land } } = window.__ARRAKIS__;
+    const p = flight.position.clone();
+    for (let r = 140; ; r += 20)
+      for (let a = 0; a < 6.2; a += 0.4) {
+        p.set(flight.position.x + r * Math.sin(a), 0, flight.position.z - r * Math.cos(a));
+        p.y = land.height(p.x, p.z) + 1;
+        if (solids.distance(p) < 40) continue;
+        walker.place(p.x, p.z);
+        return r;
+      }
+  });
+  const call = page.locator('.say').getByText('Rappeler l’ornithoptère');
+  await call.waitFor({ timeout: PATIENCE });
+  await quicken('walking');
+  if (phone) await call.tap();
+  else await page.keyboard.press('KeyR');
+  const told = await page.locator('.say').getByText('L’ornithoptère arrive').waitFor({ timeout: PATIENCE }).then(() => true, () => false);
+  const flew = await until(() => window.__ARRAKIS__.journey.flight.height > 15);
+  const came = await page.waitForFunction(() => { const { coming, landed } = window.__ARRAKIS__.journey.report; return landed && !coming; }, null, { timeout: 120000 }).then(() => true, () => false);
+  await quicken(null);
+  const since = Date.now();
+  await page.evaluate(() => { const { journey } = window.__ARRAKIS__; journey.azimuth += journey.report.bearing; });
+  const beside = await read();
+  say(told && flew && came && beside.away > 11 && beside.near, `called from ${afar} m away, it comes by itself and lands in front of its visitor, ${beside.away.toFixed(0)} m from them`);
+  await page.waitForTimeout(800);
+  await shot('called');
+
   // ---- a pause, then back to the guided visit
   if (phone) await push('Pause');
   else await page.keyboard.press('Escape');
@@ -441,6 +553,9 @@ async function visit(phone) {
   // a landing leaves fourteen seconds of calm; a machine that needed longer to come this far may already be in the next gust
   const calm = Date.now() - since < 11000;
   say((await page.evaluate(() => window.__ARRAKIS__.paused)) && still > -72 && (!calm || still < wind - 10), `a pause stops the journey, not the wind, which ${calm ? 'has calmed down since the landing' : 'may be rising again'} (${still} dB)`);
+  const under = await page.locator('.say').isVisible();
+  const over = await page.locator('.pause').evaluate((p) => Math.max(p.scrollHeight - p.clientHeight, p.scrollWidth - p.clientWidth));
+  say(!under && over <= 0, 'the words of the pause take the place of the others, and all of them fit');
   await push('Revenir à la visite');
   await page.waitForFunction(() => !window.__ARRAKIS__.playing, null, { timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(1500);
@@ -494,9 +609,14 @@ async function calm() {
     journey.pitch = -0.9;
     x.run(4.5, {}, 1 / 60, 0);
     x.run(1 / 60, {}, 1 / 60, 1);
-    return { speed: journey.report.speed, folded: flight.power.spread === 0, felt: flight.rush, shown: journey.rush, open: x.camera.fov, air: x.rush.group.visible, trace: x.post.uniforms.uFlow.value.w };
+    const seen = { speed: journey.report.speed, folded: flight.power.spread === 0, felt: flight.rush, shown: journey.rush, open: x.camera.fov, air: x.rush.group.visible, trace: x.post.uniforms.uFlow.value.w };
+    x.run(0.5, { look: true, turn: 0.05 }, 1 / 60, 0);
+    const around = journey.aside.azimuth * 57.3;
+    x.run(1 / 60, {}, 1 / 60, 0);
+    return { ...seen, around, left: journey.aside.azimuth };
   });
   check(dive.folded && dive.felt > 0.75 && dive.shown === 0 && !dive.air && dive.trace === 0 && dive.open < 56, `less movement: a dive at ${dive.speed.toFixed(0)} km/h, and the picture stays still (${dive.open.toFixed(0)}° wide, nothing streams past)`);
+  check(dive.around > 57 && dive.left === 0, `less movement: one looks ${dive.around.toFixed(0)}° aside, and is back behind the craft at once, without a sweep`);
   await browser.close();
 }
 

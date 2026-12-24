@@ -14,11 +14,18 @@ export interface Wish {
   /** radians the gaze has turned since the last picture: to the right, up */
   turn: number;
   tilt: number;
+  /** one only looks around: the craft does not follow the gaze */
+  look: boolean;
   /** notches of the wheel since the last picture: away from the craft, or closer */
   zoom: number;
   /** asked for since the last picture: to step aboard, to step out */
   act: boolean;
+  /** asked for since the last picture: that the craft come by itself */
+  call: boolean;
 }
+
+/** Nothing at all. */
+export const nothing = (): Wish => ({ side: 0, ahead: 0, rise: 0, fast: false, swap: false, jets: false, land: false, turn: 0, tilt: 0, look: false, zoom: 0, act: false, call: false });
 
 export type Hold = 'up' | 'down' | 'fast';
 
@@ -34,9 +41,16 @@ const FAST = ['ShiftLeft', 'ShiftRight'];
 const JETS = 'Space';
 const LAND = 'KeyC';
 const ACT = ['KeyE', 'Enter'];
-/** radians per pixel */
+const LOOK = 'KeyV';
+const CALL = 'KeyR';
+/** in PointerEvent.buttons */
+const RIGHT = 2;
+/** the key or the eye let go sooner than this, milliseconds, with the gaze turned by less than this, radians: one goes on looking around until the next touch */
+const TAP = { time: 280, far: 0.05 };
+/** radians per pixel; a thumb has little room to see all around: it goes faster then */
 const MOUSE = 0.0021;
 const THUMB = 0.0046;
+const THUMB_AROUND = 0.0115;
 /** how far a thumb pushes the stick, pixels */
 export const STICK = 54;
 /** without the mouse to ourselves: the gaze turns by itself near the borders of the picture, radians per second; only
@@ -64,12 +78,17 @@ export class Controls {
   private tilt = 0;
   private zoom = 0;
   private act = false;
+  private call = false;
   private swap = false;
   private jets = false;
   private land = false;
   private thumb: { id: number; x: number; y: number } | null = null;
   private walker = -1;
   private dragging = false;
+  /** the right button of the mouse is down */
+  private right = false;
+  /** one looks around: for as long as the key or the eye is held, or kept so by a short touch; since when, how far the gaze went, and whether this touch ends it */
+  private readonly around = { held: false, kept: false, since: 0, far: 0, ends: false };
   /** pointer in the window, -1..1; has it been away from the borders? */
   private readonly at = { x: 0, y: 0, inside: false, free: false };
   /** the mouse has just been captured */
@@ -86,7 +105,7 @@ export class Controls {
     };
     on(window, 'keydown', (e) => {
       if (!this.active || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.code in KEYS || e.code === LAND || FAST.includes(e.code) || ACT.includes(e.code)) {
+      if (e.code in KEYS || e.code === LAND || e.code === LOOK || e.code === CALL || FAST.includes(e.code) || ACT.includes(e.code)) {
         // the button of a panel keeps its keys
         if (e.target instanceof HTMLButtonElement && (e.code === 'Space' || e.code === 'Enter')) return;
         e.preventDefault();
@@ -98,9 +117,14 @@ export class Controls {
       if (FAST.includes(e.code)) this.swap = true;
       if (e.code === JETS) this.jets = true;
       if (e.code === LAND) this.land = true;
+      if (e.code === CALL) this.call = true;
+      if (e.code === LOOK) this.look(true, e);
       this.onKey?.(e.code);
     });
-    on(window, 'keyup', (e) => this.held.delete(e.code));
+    on(window, 'keyup', (e) => {
+      this.held.delete(e.code);
+      if (e.code === LOOK) this.look(false, e);
+    });
     on(window, 'blur', () => this.drop());
     on(surface, 'pointerdown', (e) => this.down(e));
     on(window, 'pointermove', (e) => this.move(e));
@@ -158,18 +182,42 @@ export class Controls {
     if (on && button === 'down') this.land = true;
   }
 
-  /** A line of the interface, tapped: step aboard or out, lock the wings or let them beat, light the jets or put them out. */
-  press(what: 'act' | 'swap' | 'jets') {
-    this[what] = true;
+  /** A line of the interface, tapped: step aboard or out, call the craft, lock the wings or let them beat, light the jets or put them out, look around or ahead. */
+  press(what: 'act' | 'call' | 'swap' | 'jets' | 'look') {
+    if (what === 'look') this.around.kept = !this.around.kept;
+    else this[what] = true;
+  }
+
+  /** The key or the eye, held or let go; a finger that lies on the eye slides from there. */
+  look(on: boolean, e: KeyboardEvent | PointerEvent) {
+    const { around } = this;
+    if (on) {
+      Object.assign(around, { held: true, kept: false, since: e.timeStamp, far: 0, ends: around.kept });
+      if ('pointerId' in e) this.thumb ??= { id: e.pointerId, x: e.clientX, y: e.clientY };
+    } else if (around.held) {
+      around.held = false;
+      around.kept = !around.ends && e.timeStamp - around.since < TAP.time && around.far < TAP.far;
+    }
+  }
+
+  /** One goes on looking around without holding anything. */
+  get kept() {
+    return this.around.kept;
+  }
+
+  /** Eyes ahead again: one steps aboard, or out. */
+  ahead() {
+    this.around.held = this.around.kept = false;
   }
 
   private drop() {
     this.held.clear();
     this.buttons.clear();
     this.stick = this.thumb = null;
-    this.dragging = false;
+    this.dragging = this.right = false;
+    this.ahead();
     this.turn = this.tilt = this.zoom = 0;
-    this.act = this.swap = this.jets = this.land = false;
+    this.act = this.call = this.swap = this.jets = this.land = false;
   }
 
   /** A finger or a button of the mouse goes down on the picture. */
@@ -178,6 +226,7 @@ export class Controls {
     if (e.pointerType !== 'touch') {
       if (!this.locked && !this.refused) this.take();
       this.dragging = true;
+      this.right = (e.buttons & RIGHT) !== 0;
       return;
     }
     this.touch = true;
@@ -195,8 +244,8 @@ export class Controls {
         this.stick.x = e.clientX;
         this.stick.y = e.clientY;
       } else if (this.thumb?.id === e.pointerId) {
-        this.turn += (e.clientX - this.thumb.x) * THUMB;
-        this.tilt -= (e.clientY - this.thumb.y) * THUMB;
+        const way = this.around.held || this.around.kept ? THUMB_AROUND : THUMB;
+        this.gaze((e.clientX - this.thumb.x) * way, (this.thumb.y - e.clientY) * way);
         this.thumb.x = e.clientX;
         this.thumb.y = e.clientY;
       }
@@ -206,14 +255,21 @@ export class Controls {
     this.at.y = (2 * e.clientY) / innerHeight - 1;
     this.at.inside = true;
     this.at.free ||= Math.abs(this.at.x) < EDGE.from && Math.abs(this.at.y) < EDGE.from;
+    this.right = (e.buttons & RIGHT) !== 0; // a second button that goes down or up is a move, not a press
     if (!this.locked && !this.dragging) return;
     // some browsers send a wild jump when the mouse is captured
     const jump = this.caught || Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400;
     this.caught = false;
     if (jump) return;
     const way = this.locked ? 1 : -1.6; // dragging pulls the picture along
-    this.turn += way * e.movementX * MOUSE;
-    this.tilt -= way * e.movementY * MOUSE;
+    this.gaze(way * e.movementX * MOUSE, -way * e.movementY * MOUSE);
+  }
+
+  /** The gaze turns that much, radians: to the right, up. */
+  private gaze(turn: number, tilt: number) {
+    this.turn += turn;
+    this.tilt += tilt;
+    this.around.far += Math.abs(turn) + Math.abs(tilt);
   }
 
   private up(e: PointerEvent) {
@@ -222,14 +278,15 @@ export class Controls {
       this.walker = -1;
     }
     if (this.thumb?.id === e.pointerId) this.thumb = null;
-    if (e.pointerType !== 'touch') this.dragging = false;
+    if (e.pointerType !== 'touch') this.dragging = this.right = false;
   }
 
   /** What was asked during the last `dt` seconds. */
   read(dt: number): Wish {
-    const w: Wish = { side: 0, ahead: 0, rise: 0, fast: false, swap: this.swap, jets: this.jets, land: this.land, turn: this.turn, tilt: this.tilt, zoom: this.zoom, act: this.act };
+    const { swap, jets, land, turn, tilt, zoom, act, call } = this;
+    const w: Wish = { ...nothing(), swap, jets, land, turn, tilt, zoom, act, call, look: this.right || this.around.held || this.around.kept };
     this.turn = this.tilt = this.zoom = 0;
-    this.act = this.swap = this.jets = this.land = false;
+    this.act = this.call = this.swap = this.jets = this.land = false;
     for (const code of this.held) {
       const k = KEYS[code];
       if (!k) continue;

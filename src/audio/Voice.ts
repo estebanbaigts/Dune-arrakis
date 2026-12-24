@@ -11,10 +11,17 @@ const HANDOVER = 10;
 const BEATS = 15;
 const STEPS = { count: 6, every: 0.6 };
 /**
+ * On the steep side of a dune: how much deeper a step sounds, and the sand that runs down after it: grains, fewer and
+ * fewer, for so many seconds; where they hiss, Hz, and how loud.
+ */
+const SLIP = { deep: 0.16, time: 1.1, hiss: 3400, loud: 0.06 };
+/**
  * What speed makes of the air: it howls, higher and higher, between these two pitches, and throws sand at the hull, whose
  * hiss starts there: Hz. Between which speeds, metres per second.
  */
 const GALE = { low: 430, high: 1650, hiss: 2600, from: 22, to: 114 };
+/** metres per second: how fast one hears it come */
+const SOUND = 340;
 const LOOPS = ['beat', 'turbine', 'roar', 'air'] as const;
 const ONCE = ['wake', 'lock', 'free', 'ignite', 'legs', 'fold', 'land', 'steps'] as const;
 type LoopName = (typeof LOOPS)[number];
@@ -44,6 +51,9 @@ export class Voice {
   private wanted = false;
   private clock = 0;
   private foot = 0;
+  private grains: AudioBuffer | null = null;
+  /** on foot, how much higher it sounds as it comes, how much lower as it goes */
+  private shift = 1;
   private loading: Promise<void> | null = null;
   /** how much of everything else the craft covers from where one stands, 0..1 */
   cover = 0;
@@ -160,9 +170,37 @@ export class Voice {
     return { source, gain };
   }
 
-  step(strength: number) {
+  /** `steep`: 0..1, how much sand runs down after the foot. */
+  step(strength: number, steep = 0) {
     this.foot = (this.foot + 1 + Math.floor(Math.random() * (STEPS.count - 1))) % STEPS.count;
-    this.once('steps', this.ground, 0.9 * strength, 0.93 + 0.14 * Math.random(), this.foot * STEPS.every, STEPS.every - 0.02);
+    this.once('steps', this.ground, 0.9 * strength, (0.93 + 0.14 * Math.random()) * (1 - SLIP.deep * steep), this.foot * STEPS.every, STEPS.every - 0.02);
+    if (steep > 0.1) this.pour(steep);
+  }
+
+  private pour(steep: number) {
+    const c = this.context;
+    if (!c) return;
+    if (!this.grains) {
+      const n = Math.round(SLIP.time * c.sampleRate);
+      this.grains = c.createBuffer(1, n, c.sampleRate);
+      const d = this.grains.getChannelData(0);
+      for (let i = 0; i < n; i++) {
+        const left = 1 - i / n;
+        d[i] = Math.random() < 0.5 * left ** 3 ? (2 * Math.random() - 1) * Math.min(i / (0.05 * n), 1) : 0;
+      }
+    }
+    const source = c.createBufferSource();
+    source.buffer = this.grains;
+    source.playbackRate.value = 0.85 + 0.3 * Math.random();
+    const hiss = c.createBiquadFilter();
+    hiss.type = 'bandpass';
+    hiss.frequency.value = SLIP.hiss;
+    hiss.Q.value = 0.5;
+    const gain = c.createGain();
+    gain.gain.value = SLIP.loud * steep;
+    source.connect(hiss).connect(gain).connect(this.ground);
+    source.start();
+    source.onended = () => gain.disconnect();
   }
 
   /** Six legs that fold; they come out a little faster. */
@@ -194,7 +232,7 @@ export class Voice {
     if (!l) return;
     const t = this.context!.currentTime;
     l.gain.gain.setTargetAtTime(volume, t, 0.07);
-    l.source.playbackRate.setTargetAtTime(rate, t, 0.05);
+    l.source.playbackRate.setTargetAtTime(rate * this.shift, t, 0.05);
   }
 
   /** Once per picture. */
@@ -217,6 +255,15 @@ export class Voice {
       }
     } else if (this.wake) this.quiet(f.engines === 'running' ? 0.35 : 0.12);
 
+    // ---- from where one stands
+    const aboard = r.mode !== 'walking' && r.mode !== 'arriving';
+    const { position: p, velocity: v } = f;
+    const here = journey.walker.position;
+    const [x, y, z] = [p.x - here.x, p.y - here.y, p.z - here.z];
+    const far = Math.hypot(x, y, z);
+    const away = aboard ? 0 : Math.max(far - 6, 0);
+    this.shift = aboard || f.grounded ? 1 : SOUND / (SOUND + (x * v.x + y * v.y + z * v.z) / far);
+
     // ---- what lasts
     const running = f.engines === 'running';
     const { speed, thrust, power } = f;
@@ -237,10 +284,7 @@ export class Voice {
     if (f.engines === 'dozing' && this.clock > 4.9 && t <= 4.9) this.once('fold', this.craft, 0.9, 1.15);
     this.clock = t;
 
-    // ---- from where one stands
-    const aboard = r.mode !== 'walking' && r.mode !== 'arriving';
-    const away = aboard ? 0 : Math.max(r.away - 6, 0);
-    const near = 1 / (1 + (away / 22) ** 1.5);
+    const near = 1 / (1 + (away / 22) ** 1.2);
     this.cover = near * (waking ? clamp(t / CRANK) : turbine) * (1 - 0.6 * still);
     this.craft.gain.setTargetAtTime(near, c.currentTime, 0.2);
     this.far.frequency.setTargetAtTime(20000 / (1 + away / 40), c.currentTime, 0.2);

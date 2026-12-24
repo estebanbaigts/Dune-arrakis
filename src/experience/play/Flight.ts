@@ -77,8 +77,9 @@ const STANDING = 2.7;
 const LOW = 4.6;
 /** half its span, and how far under them the sand must stay */
 const TIPS = { out: 12.5, over: 1.5 };
-/** room between its heart and a stone: the hull, and most of the wings */
+/** room between its heart and a stone: the hull, and most of the wings; and someone who stands where it lands */
 const BODY = 6.2;
+const ASIDE = 11;
 /**
  * Down to the sand, metres and seconds: how hard the wings stop it; how hard they pull it down, how fast it sinks at
  * most, and beside a stone, how hard they hold it back before the sand and how quickly it slows down over the last metre; the speed at
@@ -130,7 +131,7 @@ interface Course {
   /** speed it keeps whichever way the sand sends it, metres per second */
   pace?: number;
 }
-interface Gaze {
+export interface Gaze {
   azimuth: number;
   pitch: number;
 }
@@ -176,6 +177,8 @@ export class Flight {
   fires = 0;
   /** how many times it dived */
   dives = 0;
+  /** someone on the sand, on whom it will not come down */
+  bystander: Readonly<THREE.Vector3> | null = null;
   onTouch: (() => void) | null = null;
   /** the legs start to fold, or to unfold */
   onGear: ((folded: boolean) => void) | null = null;
@@ -412,8 +415,17 @@ export class Flight {
     this.look = 0;
   }
 
+  /** How far it still goes, metres, from the moment it is asked to land. */
+  get halt() {
+    const v = Math.hypot(this.ahead, this.side);
+    const soft = DOWN.stop / DOWN.still; // below this speed it slows down more and more gently
+    return v > soft ? (v * v - soft * soft) / (2 * DOWN.stop) + soft / DOWN.still : v / DOWN.still;
+  }
+
   /** Has it room to stand there, away from the stones, and to come down to it? */
-  private roomy(x: number, z: number) {
+  roomy(x: number, z: number) {
+    // once it is this low, it is for them to step aside
+    if (this.bystander && this.height > LIE && Math.hypot(x - this.bystander.x, z - this.bystander.z) < ASIDE) return false;
     const low = this.land.height(x, z) + STANDING;
     for (let y = low; y < Math.max(this.position.y, low + 1); y += 8) if (this.solids.distance(this.there.set(x, y, z)) < BODY + 0.6) return false;
     return true;

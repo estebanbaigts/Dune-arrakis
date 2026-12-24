@@ -3,14 +3,25 @@ import type { Land } from '../world/Land';
 import type { Wish } from './Controls';
 import type { Solids } from './Solids';
 
-/** metres per second */
-const WALK = 2.6;
-const RUN = 6.4;
+/**
+ * Metres per second on flat sand, and metres of one step. `climb`: what a slope takes from the pace, against its square;
+ * on the slip face of a dune, 34°, that leaves 1.1 m/s to one who walks and 2.2 to one who runs. `leap`: what a steep
+ * way down adds to it.
+ */
+const GAIT = {
+  walk: { pace: 2.6, stride: 0.78, climb: 1.15, leap: 0.5 },
+  run: { pace: 6.4, stride: 1.35, climb: 2.4, leap: 0.2 },
+};
+/**
+ * On a steep face, metres up or down for one ahead between which it is felt. Up: the sand gives way under the foot, which
+ * nearly stops at each step (`surge`, 0..1); the steps get shorter (`short`), the head goes down farther (`low`, metres).
+ * Down: one goes in leaps, each so much `longer`, metres.
+ */
+const EFFORT = { from: 0.24, to: 0.6, surge: 0.5, short: 0.28, low: 0.03 };
+const LEAP = { from: 0.34, to: 0.6, surge: 0.25, longer: 1.3, low: 0.05 };
 export const EYES = 1.7;
 /** room between one's heart and a stone, metres */
 const BODY = 1.15;
-/** metres of one step, walking and running */
-const STRIDE = [0.78, 1.35] as const;
 
 /** Something one cannot walk through: an ellipse on the ground. Axes in radians, metres. */
 export interface Obstacle {
@@ -22,8 +33,9 @@ export interface Obstacle {
 }
 
 const ease = (dt: number, speed: number) => 1 - Math.exp(-dt * speed);
+const step = THREE.MathUtils.smoothstep;
 
-/** On foot in the sand: slower uphill, one slides down the steep side of the dunes. */
+/** On foot in the sand: slowly up the steep side of the dunes, step after heavy step; down it in long leaps. */
 export class Walker {
   readonly position = new THREE.Vector3();
   /** metres per second, east and south */
@@ -33,7 +45,11 @@ export class Walker {
   private feet = 0;
   private sway = 0;
   private low = 0;
-  onStep: ((strength: number) => void) | null = null;
+  /** 0..1: how hard one climbs, how far one leaps down */
+  private effort = 0;
+  private leap = 0;
+  /** `steep`: 0..1, how much of the sand runs down after the foot */
+  onStep: ((strength: number, steep: number) => void) | null = null;
   obstacles: Obstacle[] = [];
   private readonly chest = new THREE.Vector3();
   private readonly way = new THREE.Vector3();
@@ -47,34 +63,34 @@ export class Walker {
   place(x: number, z: number) {
     this.position.set(x, this.land.height(x, z), z);
     this.speed.set(0, 0);
-    this.stride = this.sway = 0;
+    this.stride = this.sway = this.effort = this.leap = 0;
   }
 
-  step(dt: number, wish: Wish, azimuth: number) {
+  /** `calm`: no surge at each step, for those who asked their machine to move less. */
+  step(dt: number, wish: Wish, azimuth: number, calm = false) {
     const p = this.position;
     const [sin, cos] = [Math.sin(azimuth), Math.cos(azimuth)];
-    const top = wish.fast ? RUN : WALK;
-    let vx = (sin * wish.ahead + cos * wish.side) * top;
-    let vz = (-cos * wish.ahead + sin * wish.side) * top;
+    const gait = wish.fast ? GAIT.run : GAIT.walk;
+    let vx = sin * wish.ahead + cos * wish.side;
+    let vz = -cos * wish.ahead + sin * wish.side;
+    // rise per metre in the direction one walks
     const n = this.land.normal(p.x, p.z, this.slope, 0.8);
-    const steep = Math.hypot(n.x, n.z) / n.y;
-    if (steep > 0.02) {
-      // rise per metre in the direction one walks
-      const go = Math.hypot(vx, vz);
-      const up = go > 0 ? -(vx * n.x + vz * n.z) / (go * n.y) : 0;
-      const k = up > 0 ? 1 / (1 + 3.2 * up * up + 1.1 * up) : 1 + 0.25 * Math.min(-up, 0.6);
-      vx *= k;
-      vz *= k;
-      const slide = 1.2 * THREE.MathUtils.smoothstep(steep, 0.5, 0.68); // the slip face: sand that runs under the feet
-      vx += (n.x / Math.hypot(n.x, n.z)) * slide;
-      vz += (n.z / Math.hypot(n.x, n.z)) * slide;
-    }
+    const will = Math.hypot(vx, vz);
+    const up = will > 0 ? -(vx * n.x + vz * n.z) / (will * n.y) : 0;
+    const leap = step(-up, LEAP.from, LEAP.to);
+    const pace = gait.pace * (up > 0 ? 1 / (1 + (1.1 + gait.climb * up) * up) : 1 + 0.25 * Math.min(-up, 0.6) + gait.leap * leap);
+    vx *= pace;
+    vz *= pace;
     const k = ease(dt, 7);
     this.speed.x += (vx - this.speed.x) * k;
     this.speed.y += (vz - this.speed.y) * k;
+    this.effort += (step(up, EFFORT.from, EFFORT.to) - this.effort) * ease(dt, 5);
+    this.leap += (leap - this.leap) * ease(dt, 5);
     this.touch();
-    p.x += this.speed.x * dt;
-    p.z += this.speed.y * dt;
+    // the foot sinks and nearly stops, the leg pushes: as far in one step as at a steady pace
+    const surge = calm ? 1 : 1 - (EFFORT.surge * this.effort + LEAP.surge * this.leap) * Math.cos(2 * Math.PI * this.stride);
+    p.x += this.speed.x * surge * dt;
+    p.z += this.speed.y * surge * dt;
     for (const o of this.obstacles) this.keepOut(o);
     const h = this.land.height(p.x, p.z);
     p.y += (h - p.y) * ease(dt, 16);
@@ -82,14 +98,17 @@ export class Walker {
 
     // ---- steps
     const go = this.speed.length();
-    const run = THREE.MathUtils.smoothstep(go, WALK, RUN);
-    this.stride += (go * dt) / (STRIDE[0] + (STRIDE[1] - STRIDE[0]) * run);
+    const { walk, run } = GAIT;
+    const running = step(go, walk.pace, run.pace);
+    const long = walk.stride + (run.stride - walk.stride) * Math.max(running, wish.fast ? this.effort : 0);
+    this.stride += (go * dt) / (long * (1 - EFFORT.short * this.effort) + LEAP.longer * this.leap);
     if (Math.floor(this.stride) !== this.feet) {
       this.feet = Math.floor(this.stride);
-      if (go > 0.5) this.onStep?.(0.55 + 0.45 * run);
+      if (go > 0.5) this.onStep?.(Math.min(0.55 + 0.45 * running + 0.3 * Math.max(this.effort, this.leap), 1), Math.max(this.effort, this.leap));
     }
-    this.sway += (Math.min(go / WALK, 1) - this.sway) * ease(dt, 6);
-    this.low += ((go > 0.3 ? 0.03 + 0.035 * run : 0) - this.low) * ease(dt, 5);
+    this.sway += (Math.min(go / walk.pace, 1) - this.sway) * ease(dt, 6);
+    const low = 0.03 + 0.035 * running + (calm ? 0 : EFFORT.low * this.effort + LEAP.low * this.leap);
+    this.low += ((go > 0.3 ? low : 0) - this.low) * ease(dt, 5);
   }
 
   /** Along the stones, not through them. */

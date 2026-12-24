@@ -412,6 +412,13 @@ kbd {
   display: grid;
   gap: 14px;
 }
+.thumbs button {
+  grid-column: 2;
+}
+.thumbs .eye {
+  grid-column: 1;
+  grid-row: 3;
+}
 .thumbs button,
 .halt {
   display: grid;
@@ -464,11 +471,16 @@ kbd {
   inset: 0;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: safe center;
   gap: 14px;
   padding: var(--edge);
+  overflow-y: auto;
   background: linear-gradient(to right, rgb(18 10 5 / 0.82), rgb(18 10 5 / 0.3));
   pointer-events: auto;
+}
+/* its words take the place of the others */
+.is-paused :is(.say, .flight) {
+  visibility: hidden;
 }
 .pause h2 {
   font: 700 clamp(44px, 5.85vw, 96px) / 1 var(--display);
@@ -481,7 +493,7 @@ kbd {
 .pause dl {
   margin: 18px 0 0;
   display: grid;
-  grid-template-columns: repeat(2, max-content);
+  grid-template-columns: repeat(2, minmax(0, max-content));
   gap: 6px 48px;
 }
 .pause dl div {
@@ -489,7 +501,8 @@ kbd {
   gap: 14px;
 }
 .pause dt {
-  min-width: 84px;
+  flex: none;
+  min-width: 102px;
   color: var(--amber);
 }
 .pause dd {
@@ -628,7 +641,7 @@ button:focus-visible {
     gap: 0 28px;
   }
   .pause dl {
-    grid-template-columns: max-content;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -661,6 +674,29 @@ button:focus-visible {
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
+  .pause {
+    flex-flow: row wrap;
+    align-items: baseline;
+    align-content: safe center;
+    justify-content: flex-start;
+    gap: 4px 40px;
+    padding-block: 62px 8px;
+  }
+  .pause h2 {
+    font-size: 40px;
+  }
+  .pause dl {
+    flex: 0 0 100%;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    margin: 6px 0 0;
+  }
+  /* the keys of a computer are more than what the fingers do */
+  .cockpit:not(.is-touch) .pause dl {
+    gap: 0;
+    margin-top: 2px;
+    line-height: 1.3;
+  }
   .signature {
     font-size: 28px;
   }
