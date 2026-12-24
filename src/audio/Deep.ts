@@ -1,12 +1,17 @@
 import type { Deed, Hunt } from '../experience/play/Hunt';
 import type { Journey } from '../experience/play/Journey';
+import type { Ride, Turn } from '../experience/play/Ride';
 import { raw } from '../experience/core/files';
 import burst from './sand/burst.mp3';
 import call from './sand/call.mp3';
+import hook from './sand/hook.mp3';
 import mass from './sand/mass.mp3';
 import pour from './sand/pour.mp3';
+import ring from './sand/ring.mp3';
 import roar from './sand/roar.mp3';
+import shudder from './sand/shudder.mp3';
 import shut from './sand/shut.mp3';
+import slip from './sand/slip.mp3';
 import song from './sand/song.mp3';
 
 // Real sand, real avalanches, real beasts, slowed down until they are its size: production/web/make_sand_sound.py.
@@ -23,6 +28,10 @@ const ONCE = {
   shut: { file: shut, loud: 1.75 },
   roar: { file: roar, loud: 0.6 },
   call: { file: call, loud: 0.6 },
+  ring: { file: ring, loud: 0.9 },
+  hook: { file: hook, loud: 0.68 },
+  slip: { file: slip, loud: 0.5 },
+  shudder: { file: shudder, loud: 0.62 },
 } as const;
 type LoopName = keyof typeof LOOPS;
 type OnceName = keyof typeof ONCE;
@@ -30,8 +39,15 @@ const NAMES = Object.keys(LOOPS) as LoopName[];
 /** Where a loop starts in its file, seconds. */
 const START = 0.2;
 
-/** When it does this, one hears that: so many seconds after it started; how loud; how much faster, and higher, than it was made. */
-const CUES: Partial<Record<Deed, readonly { at: number; what: OnceName; loud: number; rate: number }[]>> = {
+/** When it does this, one hears that: so many seconds after it started; how loud; how much faster, and higher, than it was made; what is left out of its start, seconds. */
+interface Cue {
+  at: number;
+  what: OnceName;
+  loud: number;
+  rate: number;
+  from?: number;
+}
+const CUES: Partial<Record<Deed, readonly Cue[]>> = {
   stands: [
     { at: 0, what: 'burst', loud: 1, rate: 1 },
     { at: 4.2, what: 'call', loud: 1, rate: 1 },
@@ -48,8 +64,24 @@ const CUES: Partial<Record<Deed, readonly { at: number; what: OnceName; loud: nu
     { at: 4.15, what: 'shut', loud: 1, rate: 1 },
   ],
 };
-/** Those who asked for less movement only hear it close. */
-const GENTLY = [{ at: 0.1, what: 'shut', loud: 0.4, rate: 0.9 }] as const;
+/** What whoever climbs on it hears, as it happens: how loud, how much faster than it was made. */
+const TURNS: Partial<Record<Turn, readonly { what: OnceName; loud: number; rate: number }[]>> = {
+  holds: [{ what: 'hook', loud: 1, rate: 1 }, { what: 'roar', loud: 0.42, rate: 0.74 }],
+  slips: [{ what: 'slip', loud: 1, rate: 1 }],
+  reins: [{ what: 'hook', loud: 0.6, rate: 1.12 }],
+  stands: [{ what: 'call', loud: 0.7, rate: 1 }],
+  plunges: [{ what: 'roar', loud: 0.75, rate: 0.86 }],
+  yields: [{ what: 'call', loud: 0.45, rate: 1.12 }],
+  throws: [{ what: 'roar', loud: 0.6, rate: 1 }],
+};
+/**
+ * As it swims by. A ring is heard so many seconds before its edge goes by, no farther than that, metres. The sand it
+ * pushes, 0..1: at its flank, on its flank, on its back; how much the distance takes away, metres.
+ */
+const SWIMS = { ring: 0.6, near: 80, beside: 0.5, hangs: 0.42, stands: 0.26, far: 420 };
+/** Its mouth closes on someone as it swims by: that, and nothing after it. Those who asked for less movement only hear it close. */
+const SNAPS: readonly Cue[] = [{ at: 0.02, what: 'shut', loud: 1, rate: 1.06, from: 0.85 }];
+const GENTLY: readonly Cue[] = [{ at: 0.1, what: 'shut', loud: 0.4, rate: 0.9 }];
 /** A cue one comes to later than that, seconds, is let go. */
 const LATE = 0.6;
 /** Metres: from where one starts to hear it, and where it goes under; at what distance it is as loud as it was made. */
@@ -85,6 +117,9 @@ export class Deep {
   /** what it was doing, and which of the cues of that have been given */
   private deed: Deed = 'away';
   private given = 0;
+  /** seconds of sound already heard at the last picture; one feels it is about to shake itself */
+  private before = 0;
+  private warned = false;
   /** how much of the wind it takes away, 0..1 */
   cover = 0;
 
@@ -141,7 +176,8 @@ export class Deep {
     })());
   }
 
-  private once(name: OnceName, loud: number, rate: number) {
+  /** `from`: what is left out of its start, seconds. */
+  private once(name: OnceName, loud: number, rate: number, from = 0) {
     const buffer = this.sounds.get(name);
     if (!buffer) return;
     const c = this.context!;
@@ -151,13 +187,28 @@ export class Deep {
     const gain = c.createGain();
     gain.gain.value = ONCE[name].loud * loud;
     source.connect(gain).connect(this.side);
-    source.start();
+    source.start(0, from);
     const one = { source, gain };
     this.playing.add(one);
     source.onended = () => {
       gain.disconnect();
       this.playing.delete(one);
     };
+  }
+
+  /** What just happened to whoever climbs on it. */
+  turn(turn: Turn) {
+    if (!this.context || !this.wanted) return;
+    for (const { what, loud, rate } of TURNS[turn] ?? []) this.once(what, loud, rate);
+  }
+
+  /** The rings that go by, the growl before it shakes itself. */
+  private rides(ride: Ride, seconds: number) {
+    if (ride.grip === 'none' && ride.away < SWIMS.near)
+      for (const t of ride.edges) if (t <= SWIMS.ring && t > SWIMS.ring - seconds) this.once('ring', (1 - ride.away / SWIMS.near) ** 1.5, 0.94 + 0.12 * Math.random());
+    const warned = ride.soon <= 1;
+    if (warned && !this.warned) this.once(ride.grip === 'climbs' ? 'shudder' : 'call', ride.grip === 'climbs' ? 1 : 0.55, ride.grip === 'climbs' ? 1 : 0.8);
+    this.warned = warned;
   }
 
   /** Once per picture. */
@@ -174,11 +225,13 @@ export class Deep {
     }
     // ---- what is heard once
     const near = clamp(WAY.made / Math.max(away, 1), 0.25, 1.4);
-    const cues = deed === 'takes' && hunt.calm ? GENTLY : (CUES[deed] ?? []);
+    const cues = deed !== 'takes' ? (CUES[deed] ?? []) : hunt.calm ? GENTLY : hunt.snapped ? SNAPS : CUES.takes!;
     for (; this.given < cues.length && clock >= cues[this.given].at; this.given++) {
-      const { at, what, loud, rate } = cues[this.given];
-      if (clock - at < LATE) this.once(what, deed === 'takes' ? loud : loud * near, rate);
+      const { at, what, loud, rate, from } = cues[this.given];
+      if (clock - at < LATE) this.once(what, deed === 'takes' ? loud : loud * near, rate, from);
     }
+    if (deed === 'passes') this.rides(hunt.ride, Math.min(c.currentTime - this.before, 0.2));
+    this.before = c.currentTime;
     // ---- what lasts
     const { through, ...volumes } = this.volumes(hunt, near, 1 - clamp((r.height - HIGH[0]) / (HIGH[1] - HIGH[0])));
     const t = c.currentTime;
@@ -188,14 +241,21 @@ export class Deep {
     this.cover = clamp(4 * volumes.mass);
     const sinks = deed === 'dives' ? clamp(clock / DIVES[1]) : 0;
     this.parts.get('song')?.source.playbackRate.setTargetAtTime((0.9 + 0.1 * clamp(hunt.pace / 108)) * (1 - SINKS * sinks), t, 0.2);
-    const here = r.mode === 'walking' || r.mode === 'arriving' ? journey.walker.position : journey.flight.position;
+    const here = r.mode === 'walking' || r.mode === 'arriving' || r.mode === 'riding' ? journey.walker.position : journey.flight.position;
     const around = deed === 'takes' ? 0 : 0.7 * Math.sin(Math.atan2(hunt.at.x - here.x, here.z - hunt.at.z) - journey.azimuth) * clamp(away / 400);
     this.side.pan.setTargetAtTime(around, t, 0.15);
   }
 
   /** How loud each loop is now, 0..1, and how much of the mass the air lets through; `low`: 1 on the sand, 0 in the sky. */
-  private volumes({ deed, clock, away, slides, dark }: Hunt, near: number, low: number): Record<LoopName | 'through', number> {
+  private volumes({ deed, clock, away, slides, dark, ride }: Hunt, near: number, low: number): Record<LoopName | 'through', number> {
     const none = { mass: 0, song: 0, pour: 0, through: 0 };
+    if (deed === 'passes') {
+      const moves = clamp(ride.swim.pace / 40);
+      if (ride.grip === 'climbs') return { ...none, mass: SWIMS.hangs * (0.75 + 0.6 * ride.shakes) * moves, pour: 0.5 * moves, through: 0.55 };
+      if (ride.grip === 'rides') return { ...none, mass: SWIMS.stands * moves * (1 + 1.6 * ride.warns), pour: 0.35 * moves * (1 + ride.warns), through: 0.42 + 0.2 * ride.warns };
+      const [close, out] = [Math.exp(-away / SWIMS.far), 0.35 + 0.65 * ride.out];
+      return { song: low * low * 0.8 * (1 - ride.out) * clamp(1.4 - away / 2300), mass: SWIMS.beside * low * out * (0.12 + 0.88 * close) * clamp(1.5 - away / 1700), pour: 0.8 * ride.out * close * close, through: 0.18 + 0.74 * close };
+    }
     if (deed === 'comes' || deed === 'strays' || deed === 'dives') {
       const swallowed = deed === 'dives' ? clamp((clock - DIVES[0]) / (DIVES[1] - DIVES[0])) : 0;
       const left = low * low * (deed === 'strays' ? (1 - clamp(clock / 7)) ** 2 : 1 - swallowed ** 2);

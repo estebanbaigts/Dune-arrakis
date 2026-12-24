@@ -421,19 +421,30 @@ kbd {
   height: 50px;
   background: rgb(251 238 219 / 0.36);
 }
+/* some come and go: each has its place, where the thumb finds it without looking */
 .thumbs {
   position: absolute;
   right: calc(var(--edge) + env(safe-area-inset-right));
   bottom: calc(28px + env(safe-area-inset-bottom));
   display: grid;
+  grid-template-rows: repeat(3, 62px);
   gap: 14px;
 }
 .thumbs button {
   grid-column: 2;
 }
+.thumbs .high {
+  grid-row: 1;
+}
+.thumbs .middle {
+  grid-row: 2;
+}
+.thumbs .low,
+.thumbs .eye {
+  grid-row: 3;
+}
 .thumbs .eye {
   grid-column: 1;
-  grid-row: 3;
 }
 .thumbs button,
 .halt {

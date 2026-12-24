@@ -3,18 +3,28 @@ import type { Storm } from '../particles/Storm';
 import type { Land } from '../world/Land';
 import { Lunge } from '../worm/Lunge';
 import type { Worm } from '../worm/Worm';
+import { nothing, type Wish } from './Controls';
 import { towards } from './Flight';
+import { HOOK, Ride } from './Ride';
 import type { Solids } from './Solids';
 import type { Tremor } from './Tremor';
 
 /**
  * What it is doing. `away`: nobody knows. It `comes`, and lifts the sand; it `strays`, when it has lost the trail; it
  * `dives`, then `listens`: not a sound. Then it `stands`, out of the sand, in front of whoever kept still, and `leaves`;
- * or it `takes` whoever did not.
+ * or it `takes` whoever did not. After that it `passes` beside whoever is on foot, its back out of the sand: they may climb on
+ * it (play/Ride.ts).
  */
-export type Deed = 'away' | 'comes' | 'strays' | 'dives' | 'listens' | 'stands' | 'leaves' | 'takes';
-/** What the visitor is told of it: something comes, it draws near, it listens, it stands there, it has heard, it has lost the trail, it comes for someone, it took them. */
-export type Sign = 'nothing' | 'comes' | 'nears' | 'listens' | 'shows' | 'hears' | 'strays' | 'knows' | 'takes';
+export type Deed = 'away' | 'comes' | 'strays' | 'dives' | 'listens' | 'stands' | 'leaves' | 'passes' | 'takes';
+/**
+ * What the visitor is told of it: something comes, it draws near, it listens, it stands there, it has heard, it has lost the
+ * trail, it comes for someone, it took them. Then, as it passes: it comes back, one may run to it, one stands beside it; the
+ * hook slipped, too early or too late; one climbs, it shakes itself; one leads it, it dives, it lets one down; one has led
+ * it. Or its mouth took them on its way.
+ */
+export type Sign =
+  | 'nothing' | 'comes' | 'nears' | 'listens' | 'shows' | 'hears' | 'strays' | 'knows' | 'takes'
+  | 'returns' | 'offers' | 'brushes' | 'early' | 'late' | 'lifts' | 'shakes' | 'obeys' | 'plunges' | 'lowers' | 'led' | 'snaps';
 
 const DEG = Math.PI / 180;
 /** How sure it must be of someone to come, and under what it gives up, 0..1 (Tremor.heed). */
@@ -33,8 +43,8 @@ const SWELL = { high: 150, ahead: 330, behind: 1100, aside: 520, rings: 5 };
 const TIME = { dive: 3.2, stray: 7, listen: 4.8, sway: 22.84 };
 /** The movement of Blender at the moment the sand bursts, and how long it takes from there, seconds. */
 const BREACH = { from: 3.1, over: 15.9 };
-/** What it hears before it strikes, seconds of the loudest noise: while it listens, while it stands. Quieter than this, or farther from the visitor, metres, a noise tells it nothing. */
-const BEARS = { listening: 0.3, standing: 1.7, deaf: 0.06, far: 300 };
+/** What it hears before it strikes, seconds of the loudest noise: while it listens, while it stands, while it comes back. Quieter than this, or farther from the visitor, metres, a noise tells it nothing. */
+const BEARS = { listening: 0.3, standing: 1.7, passing: 0.9, deaf: 0.06, far: 300 };
 /** On board, higher than this over the sand, metres, one is out of reach. */
 const REACH = 45;
 /**
@@ -44,26 +54,33 @@ const REACH = 45;
  * shuts, and once it has, metres.
  */
 const TAKE = { from: 1200, still: 0.55, rise: 3.7, opens: [0.7, 2.9], strikes: 4.5, dark: [6.15, 6.5], wake: 10.2, sees: 1.4, over: 78, shuts: [40, -330] } as const;
+/** The same as it swims by: its mouth closes on them at once. Seconds. */
+const SNAP = { dark: [0.3, 0.65], wake: 3.8 } as const;
+/** It comes back to pass by someone: from how far, metres; closer to its hide than this, one feels it in the sand. */
+const PASSES = { from: 2300, feels: 150 };
 /** How much harder than anything else the sand is shaken when it bursts out. */
 const BLOW = 1.5;
 /** Seconds for which what it left stays as it is, and that the wind takes to fill it in; for which it is less curious. */
-const AFTER = { kept: 25, gone: 80, tired: 50 };
+const AFTER = { kept: 25, gone: 80, tired: 50, ridden: 100 };
 /** For those who asked for less movement, one is simply taken: it is dark at once, and not for long. Seconds. */
 const GENTLY = { dark: [0, 0.5], wake: 3.4 } as const;
 /** Milliseconds of work per picture for what must be ready when it bursts out. */
 const WORK = 2;
 /** What the line of sand gives to the last part of its way, the one nobody sees. */
 const LAST = 0.22;
+/** So near its hide, metres, one may plant the hook; from there the line of sand shows the rings that come. */
+const HOLD = { near: HOOK.near, shown: 45 };
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(Math.max(x, a), b);
 const ease = (dt: number, speed: number) => 1 - Math.exp(-dt * speed);
 const smooth = THREE.MathUtils.smoothstep;
 const mix = THREE.MathUtils.lerp;
 
-/** Who it hears: where they are, how high over the sand, metres; where they look, radians; where they go, metres per second. */
+/** Who it hears: where they are, how high over the sand, metres; on foot, or not; where they look, radians; where they go, metres per second. */
 export interface Prey {
   at: THREE.Vector3;
   high: number;
+  walks: boolean;
   azimuth: number;
   going: Readonly<THREE.Vector3>;
 }
@@ -89,22 +106,27 @@ export class Hunt {
   /** 0..1: how much of the light is gone */
   dark = 0;
   /** what the line of sand tells: how near it is, 0..1; on which side, -1 or 1; how well it can be made out, 0..1; while it is away, how much noise is left before it comes, 1..0 */
-  readonly gauge = { near: 0, side: 1, shown: 0, wakes: 0 };
+  readonly gauge = { near: 0, side: 1, shown: 0, wakes: 0, edges: 0 };
   /** what draws the eye, how strongly, 0..1, and whether one still looks where one likes, 0, or not, 1 */
   readonly lure = { at: new THREE.Vector3(), pull: 0, holds: 0 };
-  /** how many times it burst out, and took someone */
+  /** how many times it burst out, and took someone; it does so as it swims by */
   shows = 0;
   catches = 0;
+  snapped = false;
   onDeed: ((deed: Deed) => void) | null = null;
-  /** the visitor asked their machine to move less */
-  calm = false;
+  /** the worm at the surface, and whoever climbs on it */
+  readonly ride: Ride;
   /** it heard something while it stood there: it will be back */
   private angry = false;
   /** the way it throws itself on someone; it has burst out */
   private readonly lunge = new Lunge();
   private burstOut = false;
+  /** it has shown itself: from now on it comes straight to whoever calls it, for them to try again; until one has ridden it */
+  private met = false;
   /** what it has heard since it listens, seconds of the loudest noise */
   private told = 0;
+  /** the one it passes by is on foot */
+  private walks = false;
   /** the way it goes, radians; whether it has been seen since it came */
   private way = 0;
   private seen = false;
@@ -124,13 +146,18 @@ export class Hunt {
     /** where the craft is, and where the sun */
     private readonly craft: Readonly<THREE.Vector3>,
     private readonly sun: Readonly<THREE.Vector3>,
+    /** the visitor asked their machine to move less */
+    readonly calm: boolean,
   ) {
     tremor.most = 1;
+    this.ride = new Ride(worm, storm, land, solids, craft, sun);
+    this.ride.calm = calm;
   }
 
   /** Nothing has ever happened here. */
   rest() {
     this.clear();
+    this.met = this.snapped = false;
     this.deed = 'away';
     this.clock = this.quake = this.hush = this.dark = this.gauge.shown = 0;
     this.away = FAR.seen;
@@ -142,6 +169,7 @@ export class Hunt {
     this.angry = this.seen = false;
     this.pace = this.told = this.lure.pull = this.lure.holds = 0;
     this.solids.beast = null;
+    this.ride.rest();
     this.worm.hide();
     this.storm.clear();
     this.land.heave.end();
@@ -164,8 +192,16 @@ export class Hunt {
     if (deed === 'dives' || deed === 'listens') return 'listens';
     if (deed === 'stands' || deed === 'leaves') return this.angry ? 'hears' : deed === 'stands' ? 'shows' : 'nothing';
     if (deed === 'strays') return 'strays';
-    if (deed === 'takes') return this.calm || this.dark > 0.5 ? 'takes' : 'knows'; // what to remember is for the dark: before, it would sound like a way out
-    return 'nothing';
+    if (deed === 'takes') return !this.calm && this.dark <= 0.5 ? 'knows' : this.snapped ? 'snaps' : 'takes'; // what to remember is for the dark: before, it would sound like a way out
+    if (deed !== 'passes') return 'nothing';
+    const { ride } = this;
+    if (ride.grip === 'climbs') return ride.shakes > 0.3 || ride.warns > 0 ? 'shakes' : 'lifts';
+    if (ride.grip === 'rides') return ride.lets ? 'lowers' : ride.plunges ? 'plunges' : 'obeys';
+    if (ride.tells > 0 && ride.led > 0) return 'led';
+    if (ride.grip === 'falls' || ride.late || !this.walks) return 'nothing';
+    if (ride.chases) return 'knows';
+    if (ride.tells > 0) return ride.missed < 0 ? 'early' : 'late';
+    return ride.ahead > 0 ? 'returns' : ride.away < HOLD.near ? 'brushes' : 'offers';
   }
 
   private turnTo(deed: Deed) {
@@ -175,17 +211,21 @@ export class Hunt {
   }
 
   /** True once it took someone and all is dark: they open their eyes somewhere else. */
-  step(dt: number, prey: Prey) {
+  step(dt: number, prey: Prey, wish: Wish) {
     this.clock += dt;
+    this.walks = prey.walks;
     const { deed } = this;
+    // one opens one's eyes again; those who asked for less movement fall from it with their eyes shut
+    if (deed !== 'takes') this.dark = this.calm && this.ride.grip === 'falls' ? 1 : Math.max(0, this.dark - dt / TAKE.sees);
     let wakes = false;
     if (deed === 'away') this.wait(dt, prey);
-    else if (deed === 'comes') this.come(dt);
+    else if (deed === 'comes') this.come(dt, prey);
     else if (deed === 'strays') this.stray(dt);
     else if (deed === 'dives') this.dive(dt, prey);
     else if (deed === 'listens') this.listen(dt, prey);
     else if (deed === 'stands') this.stand(dt, prey);
-    else if (deed === 'leaves') this.leave(dt);
+    else if (deed === 'leaves') this.leave(dt, prey);
+    else if (deed === 'passes') this.pass(dt, prey, wish);
     else wakes = this.take(dt, prey);
     this.worm.update(dt);
     this.storm.step(dt);
@@ -198,12 +238,16 @@ export class Hunt {
     const { deed, clock: t, gauge } = this;
     const [dx, dz] = [this.at.x - prey.at.x, this.at.z - prey.at.z];
     this.away = Math.hypot(dx, dz);
+    const { ride } = this;
+    const passes = deed === 'passes';
+    if (passes) this.away = Math.min(this.away, Math.max(ride.away, 0));
     let quake = 0;
     if (deed === 'comes' || deed === 'strays' || deed === 'dives') quake = 0.95 * (this.land.heave.swelling.high / SWELL.high) * Math.exp(-this.away / 1100);
     else if (deed === 'stands') quake = BLOW * Math.exp(-t / 0.7) + 0.42 * (1 - smooth(t, 4, 15));
     else if (deed === 'leaves') quake = 0.3 * smooth(t, 0.5, 3) * (1 - smooth(t, 10, 14));
     else if (deed === 'takes' && t > TAKE.still) quake = Math.max(BLOW * Math.exp((TAKE.still - t) / 0.7), 0.35 + 0.75 * smooth(t, TAKE.strikes, TAKE.dark[0])) * (1 - smooth(t, ...TAKE.dark));
-    quake *= 1 - smooth(prey.high, 3, 70);
+    else if (passes) quake = ride.grip === 'none' || ride.grip === 'falls' ? Math.max(0.8 * ride.out * Math.exp(-this.away / PASSES.feels), 0.5 * Math.exp(-this.away / 900)) : 0.3 + 0.95 * ride.shakes + 0.2 * ride.warns;
+    if (!passes) quake *= 1 - smooth(prey.high, 3, 70);
     this.quake += (quake - this.quake) * ease(dt, quake > this.quake ? 14 : 5);
     const still = deed === 'listens' || (deed === 'takes' && (t < TAKE.still || this.dark > 0.5)) ? 1 : deed === 'dives' ? smooth(t, 0.3 * TIME.dive, TIME.dive) : 0;
     this.hush += (still - this.hush) * ease(dt, still > this.hush ? 5 : deed === 'stands' || deed === 'takes' ? 3 : 0.6);
@@ -211,12 +255,13 @@ export class Hunt {
     // while it listens nobody knows where it is, but whoever makes a noise sees it come
     const taken = deed === 'takes';
     const heard = deed === 'listens' ? clamp(this.told / BEARS.listening) : 0;
-    const shown = deed === 'comes' ? 1 : taken ? 1 - smooth(t, 2, 2.8) : smooth(heard, 0, 0.4);
+    const shown = deed === 'comes' || (passes && ride.grip === 'none' && ride.ahead > 0) ? 1 : taken ? 1 - smooth(t, 2, 2.8) : smooth(heard, 0, 0.4);
     const unseen = gauge.shown < 0.03;
     gauge.shown += (shown - gauge.shown) * ease(dt, taken || heard > 0 ? 9 : 2.2);
     const far = this.away > FAR.under ? LAST + ((1 - LAST) * (this.away - FAR.under)) / (FAR.seen - FAR.under) : (LAST * this.away) / FAR.under;
     const near = taken ? 1 : heard > 0 ? 1 - LAST * (1 - 0.7 * heard) : 1 - clamp(far);
     gauge.near += (near - gauge.near) * ease(dt, taken ? 3 : unseen ? 1e3 : 6);
+    gauge.edges += ((passes && ride.grip === 'none' && ride.away < HOLD.shown ? 1 : 0) - gauge.edges) * ease(dt, 4);
     gauge.wakes += ((deed === 'away' ? clamp(this.tremor.heed / HEED.comes) ** 2 : 0) - gauge.wakes) * ease(dt, 2);
     const aside = Math.sin(Math.atan2(dx, -dz) - prey.azimuth);
     if (aside * gauge.side < -0.3) gauge.side = -gauge.side;
@@ -226,7 +271,6 @@ export class Hunt {
 
   private wait(dt: number, prey: Prey) {
     const { heave } = this.land;
-    this.dark = Math.max(0, this.dark - dt / TAKE.sees);
     // the wind fills in what it left
     if (heave.kept > 0) {
       this.after += dt;
@@ -310,7 +354,7 @@ export class Hunt {
     swelling.high = swelling.rings = 0;
   }
 
-  private come(dt: number) {
+  private come(dt: number, prey: Prey) {
     const { source, heed } = this.tremor;
     const [dx, dz] = [source.x - this.at.x, source.z - this.at.z];
     const far = Math.hypot(dx, dz);
@@ -318,6 +362,9 @@ export class Hunt {
     this.pace += (mix(PACE.least, PACE.most, smooth(heed, 0.2, 0.8)) - this.pace) * ease(dt, 0.6);
     this.advance(dt, SWELL.high, 0.75);
     if (heed < HEED.lost && (this.seen || far > FAR.sure)) this.turnTo('strays');
+    else if (this.met && prey.walks) {
+      if (far < PASSES.from) this.surface(prey);
+    }
     else if (far < (this.seen ? AGAIN : FAR.under)) this.turnTo('dives');
   }
 
@@ -355,8 +402,9 @@ export class Hunt {
     this.prepare();
     if (this.hears(dt, prey, BEARS.listening)) this.seize(prey);
     else if (this.clock < TIME.listen) return;
-    else if (this.seen) this.vanish(); // it has lost the one it came back for
-    else this.burst(prey);
+    else if (!this.seen) this.burst(prey);
+    else if (prey.walks) this.surface(prey);
+    else this.vanish(); // it has lost the one it came back for
   }
 
   /** Where it will burst out: in front of whoever may see it, near where it went under. */
@@ -425,7 +473,7 @@ export class Hunt {
     this.turnTo('leaves');
   }
 
-  private leave(dt: number) {
+  private leave(dt: number, prey: Prey) {
     const { land: { heave }, clock: t, tremor, lure } = this;
     this.prepare();
     this.storm.pour(dt, this.worm);
@@ -440,12 +488,59 @@ export class Hunt {
     this.solids.beast = null;
     heave.grown = 1;
     lure.pull = 0;
+    this.met = true;
+    if (prey.walks) return this.surface(prey);
     if (!this.angry || tremor.heed < HEED.lost) return this.vanish();
     // it comes back, for whoever still makes noise
     this.angry = false;
     this.way = Math.atan2(tremor.source.x - this.at.x, this.at.z - tremor.source.z);
     this.pace = PACE.least;
     this.turnTo('comes');
+  }
+
+  // ---- its back out of the sand
+
+  /** From where it is, it comes to pass beside whoever is on foot. */
+  private surface({ at }: Prey) {
+    this.told = 0;
+    this.angry = false;
+    this.ride.begin(this.at, at);
+    this.solids.beast = this.worm;
+    this.turnTo('passes');
+  }
+
+  private pass(dt: number, prey: Prey, wish: Wish) {
+    const { ride, worm, tremor } = this;
+    const { stood } = ride;
+    ride.step(dt, prey.at, wish, prey.azimuth);
+    if (ride.stood > stood) this.met = false; // the next one will see all of it again
+    this.at.setFromMatrixPosition(worm.joints[0].matrixWorld).setY(0);
+    this.pace = ride.swim.pace;
+    if (ride.grip === 'none' && prey.walks) {
+      // its mouth is still to come: it hears every step
+      if (ride.ahead > 0 && !ride.chases && this.hears(dt, prey, BEARS.passing)) ride.chase();
+      if (ride.upon && ride.out > 0.5) return this.snap();
+    }
+    if (!ride.over) return;
+    worm.hide();
+    this.solids.beast = null;
+    ride.rest();
+    if (!this.met || tremor.heed < HEED.lost) {
+      const ridden = !this.met;
+      this.vanish();
+      if (ridden) tremor.tired = AFTER.ridden;
+      return;
+    }
+    // someone still makes noise: it turns round
+    this.seen = false;
+    this.way = Math.atan2(tremor.source.x - this.at.x, this.at.z - tremor.source.z);
+    this.turnTo('comes');
+  }
+
+  private snap() {
+    this.snapped = true;
+    this.catches++;
+    this.turnTo('takes');
   }
 
   // ---- one step too many
@@ -478,8 +573,9 @@ export class Hunt {
   /** True when they wake up. */
   private take(dt: number, { at, high }: Prey) {
     const { land: { heave }, clock: t, out, lure, tremor, worm, storm, lunge } = this;
-    const { dark, wake } = this.calm ? GENTLY : TAKE;
+    const { dark, wake } = this.calm ? GENTLY : this.snapped ? SNAP : TAKE;
     if (t >= wake) {
+      this.snapped = false;
       tremor.rest();
       tremor.tired = AFTER.tired;
       this.turnTo('away');
@@ -488,6 +584,10 @@ export class Hunt {
     if (this.dark === 1) return false;
     this.dark = smooth(t, dark[0], dark[1]);
     if (this.dark === 1) this.clear(); // nobody sees any more
+    if (this.snapped) {
+      if (this.dark < 1) this.ride.step(dt, at, nothing(), 0);
+      return false;
+    }
     const burst = t - TAKE.still;
     if (this.dark === 1 || this.calm || burst < 0) return false;
     if (!this.burstOut) {

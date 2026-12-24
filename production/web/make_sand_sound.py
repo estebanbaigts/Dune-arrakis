@@ -1,10 +1,11 @@
 """What the sandworm and the sand are heard by, made out of real recordings: steps in sand, an avalanche, thunder, a
-cannon, the deepest voices there are. Sand slowed down three times is a mass of sand three times larger: that is most
-of what this does. Needs numpy and ffmpeg. The recordings are fetched once, into a folder of their own:
+cannon, the deepest voices there are, iron on iron. Sand slowed down three times is a mass of sand three times larger:
+that is most of what this does. Needs numpy and ffmpeg. The recordings are fetched once, into a folder of their own:
 
     python3 production/web/make_sand_sound.py --from /tmp/recordings [name ...]
 
-Recordings: National Park Service, Sound Gallery (public domain); steps by Peludo, opengameart.org (CC0).
+Recordings: National Park Service, Sound Gallery (public domain); steps by Peludo, iron by BMacZero, scrapes by
+AntumDeluge, opengameart.org (CC0).
 """
 import argparse
 import subprocess
@@ -16,8 +17,12 @@ import numpy as np
 SR = 48000
 OUT = Path(__file__).resolve().parents[2] / "src/audio/sand"
 NPS = "https://www.nps.gov/nps-audiovideo/legacy/mp3/nri/avElement/nri-"
+OGA = "https://opengameart.org/sites/default/files/"
 FILES = {
-    "steps": "https://opengameart.org/sites/default/files/sand_footsteps_0.mp3",
+    "steps": OGA + "sand_footsteps_0.mp3",
+    "clink": OGA + "clink1_0.wav",
+    "clank": OGA + "clink3.wav",
+    "scrape": OGA + "scrape-5.ogg",
     "avalanche": NPS + "AvalancheDENA.mp3",
     "thunder": NPS + "Thunder.mp3",
     "cannon": NPS + "cannon.mp3",
@@ -50,7 +55,7 @@ def fetch(folder):
         raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(file), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True, check=True).stdout
         x = np.frombuffer(raw, "<f4").astype(float)
         x = x / np.abs(x).max()
-        if name == "cannon":  # it starts with the blow
+        if name in ("cannon", "clink", "clank"):  # it starts with the blow
             x = x[max(int(np.argmax(np.abs(x) > 0.25)) - 24, 0):]
         sources[name] = x
 
@@ -390,10 +395,79 @@ def shut():
     return end(hold(x / np.abs(x).max() * db(4)), 0.8)
 
 
+def ring():
+    """The edge of a great ring goes by, an arm away: its hide rushes past, louder and louder, and stops short; its weight, what falls off behind it. After 0.6 s."""
+    s, at = 2.6, 0.6
+    n = int(s * SR)
+    x = np.zeros((n, 2))
+    # what tells one when: it must be heard out of the smallest loudspeaker, above all the sand around
+    rush = rain(s, "scrape", (0.16, 0.34), 150, (0.07, 0.2), False, 0.4, 5, lambda u: at * u ** 0.45) + 0.7 * rain(s, "avalanche", (0.7, 1.6), 120, (0.05, 0.16), False, 0.5, 6, lambda u: at * u ** 0.5)
+    put(x, band(rush, 220, 3000) * path([(0, -30), (0.3, -14), (0.5, -4), (0.6, 0), (0.64, -7), (0.72, -30), (s, -80)], n)[:, None], 0, 0.40)
+    knock = blow(0.9, (0.95, 0.62), [(0, 0), (0.05, -4), (0.16, -15), (0.5, -34), (0.85, -60)], 160, 2600)
+    put(x, knock, at - 0.02, 1.5)
+    drop = fall(1.4, [(0, 92), (0.12, 52), (1.4, 28)], [(0, -50), (0.006, 0), (0.25, -7), (1.35, -60)])
+    put(x, push(drop, 2.2), at, 0.5)
+    falls = band(rain(s, "steps", (0.4, 1.1), 260, (0.04, 0.2), False, 0.7, 9, lambda u: at + 1.7 * u ** 1.7), 300, 9000)
+    put(x, falls * path([(0, -60), (at, -60), (at + 0.05, -8), (at + 0.5, -5), (at + 1.2, -18), (s, -60)], n)[:, None], 0, 0.14)
+    return end(hold(x / np.abs(x).max() * db(3)), 0.4)
+
+
+def iron(out, *blows):
+    """Iron on iron: (recording, how fast, when, dB)."""
+    for i, (name, rate, at, level) in enumerate(blows):
+        c = slow(sources[name], rate)
+        put(out, pan(c / np.abs(c).max(), (-0.2, 0.25, 0.1, -0.1)[i % 4]), at, db(level))
+
+
+def hook():
+    """An iron hook as long as an arm goes over the edge, and bites: its point in the hide, then the rope that tightens."""
+    s = 1.6
+    x = np.zeros((int(s * SR), 2))
+    iron(x, ("clank", 0.62, 0, -2), ("clink", 0.5, 0.004, -4), ("clank", 0.88, 0.012, -9), ("clink", 0.76, 0.15, -15))
+    bite = band(rain(0.6, "avalanche", (0.7, 1.6), 260, (0.02, 0.1), False, 0.3, 6, lambda u: 0.015 + 0.35 * u ** 2), 220, 6500)
+    put(x, bite * path([(0, -20), (0.03, 0), (0.2, -10), (0.58, -50)], len(bite))[:, None], 0, 0.28)
+    put(x, push(fall(0.5, [(0, 130), (0.08, 70), (0.5, 44)], [(0, -50), (0.004, -2), (0.12, -10), (0.5, -60)]), 1.8), 0, 0.7)
+    rope = band(slow(sources["scrape"], 0.38)[: int(0.95 * SR)], 150, 1700)
+    put(x, rope / np.abs(rope).max() * path([(0, -40), (0.07, -9), (0.3, -14), (0.94, -50)], len(rope)), 0.1, 0.5)
+    x += answer(x, 0.9, 200, 2500, 0.01) * db(-16)
+    return end(hold(x / np.abs(x).max() * db(1)), 0.3)
+
+
+def slip():
+    """The hook finds nothing to hold: it scrapes along the hide, comes off, and rings."""
+    s = 1.4
+    x = np.zeros((int(s * SR), 2))
+    scrape = band(slow(sources["scrape"], 0.7)[: int(0.9 * SR)], 260, 9000)
+    put(x, pan(scrape / np.abs(scrape).max(), -0.15) * path([(0, -8), (0.03, 0), (0.3, -3), (0.48, -22), (0.9, -60)], len(scrape))[:, None], 0, 0.9)
+    iron(x, ("clank", 0.7, 0, -9), ("clink", 0.95, 0.36, -8), ("clank", 1.1, 0.38, -13))
+    put(x, push(fall(0.4, [(0, 105), (0.4, 50)], [(0, -50), (0.005, -8), (0.1, -14), (0.4, -60)]), 1.5), 0, 0.8)
+    x += answer(x, 0.9, 250, 3000, 0.01) * db(-15)
+    return end(hold(x / np.abs(x).max() * db(0)), 0.3)
+
+
+def shudder():
+    """It shakes itself: a growl that rises for a second, then its rings strike one another. The first blow after 1 s."""
+    s, at, beats, lasts = 3.6, 1.0, 1.4, 1.5
+    n = int(s * SR)
+    growl = voice(s, [("bison", 3.36, 4.06, 0.20, 0.0, 0), ("alligator", 3.55, 4.85, 0.38, 0.1, -2), ("bison", 0.93, 2.14, 0.30, 0.2, -3)], 30, 2200, 0.34)
+    x = both(growl * path([(0, -34), (0.5, -13), (1.0, -3), (1.9, -5), (2.7, -22), (3.5, -60)], n)) * 0.8
+    rattle = band(rain(s, "steps", (0.12, 0.45), 230, (0.06, 0.28), False, loud=9, when=lambda u: at + (lasts + 0.3) * u), 120, 4200)
+    rattle += 0.8 * band(rain(s, "avalanche", (0.5, 1.0), 24, (0.3, 0.8), False, loud=6, when=lambda u: at + lasts * u), 60, 1600)
+    t = np.arange(n) / SR
+    throb = 0.35 + 0.65 * np.abs(np.sin(2 * np.pi * beats * np.maximum(t - at, 0))) ** 0.7
+    put(x, rattle * (throb * path([(0, -60), (at, -60), (at + 0.05, -3), (at + lasts, -4), (at + lasts + 0.7, -40), (s, -60)], n))[:, None], 0, 0.26)
+    for k in range(5):  # it goes one way, and back
+        c = blow(1.3, (0.34, 0.24), [(0, 0), (0.18, -4), (0.8, -30), (1.25, -60)], 26, 1500)
+        put(x, pan(c.mean(1), (-0.6, 0.6)[k % 2]), at + k / (2 * beats) - 0.02, db(-2 - 1.3 * k))
+    x += answer(x, 2.5, 50, 1200) * db(-13)
+    return end(hold(x / np.abs(x).max() * db(3)), 0.6)
+
+
 # name: what makes it, kbit/s, whether it is a loop
 SOUNDS = {
     "steps": (steps, 96, False), "slide": (slide, 80, False), "song": (song, 64, True), "mass": (mass, 160, True), "burst": (burst, 192, False),
     "roar": (roar, 128, False), "call": (call, 112, False), "shut": (shut, 160, False), "pour": (pour, 144, True),
+    "ring": (ring, 128, False), "hook": (hook, 112, False), "slip": (slip, 112, False), "shudder": (shudder, 128, False),
 }
 
 

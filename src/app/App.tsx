@@ -263,6 +263,10 @@ export function App() {
       if (mode === 'arriving' && !calm()) heard?.travel(travel.time);
       if (mode === 'boarding' || mode === 'leaving') c.ahead();
     };
+    journey.onRide = (turn) => {
+      heard?.deep.turn(turn);
+      if (turn === 'lands') voice?.step(1.6, 1);
+    };
     walker.onStep = (strength, steep) => voice?.step(strength, steep);
     flight.onGear = (folded) => voice?.legs(folded);
     flight.onTouch = () => heard?.land();

@@ -62,10 +62,16 @@ export class Solids {
 
   /** How far the nearest stone is, metres; exact close to it, never more than the truth from afar. */
   distance(p: THREE.Vector3) {
+    const d = this.stone(p);
+    return this.beast ? Math.min(d, this.beast.distance(p)) : d;
+  }
+
+  /** The same, nothing but the stones. */
+  stone(p: THREE.Vector3) {
     let d = Infinity;
     for (const l of this.letters) d = Math.min(d, this.toLetter(l, p));
     for (const b of this.balls) d = Math.min(d, Math.hypot(p.x - b.x, p.y - b.y, p.z - b.z) - b.r);
-    return this.beast ? Math.min(d, this.beast.distance(p)) : d;
+    return d;
   }
 
   private toLetter(l: Letter, p: THREE.Vector3) {

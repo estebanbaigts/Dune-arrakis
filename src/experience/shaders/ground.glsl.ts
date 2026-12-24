@@ -14,6 +14,8 @@ void main() {
 
 /** Metres from one ring of the worm to the next. */
 export const RINGS = 95;
+/** The picture of the sand it moved dies away between these shares of its side, from its middle. */
+export const KEPT = [0.46, 0.496] as const;
 
 /** The sand that something moves from below (world/Heave.ts): a swelling on its way, and what it leaves behind. */
 export const heavePars = /* glsl */ `
@@ -23,12 +25,13 @@ uniform vec4 uSwell;           // crest of the swelling (east, south), the way i
 uniform vec4 uSwellAs;         // how high, how far it reaches ahead, behind and aside, metres
 uniform vec2 uSwellMore;       // how much of the tracks that lie ahead of its crest is still to come; its rings, metres
 bool heaving() { return uTracksAt.w > 0.0 || uSwellAs.x != 0.0; }
-vec2 tracksAt(vec2 xz) { return vec2(xz.x - uTracksAt.x, uTracksAt.y - xz.y) * uTracksAt.z + 0.5; }
+vec2 tracksAt(vec2 xz) { return vec2(xz.x, -xz.y) * uTracksAt.z; }   // it is the same again and again: see below
 // the same four numbers with everything counted. left: what the picture says there
 vec4 heaved(vec2 xz, vec4 left) {
   vec2 q = xz - uSwell.xy, way = uSwell.zw, side = vec2(-way.y, way.x);
   float along = dot(q, way);
-  vec4 h = left * uTracksAt.w;
+  vec2 off = abs(xz - uTracksAt.xy) * uTracksAt.z;
+  vec4 h = left * uTracksAt.w * (1.0 - smoothstep(${KEPT[0]}, ${KEPT[1]}, max(off.x, off.y)));
   if (uSwellMore.x > 0.0) {
     float t = clamp(1.0 + along / 200.0, 0.0, 1.0), k = 1.0 - uSwellMore.x * t * t * (3.0 - 2.0 * t);
     h.yz = h.yz * k - h.x * uSwellMore.x * 6.0 * t * (1.0 - t) / 200.0 * vec2(way.x, -way.y);
@@ -82,11 +85,22 @@ float sheet(highp usampler2D map, vec4 scale, vec2 xz, int lod) {
   }
   return scale.x + scale.y * h;
 }
+// the same spline between the points of the sand that moved: sixteen of them in four readings
+float left(vec2 xz, int lod) {
+  if (lod > 0) return textureLod(uTracks, tracksAt(xz), float(lod)).x;
+  float n = float(textureSize(uTracks, 0).x);
+  vec2 q = tracksAt(xz) * n - 0.5, i = floor(q), f = q - i;
+  vec4 a = spline(f.x), b = spline(f.y);
+  vec2 low = vec2(a.x + a.y, b.x + b.y), high = 1.0 - low;
+  vec2 p = (i - 0.5 + vec2(a.y, b.y) / low) / n, r = (i + 1.5 + vec2(a.w, b.w) / high) / n;
+  return low.y * (low.x * textureLod(uTracks, p, 0.0).x + high.x * textureLod(uTracks, vec2(r.x, p.y), 0.0).x)
+    + high.y * (low.x * textureLod(uTracks, vec2(p.x, r.y), 0.0).x + high.x * textureLod(uTracks, r, 0.0).x);
+}
 float groundHeight(vec2 xz, int lod) {
   float k = smoothstep(uSeam.x, uSeam.y, max(abs(xz.x), abs(xz.y)));
   float h = k < 1.0 ? sheet(uFineHeights, uFineScale, xz, lod) : 0.0;
   if (k > 0.0) h = mix(h, sheet(uFarHeights, uFarScale, xz, max(lod - 3, 0)), k);
-  if (heaving()) h += heaved(xz, textureLod(uTracks, tracksAt(xz), float(max(lod - 1, 0)))).x;
+  if (heaving()) h += heaved(xz, vec4(left(xz, max(lod - 1, 0)), 0.0, 0.0, 0.0)).x;
   return h - dot(xz, xz) * uBend;
 }`;
 

@@ -50,8 +50,29 @@ export interface Words {
     strays: string;
     /** the sand goes down under someone's feet: too late */
     knows: string;
-    /** what to remember, in the dark, once it took one */
-    took: { walk: string; stand: string; fly: string };
+    /** what to remember, in the dark, once it took one; the last: its mouth did as it swam by */
+    took: { walk: string; stand: string; fly: string; passes: string };
+    /** it comes back, its back out of the sand; its mouth has gone by; one stands beside it */
+    returns: string;
+    offers: string;
+    brushes: string;
+    /** the hook slipped */
+    early: string;
+    late: string;
+    /** the hook holds: up, how a thumb does it; it is about to throw one off */
+    lifts: string;
+    push: string;
+    shakes: string;
+    /** on its back: one leads it, one may see it from afar, how one gets down, how a thumb does it; it wants to go under the sand; it lets one down; how far one has led it, metres */
+    obeys: string;
+    afar: string;
+    stepDown: string;
+    tapDown: string;
+    plunges: string;
+    lowers: string;
+    led: (far: number) => string;
+    /** the button of a phone */
+    hook: string;
   };
   aboard: string;
   stepOut: string;
@@ -127,7 +148,23 @@ export const WORDS: Record<Lang, Words> = {
       hears: 'It heard. Not a sound',
       strays: 'It has lost the trail',
       knows: 'It has heard you',
-      took: { walk: 'It comes to steady steps.\nStop, and it loses the trail', stand: 'It comes to wings that beat close to the sand', fly: 'It comes to wings that beat close to the sand' },
+      took: { walk: 'It comes to steady steps.\nStop, and it loses the trail', stand: 'It comes to wings that beat close to the sand', fly: 'It comes to wings that beat close to the sand', passes: 'Not a step before its mouth has gone by.\nThen run to its side' },
+      returns: 'It is coming back. Stand still',
+      offers: 'Run to its side',
+      brushes: 'Plant the hook as the edge of a ring goes by',
+      early: 'Too early',
+      late: 'Too late',
+      lifts: 'Climb',
+      push: 'Left thumb up to climb',
+      shakes: 'It shakes itself. Hold on to the hook',
+      obeys: 'It goes where you look',
+      afar: 'See it from afar',
+      stepDown: 'Step down',
+      tapDown: 'Touch the down arrow to step down',
+      plunges: 'It is diving. Pull on the hook',
+      lowers: 'It is letting you down',
+      led: (far) => `You led it for ${far < 995 ? `${Math.round(far / 10) * 10} m` : `${(far / 1000).toFixed(1)} km`}`,
+      hook: 'Hook',
     },
     aboard: 'Step aboard',
     stepOut: 'Step out',
@@ -169,8 +206,8 @@ export const WORDS: Record<Lang, Words> = {
       ['V or right click', 'Hold to look around without steering'],
       ['Shift', 'Run, glide, back to the wings'],
       ['Space', 'Take off, climb; in a glide, light or put out the jets'],
-      ['C', 'Land where you are'],
-      ['E', 'Step aboard, step out'],
+      ['C', 'Land where you are; step down from the worm'],
+      ['E', 'Step aboard, step out; plant the hook, hold to hold on'],
       ['R', 'Call the ornithopter'],
       ['Wheel', 'Closer, farther'],
       ['Esc', 'Pause'],
@@ -182,6 +219,7 @@ export const WORDS: Record<Lang, Words> = {
       ['Arrows', 'Climb, land'],
       ['Double arrow', 'Run, glide, back to the wings'],
       ['Flame', 'In a glide, light or put out the jets'],
+      ['Hook', 'Beside the worm, plant it; hold to hold on'],
     ],
     startup: ['Sensors', 'Beacons', 'Headlights', 'Wings unfolding', 'Wings in place', 'Wings beating'],
   },
@@ -216,7 +254,23 @@ export const WORDS: Record<Lang, Words> = {
       hears: 'Il a entendu. Plus un bruit',
       strays: 'Il a perdu la trace',
       knows: 'Il vous a entendu',
-      took: { walk: 'Il vient aux pas réguliers.\nArrêtez-vous, et il perd la trace', stand: 'Il vient aux ailes qui battent près du sable', fly: 'Il vient aux ailes qui battent près du sable' },
+      took: { walk: 'Il vient aux pas réguliers.\nArrêtez-vous, et il perd la trace', stand: 'Il vient aux ailes qui battent près du sable', fly: 'Il vient aux ailes qui battent près du sable', passes: 'Pas un pas avant que sa gueule soit passée.\nEnsuite, courez jusqu’à son flanc' },
+      returns: 'Il revient. Ne bougez plus',
+      offers: 'Courez jusqu’à son flanc',
+      brushes: 'Planter le crochet au passage d’un anneau',
+      early: 'Trop tôt',
+      late: 'Trop tard',
+      lifts: 'Grimper',
+      push: 'Pouce gauche vers le haut pour grimper',
+      shakes: 'Il se secoue. Tenir le crochet',
+      obeys: 'Il va où vous regardez',
+      afar: 'Le voir de loin',
+      stepDown: 'Descendre',
+      tapDown: 'Toucher la flèche du bas pour descendre',
+      plunges: 'Il plonge. Tirer sur le crochet',
+      lowers: 'Il vous dépose',
+      led: (far) => `Vous l’avez mené sur ${far < 995 ? `${Math.round(far / 10) * 10} m` : `${(far / 1000).toFixed(1).replace('.', ',')} km`}`,
+      hook: 'Crochet',
     },
     aboard: 'Monter à bord',
     stepOut: 'Sortir',
@@ -258,8 +312,8 @@ export const WORDS: Record<Lang, Words> = {
       ['V ou clic droit', 'Maintenir pour regarder autour sans tourner'],
       ['Maj', 'Courir, planer, reprendre les ailes'],
       ['Espace', 'Décoller, monter ; en plané, allumer ou éteindre les réacteurs'],
-      ['C', 'Se poser là où l’on est'],
-      ['E', 'Monter à bord, sortir'],
+      ['C', 'Se poser là où l’on est ; descendre du ver'],
+      ['E', 'Monter à bord, sortir ; planter le crochet, maintenir pour tenir'],
       ['R', 'Rappeler l’ornithoptère'],
       ['Molette', 'Plus près, plus loin'],
       ['Échap', 'Pause'],
@@ -271,6 +325,7 @@ export const WORDS: Record<Lang, Words> = {
       ['Flèches', 'Monter, se poser'],
       ['Double flèche', 'Courir, planer, reprendre les ailes'],
       ['Flamme', 'En plané, allumer ou éteindre les réacteurs'],
+      ['Crochet', 'Contre le ver, le planter ; maintenir pour tenir'],
     ],
     startup: ['Capteurs', 'Balises', 'Phares', 'Déploiement des ailes', 'Ailes en place', 'Battement des ailes'],
   },

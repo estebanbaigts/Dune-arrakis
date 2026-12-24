@@ -27,6 +27,13 @@ const WAKE = { full: 120, every: { spray: 5.5, roll: 7.5, hang: 14, jets: 13 } }
  */
 const POUR = { sheets: 2.3, dries: 2.6, skin: 207, foot: 6.5 };
 
+/**
+ * It swims, its back out of the sand: one billow of each kind for so many metres of its way. `bow`: what its head throws up on
+ * both sides; `heap`: what rolls down the banks it raises; `graze`: what its rings scrape off all along; `mist`: what is left
+ * hanging beside it. `skin`: how far its skin is from its axis; `rubs`: over how many metres behind its head.
+ */
+const WASH = { every: { bow: 1.8, heap: 3, graze: 1.2, mist: 18 }, skin: 218, rubs: 1500, full: 34 };
+
 /** How far from where the sand flies the dust still counts for the shadow it throws, metres. */
 const GATHER = 1200;
 /** How far to each side of the way it falls no jet is thrown, radians. */
@@ -339,12 +346,7 @@ export class Storm {
     this.heart.set(s.x, this.land.height(s.x, s.z), s.z);
     // `along` the way it goes, `aside` to its right
     const at = (along: number, aside: number) => [s.x + sin * along + cos * aside, s.z - cos * along + sin * aside] as const;
-    const due = (name: keyof typeof WAKE.every) => {
-      this.owed[name] += (few * length) / WAKE.every[name];
-      const n = Math.floor(this.owed[name]);
-      this.owed[name] -= n;
-      return n;
-    };
+    const due = (name: keyof typeof WAKE.every) => this.due(name, (few * length) / WAKE.every[name]);
     // ---- off its crest: what the front pushes up, and falls behind
     for (let i = due('spray'); i > 0; i--) {
       const u = rand(-0.85, 0.85);
@@ -376,7 +378,66 @@ export class Storm {
     }
   }
 
-  private readonly owed = { spray: 0, roll: 0, hang: 0, jets: 0, foot: 0 };
+  /** It swims at the surface and went on so far, metres: the sand it opens and that closes behind it. `out`: 0..1, how much of it is out. */
+  wash(worm: Worm, length: number, pace: number, out: number) {
+    const few = this.phone ? 0.5 : 1;
+    const much = Math.min(pace / WASH.full, 1.3) * out;
+    if (much <= 0.02) return;
+    const { joints, over } = worm;
+    const due = (name: keyof typeof WASH.every) => this.due(name, (few * length) / WASH.every[name]);
+    // where its skin goes into the sand: so far behind its first joint, on that side; the way it goes there, and outwards
+    const at = (far: number, side: number, off = 0) => {
+      const k = Math.min(Math.max(far / 80, 0), joints.length - 2);
+      const i = Math.floor(k);
+      const [a, b] = [joints[i].matrixWorld.elements, joints[i + 1].matrixWorld.elements];
+      const high = over[i] + (over[i + 1] - over[i]) * (k - i);
+      const flat = Math.hypot(a[8], a[10]) || 1;
+      const [fx, fz] = [a[8] / flat, a[10] / flat];
+      const wide = Math.sqrt(Math.max(WASH.skin ** 2 - high ** 2, 0)) + off;
+      const ahead = Math.max(-far, 0);
+      const [x, z] = [a[12] + (b[12] - a[12]) * (k - i) + fx * ahead - fz * side * wide, a[14] + (b[14] - a[14]) * (k - i) + fz * ahead + fx * side * wide];
+      return { x, z, y: this.land.height(x, z), fx, fz, ox: -fz * side, oz: fx * side, there: Math.abs(high) < WASH.skin };
+    };
+    const head = at(120, 1);
+    this.heart.set(head.x, head.y, head.z);
+    const side = () => (Math.random() < 0.5 ? -1 : 1);
+    for (let i = due('bow'); i > 0; i--) {
+      // the nearer the tip of its head, the more of it goes up in front of it
+      const far = rand(-170, 240);
+      const { x, y, z, fx, fz, ox, oz } = at(far, side(), far < -60 ? -rand(0, 180) : rand(-10, 50));
+      const [f, r, up] = [pace * rand(0.4, 1.05), rand(6, 30) * much, rand(8, 36) * much];
+      const p = this.puff(x, y, z, fx * f + ox * r, up, fz * f + oz * r, rand(20, 38), rand(62, 118), rand(0.6, 0.95) * much, rand(4.5, 8), 0.5);
+      if (p) Object.assign(p, { sink: rand(2, 8), soon: 2.2, spin: rand(-0.2, 0.2), spice: 0.22 * Math.random() ** 2 });
+    }
+    for (let i = due('heap'); i > 0; i--) {
+      const { x, y, z, fx, fz, ox, oz } = at(rand(-60, 700), side(), rand(5, 45));
+      const [f, r] = [pace * rand(0.1, 0.5), rand(4, 14) * much];
+      const p = this.puff(x, y, z, fx * f + ox * r, 0, fz * f + oz * r, rand(16, 30), rand(55, 105), rand(0.4, 0.75) * much, rand(7, 12), 0.35);
+      if (p) Object.assign(p, { rolls: rand(0.3, 0.7), flat: rand(0.7, 1), soon: 3, spin: rand(-0.16, 0.16) });
+    }
+    for (let i = due('graze'); i > 0; i--) {
+      const { x, y, z, fx, fz, ox, oz, there } = at(WASH.rubs * Math.random(), side(), rand(-6, 8));
+      if (!there) continue;
+      const [f, r] = [pace * rand(0.4, 0.9), rand(1, 7)];
+      const p = this.puff(x, y, z, fx * f + ox * r, rand(3, 14), fz * f + oz * r, rand(8, 16), rand(26, 52), rand(0.4, 0.75) * much, rand(4.5, 8), 0.7);
+      if (p) Object.assign(p, { sink: rand(0, 3), soon: 2.5 });
+    }
+    for (let i = due('mist'); i > 0; i--) {
+      const { x, y, z, fx, fz, ox, oz } = at(rand(200, 1700), side(), rand(-60, 120));
+      const p = this.puff(x, y + rand(5, 30), z, fx * pace * 0.2 + ox * 5, rand(1, 5), fz * pace * 0.2 + oz * 5, rand(34, 55), rand(95, 150), rand(0.14, 0.3) * much, rand(9, 14), 0.35);
+      if (p) p.soon = 5;
+    }
+  }
+
+  private readonly owed = { spray: 0, roll: 0, hang: 0, jets: 0, foot: 0, bow: 0, heap: 0, graze: 0, mist: 0 };
+
+  /** How many whole pieces of that kind there are to throw, with what was left of the last time. */
+  private due(name: keyof Storm['owed'], more: number) {
+    this.owed[name] += more;
+    const n = Math.floor(this.owed[name]);
+    this.owed[name] -= n;
+    return n;
+  }
 
   /** The air is clear again. */
   clear() {

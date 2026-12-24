@@ -18,16 +18,17 @@ export interface Wish {
   look: boolean;
   /** notches of the wheel since the last picture: away from the craft, or closer */
   zoom: number;
-  /** asked for since the last picture: to step aboard, to step out */
+  /** asked for since the last picture: to step aboard, to step out, to plant the hook; the same key held: one holds on to it, or pulls */
   act: boolean;
+  hold: boolean;
   /** asked for since the last picture: that the craft come by itself */
   call: boolean;
 }
 
 /** Nothing at all. */
-export const nothing = (): Wish => ({ side: 0, ahead: 0, rise: 0, fast: false, swap: false, jets: false, land: false, turn: 0, tilt: 0, look: false, zoom: 0, act: false, call: false });
+export const nothing = (): Wish => ({ side: 0, ahead: 0, rise: 0, fast: false, swap: false, jets: false, land: false, turn: 0, tilt: 0, look: false, zoom: 0, act: false, hold: false, call: false });
 
-export type Hold = 'up' | 'down' | 'fast';
+export type Hold = 'up' | 'down' | 'fast' | 'hook';
 
 /** Keys by their place on the keyboard: the same hand on a French one and on an English one. */
 const KEYS: Record<string, readonly [side: number, ahead: number, rise: number]> = {
@@ -180,6 +181,7 @@ export class Controls {
     if (on && button === 'fast') this.swap = true;
     if (on && button === 'up') this.jets = true;
     if (on && button === 'down') this.land = true;
+    if (on && button === 'hook') this.act = true;
   }
 
   /** A line of the interface, tapped: step aboard or out, call the craft, lock the wings or let them beat, light the jets or put them out, look around or ahead. */
@@ -295,6 +297,7 @@ export class Controls {
       w.rise += k[2];
     }
     w.fast = FAST.some((c) => this.held.has(c)) || this.buttons.has('fast');
+    w.hold = ACT.some((c) => this.held.has(c)) || this.buttons.has('hook');
     if (this.buttons.has('up')) w.rise += 1;
     if (this.stick) {
       const [x, y] = [this.stick.x - this.stick.x0, this.stick.y - this.stick.y0];

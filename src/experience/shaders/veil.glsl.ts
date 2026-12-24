@@ -15,7 +15,8 @@ attribute vec2 aAt;            // share of the way around it; metres behind its 
 attribute vec4 aShell;         // metres off its skin, dust, grains, how fast it runs
 uniform float uSince[BONES];   // seconds since each joint came out of the sand
 uniform float uDries;
-varying vec2 vAt;
+uniform float uLies;           // 0 it stands, 1 it lies: then the sand runs down its flanks, not along it
+varying vec2 vAt;              // share of the way around it, metres the sand has gone; it lies: metres along it over the same way around
 varying vec4 vShell;
 varying vec3 vWorld;
 varying vec3 vOff;
@@ -29,6 +30,12 @@ void main() {
   vShell = aShell;
   float since = skinWeight.x * uSince[int(skinIndex.x)] + skinWeight.y * uSince[int(skinIndex.y)];
   vWet = since < 0.0 ? 0.0 : exp(-since / uDries) * smoothstep(-30.0, 40.0, vWorld.y - uWormAt.y + uWormAt.w);
+  if (uLies > 0.5) {
+    // on its back it lies still
+    float down = acos(clamp(vOff.y, -1.0, 1.0));
+    vAt = vec2(aAt.y / 1340.0, 200.0 + 214.0 * down);
+    vWet *= smoothstep(0.35, 1.0, down) * smoothstep(60.0, 200.0, aAt.y);
+  }
   vFace = 0.5 + 0.5 * dot(vOff, uSunDir);
   litAt(vWorld, 20.0, normalize(cameraPosition - vWorld), vec3(0.64, 0.475, 0.285), 1.0);
   gl_Position = vWet > 0.01 ? projectionMatrix * viewMatrix * vec4(vWorld, 1.0) : vec4(0.0, 0.0, 2.0, 1.0);
@@ -40,6 +47,7 @@ ${behindPars}
 ${grainPars}
 uniform sampler2D uNoise;
 uniform float uFlow;           // metres run down since it came out
+uniform float uLies;
 varying vec2 vAt;
 varying vec4 vShell;
 varying vec3 vWorld;
@@ -64,7 +72,7 @@ void main() {
   float dots = grains(at, vec2(13.0, 19.0), 3.4, share, pixel, seed);
   dots = max(dots, grains(at + 3.7, vec2(7.1, 8.3), 1.9, share, pixel, seed));
   dots = max(dots, 0.8 * grains(at + 9.1, vec2(3.7, 4.1), 1.0, share, pixel, seed));
-  float a = (1.0 - (1.0 - dust) * (1.0 - dots)) * smoothstep(-10.0, 0.0, behind() - vHaze.a) * smoothstep(20.0, 90.0, dist);
+  float a = (1.0 - (1.0 - dust) * (1.0 - dots)) * smoothstep(-10.0, 0.0, behind() - vHaze.a) * mix(smoothstep(20.0, 90.0, dist), smoothstep(260.0, 700.0, dist), uLies);
   if (a < 0.004) discard;
   vec3 light = vSun * mix(0.16 + 0.62 * vFace, 0.95, dots * (1.0 - dust)) + 0.8 * vSkies[1] + 0.2 * vSkies[0] + 0.1 * vSkies[2];
   gl_FragColor = vec4(clamp(light + vHaze.rgb, 0.0, 6e4), a);

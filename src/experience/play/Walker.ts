@@ -63,14 +63,20 @@ export class Walker {
     return this.speed.length();
   }
 
+  /** Something throws one there, metres per second, east and south. */
+  push(x: number, z: number) {
+    this.speed.x += x;
+    this.speed.y += z;
+  }
+
   place(x: number, z: number) {
     this.position.set(x, this.land.height(x, z), z);
     this.speed.set(0, 0);
     this.stride = this.sway = this.effort = this.leap = 0;
   }
 
-  /** `calm`: no surge at each step, for those who asked their machine to move less. */
-  step(dt: number, wish: Wish, azimuth: number, calm = false) {
+  /** `calm`: no surge at each step, for those who asked their machine to move less; `dazed`: one's legs do not answer, one slides to a stop. */
+  step(dt: number, wish: Wish, azimuth: number, calm = false, dazed = false) {
     const p = this.position;
     const [sin, cos] = [Math.sin(azimuth), Math.cos(azimuth)];
     const gait = wish.fast ? GAIT.run : GAIT.walk;
@@ -84,7 +90,7 @@ export class Walker {
     const pace = gait.pace * (up > 0 ? 1 / (1 + (1.1 + gait.climb * up) * up) : 1 + 0.25 * Math.min(-up, 0.6) + gait.leap * leap);
     vx *= pace;
     vz *= pace;
-    const k = ease(dt, 7);
+    const k = ease(dt, dazed ? 1.9 : 7);
     this.speed.x += (vx - this.speed.x) * k;
     this.speed.y += (vz - this.speed.y) * k;
     this.effort += (step(up, EFFORT.from, EFFORT.to) - this.effort) * ease(dt, 5);
@@ -108,7 +114,7 @@ export class Walker {
     if (Math.floor(this.stride) !== this.feet) {
       this.feet = Math.floor(this.stride);
       const steep = Math.max(this.effort, this.leap);
-      if (go > 0.5) {
+      if (go > 0.5 && !dazed) {
         this.steps++;
         this.weight = Math.min(0.55 + 0.45 * running + 0.3 * steep, 1);
         this.onStep?.(this.weight, steep);

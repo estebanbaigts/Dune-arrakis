@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Way } from './Worm';
 
 /** Metres: straight up out of its hole, then over how long it bends; how finely its way is followed, and how far it goes on behind the one it takes. */
 const STRAIGHT = 100;
@@ -9,13 +10,14 @@ const PAST = 600;
 const LEAN: readonly [number, number] = [1.6, 3];
 
 const smooth = THREE.MathUtils.smoothstep;
+const LEFT = new THREE.Vector3(1, 0, 0);
 
 /**
  * The way it throws itself on someone: up, over, and down on them with its
  * mouth open. All of its body goes where its mouth has gone. Metres, along the
  * way itself, from the sand; ahead of the hole, and over it.
  */
-export class Lunge {
+export class Lunge implements Way {
   /** from the sand to the one it takes */
   long = 0;
   private lean = 2;
@@ -68,5 +70,11 @@ export class Lunge {
     const i = Math.min(Math.floor(l / STEP), this.ahead.length - 2);
     const k = l / STEP - i;
     return out.set(0, THREE.MathUtils.lerp(this.high[i], this.high[i + 1], k), THREE.MathUtils.lerp(this.ahead[i], this.ahead[i + 1], k));
+  }
+
+  pose(l: number, at: THREE.Vector3, turn: THREE.Quaternion) {
+    this.at(l, at);
+    turn.setFromAxisAngle(LEFT, this.turned(l) - Math.PI / 2);
+    return at.y;
   }
 }

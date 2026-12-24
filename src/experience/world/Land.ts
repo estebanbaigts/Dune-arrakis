@@ -3,6 +3,7 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { inflated, json } from '../core/files';
 import { slopesFragment } from '../shaders/ground.glsl';
 import { Heave } from './Heave';
+import { spline } from './spline';
 import { Relief } from './Relief';
 
 interface Sheet {
@@ -113,11 +114,6 @@ export class Heights {
   }
 }
 
-function spline(t: number) {
-  const [t2, t3] = [t * t, t * t * t];
-  return [(1 - 3 * t + 3 * t2 - t3) / 6, (4 - 6 * t2 + 3 * t3) / 6, (1 + 3 * t + 3 * t2 - 3 * t3) / 6, t3 / 6];
-}
-
 /** What the slopes of a relief look like from above: rise per metre towards the east and towards the north. */
 function slopes(renderer: THREE.WebGLRenderer, heights: Heights, anisotropy: number) {
   const target = new THREE.WebGLRenderTarget(heights.size, heights.size, {
@@ -190,11 +186,16 @@ export class Land {
 
   /** Height of the sand, metres. */
   height(x: number, z: number) {
+    return this.still(x, z) + this.heave.at(x, z);
+  }
+
+  /** The same, as the wind left it: whatever moves it now. */
+  still(x: number, z: number) {
     const edge = Math.max(Math.abs(x), Math.abs(z));
     const out = this.erg.extent / 2 - 8;
     const k = THREE.MathUtils.smoothstep(edge, out - SEAM, out);
     const h = k >= 1 ? this.country.at(x, z) : k <= 0 ? this.erg.at(x, z) : this.erg.at(x, z) * (1 - k) + this.country.at(x, z) * k;
-    return h - (x * x + z * z) / (2 * this.radius) + this.heave.at(x, z);
+    return h - (x * x + z * z) / (2 * this.radius);
   }
 
   /** Direction the sand faces, over a disc of `r` metres. */

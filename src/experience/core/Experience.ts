@@ -631,7 +631,7 @@ export class Experience {
     const { camera, flow, journey } = this;
     const { uFlow, uLens } = this.post.uniforms;
     const rush = this.playing && !this.stage ? journey!.rush : 0;
-    if (rush > 0) flow.copy(journey!.flight.velocity).multiplyScalar(SHUTTER);
+    if (rush > 0) flow.copy(journey!.velocity).multiplyScalar(SHUTTER);
     this.rush?.update(rush && journey!.stream, flow, time);
     this.shiver?.update(this.playing && !this.stage ? Math.min(journey!.quake, 1) : 0, time);
     uFlow.value.w = THREE.MathUtils.smoothstep(rush, 0.02, 0.4);

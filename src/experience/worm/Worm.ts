@@ -4,7 +4,8 @@ import { breathe, gently } from '../core/gently';
 import { SunMap } from '../lighting/SunMap';
 import { wormCastFragment, wormCastVertex, wormCrystalFragment, wormCrystalVertex, wormHideFragment, wormVertex } from '../shaders/worm.glsl';
 import { depthFragment, depthVertex } from '../shaders/veil.glsl';
-import type { Lunge } from './Lunge';
+import { Hide } from './Hide';
+import { Hooks } from './Hooks';
 import { Teeth } from './Teeth';
 import throat from './throat.bin?url';
 import { Veil } from './Veil';
@@ -12,16 +13,24 @@ import { Veil } from './Veil';
 /** What Blender taught it: it comes out of the sand, sways, goes back. Each one starts where the one before ends. */
 export type Move = 'Breach' | 'Sway' | 'Withdraw';
 
+/** A way for it to lie along, instead of the movements of Blender: metres along that way, more of them towards its head. */
+export interface Way {
+  /** Where its axis is there and how it is turned: its back along y, its head towards z. Says how high that is over the sand, metres. */
+  pose(l: number, at: THREE.Vector3, turn: THREE.Quaternion): number;
+}
+
 /** Half as thick as its widest ring, metres: what must be left around its joints. */
 const GIRTH = 260;
-/** Its joints under this height, metres over the hole, cast no shadow. */
-const BURIED = -120;
+/** Its joints under this height over the sand, metres, are out of reach and cast no shadow: as it stands, as it swims. */
+const BURIED = { stands: -120, swims: -235 };
 /** How long its shadow may get, metres: the sun is low and it stands twelve hundred metres high. */
 const FAR = 9000;
 /** A joint that has never come out of the sand, seconds. */
 const NEVER = -1;
-/** How far its skin is from its joints, metres: its mouth, its body. */
-const SKIN = { mouth: 250, body: 214 };
+/** The sand its head throws over itself runs off its back: it is that much farther behind every second, metres. */
+const WET = 46;
+/** How far its skin is from its joints, metres: its mouth, its body, its great rings, which nobody can stand in the way of as it swims by. */
+const SKIN = { mouth: 250, body: 214, rings: 231 };
 /** How far behind its lips its first joint is, metres (in front of them: below zero), and how far apart they are. */
 const JOINTS = { first: -160, every: 80 };
 /** Its lips stand level with this joint, that wide, metres: the mouth wide open, half open, shut. */
@@ -32,8 +41,6 @@ const END = { at: 520, wide: 118 };
 const MAW = END.at - JOINTS.first;
 /** From how near its teeth are drawn as fine as they can be, metres: a computer, a phone. */
 const NEAR = { computer: 2600, phone: 1200 };
-
-const LEFT = new THREE.Vector3(1, 0, 0);
 
 const PICTURES = ['uColour', 'uRelief', 'uSkin', 'uEmbers'] as const;
 
@@ -59,6 +66,8 @@ export class Worm {
   readonly joints: THREE.Bone[] = [];
   /** seconds since each of them came out of the sand */
   readonly since: Float32Array;
+  /** how high each of them is over the sand, metres */
+  readonly over: Float32Array;
   move: Move = 'Breach';
   /** seconds since that movement started */
   clock = 0;
@@ -73,6 +82,9 @@ export class Worm {
   private teeth: Teeth | null = null;
   /** the sand that runs down it: drawn over the desert, with what flies */
   readonly veil: Veil;
+  /** where one can hold on to it, and stand; and what by */
+  skin: Hide | null = null;
+  readonly hooks: Hooks;
   private readonly crystal: THREE.ShaderMaterial;
   private readonly end: THREE.Mesh;
   private readonly casts: THREE.SkinnedMesh[] = [];
@@ -93,8 +105,9 @@ export class Worm {
     return worm;
   }
 
-  /** Its teeth, cut again as finely as Blender does. */
+  /** Its teeth, cut again as finely as Blender does; and what its hide is like, for whoever climbs on it. */
   private *plant(throat: ArrayBuffer | null): Generator<void> {
+    this.skin = yield* Hide.of(this.meshes.filter((m) => !this.mouths.includes(m)));
     const from = this.mouths.find((m) => m.name === 'Worm_Teeth')!;
     this.teeth = yield* Teeth.plant(from, this.crystal, throat);
     this.crystal.uniforms.uGape.value = from.morphTargetInfluences;
@@ -119,6 +132,7 @@ export class Worm {
     this.root.traverse((o) => (o as THREE.Bone).isBone && this.joints.push(o as THREE.Bone));
     this.joints.sort((a, b) => a.name.localeCompare(b.name));
     this.since = new Float32Array(this.joints.length).fill(NEVER);
+    this.over = new Float32Array(this.joints.length).fill(-GIRTH);
     this.sun = new SunMap(phone ? 1024 : 2048);
     shadow.uWormMatrix.value = this.sun.matrix;
     shadow.uWormSoft.value = this.sun.soft;
@@ -134,7 +148,7 @@ export class Worm {
     this.root.traverse((o) => (o as THREE.SkinnedMesh).isSkinnedMesh && found.push(o as THREE.SkinnedMesh));
     this.root.updateMatrixWorld(true);
     for (const mesh of found) {
-      // the tail stays under the sand in all three movements
+      // the tail stays under the sand, whatever it does
       if (mesh.name === 'Worm_Tail') {
         mesh.removeFromParent();
         mesh.geometry.dispose();
@@ -145,7 +159,8 @@ export class Worm {
       if (from.map) {
         const maps = { uColour: { value: from.map }, uRelief: { value: from.normalMap }, uSkin: { value: from.roughnessMap }, uEmbers: { value: from.emissiveMap } };
         for (const { value } of Object.values(maps)) if (value) value.anisotropy = phone ? 4 : 8;
-        mesh.material = new THREE.ShaderMaterial({ vertexShader: wormVertex, defines: { ...defines, ...(from.emissiveMap ? { HEAD: 1 } : {}) }, uniforms: { ...uniforms, ...maps }, fragmentShader: wormHideFragment });
+        const uRest = { value: new THREE.Matrix4().multiplyMatrices(mesh.skeleton.boneInverses[0], mesh.bindMatrix) };
+        mesh.material = new THREE.ShaderMaterial({ vertexShader: wormVertex, defines: { ...defines, ...(from.emissiveMap ? { HEAD: 1 } : {}) }, uniforms: { ...uniforms, ...maps, uRest }, fragmentShader: wormHideFragment });
         mesh.frustumCulled = false; // it goes far out of the box measured at rest
         mesh.renderOrder = -1; // before the ground: what it hides is not drawn
         this.meshes.push(mesh);
@@ -163,6 +178,8 @@ export class Worm {
       this.castGroup.add(shade);
     }
     this.veil = new Veil(this.joints, JOINTS.every, uniforms, phone);
+    this.hooks = new Hooks(uniforms);
+    this.group.add(this.hooks.group);
     const end = new THREE.Mesh(new THREE.CircleGeometry(END.wide, 24), new THREE.ShaderMaterial({ uniforms: { ...uniforms, uMaw: { value: MAW } }, vertexShader: depthVertex, fragmentShader: depthFragment }));
     const joint = Math.floor(END.at / JOINTS.every);
     end.position.z = joint * JOINTS.every - END.at;
@@ -186,21 +203,26 @@ export class Worm {
     this.group.rotation.set(0, Math.PI - heading, 0);
   }
 
-  /** It lies along a way of its own, its lips that far on it, metres, and that much of its mouth open, 0..1. */
-  lie(way: Lunge, lips: number, open: number, dt: number) {
-    if (!this.held) {
+  /** It lies along a way of its own, its lips that far on it, metres, and that much of its mouth open, 0..1. `swims`: at the surface, wet as long as it moves. */
+  lie(way: Way, lips: number, open: number, dt: number, swims = false) {
+    if (!this.held || this.swims !== swims) {
       this.play('Breach');
       this.held = true;
       this.lips = lips;
+    }
+    if (swims && !this.swims) {
+      this.swims = true;
+      this.group.position.set(0, 0, 0);
+      this.group.rotation.set(0, 0, 0);
     }
     const foot = this.lips;
     this.lips = lips;
     if (dt > 0) this.slide = (lips - foot) / dt;
     this.joints.forEach((b, i) => {
-      const l = lips - JOINTS.first - JOINTS.every * i;
-      way.at(l, b.position);
-      b.quaternion.setFromAxisAngle(LEFT, way.turned(l) - Math.PI / 2);
-      if (b.position.y > 0) this.since[i] = Math.max(this.since[i], 0) + dt;
+      this.over[i] = way.pose(lips - JOINTS.first - JOINTS.every * i, b.position, b.quaternion);
+      // under the sand it opens in front of it, it is always as if it had just come out: the farther from its head, the drier
+      if (swims) this.since[i] = this.over[i] > BURIED.swims ? (JOINTS.every * i) / WET : NEVER;
+      else if (this.over[i] > 0) this.since[i] = Math.max(this.since[i], 0) + dt;
     });
     // as Blender opens it: half open is half of the way
     const g = open * open * (3 - 2 * open);
@@ -215,31 +237,45 @@ export class Worm {
   private pose(dt: number) {
     this.group.updateMatrixWorld(true);
     this.veil.mesh.visible = true;
-    this.veil.step(dt, this.slide);
+    this.veil.step(dt, this.slide, this.swims);
     const { uMaw, uMawAxis, uGape } = this.crystal.uniforms;
     const { matrixWorld } = this.joints[LIPS.joint];
     const [half, shut] = uGape.value as number[];
     const e = matrixWorld.elements;
     uMaw.value.set(e[12], e[13], e[14], LIPS.wide[0] * (1 - half - shut) + LIPS.wide[1] * half + LIPS.wide[2] * shut);
     uMawAxis.value.setFromMatrixColumn(matrixWorld, 2).normalize();
+    // all that is out of the sand is in there
+    const { box, ball } = this;
+    box.makeEmpty();
+    this.joints.forEach((b, i) => this.out(i) && box.expandByPoint(this.v.setFromMatrixPosition(b.matrixWorld)));
+    if (box.isEmpty()) ball.radius = 0;
+    else box.getBoundingSphere(ball).radius += GIRTH;
+    this.shadow.uWormAt.value.set(ball.center.x, ball.center.y, ball.center.z, ball.radius);
   }
 
-  /** its movements wait */
+  /** its movements wait; it swims, half out of the sand */
   private held = false;
+  private swims = false;
+
+  /** Is that joint somewhere one could meet it? */
+  private out(i: number) {
+    return this.over[i] > (this.swims ? BURIED.swims : BURIED.stands);
+  }
 
   /** How far its skin is from there, metres: a chain of balls. */
   distance(p: THREE.Vector3) {
     let d = Infinity;
+    const body = this.swims ? SKIN.rings : SKIN.body;
     const at = this.shadow.uWormAt.value;
     const out = Math.hypot(p.x - at.x, p.y - at.y, p.z - at.z) - at.w;
     if (out > 60) return out;
     for (let i = 0; i < this.joints.length - 1; i++) {
-      if (this.joints[i].position.y < BURIED) break;
+      if (!this.out(i)) break;
       const [a, b] = [this.joints[i].matrixWorld.elements, this.joints[i + 1].matrixWorld.elements];
       const [ux, uy, uz] = [b[12] - a[12], b[13] - a[13], b[14] - a[14]];
       const [vx, vy, vz] = [p.x - a[12], p.y - a[13], p.z - a[14]];
       const t = Math.min(Math.max((ux * vx + uy * vy + uz * vz) / (ux * ux + uy * uy + uz * uz), 0), 1);
-      d = Math.min(d, Math.hypot(vx - ux * t, vy - uy * t, vz - uz * t) - (i < 3 ? SKIN.mouth : SKIN.body));
+      d = Math.min(d, Math.hypot(vx - ux * t, vy - uy * t, vz - uz * t) - (i < 3 ? SKIN.mouth : body));
     }
     return d;
   }
@@ -256,7 +292,7 @@ export class Worm {
     }
     this.move = move;
     this.clock = at;
-    this.held = false;
+    this.held = this.swims = false;
     this.slide = 0;
     this.group.visible = true;
     if (move === 'Breach') this.since.fill(NEVER);
@@ -274,15 +310,17 @@ export class Worm {
     if (dt > 0 && foot >= 0) this.slide += ((this.joints[foot].position.y - before) / dt - this.slide) * (1 - Math.exp(-dt * 6));
     if (this.move === 'Breach' && this.clock >= this.clips.get('Breach')!.getClip().duration) this.play('Sway');
     if (this.move === 'Withdraw' && this.clock >= this.clips.get('Withdraw')!.getClip().duration) this.hide();
-    this.pose(dt);
     this.joints.forEach((b, i) => {
+      this.over[i] = b.position.y;
       if (b.position.y > 0) this.since[i] = Math.max(this.since[i], 0) + dt;
     });
+    this.pose(dt);
   }
 
   hide() {
     this.mixer.stopAllAction();
-    this.group.visible = this.veil.mesh.visible = this.held = false;
+    this.group.visible = this.veil.mesh.visible = this.held = this.swims = false;
+    this.hooks.rest();
     this.shadow.uWormAt.value.w = 0;
   }
 
@@ -290,16 +328,7 @@ export class Worm {
   shade(renderer: THREE.WebGLRenderer, sun: THREE.Vector3, eye?: THREE.Vector3) {
     if (!this.group.visible) return;
     if (eye) this.teeth?.near(this.v.setFromMatrixPosition(this.joints[LIPS.joint].matrixWorld).distanceTo(eye) < (this.phone ? NEAR.phone : NEAR.computer));
-    this.box.makeEmpty();
-    for (const b of this.joints) if (b.position.y > BURIED) this.box.expandByPoint(this.v.setFromMatrixPosition(b.matrixWorld));
-    const at = this.shadow.uWormAt.value;
-    if (this.box.isEmpty()) {
-      at.w = 0;
-      return;
-    }
-    this.box.getBoundingSphere(this.ball);
-    this.ball.radius += GIRTH;
-    at.set(this.ball.center.x, this.ball.center.y, this.ball.center.z, this.ball.radius);
+    if (this.ball.radius === 0) return;
     this.sun.frame(this.ball.center, this.ball.radius, sun, FAR);
     this.castGroup.matrix.copy(this.root.matrixWorld);
     this.sun.render(renderer, this.castScene);
@@ -319,7 +348,7 @@ export class Worm {
     this.shade(renderer, sun);
     this.hide(); // nobody must see that shadow
     yield;
-    for (const m of [...this.meshes, this.end]) {
+    for (const m of [...this.meshes, this.end, ...this.hooks.parts]) {
       show(m);
       yield;
     }
@@ -331,7 +360,7 @@ export class Worm {
   /** Prepares its shaders while something else is on the screen. */
   async compile(renderer: THREE.WebGLRenderer, camera: THREE.Camera, solid: THREE.Scene, air: THREE.Scene) {
     const all: Promise<unknown>[] = [];
-    for (const [part, scene] of [...[...this.meshes, this.end].map((m) => [m, solid] as const), [this.veil.mesh, air] as const, ...this.casts.map((m) => [m, this.castScene] as const)]) {
+    for (const [part, scene] of [...[...this.meshes, this.end, ...this.hooks.parts].map((m) => [m, solid] as const), [this.veil.mesh, air] as const, ...this.casts.map((m) => [m, this.castScene] as const)]) {
       all.push(renderer.compileAsync(part, camera, scene));
       await breathe();
     }
@@ -341,6 +370,7 @@ export class Worm {
   dispose() {
     this.sun.dispose();
     this.veil.dispose();
+    this.hooks.dispose();
     this.end.geometry.dispose();
     (this.end.material as THREE.Material).dispose();
     for (const m of [...this.meshes, ...this.mouths]) {

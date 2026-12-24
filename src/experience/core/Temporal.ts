@@ -31,8 +31,9 @@ uniform mat4 uBefore;          // world -> previous picture
 uniform mat4 uBody;            // where a point of the craft was in the previous picture; its distances are kept below zero
 uniform float uStirs;          // 0..1: how much the parts of the craft move on their own, seen from here
 uniform vec4 uCraft;           // its heart, seen from the eye, and how far from it the craft reaches; nothing there: 0
-uniform vec3 uChain[${CHAIN}];      // the joints of the worm, whose distances are below zero too; how far each came from
+uniform vec3 uChain[${CHAIN}];      // the joints of the worm, whose distances are below zero too; from there to where each was, and how it was turned
 uniform vec3 uMoves[${CHAIN}];
+uniform vec3 uTurns[${CHAIN}];
 uniform int uLinks;            // how many of them; no worm: 0
 uniform float uRate;           // share of this picture in the new average
 uniform float uSteady;         // 1 when the camera has not moved
@@ -62,18 +63,18 @@ vec4 past(vec2 uv) {
 // how many times in a row it has slipped, from how far it is written
 float slips(float dist) { return max(floor((dist - length(uCraft.xyz)) / SLIP + 0.5), 0.0); }
 
-// a point of the worm goes along with the nearest place of its axis
+// a point of the worm goes along with the nearest place of its axis, and turns about it
 vec3 dragged(vec3 p) {
-  float least = 1e12;
-  vec3 move = vec3(0.0);
+  float least = 1e12, share = 0.0;
+  int near = 0;
   for (int i = 0; i < uLinks - 1; i++) {
     vec3 a = uChain[i], ab = uChain[i + 1] - a;
     float t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);
     vec3 off = p - a - ab * t;
     float d = dot(off, off);
-    if (d < least) { least = d; move = mix(uMoves[i], uMoves[i + 1], t); }
+    if (d < least) { least = d; share = t; near = i; }
   }
-  return move;
+  return mix(uMoves[near] + cross(uTurns[near], p - uChain[near]), uMoves[near + 1] + cross(uTurns[near + 1], p - uChain[near + 1]), share);
 }
 
 // where a point seen in this pixel, so far from the eye, was in the previous picture
@@ -240,12 +241,17 @@ export class Temporal {
     uCraft: { value: new THREE.Vector4() },
     uChain: { value: Array.from({ length: CHAIN }, () => new THREE.Vector3()) },
     uMoves: { value: Array.from({ length: CHAIN }, () => new THREE.Vector3()) },
+    uTurns: { value: Array.from({ length: CHAIN }, () => new THREE.Vector3()) },
     uLinks: { value: 0 },
     uRate: { value: 1 },
     uSteady: { value: 0 },
     uExposure: { value: 1 },
   };
   private lightMoves = false;
+  /** how each joint of the worm was turned */
+  private readonly turns = Array.from({ length: CHAIN }, () => new THREE.Quaternion());
+  private readonly q = new THREE.Quaternion();
+  private readonly m = new THREE.Matrix4();
 
   constructor() {
     const make = () =>
@@ -313,16 +319,25 @@ export class Temporal {
     return true;
   }
 
-  /** How far each joint moved since the last picture. */
+  /** How far each joint moved, and turned, since the last picture. */
   private follow(chain: readonly THREE.Object3D[]) {
-    const { uChain, uMoves, uLinks } = this.uniforms;
+    const { uChain, uMoves, uTurns, uLinks } = this.uniforms;
     const known = uLinks.value > 0;
     uLinks.value = Math.min(chain.length, CHAIN);
     for (let i = 0; i < uLinks.value; i++) {
-      const [at, move] = [uChain.value[i], uMoves.value[i].copy(uChain.value[i])];
-      at.setFromMatrixPosition(chain[i].matrixWorld);
-      if (known) move.sub(at);
-      else move.set(0, 0, 0);
+      const [at, move, turn] = [uChain.value[i], uMoves.value[i].copy(uChain.value[i]), uTurns.value[i].set(0, 0, 0)];
+      const { matrixWorld } = chain[i];
+      at.setFromMatrixPosition(matrixWorld);
+      const now = this.q.setFromRotationMatrix(this.m.extractRotation(matrixWorld));
+      const before = this.turns[i];
+      if (known) {
+        // from one picture to the next it is so small an angle that it is its own sine
+        const { x, y, z, w } = before.multiply(this.q.invert());
+        move.sub(at);
+        turn.set(x, y, z).multiplyScalar(w < 0 ? -2 : 2);
+        now.invert();
+      } else move.set(0, 0, 0);
+      before.copy(now);
     }
   }
 

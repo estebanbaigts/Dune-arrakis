@@ -19,6 +19,8 @@ precision highp int;
 export const wormVertex = /* glsl */ `
 ${placedPars}
 uniform float uSince[BONES];   // seconds since each joint came out of the sand
+uniform mat4 uRest;            // where a point is at rest, metres: to its left, towards its back, towards its head
+varying vec3 vRest;
 varying vec3 vWorld;
 varying vec3 vNormalW;
 varying float vSince;
@@ -28,6 +30,7 @@ varying vec3 vBitangentW;
 varying vec2 vAt;
 void main() {
 ${placed}
+  vRest = (uRest * vec4(position, 1.0)).xyz;
   vWorld = world.xyz;
   mat3 turned = mat3(modelMatrix);
   vNormalW = normalize(turned * objectNormal);
@@ -46,7 +49,7 @@ ${placed}
   gl_Position = projectionMatrix * viewMatrix * world;
 }`;
 
-const skinPars = /* glsl */ `
+export const skinPars = /* glsl */ `
 ${lightPars}
 uniform samplerCube uMirror;   // the open desert all around, sharper to blurrier
 uniform float uSharp;          // the finished pixel is that much smaller than the one drawn
@@ -92,11 +95,48 @@ uniform sampler2D uEmbers;
 #endif
 uniform sampler2D uNoise;
 uniform float uTime;
-const vec3 SAND = vec3(0.60, 0.43, 0.26);
+uniform sampler2D uFace;       // bare rock: how it slopes, two ways; open air seen; height
+uniform float uFaceTile;       // metres
+uniform float uFaceRange;
+uniform sampler2D uGrain;
+const vec3 SAND = vec3(0.60, 0.43, 0.26), CREVICE = vec3(0.016, 0.010, 0.0075);
+const float ROUND = 225.0;     // from its axis to its hide, metres
+const float WIDE = 4.3;        // the same rock a second time, that much larger
 varying float vSince;
 varying vec3 vTangentW;
 varying vec3 vBitangentW;
 varying vec2 vAt;
+varying vec3 vRest;
+
+vec2 hash22(vec2 p) {
+  vec3 q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.xx + q.yz) * q.zy);
+}
+// a hide that dried: how far the nearest crack is, for plates about one unit wide
+float cracks(vec2 p) {
+  vec2 i = floor(p), f = p - i, to = vec2(0.0);
+  float least = 8.0, edge = 8.0;
+  for (int k = 0; k < 9; k++) {
+    vec2 c = vec2(float(k % 3), float(k / 3)) - 1.0, r = c + hash22(i + c) - f;
+    float d = dot(r, r);
+    if (d < least) { least = d; to = r; }
+  }
+  for (int k = 0; k < 9; k++) {
+    vec2 c = vec2(float(k % 3), float(k / 3)) - 1.0, r = c + hash22(i + c) - f, d = r - to;
+    if (dot(d, d) > 1e-4) edge = min(edge, dot(0.5 * (to + r), normalize(d)));
+  }
+  return edge;
+}
+// how high the rock stands towards the sun, seen from there: what hides it from a hollow
+float skyline(vec2 at, vec2 to, float h, float deep, float lod) {
+  float top = -1.0, r = 0.03;
+  for (int i = 0; i < 6; i++) {
+    top = max(top, (textureLod(uFace, at + to * r, max(lod, float(i) - 0.5)).a - h) * deep / r);
+    r *= 2.1;
+  }
+  return top;
+}
 void main() {
   float sharper = log2(max(uSharp, 0.25));
   vec4 colour = texture2D(uColour, vAt, sharper), skin = texture2D(uSkin, vAt, sharper);
@@ -106,10 +146,36 @@ void main() {
   vec3 toEye = cameraPosition - vWorld;
   float dist = length(toEye);
   vec3 v = toEye / dist;
+
+  // ---- what the pictures of Blender are too coarse for, seen from close by: weathered slate, cracks, laid around it at rest
+  vec3 right = cross(up_, along);
+  vec2 q = vec2(atan(-vRest.x, vRest.y) * ROUND, -vRest.z - length(vRest.xy)), qx = dFdx(q) * uSharp, qy = dFdy(q) * uSharp;
+  float footprint = max(length(qx), length(qy)), fine = 1.0 - smoothstep(0.12, 0.7, footprint), rock = 0.5, crack = 0.0, shade = 1.0;
+  float airy = 1.0;
+  if (fine > 0.0) {
+    float k = 1.0 / uFaceTile, kw = k / WIDE;
+    vec4 a = textureGrad(uFace, q * k, qx * k, qy * k), b = textureGrad(uFace, q * kw + 0.37, qx * kw, qy * kw);
+    vec2 slope = 0.75 * a.xy + 0.5 * b.xy;
+    vec3 g = right * slope.x - along * slope.y;
+    n = normalize(n - fine * (g - n * dot(g, n)));
+    rock = mix(0.5, 0.6 * a.a + 0.4 * b.a, fine);
+    airy = mix(1.0, a.b * mix(1.0, b.b, 0.5), fine);
+    float near_ = 1.0 - smoothstep(0.02, 0.09, footprint);
+    if (near_ > 0.0) {
+      vec2 bent = q + 0.5 * vec2(a.a - 0.5, b.a - 0.5);
+      float large = cracks(bent / vec2(2.1, 1.5)), small = cracks(bent / 0.46 + 7.0), soft = 2.0 * footprint;
+      crack = near_ * max(1.0 - smoothstep(0.015, 0.05 + soft, large), 0.75 * (1.0 - smoothstep(0.02, 0.09 + soft / 0.46, small)));
+      airy *= 1.0 - 0.7 * crack;
+      // the sun low along it: each rise throws its shadow
+      vec2 to = vec2(dot(uSunDir, right), dot(uSunDir, along));
+      float flat_ = max(length(to), 1e-3), h = skyline(q * k, to / flat_ * k, a.a, uFaceRange * 0.75, log2(max(footprint * k * 1024.0, 1.0)));
+      shade = mix(1.0, smoothstep(h - 0.12, h + 0.12, dot(uSunDir, up_) / flat_), near_);
+    }
+  }
   if (dot(n, v) < 0.0) n = normalize(n - 1.02 * v * dot(n, v));
 
   // sand lies on whatever looks up, now that it stands as it does
-  float keeps = colour.a * 1.5 - 0.5, up = n.y;
+  float keeps = colour.a * 1.5 - 0.5 + 1.3 * fine * (0.5 - rock) + 0.5 * crack, up = n.y;
   float lies = clamp((keeps + up - 0.25) / 0.73, 0.0, 1.0), there = clamp((keeps - 0.25) / 0.73, 0.0, 1.0);
   float sandy = 0.95 * max(max(lies - there, 0.0) / max(1.0 - 0.95 * there, 0.05), 0.29 * clamp(up, 0.0, 1.0));
 #ifdef HEAD
@@ -128,14 +194,17 @@ void main() {
     n = normalize(mix(n, up_, 0.6 * film));
     lies = max(lies, film);
   }
-  vec3 rho = mix(colour.rgb, SAND, sandy);
+  vec3 slate = mix(colour.rgb * mix(1.0, 0.45 + 1.1 * rock, fine), CREVICE, 0.8 * crack);
+  vec3 rho = mix(slate, SAND * mix(1.0, 0.8 + 0.4 * rock, fine), sandy);
   float rough = mix(skin.g, 0.95, lies);
 
   // ---- light. The rings take the sun from one another: the bitangent runs towards the tail
-  float open = skin.r, nv = max(dot(n, v), 0.02), nl = dot(n, uSunDir), sun = 0.0;
+  // close to them, the eye finds its way into the gaps between the rings: what the lit hide sends in there
+  float open = mix(skin.r, 1.0, 0.13 * fine) * airy, nv = max(dot(n, v), 0.02), nl = dot(n, uSunDir), sun = 0.0;
   if (nl > 0.0) {
     float facing = dot(up_, uSunDir), ahead = -dot(along, uSunDir), high = skin.b / max(1.0 - skin.b, 0.05);
     sun = smoothstep(-0.03, 0.06, facing - high * max(ahead, 0.0)) * mix(1.0, clamp(facing + 2.0 * open * open - 1.0, 0.0, 1.0), 0.8);
+    sun *= shade;
     if (sun > 0.0) sun *= wormSun(up_);
   }
   const float F0 = 0.02;

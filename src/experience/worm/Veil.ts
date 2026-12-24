@@ -9,13 +9,14 @@ const RUNS = { from: 66, to: 2500, every: 40, around: 44 } as const;
 const SHELLS = [[7, 1.15, 0.35, 1], [19, 0.42, 0.55, 1.22], [36, 0.06, 0.4, 1.45]] as const;
 /** The same for a phone. */
 const LIGHT = [[9, 1.2, 0.5, 1]] as const;
-/** How fast it runs, metres per second, and what share of the speed at which the worm slides out of its hole; how soon it dries up, seconds. */
-const FLOW = { least: 85, share: 0.35, dries: 8 };
+/** How fast it runs, metres per second, and what share of the speed at which the worm slides out of its hole; down its flanks when it lies; how soon it dries up, seconds. */
+const FLOW = { least: 85, share: 0.35, flanks: 46, dries: 8 };
 
 /** The sand that runs down the worm once it is out: as in the Blender film, one sees its body through it. */
 export class Veil {
   readonly mesh: THREE.SkinnedMesh;
   private readonly flow = { value: 0 };
+  private readonly lies = { value: 0 };
 
   /** `joints`: from the head to the tail, one every so many metres. */
   constructor(joints: THREE.Bone[], every: number, uniforms: Record<string, THREE.IUniform>, phone: boolean) {
@@ -53,7 +54,7 @@ export class Veil {
     this.mesh = new THREE.SkinnedMesh(
       geometry,
       new THREE.ShaderMaterial({
-        uniforms: { ...uniforms, uFlow: this.flow, uDries: { value: FLOW.dries } },
+        uniforms: { ...uniforms, uFlow: this.flow, uLies: this.lies, uDries: { value: FLOW.dries } },
         defines: { BONES: joints.length },
         vertexShader: veilVertex,
         fragmentShader: veilFragment,
@@ -74,9 +75,10 @@ export class Veil {
     this.mesh.visible = false;
   }
 
-  /** A moment further: the worm slides out that fast, metres per second. */
-  step(dt: number, slide: number) {
-    this.flow.value += dt * (FLOW.least + FLOW.share * Math.abs(slide));
+  /** A moment further: the worm slides out that fast, metres per second; or it lies on the desert, and the sand runs down its flanks. */
+  step(dt: number, slide: number, lies: boolean) {
+    this.lies.value = lies ? 1 : 0;
+    this.flow.value += dt * (lies ? FLOW.flanks : FLOW.least + FLOW.share * Math.abs(slide));
   }
 
   dispose() {

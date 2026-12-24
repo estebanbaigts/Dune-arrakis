@@ -37,18 +37,29 @@ const TAP = 12;
 const LOW = 45;
 /** above this one, there is room for a dive */
 const HIGH = 90;
+/** Seconds on the back of the worm for which one is told that it goes where one looks, then that one may see it from afar. */
+const LEADS = 9;
 
-/** What the visitor can do now; `kept`: they go on looking around without holding anything. */
-function lines(r: Report, kept: boolean, touch: boolean, words: Words): Line[] {
-  if (kept && r.looking) return [{ key: 'V', text: words.ahead, tap: 'look' }, ...lines(r, false, touch, words)];
+/** What the visitor can do now; `kept`: they go on looking around without holding anything; `ahead`: the key one walks with. */
+function lines(r: Report, kept: boolean, ahead: string, touch: boolean, words: Words): Line[] {
+  if (kept && r.looking && r.mode !== 'riding') return [{ key: 'V', text: words.ahead, tap: 'look' }, ...lines(r, false, ahead, touch, words)];
   if (r.stirs !== 'nothing' && r.mode !== 'boarding' && r.mode !== 'waking') {
     const { worm } = words;
     const who = r.mode === 'flying' ? 'fly' : r.mode === 'ready' ? 'stand' : 'walk';
-    if (r.stirs === 'comes') return [{ text: worm.comes(r.whence ? (r.whence > 0 ? 'right' : 'left') : null) }, ...lines({ ...r, stirs: 'nothing' }, false, touch, words)];
+    if (r.stirs === 'comes' || r.stirs === 'led')
+      return [{ text: r.stirs === 'led' ? worm.led(r.led) : worm.comes(r.whence ? (r.whence > 0 ? 'right' : 'left') : null) }, ...lines({ ...r, stirs: 'nothing' }, false, ahead, touch, words)];
     if (r.stirs === 'knows') return [{ text: worm.knows }];
     if (r.stirs === 'takes') return [{ text: worm.took[who] }];
+    if (r.stirs === 'snaps') return [{ text: worm.took.passes }];
+    if (r.stirs === 'early' || r.stirs === 'late') return [{ text: worm[r.stirs] }, { key: 'E', text: worm.brushes }];
+    if (r.stirs === 'brushes' || r.stirs === 'shakes' || r.stirs === 'plunges') return [{ key: 'E', text: worm[r.stirs] }];
+    if (r.stirs === 'lifts') return [{ key: ahead, text: touch ? worm.push : worm.lifts }];
+    if (r.stirs === 'obeys') {
+      const tells: Line[] = r.leads < LEADS ? [{ text: worm.obeys }] : r.leads < 2 * LEADS && !r.looking ? [{ key: 'V', text: worm.afar, tap: 'look' }] : [];
+      return [...tells, { key: 'C', text: touch ? worm.tapDown : worm.stepDown }];
+    }
     // one may always step aboard, or out, and is told how to take off: on a phone, these words are the only way to do so
-    const can = r.near || r.mode === 'ready' ? lines({ ...r, stirs: 'nothing' }, false, touch, words) : [];
+    const can = r.near || r.mode === 'ready' ? lines({ ...r, stirs: 'nothing' }, false, ahead, touch, words) : [];
     if (r.stirs === 'shows') return can; // nothing else to say: one looks
     if (r.stirs === 'nears') return [{ text: worm.nears[who] }, ...can];
     return [{ text: r.stirs === 'listens' && r.height > 45 ? worm.under : worm[r.stirs] }, ...can];
@@ -91,6 +102,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const [gliding, setGliding] = useState(false);
   const [jets, setJets] = useState(false);
   const [looking, setLooking] = useState(false);
+  const [stirs, setStirs] = useState<Report['stirs']>('nothing');
   /** the sentence that tells the controls: until they have been used for a while */
   const [taught, setTaught] = useState({ walk: false, fly: false });
   const [pace, setPace] = useState<string[]>([]);
@@ -126,12 +138,13 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
       setGliding(r.gliding);
       setJets(r.jets);
       setLooking(r.looking);
+      setStirs(r.stirs);
       setTaught((t) => {
         const walk = m.used.walk > 14;
         const fly = m.used.fly > 16;
         return t.walk === walk && t.fly === fly ? t : { walk, fly };
       });
-      const now = lines(r, controls.kept, touch, words);
+      const now = lines(r, controls.kept, keys[0], touch, words);
       const key = now.map((l) => (l.key ?? '') + l.text).join('|');
       if (key !== m.key) {
         m.key = key;
@@ -162,12 +175,18 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   }, [paused]);
 
   const walking = mode === 'walking' || mode === 'arriving' || mode === 'leaving';
+  const riding = mode === 'riding';
+  /** there is something to plant a hook in, or to hold on to; now */
+  const near = stirs === 'brushes' || stirs === 'early' || stirs === 'late';
+  const hooks = riding || stirs === 'offers' || near;
+  const now = near || stirs === 'shakes' || stirs === 'plunges';
+  const leads = stirs === 'obeys';
   const teach = walking ? !taught.walk && mode === 'walking' : !taught.fly && (mode === 'ready' || mode === 'flying');
-  const button = (hold: Hold, name: string, sign: ReactNode, lit = false) => (
+  const button = (hold: Hold, place: 'high' | 'middle' | 'low', name: string, sign: ReactNode, lit = false) => (
     <button
       type="button"
       aria-label={name}
-      className={lit ? 'is-lit' : undefined}
+      className={lit ? `${place} is-lit` : place}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
         controls.touch = true;
@@ -233,10 +252,11 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
             <i ref={knob} />
           </div>
           <div className="thumbs">
-            {!walking && (gliding ? button('up', jets ? words.douse : words.ignite, <Flame />, jets) : button('up', words.up, <Arrow turn={0} />))}
-            {!walking && button('down', words.down, <Arrow turn={180} />)}
-            {button('fast', walking ? words.run : gliding ? words.flap : words.glide, <Arrow turn={90} twice />, !walking && gliding)}
-            {!walking && (
+            {!walking && !riding && (gliding ? button('up', 'high', jets ? words.douse : words.ignite, <Flame />, jets) : button('up', 'high', words.up, <Arrow turn={0} />))}
+            {hooks && button('hook', 'middle', words.worm.hook, <Hook />, now)}
+            {(riding ? leads : !walking) && button('down', riding ? 'low' : 'middle', riding ? words.worm.stepDown : words.down, <Arrow turn={180} />)}
+            {!riding && button('fast', 'low', walking ? words.run : gliding ? words.flap : words.glide, <Arrow turn={90} twice />, !walking && gliding)}
+            {(riding ? leads : !walking) && (
               <button
                 type="button"
                 aria-label={words.look}
@@ -297,6 +317,14 @@ function Eye() {
     <svg viewBox="-12 -12 24 24" aria-hidden="true">
       <path d="M-10.5 0C-6 -7.4 6 -7.4 10.5 0C6 7.4 -6 7.4 -10.5 0Z" />
       <circle r="2.9" />
+    </svg>
+  );
+}
+
+function Hook() {
+  return (
+    <svg viewBox="-12 -12 24 24" aria-hidden="true">
+      <path d="M5 -10V3A5.5 5.5 0 0 1 -6 3V0M-9 3.5L-6 0L-3 3.5" />
     </svg>
   );
 }

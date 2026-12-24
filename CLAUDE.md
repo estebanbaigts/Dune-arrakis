@@ -38,6 +38,7 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 - **À pied** : toutes les dunes se remontent, lentement dans les faces raides, à grandes enjambées en descente ; immobile, on ne glisse plus.
 - **Bruit** : des pas réguliers, un vaisseau près du sol ou un atterrissage s'entendent sous le sable ; immobile, à pas irréguliers ou haut dans le ciel, on n'attire rien. Une ligne de sable en haut de l'image le montre : elle saute à chaque pas, et une butte ambre y avance vers le milieu (nous) quand il vient.
 - **Ver** : il vient de 4,6 km, sous une vague de sable qu'on voit arriver ; à 1,5 km il plonge, plus un bruit pendant cinq secondes ; si on ne bouge pas il jaillit à 2,7 km devant nous, se dresse, crie, puis replonge ; si on fait encore du bruit il jaillit à 1,2 km, ouvre la gueule et fond sur nous : noir, réveil près du vaisseau (`docs/ARCHITECTURE.md`, « The sandworm »).
+- **Chevauchée** : une fois qu'il s'est montré, il repasse au ras du sable à côté de qui est à pied. Ne pas bouger tant que sa gueule n'est pas passée ; courir à son flanc ; E (sur téléphone, le bouton au crochet) au moment où passe le bord d'un grand anneau ; avancer pour grimper, tenir E quand il se secoue ; là-haut il va où l'on regarde, V le montre de loin, tenir E quand il veut replonger, C pour descendre. Chaque étape peut se rater (`docs/ARCHITECTURE.md`, « On its back »).
 - **Vitesse** : `Flight.rush`, de 0 à 1, dit à quel point on doit la sentir (rien sur les ailes, tout en piqué). La caméra, les grains de sable qui filent, le flou, le sillage et le vent le suivent. Rien de tout cela, sauf le son, en mouvement réduit.
 
 | Fichier | Rôle |
@@ -48,15 +49,20 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 | `src/experience/play/Walker.ts` | la marche : allure selon la pente, effort, enjambées, pas |
 | `src/experience/play/Tremor.ts` | le bruit qu'on fait, et à quel point il s'en est rendu compte (`heed`) |
 | `src/experience/play/Hunt.ts` (nouveau) | toute la mise en scène du ver, un acte après l'autre (`Deed`) ; tous les réglages en haut du fichier |
+| `src/experience/play/Ride.ts` (nouveau) | la chevauchée : le passage, le crochet, le flanc, le dos, la chute ; tous les réglages de difficulté en haut du fichier |
 | `src/experience/worm/Worm.ts`, `shaders/worm.glsl.ts` (nouveaux) | le ver : squelette, mouvements, peau, ombre |
+| `src/experience/worm/Swim.ts` (nouveau) | son chemin sur les dunes, et comment son corps le suit |
+| `src/experience/worm/Hide.ts` (nouveau) | où est sa peau, et le bord de chaque grand anneau, lus dans le modèle de Blender |
+| `src/experience/worm/Hooks.ts`, `shaders/hook.glsl.ts` (nouveaux) | les crochets, les cordes, et la silhouette qu'on voit de loin |
 | `src/experience/worm/Teeth.ts`, `throat.bin` (nouveaux) | toutes ses dents, retaillées une par une d'après celles de Blender ; sur téléphone, celles de la gorge viennent de la liste `throat.bin` |
 | `src/experience/worm/Veil.ts`, `shaders/veil.glsl.ts` (nouveaux) | le sable qui coule entre ses anneaux, le fond de sa gorge |
 | `src/experience/worm/Lunge.ts` (nouveau) | le chemin par lequel il s'abat sur quelqu'un |
 | `src/experience/world/Heave.ts` (nouveau) | le sable qu'il soulève, sa trace, son trou |
+| `src/experience/world/spline.ts` (nouveau) | la courbe du sable entre deux points, la même sous les pieds et à l'image |
 | `src/experience/particles/Storm.ts`, `Volutes.ts`, `shaders/storm.glsl.ts`, `volute.glsl.ts` (nouveaux) | la poussière, les jets, les blocs |
 | `src/audio/Deep.ts`, `src/audio/sand/` | ce qu'on en entend, et les pas dans le sable |
 | `production/web/make_sand_sound.py` (nouveau) | fabrique ces sons à partir de vrais enregistrements libres |
-| `src/interface/SandLine.ts` (nouveau) | la ligne de sable qui montre le bruit et son approche |
+| `src/interface/SandLine.ts` (nouveau) | la ligne de sable qui montre le bruit et son approche, puis les anneaux qui passent |
 | `src/experience/particles/Shiver.ts`, `shaders/shiver.glsl.ts` | les grains qui sautent sous les pieds |
 | `src/experience/play/Legs.ts`, `craft/Reach.ts` (nouveaux) | les six pattes : où chaque pied se plante, comment la patte se plie pour l'atteindre |
 | `src/experience/play/Controls.ts`, `Journey.ts` | touches et boutons (`Wish`), caméra, `Report` lu par l'interface et le son |
@@ -71,13 +77,15 @@ Tests passés sur cette version : jeu (ordinateur, téléphone, mouvement rédui
 
 - **Vue libre**, **rappel du vaisseau**, **dunes à pied** : faits et testés.
 - **Monter à bord, sortir** : la caméra tourne autour du vaisseau au lieu de le traverser, et l'image ne saute plus à la fin.
-- **Le ver sort du sable** (étape 1) : fait et testé, à essayer par lui. Il a refusé la première version : le ver devait être celui de Blender, avec toutes ses dents, et les sons de vrais bruits de sable, un énorme brouhaha, un silence total, puis un « boum ». Les deux sont refaits. Ses mots : on le voit venir de loin, il plonge, plus un bruit, puis l'explosion ; il n'apparaît que si on fait du bruit ; une jauge dit qu'il approche ; trop près, on meurt.
+- **On chevauche le ver** (étape 2) : fait et testé, à essayer. Les mots du propriétaire : « il faut que ça soit un défi quand même », et le ver « plus à ras » du sable (son axe est à 112 m sous les dunes).
+
+Le ver qui sort du sable (étape 1) est validé, à garder tel quel : c'est celui de Blender, avec toutes ses dents, et de vrais bruits de sable ; on le voit venir de loin, il plonge, plus un bruit, puis l'explosion ; il n'apparaît que si on fait du bruit ; une jauge dit qu'il approche ; trop près, on meurt.
 
 ### Ensuite, une chose à la fois
 
 Le reste du vol est validé (ailes, plané, réacteurs, atterrissage, piqué ailes collées, pattes, vitesse, Maj en pleine montée), le nouveau désert aussi. La collision du vaisseau est mise de côté par lui : « on verra plus tard ».
 
-1. Chevaucher le ver (étape 2), une fois l'étape 1 validée.
+1. La moissonneuse : exportée par le compte Blender sur la branche `blender` (`production/blender/exports/harvester`), elle attend le code qui saura la lire.
 2. L'épice, une fois exportée par le compte Blender.
 
 ### Ce que le propriétaire a demandé, toujours valable
