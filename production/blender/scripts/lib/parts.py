@@ -489,8 +489,8 @@ def eye(r, bore, width, mat="steel"):
                       lathe([(0, -width * 0.72), (bore * 0.96, -width * 0.72), (bore * 0.96, width * 0.72), (0, width * 0.72)], 20, 0.002, "chrome")])
 
 
-def actuator(a, b, r, share=0.55, axis=(1, 0, 0), mat="paint_dark", rodmat="chrome"):
-    """A ram between two pins: body on a, polished rod on b. axis: direction of the pins."""
+def ram(a, b, r, share=0.55, axis=(1, 0, 0), mat="paint_dark", rodmat="chrome"):
+    """A ram between two pins, as two pieces: the body, on a, and the polished rod, on b. axis: direction of the pins."""
     a, b = np.asarray(a, float), np.asarray(b, float)
     d = b - a
     L = np.linalg.norm(d)
@@ -499,14 +499,16 @@ def actuator(a, b, r, share=0.55, axis=(1, 0, 0), mat="paint_dark", rodmat="chro
     body = lathe([(0, r * 0.7), (0.55 * r, r * 0.7), (0.55 * r, 1.2 * r), (r, 1.35 * r), (r, k - 1.4 * r), (1.12 * r, k - 1.35 * r), (1.12 * r, k - 0.35 * r), (0.62 * r, k), (0.5 * r, k + 0.06 * r), (0, k + 0.06 * r)], 28, 0.003, mat)
     collar = lathe([(1.06 * r, 0), (1.18 * r, 0.02 * L), (1.18 * r, 0.05 * L), (1.06 * r, 0.07 * L)], 28, 0.002, "bronze").move((0, 0, 1.6 * r))
     shaft = lathe([(0.44 * r, k - 0.1 * r), (0.44 * r, L - 0.9 * r), (0.62 * r, L - 0.85 * r), (0.62 * r, L - 0.4 * r), (0, L - 0.4 * r)], 22, 0.002, rodmat)
-    out = [Part.join([body, collar, shaft]).move(a, z=u)]
     x = unit(np.asarray(axis, float) - u * np.dot(axis, u))
-    for p in (a, b):
-        out.append(eye(0.72 * r, 0.32 * r, 1.0 * r).move(p, z=x, x=u))
+    pin = eye(0.72 * r, 0.32 * r, 1.0 * r)
     side = np.cross(u, x)
-    for t in (2.6 * r, k - 2.2 * r):                                 # hose ports
-        out.append(lathe([(0, 0), (0.30 * r, 0), (0.30 * r, 0.42 * r), (0.2 * r, 0.42 * r), (0.2 * r, 0.62 * r), (0, 0.62 * r)], 12, 0.0015, "bronze").move(a + u * t + side * 0.92 * r, z=side))
-    return Part.join(out)
+    ports = [lathe([(0, 0), (0.30 * r, 0), (0.30 * r, 0.42 * r), (0.2 * r, 0.42 * r), (0.2 * r, 0.62 * r), (0, 0.62 * r)], 12, 0.0015, "bronze").move(a + u * t + side * 0.92 * r, z=side) for t in (2.6 * r, k - 2.2 * r)]
+    return Part.join([Part.join([body, collar]).move(a, z=u), pin.move(a, z=x, x=u), ports]), Part.join([shaft.move(a, z=u), pin.move(b, z=x, x=u)])
+
+
+def actuator(a, b, r, share=0.55, axis=(1, 0, 0), mat="paint_dark", rodmat="chrome"):
+    """The same ram in one piece."""
+    return Part.join(ram(a, b, r, share, axis, mat, rodmat))
 
 
 def hose(points, r=0.012, mat="rubber", n=36, ends=True):
@@ -565,9 +567,10 @@ def to_object(name, part, collection, materials):
     return ob
 
 
-def remember(ob, side=1):
+def remember(ob, side=1, at=(0, 0, 0)):
     """Keeps, for the materials, where each point stands on the craft when nothing moves (attribute `rest`). side: -1 for
-    a piece that shows its twin's mesh in a mirror, so that the wear differs from one side to the other."""
+    a piece that shows its twin's mesh in a mirror, so that the wear differs from one side to the other. at: where a piece
+    built around its own origin stands on the craft."""
     name = "GN_Rest"
     ng = bpy.data.node_groups.get(name)
     if ng is None:
@@ -576,6 +579,7 @@ def remember(ob, side=1):
         ng.is_modifier = True
         socket(ng, "Geometry", "INPUT", "NodeSocketGeometry")
         socket(ng, "Side", "INPUT", "NodeSocketFloat", 1.0)
+        socket(ng, "At", "INPUT", "NodeSocketVector")
         socket(ng, "Geometry", "OUTPUT", "NodeSocketGeometry")
         t = Tree(ng)
         i, o = t.n("NodeGroupInput", "In"), t.n("NodeGroupOutput", "Out")
@@ -585,9 +589,9 @@ def remember(ob, side=1):
         keep = t.n("GeometryNodeStoreNamedAttribute", "Rest", data_type="FLOAT_VECTOR", domain="POINT")
         keep.inputs["Name"].default_value = "rest"
         t.l((i, "Geometry"), (keep, "Geometry"))
-        t.l(t.vmath("MULTIPLY", (t.n("GeometryNodeInputPosition", "Position"), 0), (k, 0)), keep.inputs["Value"])
+        t.l(t.vmath("ADD", t.vmath("MULTIPLY", (t.n("GeometryNodeInputPosition", "Position"), 0), (k, 0)), (i, "At")), keep.inputs["Value"])
         t.l((keep, 0), (o, "Geometry"))
     from bl_nodes import set_modifier_inputs
     m = ob.modifiers.new("Rest", "NODES")
     m.node_group = ng
-    set_modifier_inputs(m, Side=float(side))
+    set_modifier_inputs(m, Side=float(side), At=tuple(float(k) for k in at))

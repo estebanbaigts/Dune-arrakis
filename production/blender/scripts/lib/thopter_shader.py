@@ -14,6 +14,8 @@ import bpy
 from bl_nodes import Tree, socket
 
 SAND = (0.52, 0.335, 0.175)
+# the machine the materials are made for: its weather, the heights between which the sand it kicks up lies on it, how many metres one of its units is
+CRAFT = dict(name="NG_Thopter_Weather", low=(-3.55, -1.2), size=1.0)
 GUN, SMOKED, OILED, BURNT, WORN = (0.128, 0.110, 0.092), (0.082, 0.069, 0.057), (0.170, 0.142, 0.112), (0.150, 0.102, 0.066), (0.270, 0.232, 0.188)
 LIVERY = {
     # brushed plates of gunmetal: smoked, oiled, burnt by the heat, a few of them worn down to the steel
@@ -32,7 +34,7 @@ def _new(name):
 
 def weather():
     """The group every material reads."""
-    name = "NG_Thopter_Weather"
+    name = CRAFT["name"]
     g = bpy.data.node_groups.get(name)
     if g:
         return g
@@ -72,7 +74,7 @@ def weather():
     laid = t.math("ADD", t.math("MULTIPLY", cloud, 0.45), t.math("ADD", t.math("MULTIPLY", flow, 0.80), t.math("MULTIPLY", grain, 0.22)))
     top = t.math("MULTIPLY", t.map_range(up, 0.25, 0.97), t.map_range(laid, 0.66, 0.92, 0.06, 1.0), label="Lies on Top")
     seam = t.math("MULTIPLY", t.map_range(edge, 0.0, 0.045, 1.0, 0.0), t.map_range(fleck, 0.36, 0.66, 0.05, 0.55), label="Fills the Seams")
-    low = t.math("MULTIPLY", t.map_range(z.outputs["Z"], -3.55, -1.2, 1.0, 0.0), t.map_range(fleck, 0.30, 0.62, 0.15, 0.85), label="Kicked up from the Ground")
+    low = t.math("MULTIPLY", t.map_range(z.outputs["Z"], *CRAFT["low"], 1.0, 0.0), t.map_range(fleck, 0.30, 0.62, 0.15, 0.85), label="Kicked up from the Ground")
     dust = t.math("MULTIPLY", t.math("MAXIMUM", top, t.math("MAXIMUM", seam, low)), (i, "Sand"), clamp=True, label="Dust")
     att["days"] = t.n("ShaderNodeAttribute", "Scene: thopter_dust", attribute_type="VIEW_LAYER", attribute_name="thopter_dust")
     film = t.math("MULTIPLY", t.map_range(up, -0.40, 0.85, 0.06, 0.80), t.map_range(t.math("ADD", cloud, t.math("MULTIPLY", fleck, 0.5)), 0.55, 0.95, 0.35, 1.0), label="Thin Film")
@@ -104,9 +106,11 @@ def _ramp(t, fac, stops, label=None):
 
 def _finish(t, W, color, metal, rough, height=None, dust=True, **more):
     """Dust over everything, then the surface itself."""
+    if "Nook" in W:                                                    # some machines know where their corners are
+        color = t.mix_color(W["Nook"], color, (0.34, 0.25, 0.17, 1), blend="MULTIPLY", label="Grease in the Corners")
     if dust:
         d = W["Dust"]
-        sand = t.mix_color(W["Fleck"], tuple(0.80 * c for c in SAND) + (1,), tuple(min(1.16 * c, 1) for c in SAND) + (1,), label="Sand")
+        sand = W["Soil"] if "Soil" in W else t.mix_color(W["Fleck"], tuple(0.80 * c for c in SAND) + (1,), tuple(min(1.16 * c, 1) for c in SAND) + (1,), label="Sand")
         color = t.mix_color(d, color, sand, label="Dusted")
         metal = t.math("MULTIPLY", metal, t.math("SUBTRACT", 1.0, d))
         rough = t.mix_float(d, rough, 0.94)
@@ -118,7 +122,7 @@ def _finish(t, W, color, metal, rough, height=None, dust=True, **more):
         t._feed(b.inputs[k.replace("_", " ")], v)
     if height is not None:
         k = t.n("ShaderNodeBump", "Relief")
-        k.inputs["Distance"].default_value = 1.0
+        k.inputs["Distance"].default_value = CRAFT["size"]
         t.l(height, (k, "Height"))
         t.l((k, "Normal"), (b, "Normal"))
     o = t.n("ShaderNodeOutputMaterial")
@@ -157,9 +161,10 @@ def coat(name, color, metal=0.0, rough=0.42, bare=(0.45, 0.36, 0.27), sand=0.60,
     return mat
 
 
-def brushed(name, tones, rough=0.33, sand=0.28, dents=0.6, heat=False):
+def brushed(name, tones, rough=0.33, sand=0.28, dents=0.6, heat=False, over=None):
     """Bare sheet metal, brushed: each sheet has its own alloy and its own grain, so that the light slides
-    over the hull from panel to panel. Oil in the joints, scratches, straw and blue tints near the drives."""
+    over the hull from panel to panel. Oil in the joints, scratches, straw and blue tints near the drives.
+    over(t, W): what is left of a paint on it, as (where, colour, roughness, thickness)."""
     mat, t = _new(name)
     W = _weather(t, sand)
     uv, s = t.n("ShaderNodeUVMap"), t.n("ShaderNodeSeparateXYZ")
@@ -186,6 +191,9 @@ def brushed(name, tones, rough=0.33, sand=0.28, dents=0.6, heat=False):
     c = t.mix_color(t.map_range(fine, 0.30, 0.70, 0.0, 1.0, interp="LINEAR"), t.mix_color(1.0, c, (0.80, 0.78, 0.75, 1), blend="MULTIPLY"), t.mix_color(1.0, c, (1.14, 1.12, 1.08, 1), blend="MULTIPLY"), label="Brushed")
     c = t.mix_color(t.map_range(broad, 0.38, 0.66, 0.0, 0.40), c, (0.72, 0.68, 0.62, 1), blend="MULTIPLY", label="Uneven Passes")
     c = t.mix_color(t.map_range(W["Cloud"], 0.42, 0.74, 0.0, 0.52), c, (0.70, 0.59, 0.46, 1), blend="MULTIPLY", label="Tarnish")
+    paint = over(t, W) if over else None
+    if paint:
+        c = t.mix_color(paint[0], c, paint[1], label="Paint that is left")
     run = t.math("MULTIPLY", t.map_range(W["Streak"], 0.50, 0.74), t.map_range(W["Edge"], 0.0, 0.34, 0.62, 0.04), label="Runs of Oil")
     c = t.mix_color(run, c, (0.42, 0.32, 0.23, 1), blend="MULTIPLY", label="Stained")
     grime = t.math("MULTIPLY", t.map_range(W["Edge"], 0.0, 0.030, 1.0, 0.0), t.map_range(W["Fleck"], 0.32, 0.70, 0.25, 0.90))
@@ -199,12 +207,15 @@ def brushed(name, tones, rough=0.33, sand=0.28, dents=0.6, heat=False):
     shine = t.math("MAXIMUM", t.math("MAXIMUM", bright, t.math("MULTIPLY", deep, 0.8)), blast)
     c = t.mix_color(shine, c, (0.66, 0.58, 0.48, 1), label="Bare")
     rgh = t.math("ADD", t.map_range(fine, 0.25, 0.75, rough - 0.07, rough + 0.10, interp="LINEAR"), t.math("ADD", t.map_range(W["Cloud"], 0.3, 0.75, 0.0, 0.10), t.math("MULTIPLY", t.math("MULTIPLY", front, t.map_range(W["Wind"], 0.45, 0.78)), 0.18)))
+    rgh = t.mix_float(paint[0], rgh, paint[2]) if paint else rgh
     rgh = t.mix_float(t.math("MAXIMUM", run, grime), rgh, 0.62)
     rgh = t.mix_float(shine, rgh, 0.30)
     h = t.math("ADD", t.math("MULTIPLY", W["Cloud"], 0.010 * dents), t.math("ADD", t.math("MULTIPLY", W["Fleck"], 0.00022), t.math("MULTIPLY", fine, 0.000035)))
     h = t.math("SUBTRACT", h, t.math("MULTIPLY", deep, 0.00010))
+    h = t.math("ADD", h, t.math("MULTIPLY", paint[0], paint[3])) if paint else h
     tan = t.n("ShaderNodeTangent", "Along the Sheet", direction_type="UV_MAP")
     metal = t.math("SUBTRACT", 1.0, t.math("MULTIPLY", t.math("MAXIMUM", run, grime), 0.45))
+    metal = t.math("MULTIPLY", metal, t.math("SUBTRACT", 1.0, t.math("MULTIPLY", paint[0], t.math("SUBTRACT", 1.0, shine)))) if paint else metal
     b, _ = _finish(t, W, c, metal, rgh, h, Anisotropic=t.math("MULTIPLY", t.math("SUBTRACT", 1.0, W["Dust"]), 0.78), Anisotropic_Rotation=t.math("MULTIPLY", cross, 0.25))
     t.l((tan, 0), (b, "Tangent"))
     return mat

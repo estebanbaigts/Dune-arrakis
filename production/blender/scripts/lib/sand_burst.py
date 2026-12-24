@@ -185,6 +185,33 @@ def _noise(p, s, o):
     return out
 
 
+def spread(shape):
+    """How pressure spreads on a grid that is closed below and above, and goes on without end on its sides: for still()."""
+    X, Y, Z = shape
+    kx, ky = 2 - 2 * np.cos(2 * np.pi * np.fft.fftfreq(X)), 2 - 2 * np.cos(2 * np.pi * np.fft.rfftfreq(Y))
+    kz = 2 - 2 * np.cos(np.pi * np.arange(Z) / Z)
+    lap = -(kx[:, None, None] + ky[None, :, None] + kz[None, None])
+    lap[0, 0, 0] = 1
+    return lap.astype(np.float32)
+
+
+def still(u, lap):
+    """The wind u made such that nothing is lost and nothing passes through the ground."""
+    shape = u[0].shape
+    f = [np.zeros((shape[0], shape[1], shape[2] + 1), np.float32) if e == 2 else None for e in range(3)]
+    f[0], f[1] = 0.5 * (u[0] + np.roll(u[0], 1, 0)), 0.5 * (u[1] + np.roll(u[1], 1, 1))
+    f[2][:, :, 1:-1] = 0.5 * (u[2][:, :, 1:] + u[2][:, :, :-1])
+    div = np.roll(f[0], -1, 0) - f[0] + np.roll(f[1], -1, 1) - f[1] + f[2][:, :, 1:] - f[2][:, :, :-1]
+    h = fft.rfft(fft.dct(div, type=2, axis=2, workers=4), axis=1, workers=4)
+    h = fft.fft(h, axis=0, workers=4) / lap
+    h[0, 0, 0] = 0
+    p = fft.idct(fft.irfft(fft.ifft(h, axis=0, workers=4), shape[1], axis=1, workers=4), type=2, axis=2, workers=4).astype(np.float32)
+    u[0] -= 0.5 * (np.roll(p, -1, 0) - np.roll(p, 1, 0))
+    u[1] -= 0.5 * (np.roll(p, -1, 1) - np.roll(p, 1, 1))
+    q = np.concatenate([p[:, :, :1], p, p[:, :, -1:]], 2)
+    u[2] -= 0.5 * (q[:, :, 2:] - q[:, :, :-2])
+
+
 def blow(t):
     """How far from the hole the blow has come, and how fast it goes."""
     since = t - 3.05
@@ -291,14 +318,9 @@ class Burst:
         self.x, self.v = np.zeros((many, 3), np.float32), np.zeros((many, 3), np.float32)
         self.vt, self.m, self.area, self.size, self.own, self.tint = (np.zeros(many, np.float32) for _ in range(6))
         self.free = np.zeros(0, np.int64)
-        X, Y, Z = self.shape
         self.here = np.stack(np.meshgrid(*(self.x0[e] + cell * np.arange(self.shape[e]) for e in range(3)), indexing="ij")).astype(np.float32)
         self.birth, self.laid, self.shift = [self.here.copy(), self.here.copy()], [0.0, -0.5 * LIFE], self.rng.uniform(0, 500, (2, 3))
-        kx, ky = 2 - 2 * np.cos(2 * np.pi * np.fft.fftfreq(X)), 2 - 2 * np.cos(2 * np.pi * np.fft.rfftfreq(Y))
-        kz = 2 - 2 * np.cos(np.pi * np.arange(Z) / Z)
-        lap = -(kx[:, None, None] + ky[None, :, None] + kz[None, None])
-        lap[0, 0, 0] = 1
-        self.lap = lap.astype(np.float32)
+        self.lap = spread(self.shape)
         g, m = np.random.default_rng(seed + 1), 340                                   # the lances: each its way up, its strength, its moment
         early = g.random(m) ** 1.7
         self.lances = dict(a=g.uniform(0, 2 * np.pi, m), lean=np.radians(np.clip(g.normal(30, 15, m), 3, 68)), side=g.normal(0, 0.16, m), fast=g.uniform(120, 300, m), when=2.95 + 2.6 * early,
@@ -514,19 +536,7 @@ class Burst:
             w = (np.exp(-((r - front + 45) / 42) ** 2) * np.exp(-(z / 34) ** 2) * min(9 * dt, 1.0)).astype(np.float32)
             for q, way in ((u[0], x[:, None, None] / r), (u[1], y[None, :, None] / r)):
                 q[:, :, :low] += (0.86 * pace * way - q[:, :, :low]).astype(np.float32) * w
-        # nothing is lost, nothing passes through the ground
-        f = [np.zeros((self.shape[0], self.shape[1], self.shape[2] + 1), np.float32) if e == 2 else None for e in range(3)]
-        f[0], f[1] = 0.5 * (u[0] + np.roll(u[0], 1, 0)), 0.5 * (u[1] + np.roll(u[1], 1, 1))
-        f[2][:, :, 1:-1] = 0.5 * (u[2][:, :, 1:] + u[2][:, :, :-1])
-        div = np.roll(f[0], -1, 0) - f[0] + np.roll(f[1], -1, 1) - f[1] + f[2][:, :, 1:] - f[2][:, :, :-1]
-        h = fft.rfft(fft.dct(div, type=2, axis=2, workers=4), axis=1, workers=4)
-        h = fft.fft(h, axis=0, workers=4) / self.lap
-        h[0, 0, 0] = 0
-        p = fft.idct(fft.irfft(fft.ifft(h, axis=0, workers=4), self.shape[1], axis=1, workers=4), type=2, axis=2, workers=4).astype(np.float32)
-        u[0] -= 0.5 * (np.roll(p, -1, 0) - np.roll(p, 1, 0))
-        u[1] -= 0.5 * (np.roll(p, -1, 1) - np.roll(p, 1, 1))
-        q = np.concatenate([p[:, :, :1], p, p[:, :, -1:]], 2)
-        u[2] -= 0.5 * (q[:, :, 2:] - q[:, :, :-2])
+        still(u, self.lap)
         self.u = u
         for e in range(2):                                                                   # where the air that is here now was, when the folds were laid
             self.birth[e] = np.stack([_carry(q, *u, k) for q in self.birth[e]])

@@ -295,6 +295,49 @@ python production/blender/scripts/film_sandworm.py film --folder DIR --out film.
 - **Sand on what looks up** needs a few lines of shader (`docs/MATERIALS.md`, "Sandworm"): the alpha channel of the colours tells how much sand each place keeps, once the worm has moved.
 - **Compared with Blender** on two pictures of the film, same place, same light: the mean colour is within 3.5 % in red, green and blue.
 
+### 13. The spice harvester (`build_harvester.py`, `film_harvester.py`, `rig_harvester.py`, `export_harvester.py`, `export_plume.py`)
+
+A factory on tracks, 137 m long, that rakes, swallows and sorts the spice of the arena at a walking pace. Everything is modelled from one plan (`lib/harvester_plan.py`), in units of five metres; nothing is imported.
+
+| File in `lib/` | What it holds |
+|---|---|
+| `harvester_plan.py` | measures, sections, joints |
+| `yard.py` | the tools of the yard: sheets with their borders, ribs, rivets, tubes, rams |
+| `harvester_shell.py`, `harvester_hull.py`, `harvester_head.py`, `harvester_tracks.py`, `harvester_fit.py` | plates and horn; flanks and tail; snout, bell and mandibles; legs and belts; ladders, lamps, guns, marks |
+| `harvester_shader.py` | its materials (see `docs/MATERIALS.md`) |
+| `harvester_rig.py`, `harvester_motion.py` | 75 bones; how it moves at every moment |
+| `harvester_ground.py` | what it leaves in the sand: prints of the shoes, the pale scar where the spice was taken |
+| `harvester_dust.py` | its dust: the breath of six pipes, the spray of the chains and of the crown, the threads of sand on the plain |
+| `film_between.py`, `harvester_sound.py` | the pictures between two of Blender's; the sound |
+
+```bash
+python production/blender/scripts/draw_harvester.py                                   # the plan, as drawings
+python production/blender/scripts/build_harvester.py --shot three --out three.png
+python production/blender/scripts/rig_harvester.py                                    # scenes/harvester.blend, to be played or posed
+```
+
+**Its film:** 538 images at 24 per second, in five shots, then the sound. One shot at a time, each stage picks up where it was stopped:
+
+```bash
+python production/blender/scripts/film_harvester.py machine --shot sun --folder DIR   # Blender: one image out of three or four
+python production/blender/scripts/film_harvester.py ways --shot sun --folder DIR      # how far each point is, where it goes
+python production/blender/scripts/film_harvester.py people --shot sun --folder DIR    # the walkers of the first shot
+python production/blender/scripts/film_harvester.py dust --shot sun --folder DIR      # the sand in the air, every image
+python production/blender/scripts/film_harvester.py film --folder DIR --res 1920x1080 --out film.mp4
+```
+
+**For the site:**
+
+```bash
+python production/blender/scripts/export_harvester.py --out DIR --rays 48 --sky 64    # what can be seen, and the light on it
+node production/blender/scripts/pack_harvester.mjs DIR                                # harvester.glb, harvester_light.glb
+python production/blender/scripts/export_plume.py --from plume_0427.pickle --out DIR  # plume.bin: six seconds of its dust, without an end
+```
+
+- **Triangles that nobody can see are left out:** rays leave from everywhere around the machine, and from under it. A dark heart stands behind the plates, so that no light goes through.
+- **Belts and chains** are one shoe and one cutter, repeated by the graphics card along their path.
+- **Compared with Blender**, same camera, same moment: the machine and its sand stand at the same place to the pixel, the plume is made of the same puffs. What still differs, in the light of the film: steel rods and the deepest shade are darker, thin cables are drawn harder, and there is no motion blur.
+
 ## Rendering
 
 ```bash
@@ -332,6 +375,10 @@ python production/blender/scripts/render_previews.py --shot CAM_BrinkAlong --lig
 | Film of the sandworm: the worm and its desert, 1600×900, 8 spp | 1 to 4 min per image, 199 of them, 10 GB of memory |
 | the sand in the air, 1920×1080, six to eight million grains | 20 to 60 s per image, 470 images, the machine shared with the line above |
 | Sandworm for the site: pictures, meshes, movements | 6 min, then 20 s to pack |
+| Film of the harvester: the machine and its desert, 1600×900, 4 spp | about 50 s per image, 170 of them, 10 GB of memory |
+| its dust, 1600×900, 1.5 million grains | 10 to 20 s per image, 538 images |
+| Harvester for the site: what is seen, light on each point, then packed | 5 min, then 12 s |
+| its plume for the site, six seconds | 6 min |
 
 Evaluating the veils in the shader instead of on a grid cost about 11 s per veil before the first ray; the grids replaced it.
 

@@ -72,3 +72,28 @@ So it is modelled here from scratch.
 - A head that shuts like a bud of stone: 32 scutes with flesh between them. The worm of the films opens in three petals, or shows a ring of fine baleen: ours does neither.
 - Teeth of milky crystal in 18 circles, up to a hundred metres long at the rim, ten deep in the throat. They lie down when the mouth shuts.
 - Nothing this large can hurry. It takes about twelve seconds to rise, and what it throws takes as long to come down: this is what tells its size.
+
+## Spice harvester
+
+**The question:** what do the sources say of it, is there a model that may be used, and what makes a machine this large believable?
+
+**What the sources say** (searched in December 2026; read in search results)
+- **What it is:** a mining machine, often 120 metres by 40, used on rich blows of melange. It is also called a crawler, for its bug-like body on tracks that move independently ([Glossary of Dune terminology](https://wikipedia.com/wiki/Ecaz), [Dune Wiki](https://dune.fandom.com/wiki/Spice_harvester)).
+- **How it works:** a carrier brings it by air and takes it away when wormsign is seen; small ornithopters keep watch around it.
+- Not confirmed by this search, and kept from memory of the novel: the snout like a funnel turned upside down, and the look of a beetle.
+
+**Real machines, for the scale of the parts**
+
+| Machine | Kept from it |
+|---|---|
+| NASA's crawler-transporter: 40 × 35 m, 2 721 t, eight belts of 57 shoes of nearly a tonne each, jacks that keep the platform level ([Wikipedia](https://en.wikipedia.org/wiki/Crawler-transporter), [NASA](https://www.nasa.gov/wp-content/uploads/2021/04/combined_crawler-transporters_fact_sheet_final.pdf)) | tracks in pairs under each corner, thick shoes, a hull that stays level on legs with rams |
+| Bagger 293: 225 m long, 96 m high, 14 200 t, twelve tracks ([Wikipedia](https://en.wikipedia.org/wiki/Bagger_293), [Equipment World](https://www.equipmentworld.com/construction-equipment/heavy-equipment/excavators/article/15736194/worlds-largest-land-vehicle-is-an-excavator-called-bagger-293)) | a digging head held by a truss and cables; railings, ladders and lamps everywhere, which tell the size |
+
+**Ready-made models:** the good ones copy the films or the games ([Sketchfab](https://sketchfab.com/3d-models/spice-harvester-of-arrakis-from-dune-e231fa6267a14893bf036e515ac82a18), [CGTrader](https://www.cgtrader.com/3d-print-models/miniatures/sci-fi/dune-2-spice-harvester), [TurboSquid](https://www.turbosquid.com/es/3d-models/3d-scifi-desert-harvester-model-2322285)). It is modelled here from scratch.
+
+**Kept for the model**
+- A war beetle on tracks, from the same army as the ornithopter: the same dark brushed metal, hard brows, amber eyes. The weevil gives the long snout, the rhinoceros beetle the horn, the stag beetle the mandibles.
+- **Every part has a job.** The mandibles are chainsaws that sweep the spice in front of the bell; the toothed crown of the bell turns and loosens the sand; the jointed trunk swallows it; cyclones on the back sort the spice; the sand that is left leaves by six funnels at the stern, as a plume.
+- The horn is a crane: its cables hold the trunk, which would otherwise break under its own weight.
+- Three arches on the back, for the carrier to lift it by.
+- Six legs on six pairs of tracks: each one follows the ground, so that the shell stays level.

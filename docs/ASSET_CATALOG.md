@@ -70,6 +70,25 @@ Every model is original: built or simulated by the scripts of this repository. N
 | Licence | original work of this project |
 | State | model, movements and film finished. The light files wait on this branch: they go to `main` with the code that reads them |
 
+## Spice harvester
+
+| | |
+|---|---|
+| Source | `production/blender/scripts/build_harvester.py`; `production/blender/scenes/harvester.blend`, built by `rig_harvester.py`, is the same machine at work, to be opened and played |
+| What it is | A war beetle on tracks, from the same army as the ornithopter: dark brushed metal, hard brows, amber eyes. Its mandibles are chainsaws that sweep the red spice in front of a bell, a toothed crown loosens the sand, a jointed snout swallows it, cyclones on its back sort it; the sand that is left leaves by six pipes at the stern, as a plume |
+| Size | 137 m long, 57 m wide at the tracks, 45 m high at the horn. It goes at a walking pace, 1.6 m/s |
+| Place | the arena, on the spice, at (−1400, 1890) in Blender |
+| Pieces | 96, many of them used on both sides: 1.5 million triangles for one side of what is double, 3.8 million in all, belts and chains included |
+| Skeleton | 75 bones in Blender; 158 joints in the files for the site, where each piece that turns has its own. Six legs on six pairs of tracks, each one follows its own sand: the shell stays level |
+| What turns by itself | belts (540 shoes), chains (128 cutters), crown, fans, wheels: they follow the metres it has come |
+| Materials | 21, procedural, on one recipe for wear, dust, spice and oil (see `docs/MATERIALS.md`) |
+| Textures | none: numbers on the mesh and procedural noise |
+| Film | 538 images, 22.4 s, 1920×1080, five shots, with its sound (24 December: every image is out of Blender, the dust of the last shots is being computed). The dust is computed by this project's own programs, not by Blender (see `docs/BLENDER_PIPELINE.md`) |
+| Sounds | the sound of the film (`lib/harvester_sound.py`), computed; nothing is recorded or sampled |
+| Files for the site | `production/blender/exports/harvester/`: `harvester.glb` (computer) and `harvester_light.glb` (phone); `plume.bin`, six seconds of its dust that turn round for ever; `harvester.js` and `plume.js`, examples that load, dress and move them in Three.js. Metres, the machine at the origin; x to its left, y up, z ahead |
+| Licence | original work of this project |
+| State | model, movements and light files finished. They wait on this branch: they go to `main` with the code that reads them |
+
 ## The erg
 
 | | |

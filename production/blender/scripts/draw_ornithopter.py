@@ -161,6 +161,19 @@ class Page:
         self.text(x, y, t, 0.32, anchor="mm")
 
 
+def plain_scene(sc):
+    """One look per pixel, no light: what the drawing needs and nothing else."""
+    sc.render.engine = "CYCLES"
+    c = sc.cycles
+    c.samples, c.use_denoising, c.use_adaptive_sampling, c.pixel_filter_type, c.filter_width, c.max_bounces = 1, False, False, "BLACKMAN_HARRIS", 0.01, 0
+    vl = sc.view_layers[0]
+    vl.use_pass_normal = vl.use_pass_z = vl.use_pass_material_index = True
+    sc.render.use_persistent_data = True
+    s = sc.render.image_settings
+    s.media_type = "MULTI_LAYER_IMAGE"
+    s.file_format, s.color_depth = "OPEN_EXR_MULTILAYER", "32"
+
+
 def prepare():
     """The craft on its legs, wings spread, in a scene where only shapes matter."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -175,15 +188,7 @@ def prepare():
         nt = m.node_tree
         nt.nodes.clear()
         nt.links.new(nt.nodes.new("ShaderNodeBsdfDiffuse").outputs[0], nt.nodes.new("ShaderNodeOutputMaterial").inputs[0])
-    sc.render.engine = "CYCLES"
-    c = sc.cycles
-    c.samples, c.use_denoising, c.use_adaptive_sampling, c.pixel_filter_type, c.filter_width, c.max_bounces = 1, False, False, "BLACKMAN_HARRIS", 0.01, 0
-    vl = sc.view_layers[0]
-    vl.use_pass_normal = vl.use_pass_z = vl.use_pass_material_index = True
-    sc.render.use_persistent_data = True
-    s = sc.render.image_settings
-    s.media_type = "MULTI_LAYER_IMAGE"
-    s.file_format, s.color_depth = "OPEN_EXR_MULTILAYER", "32"
+    plain_scene(sc)
     return rig, obs, index
 
 

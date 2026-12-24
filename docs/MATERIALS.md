@@ -127,6 +127,29 @@ float sunLeft(vec3 to) {
 
 In the shade the worm is lit by the ground: give it the red of the arena (0.44, 0.24, 0.115, sand and spice together), not that of the open desert. The warmth of its shaded side comes from there.
 
+## Spice harvester (`Harvester_*`, `lib/harvester_shader.py`)
+
+The army of the ornithopter, at the scale of a building that never leaves the sand. All 21 materials read one node group, `NG_Harvester_Weather`: where the wind rubs, where oil runs, where dust lies. Sizes are in metres, read at rest: nothing slides on the metal when the machine moves.
+
+| Matter | Linear reflectance | Where |
+|---|---|---|
+| dark brushed alloys | picked per sheet between gun metal, smoked, oiled and worn | shell, armour |
+| enamel | 0.168, 0.098, 0.050 and its neighbours | what the wind has left of the paint, on two sheets out of three |
+| rust red, ivory | 0.255, 0.062, 0.024; 0.56, 0.475, 0.355 | painted marks |
+| bronze, steel, chrome, titanium | 0.56, 0.335, 0.165; 0.42, 0.37, 0.312; 0.76, 0.715, 0.65; 0.47, 0.40, 0.33 | bearings, rams, rods, pipes blued by the heat |
+| pale sand | 0.52, 0.335, 0.175 | on whatever looks up, in the corners, along the seams, combed by the wind |
+| spice | 0.375, 0.135, 0.042 | low on the flanks, round the snout, in the works, under the plume |
+| lights | windows 95, floodlights 240 at the wire, beacons 420 when the alarm is on | amber, never white |
+
+What a mesh carries: `edge` (metres to the border of its sheet), `tone` (a number per sheet: its alloy, its paint, its brushing), `heat`, `rest`.
+
+**For the browser** no picture is sent. The same numbers are written on the points, and `exports/harvester/harvester.js` works the recipe out again for each pixel:
+
+- **Noise:** the wide octaves are Blender's own, node for node, so that a stain is where Blender puts it. The finer ones come from one small volume.
+- **What is smaller than a pixel** is not dropped: each noise tells how much of it is hidden, and a threshold becomes as soft as that. From afar the machine keeps its colour and does not sparkle.
+- **Light that has bounced** is worked out by the exporter with rays: how much sky each point sees, on which side, and what the sun and the lamps send back to it off the machine and off the sand. Call `harvester.light({ sun, sunE, sky })` whenever the light of the place changes.
+- **Its dust** (`plume.js`): the grains of the film are counted in boxes, 36 times in six seconds. What is finer is drawn with the numbers and the formulas of `lib/sand_dust.py`.
+
 ## Sand at rest and in the wind (`lib/sand_rest.py`, `lib/thopter_wind.py`)
 
 - **Lying sand** (`MAT_Sand_At_Rest`): the sand of the desert. Where it gets thinner than a few grains, single grains are left on the metal.

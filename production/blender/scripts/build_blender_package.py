@@ -37,6 +37,7 @@ SHOTS = [
 DESERT = tuple(shot[0] for shot in SHOTS)
 THOPTER = ("06_ornithoptere_decollage", "07_ornithoptere_au_repos")
 WORM = "08_ver_des_sables"
+HARVESTER = "09_moissonneuse"
 GUIDE = [       # text, and the scenes it is about: it is left out when none of them is in the folder
     ("""DUNE - ARRAKIS : le desert dans Blender
 ========================================
@@ -77,6 +78,9 @@ DANS LA SCENE DE L'EPICE
     ("""  08_ver_des_sables        le plus grand des vers, 4,4 km de long : il creve la plaine de
                            son arene, cherche ce qui l'a appele, puis replonge (44 s)
 """, (WORM,)),
+    ("""  09_moissonneuse          l'usine a epice, 137 m de long, au travail dans l'arene :
+                           mandibules, trompe, chenilles, tout tourne (10 s)
+""", (HARVESTER,)),
     ("""
 DANS LES SCENES DE L'ORNITHOPTERE
   Scene 06 : les reperes de la timeline changent de camera tout seuls (Yeux,
@@ -118,6 +122,21 @@ DANS LA SCENE DU VER
   Le sable qui explose n'est pas dans cette scene : il a ete calcule a part,
   par nos propres programmes, et il est dans le film.
 """, (WORM,)),
+    ("""
+DANS LA SCENE DE LA MOISSONNEUSE
+  Appuie sur lecture : elle travaille (images 0 a 240). Quatre cameras :
+  CAM_Harvester (de trois quarts), CAM_Harvester_Face (de face),
+  CAM_Harvester_Tracks (au ras des chenilles), CAM_Harvester_Back (de dos).
+  LA BOUGER TOI-MEME : clique RIG_Harvester dans la liste en haut a droite, puis
+  mode Pose : la trompe, les mandibules, les pattes et les canons ont leurs os.
+  Le reste est dans Object Properties (le carre orange) > Custom Properties :
+    run     metres parcourus : les chenilles tournent
+    cut     metres de chaine : les tronconneuses tournent
+    alarm   1 allume les gyrophares rouges
+  Ces reglages sont animes : clic droit > Clear Keyframes avant d'y toucher.
+  La poussiere n'est pas dans cette scene : elle a ete calculee a part, par nos
+  propres programmes, et elle est dans le film.
+""", (HARVESTER,)),
     ("""
 AVANT LE PREMIER RENDU (une seule fois)
   Edit > Preferences > System > Cycles Render Devices : Metal,
@@ -308,16 +327,16 @@ def ornithopter(name, out):
     save(out, name)
 
 
-def sandworm(out):
-    """The worm in its arena, on its skeleton."""
-    bpy.ops.wm.open_mainfile(filepath=str(R.ROOT / "scenes" / "sandworm.blend"))       # built by rig_sandworm.py
+def on_its_skeleton(out, name, file):
+    """The worm, or the harvester, in its arena."""
+    bpy.ops.wm.open_mainfile(filepath=str(R.ROOT / "scenes" / file))         # built by rig_sandworm.py, rig_harvester.py
     scene = bpy.context.scene
     first, last = scene.frame_start, scene.frame_end
     viewer_layer(scene)
-    output_settings(scene, WORM)
+    output_settings(scene, name)
     scene.frame_start, scene.frame_end = first, last
     scene.frame_set(first)
-    save(out, WORM)
+    save(out, name)
 
 
 def main():
@@ -341,8 +360,9 @@ def main():
     for name in THOPTER:                                                     # built by build_ornithopter.py
         if args.only in ("", name):
             ornithopter(name, out)
-    if args.only in ("", WORM):
-        sandworm(out)
+    for name, file in ((WORM, "sandworm.blend"), (HARVESTER, "harvester.blend")):
+        if args.only in ("", name):
+            on_its_skeleton(out, name, file)
     if args.only in ("", "bibliotheque_materiaux_sable"):
         bpy.ops.wm.open_mainfile(filepath=str(R.ROOT / "assets" / "materials" / "sand_library.blend"))
         save(out, "bibliotheque_materiaux_sable")

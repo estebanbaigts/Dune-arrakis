@@ -355,9 +355,9 @@ def _solids(c, v, r, Q, kind, N, H, sunlit, skylit, fog, eye, M, f, h, w, far, j
 
 
 @nb.njit(parallel=True, fastmath=True, cache=True)
-def _drift(C, V, far, F, most=28):
+def _drift(C, V, far, F, afar=1500.0, most=28):
     """Each pixel gets the dust that goes by it while the shutter is open. F: how far that goes, in pixels. The dust seen in front of a block, or of somebody, is not
-    the dust that is seen beside them: each keeps to its own side. C: five values (sand_dust.march)."""
+    the dust that is seen beside them: each keeps to its own side. afar: things beyond it are all one background. C: five values (sand_dust.march)."""
     h, w = V.shape
     out, left = np.empty((h, w, 3), np.float32), np.empty((h, w), np.float32)
     for i in nb.prange(h):
@@ -377,7 +377,7 @@ def _drift(C, V, far, F, most=28):
                     for e in range(4):
                         p, r = a + (e & 1), b + (e >> 1)
                         d = far[p, r]
-                        if not ((d > 0.8 * here and here > 0.8 * d) or (V[p, r] < 0.03 and C[p, r, 3] < here * C[p, r, 4]) or (d > 1500 and here > 1500)):
+                        if not ((d > 0.8 * here and here > 0.8 * d) or (V[p, r] < 0.03 and C[p, r, 3] < here * C[p, r, 4]) or (d > afar and here > afar)):
                             continue
                         u = (f if e & 1 else 1 - f) * (g if e >> 1 else 1 - g)
                         c0, c1, c2, v, n = c0 + u * C[p, r, 0], c1 + u * C[p, r, 1], c2 + u * C[p, r, 2], v + u * V[p, r], n + u
@@ -385,7 +385,7 @@ def _drift(C, V, far, F, most=28):
     return out, left
 
 
-def _trail(C, V, far, burst, eye, M, f, go, shutter):
+def _trail(C, V, far, burst, eye, M, f, go, shutter, afar):
     """The dust goes fast, and the shutter of a film camera stays open for half of the time. C: five values (sand_dust.march)."""
     h, w = V.shape
     share, away, still = C[::4, ::4, 4], C[::4, ::4, 3], V[::4, ::4]
@@ -402,14 +402,17 @@ def _trail(C, V, far, burst, eye, M, f, go, shutter):
     around = gaussian_filter(share, 1.5)
     F = [gaussian_filter(F[..., e] * share, 1.5) / np.maximum(around, 1e-3) * np.minimum(around / 0.02, 1) for e in range(2)]          # its edges leave a trail too
     F = np.stack([zoom(q, 4, order=1, mode="nearest", grid_mode=True)[:h, :w] for q in F], -1).astype(np.float32)
-    return _drift(C, V, far, F)
+    return _drift(C, V, far, F, afar)
 
 
-def picture(burst, seen, to_worm, sun, sky, far, size, shutter=1 / 48, close=25.0, cut=4, slabs=14, frame=0, drift=(0, 0, 0), told=None, soft=None):
+def picture(burst, seen, to_worm, sun, sky, far, size, shutter=1 / 48, close=25.0, cut=4, slabs=14, frame=0, drift=(0, 0, 0), told=None, soft=None, low=None, afar=1500.0, crisp=False, cut_dust=1.0):
     """The sand and what is behind it, scene-linear. seen: eye, axes, lens, sun of this frame (film_sandworm); to_worm(points, vectors?): from the desert to
     the worm's axes; sun, sky: the two lights on what is solid, far: how far it is. close: metres from the camera where the sand begins. cut: in how many
     pieces a grain is cut (each stands for many). drift: metres a second, how the camera moves (in the desert). soft: two things that share pixels because
-    the camera moves (worm_between.blurred): the share of the first, its two lights and how far it is, then those of the second."""
+    the camera moves (worm_between.blurred): the share of the first, its two lights and how far it is, then those of the second. low(C, V, far, light, eye,
+    M, f, E, haze, vis): lays the sand that runs over the ground, in front of all the rest (harvester_dust). afar: what is
+    solid beyond this distance is all one background. crisp: the pixels beside the shared ones are whole, they need no softening. cut_dust: how
+    deep the folds may cut thin dust (sand_dust.both)."""
     w, h = size
     clock = [time.time()]
     eye = to_worm(np.array(seen["eye"]))
@@ -467,7 +470,7 @@ def picture(burst, seen, to_worm, sun, sky, far, size, shutter=1 / 48, close=25.
     d, H = _depth(burst.x, burst.area, n, eye, M[2], close)
     off = np.random.default_rng(1).normal(0, 1, (1 << 20, 3)).astype(np.float32)
     dust = sand_dust.Dust(burst)
-    kept = None if dust.empty else sand_dust.both(dust.much)
+    kept = None if dust.empty else sand_dust.both(dust.much, cut_dust)
     lo, hi = minimum_filter(solid_far, 3), maximum_filter(solid_far, 3)
     ask = (np.add.outer(np.arange(h), np.arange(w)) + frame) % 2 == 0                        # the dust: one pixel out of two, and all of them along edges
     ask |= maximum_filter(rim, 3) | (hi - lo > 3 + 0.02 * lo) | (maximum_filter(far, 3) - minimum_filter(far, 3) > 3 + 0.02 * lo)
@@ -479,6 +482,8 @@ def picture(burst, seen, to_worm, sun, sky, far, size, shutter=1 / 48, close=25.
         sand_dust.sheet(C, V, far, *run)
         if rim.any():
             sand_dust.sheet(C2, V2, solid_far, *run)
+    if low is not None:
+        low(C, V, far, light, eye, M, f, E, haze, vis)
     if H.sum():
         ends = close * np.exp(np.interp(np.linspace(0, H.sum(), slabs + 1)[1:-1], np.cumsum(H), np.arange(1, 257)) / 256 * np.log(6000.0 / close))
         which = np.digitize(d, ends).astype(np.int8)
@@ -511,7 +516,7 @@ def picture(burst, seen, to_worm, sun, sky, far, size, shutter=1 / 48, close=25.
             _over(C, V, X[o], Y[o], D[o], S[o], A[o], L[o], far, rim, C2, V2, solid_far)
         if told is not None:
             told["pieces"], told["rays"] = seen_, rays
-    C2, (C, V) = C2[..., :3], _trail(C, V, far, burst, eye, M, f, go, shutter)
+    C2, (C, V) = C2[..., :3], _trail(C, V, far, burst, eye, M, f, go, shutter, afar)
     V, V2 = np.maximum(V - 0.006, 0) / 0.994, np.maximum(V2 - 0.006, 0) / 0.994                # nothing shines through a thick cloud, not even the sun
     out = C + V[..., None] * back
     if K is not None:                                                                        # a block takes its share of the pixel, with the sand in front of it; the rest keeps the sand that is all along the way
@@ -520,7 +525,7 @@ def picture(burst, seen, to_worm, sun, sky, far, size, shutter=1 / 48, close=25.
         out[some] = (front * K[..., None] + behind * (1 - K)[..., None])[some]
     edge = hi - lo > 3 + 0.008 * lo
     if K is not None:
-        edge &= ~some
+        edge &= ~(maximum_filter(some, 3) if crisp else some)
     if edge.any():
         out[edge] = gaussian_filter(C, (0.7, 0.7, 0))[edge] + gaussian_filter(V, 0.7)[edge][:, None] * back[edge]
     clock.append(time.time())

@@ -283,12 +283,13 @@ MEAN = 0.589                                                # of the pattern
 KEPT = np.array([MEAN, 0.5677, 0.5442, 0.5183, 0.49, 0.4589, 0.4251, 0.3886, 0.3497, 0.3088, 0.2666, 0.2241, 0.1824, 0.1425, 0.1059, 0.074, 0.048, 0.0285, 0.0152, 0.0072])            # what is left of the pattern, on average, when all that is lower than 0, 0.05, 0.10… is cut
 
 
-def both(much):
-    """The same table when one pattern takes over from the other (_turn): there must be as much dust in all, all along."""
+def both(much, cut=1.0):
+    """The same table when one pattern takes over from the other (_turn): there must be as much dust in all, all along. Its last number, cut: no dust is cut deeper than this;
+    with half of the pattern left, the thinnest dust is a veil, not a flock of small clouds."""
     q = np.quantile(folds()[0][::3, ::3, ::3], (np.arange(160) + 0.5) / 160) / 65535 - MEAN
     a, b = _turn(np.asarray(much, float))
     n, c = MEAN + a * q[:, None] + b * q, np.arange(20) * 0.05
-    return np.array([np.maximum(n - v, 0).mean() / (1 - v) for v in c])
+    return np.array([*(np.maximum(n - v, 0).mean() / (1 - v) for v in c), cut])
 
 
 @nb.njit(fastmath=True)
@@ -301,7 +302,7 @@ def _turn(much):
 @nb.njit(fastmath=True)
 def _cut(n, s, whole, deep, kept):
     """What the folds leave of a thickness s: thin dust keeps only its bumps, thick dust all of it, uneven."""
-    c = deep * min(max(np.log(whole / s) / np.log(whole / 0.006), 0.0), 1.0)
+    c = min(deep * min(max(np.log(whole / s) / np.log(whole / 0.006), 0.0), 1.0), kept[20])
     i = int(c * 20)
     return max(n - c, 0.0) / ((1 - c) * (kept[i] + (kept[i + 1] - kept[i]) * (c * 20 - i)))          # as much dust in all as before
 
@@ -335,7 +336,7 @@ def _close(N, G, far, way, k, deep0, deep1, last0, last1, fine, fine0, fine1):
 @nb.njit(fastmath=True)
 def _real(n, s, whole, deep, kept, edge):
     """The dust that is there: a thickness s, cut by the folds. edge: how dense a thick cloud is as soon as a fold begins. Close by, a haze that grows on its way in would look out of focus."""
-    c = deep * min(max(np.log(whole / s) / np.log(whole / 0.006), 0.0), 1.0)
+    c = min(deep * min(max(np.log(whole / s) / np.log(whole / 0.006), 0.0), 1.0), kept[20])
     i, x = int(c * 20), max(n - c, 0.0) / (1 - c)
     r = s * x / (kept[i] + (kept[i + 1] - kept[i]) * (c * 20 - i))
     if x > 0 and s > 0.02:
@@ -455,7 +456,7 @@ def march(C, T, V, far, ask, d0, d1, R, o, cell, most, SP, c_spice, H, x0, c_air
                 real = _real(n, thick, whole, deep, kept, edge)
                 if real < 3e-5:
                     if edge > 0 and thick > 0.02:                                                # not to step over a small one: the closer to a fold, the shorter the step
-                        q = deep * min(max(np.log(whole / thick) / np.log(whole / 0.006), 0.0), 1.0)
+                        q = min(deep * min(max(np.log(whole / thick) / np.log(whole / 0.006), 0.0), 1.0), kept[20])
                         step = min(step, max((q - n) * 3.0, 0.4 * least_step))
                     z += step
                     gone = step
