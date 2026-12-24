@@ -9,6 +9,7 @@ import { Flight, towards } from './Flight';
 import { Pilot } from './Pilot';
 import type { Solids } from './Solids';
 import { Travel } from './Travel';
+import { Tremor } from './Tremor';
 import { EYES, Walker, type Obstacle } from './Walker';
 
 const DEG = Math.PI / 180;
@@ -42,6 +43,8 @@ const LEAN = 0.14;
  * beyond the first, and when they fold or open.
  */
 const RUSH = { wide: 16, tall: 8, close: 0.32, leap: 0.2, shake: 0.0045, load: 0.35, jolt: 1.6 };
+/** how far the sand that trembles shakes the eye, radians */
+const QUAKE = 0.0035;
 /** gaze, radians */
 const LOOK = { low: -1.35, high: 1.35 };
 const ORBIT = { low: -1.2, high: 0.62 };
@@ -85,6 +88,8 @@ export interface Report {
   looks: number;
   /** how many dives so far */
   dives: number;
+  /** what the noise one makes wakes under the sand: 0 nothing, 1 something moves, 2 it draws near */
+  stirs: number;
   /** seconds of the start-up score */
   score: number;
 }
@@ -123,7 +128,9 @@ export class Journey {
   readonly flight: Flight;
   /** brings the craft back to a visitor who calls it */
   readonly pilot: Pilot;
-  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, near: false, away: 0, bearing: 0, coming: false, landed: true, landing: false, gliding: false, pending: false, asks: 0, jets: false, fires: 0, looking: false, looks: 0, dives: 0, score: 0 };
+  /** the noise one makes in the sand, and what hears it */
+  readonly tremor = new Tremor();
+  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, near: false, away: 0, bearing: 0, coming: false, landed: true, landing: false, gliding: false, pending: false, asks: 0, jets: false, fires: 0, looking: false, looks: 0, dives: 0, stirs: 0, score: 0 };
   /** direction of the gaze, which leads the craft: azimuth, 0 the north, a quarter turn the east; height; radians */
   azimuth = 0;
   pitch = 0;
@@ -146,6 +153,7 @@ export class Journey {
   private readonly glide = { eye: new THREE.Vector3(), turn: new THREE.Quaternion(), fov: 50, t: 0, time: 1, high: 0, swing: 0 };
   /** the camera shows the craft waking up, until the visitor looks around themselves */
   private guided = true;
+  private clock = 0;
   private woken = false;
   /** it has already shown how it wakes up */
   private known = false;
@@ -180,6 +188,7 @@ export class Journey {
   /** The craft back on its flat, asleep, as the guided visit shows it. */
   home() {
     this.pilot.rest();
+    this.tremor.rest();
     this.flight.park(PLACE.x, PLACE.z, PLACE.heading);
     this.woken = false;
     this.asked = 0;
@@ -320,6 +329,12 @@ export class Journey {
       this.fov = glide.fov + (this.fov - glide.fov) * k;
     }
 
+    // ---- what the noise one makes wakes under the sand
+    this.tremor.step(dt, aboard ? f : walker.position, aboard ? flight.height - 2.7 : 0, this.mode === 'walking' ? walker : null, flight);
+    this.clock += dt;
+    const hard = QUAKE * this.quake ** 2;
+    if (hard > 1e-5) this.turn.multiply(this.q.setFromEuler(this.e.set(hard * tremble(this.clock, 0), 0.5 * hard * tremble(this.clock, 1), 0.7 * hard * tremble(this.clock, 2))));
+
     // the eye closes when it faces the light and opens in the shade, slowly, as one's own does; where it sees
     // nothing but shade, the side the light comes from matters little
     const facing = this.v.set(0, 0, -1).applyQuaternion(this.turn).dot(this.sun);
@@ -348,6 +363,7 @@ export class Journey {
     r.looks += around && !r.looking ? 1 : 0;
     r.looking = around;
     r.dives = flight.dives;
+    r.stirs = this.tremor.stirs;
     r.score = flight.clock;
   }
 
@@ -468,6 +484,11 @@ export class Journey {
   /** 0..1: how much of its speed the visitor is made to feel; none for those who asked for less movement. */
   get rush() {
     return this.calm ? 0 : this.flight.rush;
+  }
+
+  /** 0..1: how hard the sand trembles where one is; nothing moves for those who asked for less movement. */
+  get quake() {
+    return this.calm ? 0 : this.tremor.quake;
   }
 
   /** 0..1: how much of the sand of the air one sees stream past. */

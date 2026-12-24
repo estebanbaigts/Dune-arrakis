@@ -1,16 +1,19 @@
 import type { Journey } from '../experience/play/Journey';
+import { Deep } from './Deep';
 import { Voice } from './Voice';
 import { Wind } from './Wind';
 
 /**
  * Everything one hears, through one door: the wind of the erg from the first
- * touch, the ornithopter once it is there. Sound is part of the journey: no
+ * touch, the ornithopter once it is there, what the noise of the visitor
+ * wakes under the sand. Sound is part of the journey: no
  * button takes it away. Browsers keep silent until the visitor clicks, taps
  * or presses a key; from then on it only stops while the page is hidden.
  */
 export class Sound {
   readonly wind = new Wind();
   readonly voice = new Voice();
+  readonly deep = new Deep();
   private context: AudioContext | null = null;
   private readonly gestures = ['pointerup', 'keydown', 'touchend', 'click'] as const;
 
@@ -32,7 +35,14 @@ export class Sound {
   /** Once per picture of the open desert: the craft, and what it leaves to hear of the wind. */
   follow(journey: Journey) {
     this.voice.update(journey);
-    this.wind.surround(journey.report.height, this.voice.cover);
+    this.deep.update(journey);
+    this.wind.surround(journey.report.height, Math.max(this.voice.cover, this.deep.cover));
+  }
+
+  /** The visitor goes into the open desert; pauses, or goes back to the guided visit. */
+  hear(on: boolean) {
+    this.voice.hear(on);
+    this.deep.hear(on);
   }
 
   /** On the way to the craft, for that many seconds. */
@@ -49,6 +59,7 @@ export class Sound {
   /** Back to the guided visit. */
   leave() {
     this.voice.rest();
+    this.deep.hear(false);
     this.wind.surround(0, 0);
   }
 
@@ -71,6 +82,7 @@ export class Sound {
     limit.connect(c.destination);
     this.wind.connect(c, limit);
     this.voice.connect(c, limit);
+    this.deep.connect(c, limit);
   }
 
   dispose() {

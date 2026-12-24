@@ -271,6 +271,43 @@ async function visit(phone) {
     return { slope: Math.acos(best.up) * 57.3, slid: go({}).off, walks: go({ ahead: 1 }).up, runs: go({ ahead: 1, fast: true }).up };
   });
   say(face.slope > 28 && face.slid < 0.01 && face.walks > 0.5 && face.runs > 1, `on a slope of ${face.slope.toFixed(0)}° one stands without sliding and climbs ${face.walks.toFixed(1)} m a second, ${face.runs.toFixed(1)} running`);
+  // steps as regular as a heart beats bring something under the sand; it never hears those of who breaks their rhythm, and loses the trail of who stands still
+  const heard = await page.evaluate(() => {
+    const { journey: { walker, flight, tremor } } = window.__ARRAKIS__;
+    const go = (seconds, wish) => {
+      let most = 0;
+      for (let t = 0; t < seconds; t += 1 / 60) {
+        walker.step(1 / 60, { side: 0, ahead: 0, fast: false, ...wish(t) }, 1.2);
+        tremor.step(1 / 60, walker.position, 0, walker, flight);
+        most = Math.max(most, tremor.stirs);
+      }
+      return { most, now: tremor.stirs, away: Math.round(tremor.away) };
+    };
+    tremor.rest();
+    const broken = go(60, (t) => ({ ahead: t % 1.7 < 1.1 ? 1 : 0 }));
+    const even = go(80, () => ({ ahead: 1 }));
+    const still = go(45, () => ({}));
+    // and what one is told while it draws near
+    tremor.heed = 0.95;
+    tremor.at.set(walker.position.x + 300, 0, walker.position.z);
+    return { broken, even, still };
+  });
+  const warned = await page.getByText('Ça approche').waitFor({ timeout: PATIENCE }).then(() => true, () => false);
+  await shot('noise');
+  // forty metres away it is louder than the wind
+  const rumble = await page.evaluate(async () => {
+    const { tremor, walker } = window.__ARRAKIS__.journey;
+    for (let i = 0; i < 15; i++) {
+      tremor.heed = 0.95;
+      tremor.at.set(walker.position.x + 40, 0, walker.position.z);
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    const loud = window.__LEVEL__();
+    tremor.rest();
+    return loud;
+  });
+  say(!heard.broken.most && heard.even.now === 2 && !heard.still.now && warned, `regular steps bring something under the sand (${heard.even.away} m away after 80 s), broken ones do not, and it goes away when one stands still`);
+  say(rumble > wind + 3, `one is told that it draws near, and hears it (${rumble} dB)`);
   // the rest of the way is the same: straight to the hull
   await page.evaluate(() => { const { walker, flight } = window.__ARRAKIS__.journey; walker.place(flight.position.x - 5.2, flight.position.z + 7); });
 
@@ -594,6 +631,20 @@ async function calm() {
   await page.waitForFunction(() => window.__SEEN__.pictures > 8, null, { timeout: PATIENCE }).catch(() => {});
   const { pictures, apart, aside } = await page.evaluate(() => window.__SEEN__);
   check(pictures > 8 && apart < 2 && aside < 12, `less movement: one opens one's eyes in front of the craft, and nothing moves (${pictures} pictures, eyes at most ${apart.toFixed(1)} m from one's feet, gaze at most ${aside.toFixed(0)}° from the craft)`);
+  // something draws near under the sand: they are told so, and nothing trembles
+  const under = await page.evaluate(() => {
+    const x = window.__ARRAKIS__;
+    const { tremor, walker, report } = x.journey;
+    x.stop();
+    x.run(1, { ahead: 1, fast: true }, 1 / 60, 0); // it goes where the noise was
+    tremor.heed = 0.97;
+    tremor.at.set(walker.position.x + 100, 0, walker.position.z);
+    x.run(1, {}, 1 / 60, 0);
+    const seen = { felt: tremor.quake, shown: x.journey.quake, grains: x.shiver.mesh.visible, told: report.stirs };
+    tremor.rest();
+    return seen;
+  });
+  check(under.felt > 0.2 && under.shown === 0 && !under.grains && under.told === 2, `less movement: something comes by under the sand: one is told so, and neither the sand nor the picture trembles (${under.felt.toFixed(2)} for the others)`);
   // a dive neither shakes nor stretches the picture for them, and nothing streams past: the same picture as a craft no faster than its wings
   const dive = await page.evaluate(() => {
     const x = window.__ARRAKIS__;

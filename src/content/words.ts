@@ -35,6 +35,9 @@ export interface Words {
   /** on foot, far from it: it comes by itself */
   call: string;
   onItsWay(metres: number, side: Side): string;
+  /** what the noise one makes wakes under the sand: it moves; it draws near, on foot, in a craft on the ground, in a craft that flies low */
+  stirs: string;
+  closer: { walk: string; stand: string; fly: string };
   aboard: string;
   stepOut: string;
   space: string;
@@ -101,6 +104,8 @@ export const WORDS: Record<Lang, Words> = {
     away: (metres, side) => `The ornithopter is ${metres} m ${side ? `to your ${side}` : 'away'}`,
     call: 'Call the ornithopter',
     onItsWay: (metres, side) => `The ornithopter is coming, ${metres} m ${side ? `to your ${side}` : 'away'}`,
+    stirs: 'Something is moving under the sand',
+    closer: { walk: 'It is coming closer. Not one more step', stand: 'It is coming closer. Take off', fly: 'It is coming closer. Climb' },
     aboard: 'Step aboard',
     stepOut: 'Step out',
     space: 'Space',
@@ -180,6 +185,8 @@ export const WORDS: Record<Lang, Words> = {
     away: (metres, side) => `L’ornithoptère est à ${metres} m${side ? `, sur la ${side === 'left' ? 'gauche' : 'droite'}` : ''}`,
     call: 'Rappeler l’ornithoptère',
     onItsWay: (metres, side) => `L’ornithoptère arrive, ${metres} m${side ? `, sur la ${side === 'left' ? 'gauche' : 'droite'}` : ''}`,
+    stirs: 'Quelque chose bouge sous le sable',
+    closer: { walk: 'Ça approche. Plus un pas', stand: 'Ça approche. Décoller', fly: 'Ça approche. Prendre de la hauteur' },
     aboard: 'Monter à bord',
     stepOut: 'Sortir',
     space: 'Espace',

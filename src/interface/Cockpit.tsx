@@ -40,6 +40,10 @@ const HIGH = 90;
 /** What the visitor can do now; `kept`: they go on looking around without holding anything. */
 function lines(r: Report, kept: boolean, touch: boolean, words: Words): Line[] {
   if (kept && r.looking) return [{ key: 'V', text: words.ahead, tap: 'look' }, ...lines(r, false, touch, words)];
+  if (r.stirs && r.mode !== 'boarding' && r.mode !== 'waking') {
+    const { closer } = words;
+    return [{ text: r.stirs === 1 ? words.stirs : r.mode === 'flying' ? closer.fly : r.mode === 'ready' ? closer.stand : closer.walk }, ...lines({ ...r, stirs: 0 }, false, touch, words)];
+  }
   if (r.mode === 'walking') {
     if (r.near) return [{ key: 'E', text: words.aboard, tap: 'act' }];
     const away = r.away > 60 ? Math.round(r.away / 10) * 10 : Math.round(r.away);

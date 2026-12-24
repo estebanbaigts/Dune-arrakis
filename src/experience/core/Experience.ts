@@ -12,6 +12,7 @@ import { Stones } from '../objects/Stones';
 import { Crests } from '../particles/Crests';
 import { Dust } from '../particles/Dust';
 import { Rush } from '../particles/Rush';
+import { Shiver } from '../particles/Shiver';
 import { skyFragment, skyVertex } from '../shaders/sky.glsl';
 import { ArrivalScene, BLENDER_SUN, SUN_AZIMUTH } from '../scenes/arrival';
 import { heart, OrnithopterScene } from '../scenes/ornithopter';
@@ -141,6 +142,7 @@ export class Experience {
   craft: Craft | null = null;
   private dust: Dust | null = null;
   private rush: Rush | null = null;
+  private shiver: Shiver | null = null;
   /** how far the eye goes while a shutter is open, metres */
   private readonly flow = new THREE.Vector3();
   private readonly q = new THREE.Quaternion();
@@ -298,19 +300,21 @@ export class Experience {
     if (!followed) onShare(0.9);
     const dust = new Dust(shared, land, this.phone);
     const rush = new Rush(shared, this.phone);
+    const shiver = new Shiver(shared, this.phone);
     // the shaders are prepared apart, while the visit goes on
-    await Promise.all([craft.compile(renderer, camera, this.solid, this.air), renderer.compileAsync(dust.mesh, camera, this.air), renderer.compileAsync(rush.group, camera, this.air)]);
+    await Promise.all([craft.compile(renderer, camera, this.solid, this.air), ...[dust.mesh, rush.group, shiver.mesh].map((o) => renderer.compileAsync(o, camera, this.air))]);
     const journey = new Journey(craft, land, await Solids.of(this.stones));
     journey.calm = this.still;
-    await this.rehearse(craft, [dust.mesh, ...rush.group.children], journey);
+    await this.rehearse(craft, [dust.mesh, shiver.mesh, ...rush.group.children], journey);
     // already past the gate: it had been lost, and is set down while the eyes are shut
     if (this.running && this.state.progress > HIDDEN) await this.curtain.fall();
     this.craft = craft;
     this.dust = dust;
     this.rush = rush;
+    this.shiver = shiver;
     this.journey = journey;
     this.solid.add(craft.group);
-    this.air.add(craft.blur.group, dust.mesh, rush.group);
+    this.air.add(craft.blur.group, dust.mesh, shiver.mesh, rush.group);
     this.limit = Infinity;
     this.pace.hold(20);
     onShare(1);
@@ -580,6 +584,7 @@ export class Experience {
     const rush = this.playing && !this.stage ? journey!.rush : 0;
     if (rush > 0) flow.copy(journey!.flight.velocity).multiplyScalar(SHUTTER);
     this.rush?.update(rush && journey!.stream, flow, time);
+    this.shiver?.update(this.playing && !this.stage ? journey!.quake : 0, time);
     uFlow.value.w = THREE.MathUtils.smoothstep(rush, 0.02, 0.4);
     if (!uFlow.value.w) return;
     const { x, y, z } = flow.applyQuaternion(this.q.copy(camera.quaternion).invert());
@@ -696,6 +701,7 @@ export class Experience {
     this.craft?.dispose();
     this.dust?.dispose();
     this.rush?.dispose();
+    this.shiver?.dispose();
     this.stones?.dispose();
     this.crests?.dispose();
     this.desert?.dispose();

@@ -43,6 +43,9 @@ export class Walker {
   private readonly slope = new THREE.Vector3();
   private stride = 0;
   private feet = 0;
+  /** how many steps so far, and how heavy the last one was, 0..1 */
+  steps = 0;
+  weight = 0;
   private sway = 0;
   private low = 0;
   /** 0..1: how hard one climbs, how far one leaps down */
@@ -104,7 +107,12 @@ export class Walker {
     this.stride += (go * dt) / (long * (1 - EFFORT.short * this.effort) + LEAP.longer * this.leap);
     if (Math.floor(this.stride) !== this.feet) {
       this.feet = Math.floor(this.stride);
-      if (go > 0.5) this.onStep?.(Math.min(0.55 + 0.45 * running + 0.3 * Math.max(this.effort, this.leap), 1), Math.max(this.effort, this.leap));
+      const steep = Math.max(this.effort, this.leap);
+      if (go > 0.5) {
+        this.steps++;
+        this.weight = Math.min(0.55 + 0.45 * running + 0.3 * steep, 1);
+        this.onStep?.(this.weight, steep);
+      }
     }
     this.sway += (Math.min(go / walk.pace, 1) - this.sway) * ease(dt, 6);
     const low = 0.03 + 0.035 * running + (calm ? 0 : EFFORT.low * this.effort + LEAP.low * this.leap);

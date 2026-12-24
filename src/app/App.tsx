@@ -270,7 +270,7 @@ export function App() {
     power.onSweep = (swept) => voice?.sweep(swept);
     power.onIgnite = () => voice?.ignite();
     power.onDouse = () => voice?.douse(0.12);
-    voice?.hear(true);
+    heard?.hear(true);
     experience.play();
     setPlay('on');
   };
@@ -279,13 +279,13 @@ export function App() {
     if (!experience?.playing || experience.paused) return;
     experience.paused = true;
     controls.current?.give();
-    sound.current?.voice.hear(false);
+    sound.current?.hear(false);
     setPlay('paused');
   };
   const carryOn = () => {
     if (!world.current) return;
     controls.current?.take();
-    sound.current?.voice.hear(true);
+    sound.current?.hear(true);
     world.current.paused = false;
     setPlay('on');
   };
