@@ -19,9 +19,9 @@ Every model is original: built or simulated by the scripts of this repository. N
 | Animation | the wind, a formula of time (Geometry Nodes group `GN_SpiceWind`), 144 frames at 24 fps, twenty times slower than life |
 | Reviews | `renders/reviews/spice_veins.png`, `spice_grains.png`, `spice_sample.png`, `spice_lights.png` |
 | .blend | 27.8 MB |
-| GLB | not exported yet: comes with its scene on the site |
+| Files for the site | `production/blender/exports/spice/`: `spice.glb` (47 kB, the shapes of the grains), `grains.bin` (449 kB, the place of 24 704 grains lifted from the Blender scene, 48 mm that repeat), `spice.js` and `lens.js`, examples that lay them, light them, blow on them and photograph them in Three.js. One unit is one metre, y up, the wind towards +x. Made by `export_spice.py` |
 | Licence | original work of this project |
-| State | validated in Blender on 22 December 2026; not on the site yet |
+| State | validated in Blender on 22 December 2026. Light version made on 24 December, compared with the Blender pictures; measured by its page on a phone (Apple graphics, 603×1137): 4 to 5.3 ms an image, room for more than 60 images per second. It waits on this branch: it goes to `main` with the code that reads it |
 
 ## Ornithopter
 

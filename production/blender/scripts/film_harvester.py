@@ -387,9 +387,13 @@ def film(args):
     folder = Path(args.folder).resolve()
     names, size = args.shot.split(",") if args.shot else list(SHOTS), tuple(int(v) for v in args.res.split("x"))
     T = film_tone.table(json.loads((folder / names[0] / "look.json").read_text()), folder / "tone.npy")
-    reel, n, tape = None, 0, folder / "sound.wav"
+    reel, n, tape, whole = None, 0, folder / "sound.wav", names == list(SHOTS)
     if not args.frames:
-        harvester_sound.write(tape, harvester_sound.track([(k, SHOTS[k]["start"], SHOTS[k]["end"]) for k in names], STOPS, ALARM, H.pipes()))
+        sound = harvester_sound.track([(k, SHOTS[k]["start"], SHOTS[k]["end"]) for k in names], STOPS, ALARM, H.pipes())
+        fade = round((0.5 if whole else 0.25) * harvester_sound.RATE)                       # the sound ends with the last picture: there is no dark after it
+        sound = np.array(sound[:round(sum(len(frames_of(k)) for k in names) / FPS * harvester_sound.RATE)])
+        sound[-fade:] *= np.linspace(1, 0, fade)[:, None] ** 1.5
+        harvester_sound.write(tape, sound)
     for name in names:
         for f in asked(args.frames, frames_of(name)):
             file = folder / name / ("mix_%04d.exr" % f)
@@ -421,8 +425,6 @@ def film(args):
             reel = reel or film_tone.Reel(args.out, (w, h), FPS)
             reel.add(out)
     if reel:
-        for _ in range(round(harvester_sound.AFTER * FPS)):                                 # the dark, while the sound dies away
-            reel.add(np.zeros_like(out))
         print("film", args.out, "%d frames, code" % n, reel.close(tape), flush=True)
 
 

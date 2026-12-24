@@ -17,7 +17,7 @@ from thopter_sound import limit
 from thopter_voice import RATE, TAU, band, bed, db, drift, path
 from worm_sound import QUIET, Reel, colour, grains, groan, spread, strike, valley, write  # noqa: F401  (write: for the film)
 
-AFTER = 3.0                                                # seconds that the sound lasts in the dark, once the last picture is gone
+AFTER = 3.0                                                # seconds computed after the last picture; the film cuts them
 
 
 def hollow(x, rings):
@@ -77,11 +77,11 @@ def track(shots, stops=19.2, alarm=18.6, pipes=()):
     import harvester_plan as P
     names, end = [q[0] for q in shots], shots[-1][2]
     at = {n: a for n, a, _ in shots}
-    whole = end + AFTER
+    gone = shots[0][1]                                                               # a film may start later than the event
+    whole = end - gone + AFTER
     out = Reel(whole)
     t, n = out.t, out.n
     r = V.rng("harvester")
-    gone = shots[0][1]                                                               # a film may start later than the event
     clock = t + gone
 
     def cuts(**levels):

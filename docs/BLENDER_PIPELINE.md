@@ -160,6 +160,12 @@ python production/blender/scripts/build_spice.py --shoot veins --film 1-96 --out
 
 `--shoot` takes `veins`, `grains`, `sample` (a handful of spice, under one `--light` of six) or `lights` (the same handful under five of them, side by side). `--film` works in three layers: the sand at rest once, the powder every four images, the flying grains for each image. Compared with a direct render of the same image: average colour within one level out of 255.
 
+**Light version for the site.** `export_spice.py` writes the shapes of the grains (`spice.glb`) and the place of each one (`grains.bin`) from the Blender scene;
+`export_spice.py horizon <out.exr>` renders the band of far desert behind them. `spice.js` lays the grains by blocks of 128, in three levels (full shape, light shape, one
+point), so that their number on screen stays bounded; the flying grains follow the same formula of time as `GN_SpiceWind`, computed on the graphics card; the powder is the recipe of
+`lib/spice_shader.py`. A hand that passes raises grains and powder (`touch`). `lens.js` gives the picture the depth of field of a macro lens. Compared with `spice_veins.png` and
+`spice_grains.png`: same shadows, same vein, same ripples; grains 4 to 18 levels out of 255 lighter in places.
+
 ### 10. The ornithopter (`build_ornithopter.py`, `render_ornithopter.py`, `make_ornithopter_sound.py`)
 
 A war machine of our own, half insect, 23 m long and 29 m across. Every sheet, rib, rivet and rod is computed from one plan (`lib/thopter_plan.py`); nothing is imported.
