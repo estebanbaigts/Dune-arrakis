@@ -83,11 +83,12 @@ Every model is original: built or simulated by the scripts of this repository. N
 | What turns by itself | belts (540 shoes), chains (128 cutters), crown, fans, wheels: they follow the metres it has come |
 | Materials | 21, procedural, on one recipe for wear, dust, spice and oil (see `docs/MATERIALS.md`) |
 | Textures | none: numbers on the mesh and procedural noise |
-| Film | 538 images, 22.4 s, 1920×1080, five shots, with its sound (24 December: every image is out of Blender, the dust of the last shots is being computed). The dust is computed by this project's own programs, not by Blender (see `docs/BLENDER_PIPELINE.md`) |
+| Film | 538 images, 22.4 s, 1920×1080, five shots, with its sound. The dust is computed by this project's own programs, not by Blender (see `docs/BLENDER_PIPELINE.md`) |
 | Sounds | the sound of the film (`lib/harvester_sound.py`), computed; nothing is recorded or sampled |
 | Files for the site | `production/blender/exports/harvester/`: `harvester.glb` (computer) and `harvester_light.glb` (phone); `plume.bin`, six seconds of its dust that turn round for ever; `harvester.js` and `plume.js`, examples that load, dress and move them in Three.js. Metres, the machine at the origin; x to its left, y up, z ahead |
 | Licence | original work of this project |
-| State | model, movements and light files finished. They wait on this branch: they go to `main` with the code that reads them |
+| Reviews | taken out of the film: `renders/reviews/harvester_sun.png`, `harvester_belts.png`, `harvester_crown.png`, `harvester_sky.png`, `harvester_alarm.png` |
+| State | approved by the owner on 24 December 2026. The light files wait on this branch: they go to `main` with the code that reads them |
 
 ## The erg
 
