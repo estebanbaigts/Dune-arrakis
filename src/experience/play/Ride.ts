@@ -21,11 +21,11 @@ const BOW = { under: { high: 110, ahead: 330, behind: 900, aside: 500 }, out: { 
 const UNDER = 36;
 const MIDDLE = 700;
 /**
- * It passes by someone. Metres: how far from them its axis goes, or more where something stands in the way; how far from them
- * it starts, at most, out of sight; from its lips to them, where it comes up and under which it no longer turns. Metres per
- * second under the sand, and beside them; it slows down between these distances.
+ * It passes by someone. Metres: how much farther than `aside` (RULES) its axis goes where something stands in the way; how far
+ * from them it starts, at most, out of sight; from its lips to them, where it comes up and under which it no longer turns.
+ * Metres per second under the sand, and beside them; it slows down between these distances.
  */
-const PASS = { aside: 262, more: [0, 40, 80], from: 2100, up: 1950, sure: 520, fast: 104, slow: 34, slows: [150, 900] } as const;
+const PASS = { more: [0, 40, 80], from: 2100, up: 1950, sure: 520, fast: 104, slow: 34, slows: [150, 900] } as const;
 /**
  * It has heard someone. How much tighter it turns; metres per second; how high its axis comes over the sand, metres, for its
  * mouth to be seen; how soon that opens, per second. In front of its lips, metres, there is no way out.
@@ -37,10 +37,20 @@ const SURE = { from: 1500, to: -2000 };
 /** Its mouth as it swims, 0..1: nearly shut. */
 const SHUT = 0.12;
 /**
- * The hook. How near its hide one must be, metres; it holds when it is thrown so long before the edge of a great ring goes
- * by, or after, seconds. When it slips: how fast one is thrown back, metres per second, and for how long one is dazed.
+ * How hard it is: with keys and a mouse; with two thumbs, which see less of it and have more to do. How far from them its
+ * axis goes by, metres. The hook: how near its hide one must be, metres; it holds when it is thrown so long before the edge
+ * of a great ring goes by, or after, seconds. When it slips: how fast one is thrown back, metres per second, and for how long
+ * one is dazed. It shakes itself, seconds: from one time to the next; one hears it coming; what is forgiven. How many times
+ * it comes by `again` for whoever ran to it and missed it; seconds one has to stop, each time, before it listens.
  */
-export const HOOK = { near: 5, early: 0.12, late: 0.3, throws: 12, dazed: 1.3 };
+const RULES = {
+  keys: { aside: 262, near: 5, early: 0.12, late: 0.3, throws: 12, dazed: 1.3, shakes: [2.4, 4.2], warns: 1, forgives: 0.16, again: 0, stops: 0 },
+  thumbs: { aside: 240, near: 6, early: 0.3, late: 0.5, throws: 7, dazed: 0.9, shakes: [3, 4.8], warns: 1.2, forgives: 0.25, again: 2, stops: 2.5 },
+} as const;
+/** Closer to its hide than this, metres, one has run to it. */
+const TRIED = 20;
+/** What one looks at of it as it goes by: that far over its axis, metres, not quite the top of its back. */
+const LOOKS = 172;
 /** How high over one's feet it bites, metres. */
 const ARM = 2.4;
 /**
@@ -65,8 +75,8 @@ const HANDS = { hangs: [0.22, 0.26, 0.3, 0.22], stands: [0.4, 1.02, 0.3], pulls:
  * seconds it goes back under the sand, whoever hangs there.
  */
 const CLIMB = { rolls: 0.046, climbs: 0.02, keen: 2.4, top: 0.13, lasts: 38 };
-/** It shakes itself, seconds: from one time to the next; one hears it coming; it lasts; what is forgiven. Radians it turns, times per second. */
-const SHAKE = { every: [2.4, 4.2], warns: 1, lasts: 1.5, forgives: 0.16, much: 0.007, beats: 1.4 } as const;
+/** It shakes itself: for so long, seconds; radians it turns, times per second. */
+const SHAKE = { lasts: 1.5, much: 0.007, beats: 1.4 };
 /** It arches its back under whoever is on it, for them to see over its rings: metres; how soon, per second. */
 const ARCH = { high: 32, soon: 0.3 };
 /** On its back, metres per second: as it goes, driven on, held back; how soon, per second. How far ahead of the edge one stands, metres; seconds to get up there. */
@@ -130,8 +140,9 @@ export class Ride {
   chases = false;
   /** seconds for which one can do nothing but stagger */
   dazed = 0;
-  /** it is gone */
+  /** it is gone; someone ran to it as it went by */
   over = false;
+  tried = false;
   /** how many times one planted the hook, stood up there */
   held = 0;
   stood = 0;
@@ -142,6 +153,8 @@ export class Ride {
   onTurn: ((turn: Turn) => void) | null = null;
   /** nothing shakes for those who asked their machine to move less */
   calm = false;
+  /** two thumbs do all this */
+  thumbs = false;
   private edge: Edge | null = null;
   /** where one holds on: how far round from the middle of its back, at rest, radians; how fast that goes, and the worm turns */
   private angle = 0;
@@ -166,8 +179,10 @@ export class Ride {
   private wanted = 0;
   private looked = 0;
   /** how far from them its axis is to pass, metres; how far they are to the right of its way by now */
-  private aside: number = PASS.aside;
+  private aside: number = RULES.keys.aside;
   private off = 0;
+  /** which place of its body goes by them */
+  private along = 0;
   /** how wide open its mouth is, 0..1 */
   private open = SHUT;
   private leaves = false;
@@ -201,9 +216,10 @@ export class Ride {
     const far = Math.min(Math.hypot(x - under.x, z - under.z), PASS.from);
     const from = this.w.set(x - Math.sin(bearing) * far, 0, z + Math.cos(bearing) * far);
     let [best, way] = [-Infinity, bearing];
+    const { aside } = this.rules;
     for (const side of [1, -1] as const)
       for (const more of PASS.more) {
-        const a = bearing - side * Math.asin(Math.min((PASS.aside + more) / far, 1));
+        const a = bearing - side * Math.asin(Math.min((aside + more) / far, 1));
         const [sin, cos] = [Math.sin(a), Math.cos(a)];
         let [stones, craft] = [Infinity, Infinity];
         for (let d = 0.4 * far; d < far + 2400; d += 110) {
@@ -214,19 +230,24 @@ export class Ride {
         // rather with the sun on the flank one sees
         const lit = side * (cos * this.sun.x + sin * this.sun.z);
         const score = 0.6 * lit - more / 200 - 3 * (1 - smooth(stones, 215, 330)) - 3 * (1 - smooth(craft, 215, 262));
-        if (score > best) [best, way, this.side, this.aside] = [score, a, side, PASS.aside + more];
+        if (score > best) [best, way, this.side, this.aside] = [score, a, side, aside + more];
       }
     this.swim.begin(from.x, from.z, way, DEEP);
     this.swim.pace = PASS.fast;
     if (this.land.heave.kept <= 0) this.land.heave.begin(from.x, from.z);
     this.grip = 'none';
     this.edge = null;
-    this.over = this.leaves = this.lets = this.plunges = this.known = this.chases = false;
+    this.over = this.tried = this.leaves = this.lets = this.plunges = this.known = this.chases = false;
     this.open = SHUT;
     this.turned = this.climbs = this.rolls = this.standing = this.shakes = this.warns = this.dazed = this.sinking = this.bend = this.led = this.tells = 0;
     this.ahead = far;
     this.away = Infinity;
     this.edges.length = 0;
+  }
+
+  /** How hard it is for them. */
+  get rules() {
+    return this.thumbs ? RULES.thumbs : RULES.keys;
   }
 
   /** It has heard them: its mouth comes for them. */
@@ -266,13 +287,39 @@ export class Ride {
   /** Before it shakes itself, or dives: 1 when one starts to feel it, 0 when it does. Not soon: 9. */
   get soon() {
     const { grip, until } = this;
-    const warns = grip === 'climbs' ? SHAKE.warns : grip === 'rides' && !this.lets ? PLUNGE.warns : 0;
+    const warns = grip === 'climbs' ? this.rules.warns : grip === 'rides' && !this.lets ? PLUNGE.warns : 0;
     return until > 0 && until < warns ? until / warns : 9;
   }
 
   /** Is there still a ring to come that a hook could hold? */
   get late() {
     return this.known && this.ahead < 0 && !this.edges.some((t) => t > 0);
+  }
+
+  /** Where to look as it goes by: over its mouth as that comes, then over the flank to run to. */
+  shown(target: THREE.Vector3) {
+    this.swim.place(this.ahead > 0 ? this.swim.gone - LIPS : this.along, target);
+    target.y += LOOKS;
+    return target;
+  }
+
+  /** Would a hook thrown at an edge that goes by in so many seconds hold? */
+  bites(t: number) {
+    return t < this.rules.early && t > -this.rules.late;
+  }
+
+  /** Seconds until one had better have the hook in hand: the edge of a ring goes by, it shakes itself, it dives. Not soon: Infinity. */
+  get next() {
+    const { grip, rules } = this;
+    if (grip !== 'none') return this.soon <= 1 ? this.until : Infinity;
+    if (this.dazed > 0 || this.away > rules.near) return Infinity;
+    return this.edges.reduce((a, t) => (t > -rules.late && t < a ? t : a), Infinity);
+  }
+
+  /** The hook, now: it would hold; or one had better hold on to it. */
+  get now() {
+    if (this.grip === 'none') return this.bites(this.next);
+    return this.soon <= 1 || this.plunges || (this.grip === 'climbs' && this.until <= 0);
   }
 
   /** A moment further. `here`: who it passes by; `azimuth`: where they look, radians. */
@@ -355,22 +402,21 @@ export class Ride {
     this.away = Infinity;
     if (!skin || this.leaves) return;
     const { l, aside } = swim.near(here.x, here.z);
+    this.along = l;
     const behind = swim.gone - l;
     if (this.ahead < 0) this.side = aside < 0 ? -1 : 1;
     // how far round it a hook would bite
     swim.pose(l, this.v, this.q);
     const angle = this.side * Math.acos(clamp((here.y + ARM - this.v.y) / (SKIN + 12), 0, 1));
     this.away = this.worm.distance(this.w.set(here.x, here.y + 1.1, here.z));
+    this.tried ||= this.ahead < 0 && this.away < TRIED;
     for (const edge of skin.edges[this.side]) {
       const t = (Hide.along(edge, angle - swim.roll) - behind) / Math.max(swim.pace, 1);
       if (t > -1) edges.push(t);
     }
     this.known = true;
-    if (!wish.act || this.dazed > 0 || this.away > HOOK.near) return;
-    const edge = skin.edges[this.side].find((e) => {
-      const t = (Hide.along(e, angle - swim.roll) - behind) / Math.max(swim.pace, 1);
-      return t < HOOK.early && t > -HOOK.late;
-    });
+    if (!wish.act || this.dazed > 0 || this.away > this.rules.near) return;
+    const edge = skin.edges[this.side].find((e) => this.bites((Hide.along(e, angle - swim.roll) - behind) / Math.max(swim.pace, 1)));
     if (edge) return this.hold(edge, angle - swim.roll);
     // which ring was it for: one that has gone by, or one still to come?
     this.missed = edges.reduce((a, t) => (Math.abs(t) < Math.abs(a) ? t : a), Infinity) < 0 ? 1 : -1;
@@ -385,7 +431,7 @@ export class Ride {
     this.angle = angle;
     this.turned = this.swim.roll;
     this.climbs = this.rolls = this.standing = this.hung = this.shakes = this.warns = this.since = 0;
-    this.until = SHAKE.every[1];
+    this.until = this.rules.shakes[1];
     this.up.set(0, 1, 0);
     this.edges.length = 0;
     this.carry(0, nothing());
@@ -394,7 +440,7 @@ export class Ride {
 
   /** The hook finds nothing to hold: its side throws one back. */
   private slip() {
-    this.dazed = HOOK.dazed;
+    this.dazed = this.rules.dazed;
     this.tells = TELLS.missed;
     this.onTurn?.('slips');
   }
@@ -408,19 +454,19 @@ export class Ride {
   // ---- on its flank
 
   private climb(dt: number, wish: Wish) {
-    const { side } = this;
+    const { side, rules } = this;
     this.hung += dt;
     // ---- it shakes itself from time to time: one had better hold on
     this.until -= dt;
     const shaking = this.until <= 0;
-    this.warns = shaking ? 0 : smooth(-this.until, -SHAKE.warns, -0.35 * SHAKE.warns);
+    this.warns = shaking ? 0 : smooth(-this.until, -rules.warns, -0.35 * rules.warns);
     if (shaking) {
       if (this.since === 0) this.onTurn?.('shakes');
       this.since += dt;
-      if (!wish.hold && this.since > SHAKE.forgives && this.since < SHAKE.lasts - 0.2) return this.throw();
+      if (!wish.hold && this.since > rules.forgives && this.since < SHAKE.lasts - 0.2) return this.throw();
       if (this.since > SHAKE.lasts) {
         this.since = 0;
-        this.until = rand(SHAKE.every);
+        this.until = rand(rules.shakes);
       }
     }
     this.shakes += ((shaking ? 1 : 0) - this.shakes) * ease(dt, 7);
@@ -633,7 +679,7 @@ export class Ride {
     const sand = this.land.height(at.x, at.z);
     if (at.y > sand) return;
     at.y = sand;
-    this.dazed = HOOK.dazed;
+    this.dazed = this.rules.dazed;
     this.part('lands');
   }
 }

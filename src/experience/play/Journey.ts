@@ -10,7 +10,7 @@ import type { Worm } from '../worm/Worm';
 import { Flight, towards } from './Flight';
 import { Hunt, type Prey, type Sign } from './Hunt';
 import { Pilot } from './Pilot';
-import { HOOK, type Ride, type Turn } from './Ride';
+import type { Ride, Turn } from './Ride';
 import type { Solids } from './Solids';
 import { Travel } from './Travel';
 import { Tremor } from './Tremor';
@@ -57,6 +57,8 @@ const QUAKE = 0.0035;
 const LURE = { speed: 1.3, held: 2.6, up: 0.56, above: 60, alone: [1.2, 2.6], wide: 16, tall: 10 } as const;
 /** share of its speed a craft that is being taken loses, per second */
 const TAKEN = 1.7;
+/** a thumb that pushes the stick farther than this, 0..1, pushes it all the way */
+const PUSHED = 0.9;
 /**
  * On the worm. Hanging from the hook the eye is drawn along its body, a little towards its back, `side`, and up, radians:
  * at once, then only when one leaves it alone, per second; and how far one leans out from its flank, radians. Up there: the
@@ -116,6 +118,8 @@ export interface Report {
   /** seconds for which one has led the worm; how far, metres */
   leads: number;
   led: number;
+  /** seconds for which one has held on to the hook on its flank, where nothing shakes: one does not climb */
+  holds: number;
   /** seconds of the start-up score */
   score: number;
 }
@@ -157,7 +161,7 @@ export class Journey {
   /** the noise one makes in the sand, and what hears it, once it is there */
   readonly tremor = new Tremor();
   hunt: Hunt | null = null;
-  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, near: false, away: 0, bearing: 0, coming: false, landed: true, landing: false, gliding: false, pending: false, asks: 0, jets: false, fires: 0, looking: false, looks: 0, dives: 0, stirs: 'nothing', whence: 0, leads: 0, led: 0, score: 0 };
+  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, near: false, away: 0, bearing: 0, coming: false, landed: true, landing: false, gliding: false, pending: false, asks: 0, jets: false, fires: 0, looking: false, looks: 0, dives: 0, stirs: 'nothing', whence: 0, leads: 0, holds: 0, led: 0, score: 0 };
   /** direction of the gaze, which leads the craft: azimuth, 0 the north, a quarter turn the east; height; radians */
   azimuth = 0;
   pitch = 0;
@@ -227,7 +231,7 @@ export class Journey {
     const { ride } = this.hunt;
     ride.onTurn = (turn) => {
       if (turn === 'slips') {
-        const { x, y } = ride.outward(this.flat).multiplyScalar(HOOK.throws);
+        const { x, y } = ride.outward(this.flat).multiplyScalar(ride.rules.throws);
         this.walker.push(x, y);
       }
       this.onRide?.(turn);
@@ -339,6 +343,7 @@ export class Journey {
   step(dt: number, wish: Wish, aspect: number) {
     const { flight, walker, glide, hunt } = this;
     const ride = hunt?.ride;
+    if (ride && wish.thumbs) ride.thumbs = true;
     const aboard = this.mode === 'boarding' || this.mode === 'waking' || this.mode === 'ready' || this.mode === 'flying';
     if (hunt?.deed === 'takes') {
       // nothing one does helps any more, but one may look
@@ -363,7 +368,9 @@ export class Journey {
     } else flight.step(dt, this.pilot.step(dt, walker.position), this.pilot.gaze);
     if (this.mode === 'walking') {
       const dazed = !!ride && ride.dazed > 0;
-      walker.step(dt, dazed ? nothing() : wish, this.azimuth, this.calm, dazed);
+      // once its mouth has gone by, a thumb that pushes all the way runs: the other one is for the hook
+      const runs = hunt?.deed === 'passes' && ride!.thumbs && ride!.ahead < 0 && Math.hypot(wish.side, wish.ahead) > PUSHED;
+      walker.step(dt, dazed ? nothing() : runs ? { ...wish, fast: true } : wish, this.azimuth, this.calm, dazed);
     }
     const f = flight.position;
     const over = 1 - THREE.MathUtils.smoothstep(flight.height, ...OVERHEAD); // it may come down over one's head: it pushes one aside, gently
@@ -376,7 +383,7 @@ export class Journey {
     // ---- what happens next
     glide.t += dt;
     const arrived = glide.t >= glide.time;
-    const hooks = hunt?.deed === 'passes' && ride!.away < HOOK.near; // beside the worm the same key plants the hook
+    const hooks = hunt?.deed === 'passes' && ride!.away < ride!.rules.near; // beside the worm the same key plants the hook
     this.asked = wish.act && !hooks ? EARLY : Math.max(0, this.asked - dt);
     const act = this.asked > 0;
     const near = away < REACH && flight.grounded && !hooks;
@@ -463,10 +470,12 @@ export class Journey {
     r.looking = around;
     r.dives = flight.dives;
     r.stirs = hunt?.sign ?? 'nothing';
-    const from = hunt ? towards(this.azimuth, Math.atan2(hunt.at.x - prey.at.x, prey.at.z - hunt.at.z)) : 0;
+    const it = hunt?.deed === 'passes' ? hunt.lure.at : hunt?.at;
+    const from = it ? towards(this.azimuth, Math.atan2(it.x - prey.at.x, prey.at.z - it.z)) : 0;
     r.whence = Math.abs(from) < 0.9 * Math.atan(Math.tan((this.fov * DEG) / 2) * aspect) ? 0 : from < 0 ? -1 : 1;
     r.leads = riding && ride!.grip === 'rides' ? r.leads + dt : 0;
     r.led = ride?.led ?? 0;
+    r.holds = r.stirs === 'lifts' && wish.hold ? r.holds + dt : 0;
     r.score = flight.clock;
   }
 

@@ -431,6 +431,7 @@ kbd {
   gap: 14px;
 }
 .thumbs button {
+  position: relative;
   grid-column: 2;
 }
 .thumbs .high {
@@ -464,6 +465,15 @@ kbd {
 .thumbs button.is-lit {
   border-color: var(--ivory);
   background: rgb(196 98 34 / 0.62);
+}
+/* a circle closes on the hook: when it is there, the hook holds */
+.thumbs button i {
+  position: absolute;
+  inset: -1.5px;
+  border: 2px solid var(--ivory);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
 }
 .thumbs svg {
   width: 26px;

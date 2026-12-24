@@ -23,10 +23,12 @@ export interface Wish {
   hold: boolean;
   /** asked for since the last picture: that the craft come by itself */
   call: boolean;
+  /** they play with two thumbs, on the picture itself */
+  thumbs: boolean;
 }
 
 /** Nothing at all. */
-export const nothing = (): Wish => ({ side: 0, ahead: 0, rise: 0, fast: false, swap: false, jets: false, land: false, turn: 0, tilt: 0, look: false, zoom: 0, act: false, hold: false, call: false });
+export const nothing = (): Wish => ({ side: 0, ahead: 0, rise: 0, fast: false, swap: false, jets: false, land: false, turn: 0, tilt: 0, look: false, zoom: 0, act: false, hold: false, call: false, thumbs: false });
 
 export type Hold = 'up' | 'down' | 'fast' | 'hook';
 
@@ -286,7 +288,7 @@ export class Controls {
   /** What was asked during the last `dt` seconds. */
   read(dt: number): Wish {
     const { swap, jets, land, turn, tilt, zoom, act, call } = this;
-    const w: Wish = { ...nothing(), swap, jets, land, turn, tilt, zoom, act, call, look: this.right || this.around.held || this.around.kept };
+    const w: Wish = { ...nothing(), swap, jets, land, turn, tilt, zoom, act, call, look: this.right || this.around.held || this.around.kept, thumbs: this.touch };
     this.turn = this.tilt = this.zoom = 0;
     this.act = this.call = this.swap = this.jets = this.land = false;
     for (const code of this.held) {

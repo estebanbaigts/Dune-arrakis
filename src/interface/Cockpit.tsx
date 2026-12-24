@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { Experience } from '../experience/core/Experience';
 import type { Controls, Hold } from '../experience/play/Controls';
 import { STICK } from '../experience/play/Controls';
@@ -39,6 +39,10 @@ const LOW = 45;
 const HIGH = 90;
 /** Seconds on the back of the worm for which one is told that it goes where one looks, then that one may see it from afar. */
 const LEADS = 9;
+/** Seconds for which a thumb clings to its flank before one is told how to climb. */
+const CLINGS = 0.9;
+/** The circle that closes on the hook of a phone: seconds before, times the size of the button. */
+const CLOSES = { from: 1.5, size: 1.8 };
 
 /** What the visitor can do now; `kept`: they go on looking around without holding anything; `ahead`: the key one walks with. */
 function lines(r: Report, kept: boolean, ahead: string, touch: boolean, words: Words): Line[] {
@@ -46,14 +50,17 @@ function lines(r: Report, kept: boolean, ahead: string, touch: boolean, words: W
   if (r.stirs !== 'nothing' && r.mode !== 'boarding' && r.mode !== 'waking') {
     const { worm } = words;
     const who = r.mode === 'flying' ? 'fly' : r.mode === 'ready' ? 'stand' : 'walk';
+    const side = r.whence ? (r.whence > 0 ? 'right' : 'left') : null;
     if (r.stirs === 'comes' || r.stirs === 'led')
-      return [{ text: r.stirs === 'led' ? worm.led(r.led) : worm.comes(r.whence ? (r.whence > 0 ? 'right' : 'left') : null) }, ...lines({ ...r, stirs: 'nothing' }, false, ahead, touch, words)];
+      return [{ text: r.stirs === 'led' ? worm.led(r.led) : worm.comes(side) }, ...lines({ ...r, stirs: 'nothing' }, false, ahead, touch, words)];
     if (r.stirs === 'knows') return [{ text: worm.knows }];
     if (r.stirs === 'takes') return [{ text: worm.took[who] }];
     if (r.stirs === 'snaps') return [{ text: worm.took.passes }];
-    if (r.stirs === 'early' || r.stirs === 'late') return [{ text: worm[r.stirs] }, { key: 'E', text: worm.brushes }];
-    if (r.stirs === 'brushes' || r.stirs === 'shakes' || r.stirs === 'plunges') return [{ key: 'E', text: worm[r.stirs] }];
-    if (r.stirs === 'lifts') return [{ key: ahead, text: touch ? worm.push : worm.lifts }];
+    const plant: Line = { key: 'E', text: touch ? worm.taps : worm.brushes };
+    if (r.stirs === 'early' || r.stirs === 'late') return [{ text: worm[r.stirs] }, plant];
+    if (r.stirs === 'brushes') return [plant];
+    if (r.stirs === 'shakes' || r.stirs === 'plunges') return [{ key: 'E', text: worm[r.stirs] }];
+    if (r.stirs === 'lifts') return [{ key: ahead, text: !touch ? worm.lifts : r.holds > CLINGS ? worm.clings : worm.push }];
     if (r.stirs === 'obeys') {
       const tells: Line[] = r.leads < LEADS ? [{ text: worm.obeys }] : r.leads < 2 * LEADS && !r.looking ? [{ key: 'V', text: worm.afar, tap: 'look' }] : [];
       return [...tells, { key: 'C', text: touch ? worm.tapDown : worm.stepDown }];
@@ -62,6 +69,7 @@ function lines(r: Report, kept: boolean, ahead: string, touch: boolean, words: W
     const can = r.near || r.mode === 'ready' ? lines({ ...r, stirs: 'nothing' }, false, ahead, touch, words) : [];
     if (r.stirs === 'shows') return can; // nothing else to say: one looks
     if (r.stirs === 'nears') return [{ text: worm.nears[who] }, ...can];
+    if (r.stirs === 'offers') return [{ text: worm.offers(touch ? side : null) }, ...(touch && !can.length ? [{ text: worm.sprints }] : can)];
     return [{ text: r.stirs === 'listens' && r.height > 45 ? worm.under : worm[r.stirs] }, ...can];
   }
   if (r.mode === 'walking') {
@@ -94,6 +102,39 @@ function Key({ children }: { children: ReactNode }) {
   return <kbd>{children}</kbd>;
 }
 
+interface ThumbProps {
+  ref?: Ref<HTMLButtonElement>;
+  controls: Controls;
+  hold: Hold;
+  place: 'high' | 'middle' | 'low';
+  name: string;
+  lit?: boolean;
+  children: ReactNode;
+}
+
+/** A button for a thumb: it holds for as long as one lies on it, or until it goes. */
+function Thumb({ ref, controls, hold, place, name, lit = false, children }: ThumbProps) {
+  useEffect(() => () => controls.hold(hold, false), [controls, hold]);
+  return (
+    <button
+      ref={ref}
+      type="button"
+      aria-label={name}
+      className={lit ? `${place} is-lit` : place}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        controls.touch = true;
+        controls.hold(hold, true);
+      }}
+      onPointerUp={() => controls.hold(hold, false)}
+      onPointerCancel={() => controls.hold(hold, false)}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {children}
+    </button>
+  );
+}
+
 /** Everything written over the open desert: what one can do, how fast and how high one is. */
 export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world, controls, keys, touch, paused, onResume, onLeave }, ref) {
   const words = useWords();
@@ -110,6 +151,8 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const height = useRef<HTMLSpanElement>(null);
   const ring = useRef<HTMLDivElement>(null);
   const knob = useRef<HTMLElement>(null);
+  const hook = useRef<HTMLButtonElement>(null);
+  const circle = useRef<HTMLElement>(null);
   const resume = useRef<HTMLButtonElement>(null);
   const trace = useRef<HTMLCanvasElement>(null);
   const sand = useRef<SandLine | null>(null);
@@ -129,6 +172,14 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
         knob.current.style.transform = `translate(${(x - x0) * k}px, ${(y - y0) * k}px)`;
       }
       ring.current?.classList.toggle('is-held', controls.stick !== null);
+      const ride = journey.hunt?.ride;
+      if (ride && hook.current && circle.current) {
+        // it closes on the hook; when both meet, and as long as the hook would hold, the button is lit
+        const soon = Math.min(Math.max(ride.next / CLOSES.from, 0), 1);
+        hook.current.classList.toggle('is-lit', ride.now);
+        circle.current.style.transform = `scale(${1 + (CLOSES.size - 1) * soon})`;
+        circle.current.style.opacity = `${ride.next < CLOSES.from ? Math.min(3 * (1 - soon), 1) : 0}`;
+      }
       if (r.mode === 'walking') m.used.walk += (r.speed * dt) / 3.6;
       if (r.mode === 'flying') m.used.fly += dt;
       m.wait -= dt;
@@ -176,29 +227,11 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
 
   const walking = mode === 'walking' || mode === 'arriving' || mode === 'leaving';
   const riding = mode === 'riding';
-  /** there is something to plant a hook in, or to hold on to; now */
+  /** there is something to plant a hook in, or to hold on to */
   const near = stirs === 'brushes' || stirs === 'early' || stirs === 'late';
   const hooks = riding || stirs === 'offers' || near;
-  const now = near || stirs === 'shakes' || stirs === 'plunges';
   const leads = stirs === 'obeys';
-  const teach = walking ? !taught.walk && mode === 'walking' : !taught.fly && (mode === 'ready' || mode === 'flying');
-  const button = (hold: Hold, place: 'high' | 'middle' | 'low', name: string, sign: ReactNode, lit = false) => (
-    <button
-      type="button"
-      aria-label={name}
-      className={lit ? `${place} is-lit` : place}
-      onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture(e.pointerId);
-        controls.touch = true;
-        controls.hold(hold, true);
-      }}
-      onPointerUp={() => controls.hold(hold, false)}
-      onPointerCancel={() => controls.hold(hold, false)}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      {sign}
-    </button>
-  );
+  const teach = walking ? !taught.walk && mode === 'walking' && !(touch && hooks) : !taught.fly && (mode === 'ready' || mode === 'flying');
 
   return (
     <div className={`cockpit${touch ? ' is-touch' : ''}${paused ? ' is-paused' : ''}`}>
@@ -252,10 +285,27 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
             <i ref={knob} />
           </div>
           <div className="thumbs">
-            {!walking && !riding && (gliding ? button('up', 'high', jets ? words.douse : words.ignite, <Flame />, jets) : button('up', 'high', words.up, <Arrow turn={0} />))}
-            {hooks && button('hook', 'middle', words.worm.hook, <Hook />, now)}
-            {(riding ? leads : !walking) && button('down', riding ? 'low' : 'middle', riding ? words.worm.stepDown : words.down, <Arrow turn={180} />)}
-            {!riding && button('fast', 'low', walking ? words.run : gliding ? words.flap : words.glide, <Arrow turn={90} twice />, !walking && gliding)}
+            {!walking && !riding && (
+              <Thumb controls={controls} hold="up" place="high" name={gliding ? (jets ? words.douse : words.ignite) : words.up} lit={gliding && jets}>
+                {gliding ? <Flame /> : <Arrow turn={0} />}
+              </Thumb>
+            )}
+            {hooks && (
+              <Thumb ref={hook} controls={controls} hold="hook" place="middle" name={words.worm.hook}>
+                <Hook />
+                <i ref={circle} />
+              </Thumb>
+            )}
+            {(riding ? leads : !walking) && (
+              <Thumb controls={controls} hold="down" place={riding ? 'low' : 'middle'} name={riding ? words.worm.stepDown : words.down}>
+                <Arrow turn={180} />
+              </Thumb>
+            )}
+            {!riding && (
+              <Thumb controls={controls} hold="fast" place="low" name={walking ? words.run : gliding ? words.flap : words.glide} lit={!walking && gliding}>
+                <Arrow turn={90} twice />
+              </Thumb>
+            )}
             {(riding ? leads : !walking) && (
               <button
                 type="button"

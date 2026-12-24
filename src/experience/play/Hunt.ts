@@ -5,7 +5,7 @@ import { Lunge } from '../worm/Lunge';
 import type { Worm } from '../worm/Worm';
 import { nothing, type Wish } from './Controls';
 import { towards } from './Flight';
-import { HOOK, Ride } from './Ride';
+import { Ride } from './Ride';
 import type { Solids } from './Solids';
 import type { Tremor } from './Tremor';
 
@@ -18,13 +18,13 @@ import type { Tremor } from './Tremor';
 export type Deed = 'away' | 'comes' | 'strays' | 'dives' | 'listens' | 'stands' | 'leaves' | 'passes' | 'takes';
 /**
  * What the visitor is told of it: something comes, it draws near, it listens, it stands there, it has heard, it has lost the
- * trail, it comes for someone, it took them. Then, as it passes: it comes back, one may run to it, one stands beside it; the
- * hook slipped, too early or too late; one climbs, it shakes itself; one leads it, it dives, it lets one down; one has led
- * it. Or its mouth took them on its way.
+ * trail, it comes for someone, it took them. Then, as it passes: it comes back, or turns round for whoever missed it; one may
+ * run to it, one stands beside it; the hook slipped, too early or too late; one climbs, it shakes itself; one leads it, it
+ * dives, it lets one down; one has led it. Or its mouth took them on its way.
  */
 export type Sign =
   | 'nothing' | 'comes' | 'nears' | 'listens' | 'shows' | 'hears' | 'strays' | 'knows' | 'takes'
-  | 'returns' | 'offers' | 'brushes' | 'early' | 'late' | 'lifts' | 'shakes' | 'obeys' | 'plunges' | 'lowers' | 'led' | 'snaps';
+  | 'returns' | 'turns' | 'offers' | 'brushes' | 'early' | 'late' | 'lifts' | 'shakes' | 'obeys' | 'plunges' | 'lowers' | 'led' | 'snaps';
 
 const DEG = Math.PI / 180;
 /** How sure it must be of someone to come, and under what it gives up, 0..1 (Tremor.heed). */
@@ -68,8 +68,10 @@ const GENTLY = { dark: [0, 0.5], wake: 3.4 } as const;
 const WORK = 2;
 /** What the line of sand gives to the last part of its way, the one nobody sees. */
 const LAST = 0.22;
-/** So near its hide, metres, one may plant the hook; from there the line of sand shows the rings that come. */
-const HOLD = { near: HOOK.near, shown: 45 };
+/** From so near its hide, metres, the line of sand shows the rings that come. */
+const RINGS = 45;
+/** The narrow picture of a phone soon loses it: how hard the eye is drawn along with it, 0..1, and that times the angle it has to turn. */
+const DRAWS = { most: 0.6, gently: 0.42 };
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(Math.max(x, a), b);
 const ease = (dt: number, speed: number) => 1 - Math.exp(-dt * speed);
@@ -125,6 +127,8 @@ export class Hunt {
   private met = false;
   /** what it has heard since it listens, seconds of the loudest noise */
   private told = 0;
+  /** how many times it will still come by again for whoever misses it */
+  private again = 0;
   /** the one it passes by is on foot */
   private walks = false;
   /** the way it goes, radians; whether it has been seen since it came */
@@ -198,10 +202,16 @@ export class Hunt {
     if (ride.grip === 'climbs') return ride.shakes > 0.3 || ride.warns > 0 ? 'shakes' : 'lifts';
     if (ride.grip === 'rides') return ride.lets ? 'lowers' : ride.plunges ? 'plunges' : 'obeys';
     if (ride.tells > 0 && ride.led > 0) return 'led';
-    if (ride.grip === 'falls' || ride.late || !this.walks) return 'nothing';
+    if (ride.grip === 'falls' || !this.walks) return 'nothing';
+    if (ride.late) return this.comesAgain ? 'turns' : 'nothing';
     if (ride.chases) return 'knows';
     if (ride.tells > 0) return ride.missed < 0 ? 'early' : 'late';
-    return ride.ahead > 0 ? 'returns' : ride.away < HOLD.near ? 'brushes' : 'offers';
+    return ride.ahead > 0 ? 'returns' : ride.away < ride.rules.near ? 'brushes' : 'offers';
+  }
+
+  /** They ran to it and missed it: it will turn round. */
+  private get comesAgain() {
+    return this.met && this.walks && this.ride.tried && this.again > 0;
   }
 
   private turnTo(deed: Deed) {
@@ -261,7 +271,7 @@ export class Hunt {
     const far = this.away > FAR.under ? LAST + ((1 - LAST) * (this.away - FAR.under)) / (FAR.seen - FAR.under) : (LAST * this.away) / FAR.under;
     const near = taken ? 1 : heard > 0 ? 1 - LAST * (1 - 0.7 * heard) : 1 - clamp(far);
     gauge.near += (near - gauge.near) * ease(dt, taken ? 3 : unseen ? 1e3 : 6);
-    gauge.edges += ((passes && ride.grip === 'none' && ride.away < HOLD.shown ? 1 : 0) - gauge.edges) * ease(dt, 4);
+    gauge.edges += ((passes && ride.grip === 'none' && ride.away < RINGS ? 1 : 0) - gauge.edges) * ease(dt, 4);
     gauge.wakes += ((deed === 'away' ? clamp(this.tremor.heed / HEED.comes) ** 2 : 0) - gauge.wakes) * ease(dt, 2);
     const aside = Math.sin(Math.atan2(dx, -dz) - prey.azimuth);
     if (aside * gauge.side < -0.3) gauge.side = -gauge.side;
@@ -501,7 +511,8 @@ export class Hunt {
   // ---- its back out of the sand
 
   /** From where it is, it comes to pass beside whoever is on foot. */
-  private surface({ at }: Prey) {
+  private surface({ at }: Prey, again: number = this.ride.rules.again) {
+    this.again = again;
     this.told = 0;
     this.angry = false;
     this.ride.begin(this.at, at);
@@ -510,21 +521,24 @@ export class Hunt {
   }
 
   private pass(dt: number, prey: Prey, wish: Wish) {
-    const { ride, worm, tremor } = this;
+    const { ride, worm, tremor, lure } = this;
     const { stood } = ride;
     ride.step(dt, prey.at, wish, prey.azimuth);
     if (ride.stood > stood) this.met = false; // the next one will see all of it again
     this.at.setFromMatrixPosition(worm.joints[0].matrixWorld).setY(0);
     this.pace = ride.swim.pace;
+    lure.pull += (this.draws(prey) - lure.pull) * ease(dt, 3);
     if (ride.grip === 'none' && prey.walks) {
       // its mouth is still to come: it hears every step
-      if (ride.ahead > 0 && !ride.chases && this.hears(dt, prey, BEARS.passing)) ride.chase();
+      if (ride.ahead > 0 && !ride.chases && this.clock > ride.rules.stops && this.hears(dt, prey, BEARS.passing)) ride.chase();
       if (ride.upon && ride.out > 0.5) return this.snap();
     }
     if (!ride.over) return;
+    lure.pull = 0;
     worm.hide();
     this.solids.beast = null;
     ride.rest();
+    if (this.comesAgain) return this.surface(prey, this.again - 1);
     if (!this.met || tremor.heed < HEED.lost) {
       const ridden = !this.met;
       this.vanish();
@@ -537,7 +551,18 @@ export class Hunt {
     this.turnTo('comes');
   }
 
+  /** How hard the eye of whoever leaves it alone goes along with it, then stays on the flank to run to: on a phone, unless they walk elsewhere. */
+  private draws({ at, azimuth, going, walks }: Prey) {
+    const { ride, lure } = this;
+    if (ride.grip !== 'none' || ride.late) return 0;
+    ride.shown(lure.at);
+    const off = Math.abs(towards(azimuth, Math.atan2(lure.at.x - at.x, at.z - lure.at.z)));
+    const elsewhere = off > 1 && Math.hypot(going.x, going.z) > 1;
+    return ride.thumbs && walks && !elsewhere ? Math.min(DRAWS.most, DRAWS.gently / off) : 0;
+  }
+
   private snap() {
+    this.lure.pull = 0;
     this.snapped = true;
     this.catches++;
     this.turnTo('takes');

@@ -1,5 +1,5 @@
 import type { Journey } from '../experience/play/Journey';
-import { HOOK, type Ride } from '../experience/play/Ride';
+import type { Ride } from '../experience/play/Ride';
 
 /** Grains of the line, and pixels of the window: how far they lie from it, how high the loudest noise makes them jump. */
 const GRAINS = 300;
@@ -150,7 +150,7 @@ export class SandLine {
       c.globalCompositeOperation = 'source-over';
       for (const t of ride.edges) {
         if (t > RING.from || t < -0.9) continue;
-        holds ||= t < HOOK.early && t > -HOOK.late;
+        holds ||= ride.bites(t);
         const edge = w / 2 - this.goes * (t / RING.from) * half;
         const much = edges * smooth(RING.from, 0.75 * RING.from, t) * smooth(-0.9, -0.2, t);
         const back = edge + this.goes * RING.long;

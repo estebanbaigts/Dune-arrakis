@@ -223,6 +223,7 @@ function rider({ early = 0.05, waits = false, holds = true, seconds = 60, until,
   };
   delete hunt.step;
   const from = j.walker.position.clone();
+  const looked = j.azimuth;
   let [t, least, shaken] = [0, Infinity, 0];
   for (; t < seconds && !seen.includes(until) && hunt.sign !== until; t += 1 / 30) {
     const does = {};
@@ -249,7 +250,18 @@ function rider({ early = 0.05, waits = false, holds = true, seconds = 60, until,
     x.start();
   }
   const p = j.walker.position;
-  return { t, seen, least, shaken, moved: Math.hypot(p.x - from.x, p.z - from.z), mode: j.mode, grip: ride.grip, deed: hunt.deed, sign: hunt.sign, high: j.report.height, speed: j.report.speed, way: ride.way, led: ride.led, eye: j.eye.distanceTo(p), dark: hunt.dark, catches: hunt.catches, under: x.desert.land.height(p.x, p.z) - p.y };
+  const [out, apart] = [ride.outward(j.flat.clone()), (a, b) => 57.3 * Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))];
+  return { turned: apart(j.azimuth, looked), off: apart(j.azimuth, Math.atan2(-out.x, out.y)), t, seen, least, shaken, moved: Math.hypot(p.x - from.x, p.z - from.z), mode: j.mode, grip: ride.grip, deed: hunt.deed, sign: hunt.sign, high: j.report.height, speed: j.report.speed, way: ride.way, led: ride.led, eye: j.eye.distanceTo(p), dark: hunt.dark, catches: hunt.catches, under: x.desert.land.height(p.x, p.z) - p.y };
+}
+
+/** In the page of a phone: whether the button of the hook is lit, how many times its size the circle around it is (0: nobody sees it). */
+function lights() {
+  const x = window.__ARRAKIS__;
+  x.onJourney(x.journey, 1 / 30);
+  const button = document.querySelector('.thumbs [aria-label="Crochet"]');
+  const circle = button.querySelector('i');
+  const seen = Number(getComputedStyle(circle).opacity) > 0.05;
+  return { lit: button.classList.contains('is-lit'), circle: seen ? circle.getBoundingClientRect().width / button.getBoundingClientRect().width : 0, wide: document.documentElement.scrollWidth - innerWidth };
 }
 
 async function visit(phone) {
@@ -456,6 +468,35 @@ async function visit(phone) {
     const run = await reads('Courez jusqu’à son flanc');
     await shot('passes');
     say(returns.sign === 'offers' && returns.moved < 0.01 && !returns.dark && run, `it comes back, its back out of the sand, and its mouth goes by whoever keeps still after ${returns.t.toFixed(0)} s`);
+    // the picture of a phone is narrow: the eye goes along with it, and ends on the flank to run to; a mouse is left alone
+    say(phone ? returns.off < 25 : returns.turned < 0.1, phone ? `the eye went along with it: its side is ${returns.off.toFixed(0)}° from the middle of the picture` : 'nothing but the mouse turns the head');
+    if (phone) {
+      // the left thumb is enough to run there: the other one is for the hook
+      const told = await reads('Pouce gauche à fond');
+      const goes = async (up) => {
+        await touch('touchStart', [[90, 600, 1]]);
+        await touch('touchMove', [[90, 600 - up, 1]]);
+        const went = await page.evaluate(() => {
+          const x = window.__ARRAKIS__;
+          const { hunt: { ride }, walker: { position: p }, flat } = x.journey;
+          const [out, from] = [ride.outward(flat.clone()), p.clone()];
+          x.run(1.2, x.hands(1 / 30), 1 / 30, 0);
+          return { speed: x.journey.report.speed / 3.6, nearer: (from.x - p.x) * out.x + (from.z - p.z) * out.y };
+        });
+        await touch('touchEnd');
+        return went;
+      };
+      const [walks, runs] = [await goes(30), await goes(80)];
+      say(told && walks.speed > 0.7 && walks.speed < 2.2 && runs.speed > 4.5 && runs.nearer > 3, `one thumb is enough to run to it: ${walks.speed.toFixed(1)} m/s halfway up, ${runs.speed.toFixed(1)} all the way (${(walks.nearer + runs.nearer).toFixed(1)} m nearer)`);
+      // a circle closes on the hook as the edge of a ring comes, and the button is only lit for as long as the hook would hold
+      const shows = [];
+      for (const early of [1.1, 0.7, 0.35, 0.28, 0, -0.45, -0.56]) {
+        await rides({ waits: true, early });
+        shows.push(await page.evaluate(lights));
+      }
+      const circles = shows.map(({ circle }) => circle.toFixed(2));
+      say(shows.map(({ lit }) => Number(lit)).join('') === '0001110' && circles.slice(0, 5).every((c, i) => !i || c < circles[i - 1]) && circles[4] < 1.1 && shows.every(({ wide }) => wide <= 0), `a circle closes on the hook (${circles.join(', ')} times its size), which is only lit while it would hold`);
+    }
     // too soon, the hook slips, and one is told why
     const slips = await rides({ early: 0.6, until: 'slips' });
     const soon = await reads('Trop tôt');
@@ -468,22 +509,23 @@ async function visit(phone) {
       x.run(1, {}, 1 / 30, 0);
       return { near, away: ride.away };
     });
-    say(slips.seen.includes('slips') && soon && slips.least > 0.5 && thrownBack.away > thrownBack.near + 2, `a hook planted too soon slips, one is told so, and its side throws one ${(thrownBack.away - thrownBack.near).toFixed(1)} m back`);
+    say(slips.seen.includes('slips') && soon && slips.least > 0.5 && thrownBack.away > thrownBack.near + (phone ? 1.2 : 2), `a hook planted too soon slips, one is told so, and its side throws one ${(thrownBack.away - thrownBack.near).toFixed(1)} m back`);
     // as the edge of a ring goes by, it holds, by the key or the thumb: one climbs, and holds on when it shakes itself
-    await rides({ waits: true });
+    await rides({ waits: true, early: phone ? 0.28 : 0.05 }); // a thumb: as soon as the button lights up
     if (phone) {
       const { x, y, width, height } = await page.locator('.thumbs').getByLabel('Crochet').boundingBox();
       await touch('touchStart', [[x + width / 2, y + height / 2, 9]]);
     } else await page.keyboard.down('KeyE');
     await page.evaluate(() => window.__ARRAKIS__.start());
     const planted = await page.waitForFunction(() => window.__ARRAKIS__.journey.hunt.ride.grip === 'climbs', null, { timeout: PATIENCE }).then(() => true, () => false);
+    const clings = !phone || (await reads('Lâcher le crochet pour grimper')); // a thumb that stays there keeps one from climbing
     if (phone) await touch('touchEnd');
     else await page.keyboard.up('KeyE');
     const holds = await rides({ until: 'shakes' });
     const tight = await reads('Tenir le crochet');
     await shot('hangs');
     const climbs = await rides({ until: 'stands' });
-    say(planted && tight && climbs.grip === 'rides' && climbs.mode === 'riding' && climbs.high > 90, `planted as the edge of a ring goes by it holds: one is up there ${(holds.t + climbs.t).toFixed(0)} s later, ${climbs.high.toFixed(0)} m over the sand, after ${1 + climbs.seen.filter((turn) => turn === 'shakes').length} shakes`);
+    say(planted && clings && tight && climbs.grip === 'rides' && climbs.mode === 'riding' && climbs.high > 90, `planted as the edge of a ring goes by it holds: one is up there ${(holds.t + climbs.t).toFixed(0)} s later, ${climbs.high.toFixed(0)} m over the sand, after ${1 + climbs.seen.filter((turn) => turn === 'shakes').length} shakes`);
     // it goes where one looks
     await page.evaluate(() => { const { journey } = window.__ARRAKIS__; journey.azimuth = journey.hunt.ride.way + 1.4; });
     const leads = await rides({ seconds: 14, wish: { ahead: 1 } });
@@ -505,6 +547,15 @@ async function visit(phone) {
     say(thrown.seen.join() === 'holds,shakes,throws,lands' && thrown.mode === 'walking' && Math.abs(thrown.under) < 0.1 && tries.grip === 'climbs', `whoever does not hold on is thrown back on the sand (${thrown.seen}), and the next hook holds ${tries.t.toFixed(0)} s later`);
     const [sand, next] = [await page.evaluate(felt), await page.evaluate(felt, true)];
     say(next.moved > 100 && sand.moved > 10 * next.moved && !sand.wrong && !next.wrong && !sand.error && !next.error, `one sees the sand it moved exactly where one feels it (${sand.wrong} of ${sand.moved} points off), and none of it is left when another one comes at once (${next.wrong} off)`);
+    if (phone) {
+      // whoever ran to it and missed it need not call it again: it turns round, and leaves them the time to stop
+      await page.evaluate(returning);
+      const misses = await rides({ early: -5, until: 'turns', seconds: 120 });
+      const told = await reads('Il fait demi-tour');
+      const turns = await rides({ early: -5, until: 'returns' });
+      const again = await rides({ early: -5, until: 'offers' });
+      say(told && misses.least < 3 && turns.sign === 'returns' && again.sign === 'offers' && again.catches === misses.catches, `whoever ran to it and missed it sees it turn round: it goes by again ${(turns.t + again.t).toFixed(0)} s later`);
+    }
     // whoever makes noise while its mouth is still to come is taken, and told what to remember
     await page.evaluate(returning);
     const [noisy] = await hunted([{ ahead: 1, until: 'takes' }, { seconds: 1.2 }]);
