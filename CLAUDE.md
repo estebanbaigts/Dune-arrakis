@@ -36,7 +36,8 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 - **Vue libre** : V ou clic droit maintenu (sur téléphone, glisser depuis l'œil) et on regarde autour ; le vaisseau garde sa route. Lâché, l'œil revient derrière. Un appui court garde la vue libre jusqu'au suivant.
 - **Rappel** : à pied, R (sur téléphone, la phrase elle-même) et le vaisseau vient tout seul, se pose devant soi et attend un moment, ailes battantes.
 - **À pied** : toutes les dunes se remontent, lentement dans les faces raides, à grandes enjambées en descente ; immobile, on ne glisse plus.
-- **Bruit** (première version, proposée par le compte code) : des pas réguliers, un vaisseau près du sol ou un atterrissage attirent quelque chose sous le sable ; immobile, à pas irréguliers ou haut dans le ciel, il perd la trace. On l'entend venir (les dunes chantent, le vent tombe), le sable saute sous les pieds, l'image tremble, une phrase prévient. Rien ne se voit encore : le ver attend son modèle.
+- **Bruit** : des pas réguliers, un vaisseau près du sol ou un atterrissage s'entendent sous le sable ; immobile, à pas irréguliers ou haut dans le ciel, on n'attire rien. Une ligne de sable en haut de l'image le montre : elle saute à chaque pas, et une butte ambre y avance vers le milieu (nous) quand il vient.
+- **Ver** : il vient de 4,6 km, sous une vague de sable qu'on voit arriver ; à 1,5 km il plonge, plus un bruit pendant cinq secondes ; si on ne bouge pas il jaillit à 2,7 km devant nous, se dresse, crie, puis replonge ; si on fait encore du bruit il jaillit à 1,2 km, ouvre la gueule et fond sur nous : noir, réveil près du vaisseau (`docs/ARCHITECTURE.md`, « The sandworm »).
 - **Vitesse** : `Flight.rush`, de 0 à 1, dit à quel point on doit la sentir (rien sur les ailes, tout en piqué). La caméra, les grains de sable qui filent, le flou, le sillage et le vent le suivent. Rien de tout cela, sauf le son, en mouvement réduit.
 
 | Fichier | Rôle |
@@ -45,8 +46,18 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 | `src/experience/play/Flight.ts` | `choose()` décide du mode, `flap()` vole sur les ailes, `glide()` plane, `dive()` plonge, `descend()` se pose, `fly()` applique ; la coque sur un ressort (`settleDown()`) |
 | `src/experience/play/Pilot.ts` (nouveau) | vole à la place du visiteur : mêmes ordres (`Wish`), même regard ; choisit où se poser |
 | `src/experience/play/Walker.ts` | la marche : allure selon la pente, effort, enjambées, pas |
-| `src/experience/play/Tremor.ts` (nouveau) | le bruit qu'on fait, ce qui l'entend, où il est (`at`) et à quel point le sable tremble (`quake`) ; tous les réglages en haut du fichier |
-| `src/audio/Deep.ts`, `src/experience/particles/Shiver.ts`, `shaders/shiver.glsl.ts` (nouveaux) | ce qu'on en entend, et les grains qui sautent |
+| `src/experience/play/Tremor.ts` | le bruit qu'on fait, et à quel point il s'en est rendu compte (`heed`) |
+| `src/experience/play/Hunt.ts` (nouveau) | toute la mise en scène du ver, un acte après l'autre (`Deed`) ; tous les réglages en haut du fichier |
+| `src/experience/worm/Worm.ts`, `shaders/worm.glsl.ts` (nouveaux) | le ver : squelette, mouvements, peau, ombre |
+| `src/experience/worm/Teeth.ts`, `throat.bin` (nouveaux) | toutes ses dents, retaillées une par une d'après celles de Blender ; sur téléphone, celles de la gorge viennent de la liste `throat.bin` |
+| `src/experience/worm/Veil.ts`, `shaders/veil.glsl.ts` (nouveaux) | le sable qui coule entre ses anneaux, le fond de sa gorge |
+| `src/experience/worm/Lunge.ts` (nouveau) | le chemin par lequel il s'abat sur quelqu'un |
+| `src/experience/world/Heave.ts` (nouveau) | le sable qu'il soulève, sa trace, son trou |
+| `src/experience/particles/Storm.ts`, `Volutes.ts`, `shaders/storm.glsl.ts`, `volute.glsl.ts` (nouveaux) | la poussière, les jets, les blocs |
+| `src/audio/Deep.ts`, `src/audio/sand/` | ce qu'on en entend, et les pas dans le sable |
+| `production/web/make_sand_sound.py` (nouveau) | fabrique ces sons à partir de vrais enregistrements libres |
+| `src/interface/SandLine.ts` (nouveau) | la ligne de sable qui montre le bruit et son approche |
+| `src/experience/particles/Shiver.ts`, `shaders/shiver.glsl.ts` | les grains qui sautent sous les pieds |
 | `src/experience/play/Legs.ts`, `craft/Reach.ts` (nouveaux) | les six pattes : où chaque pied se plante, comment la patte se plie pour l'atteindre |
 | `src/experience/play/Controls.ts`, `Journey.ts` | touches et boutons (`Wish`), caméra, `Report` lu par l'interface et le son |
 | `src/experience/particles/Rush.ts`, `shaders/rush.glsl.ts` (nouveaux) | le sable de l'air qui file à côté de soi, et quelques voiles au loin |
@@ -54,19 +65,20 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 | `src/interface/Cockpit.tsx`, `src/content/words.ts` | phrases et boutons, français et anglais |
 | `src/experience/shaders/craft.glsl.ts`, `core/Post.ts` | flammes plus longues, leur lumière sur la coque, air qui tremble derrière ; trace de ce qui défile (`streak`) |
 
-Tests passés sur cette version : jeu (ordinateur, téléphone, mouvement réduit), arrivée, chargement, rythme. Images regardées aussi dans Firefox et dans WebKit pour Linux, le moteur de Safari : justes, aucun programme graphique en erreur. Jamais vérifié : la vitesse sur une vraie carte graphique, le vrai Safari d'un Mac ou d'un iPhone, les touches et le son ailleurs que dans Chromium.
+Tests passés sur cette version : jeu (ordinateur, téléphone, mouvement réduit), arrivée, chargement, rythme. Images regardées aussi dans Firefox et dans WebKit pour Linux, le moteur de Safari, ver compris : justes, aucun programme graphique en erreur. Jamais vérifié : la vitesse sur une vraie carte graphique, le vrai Safari d'un Mac ou d'un iPhone, les touches et le son ailleurs que dans Chromium.
 
 ### À valider par le propriétaire
 
 - **Vue libre**, **rappel du vaisseau**, **dunes à pied** : faits et testés.
 - **Monter à bord, sortir** : la caméra tourne autour du vaisseau au lieu de le traverser, et l'image ne saute plus à la fin.
-- **Bruit dans le sable** : fait et testé, jamais défini avec lui. Lui demander si le principe lui va (ce qui attire, ce qui s'en sent, combien de temps il met à venir).
+- **Le ver sort du sable** (étape 1) : fait et testé, à essayer par lui. Il a refusé la première version : le ver devait être celui de Blender, avec toutes ses dents, et les sons de vrais bruits de sable, un énorme brouhaha, un silence total, puis un « boum ». Les deux sont refaits. Ses mots : on le voit venir de loin, il plonge, plus un bruit, puis l'explosion ; il n'apparaît que si on fait du bruit ; une jauge dit qu'il approche ; trop près, on meurt.
 
 ### Ensuite, une chose à la fois
 
 Le reste du vol est validé (ailes, plané, réacteurs, atterrissage, piqué ailes collées, pattes, vitesse, Maj en pleine montée), le nouveau désert aussi. La collision du vaisseau est mise de côté par lui : « on verra plus tard ».
 
-1. Le ver lui-même, qu'on pourra chevaucher ; il attend le modèle du compte Blender. Sa place est déjà calculée (`Tremor.at`). « Le percé » : sans doute sa percée hors du sable, à confirmer avec lui.
+1. Chevaucher le ver (étape 2), une fois l'étape 1 validée.
+2. L'épice, une fois exportée par le compte Blender.
 
 ### Ce que le propriétaire a demandé, toujours valable
 
@@ -81,7 +93,7 @@ Le reste du vol est validé (ailes, plané, réacteurs, atterrissage, piqué ail
 
 ### Vérifier
 
-`npm run build`, puis `npx vite preview --port 4173`, puis `npm run test:play`, `test:arrival`, `test:loading`, `test:pace` (détails dans `docs/ARCHITECTURE.md`, « Tests »). Trois navigateurs au plus en même temps sans carte graphique. Si un fichier de `public/assets/` apparaît, disparaît ou change de nom : `npm run assets:packs`.
+`npm run build`, puis `npx vite preview --port 4173`, puis `npm run test:play`, `test:arrival`, `test:loading`, `test:pace` (détails dans `docs/ARCHITECTURE.md`, « Tests »). Trois navigateurs au plus en même temps sans carte graphique. Si un fichier de `public/assets/` apparaît, disparaît ou change de nom : `npm run assets:packs`. Si un nouveau ver arrive de Blender : `npm run assets:teeth`.
 
 ## Pour comprendre le projet
 

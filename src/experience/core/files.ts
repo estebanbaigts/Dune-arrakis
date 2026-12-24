@@ -38,11 +38,16 @@ export function prepare(device: 'phone' | 'computer', onShare: (share: number) =
   return ahead('opening', onShare);
 }
 
-/** Starts the downloads of a chapter, all at once, and follows them. */
+/** Starts the downloads of a chapter, all at once, and follows them until they are over: what comes after is not its concern. */
 export function ahead(when: PackEntry['when'], onShare: (share: number) => void) {
   const own = [...new Set(inPack.values())].filter((e) => e.when === when).map(open);
   const size = own.reduce((n, p) => n + p.size, 0);
-  if (own.length) heard.add(() => onShare(Math.min(1, own.reduce((n, p) => n + p.got, 0) / size)));
+  const tell = () => {
+    const share = own.reduce((n, p) => n + p.got, 0) / size;
+    if (share >= 1) heard.delete(tell);
+    onShare(Math.min(1, share));
+  };
+  if (own.length) heard.add(tell);
   return own.length > 0;
 }
 
@@ -88,7 +93,7 @@ async function counted(length: number, file: Promise<ArrayBuffer>) {
 export const bytes = (url: string, length: number) => bring(url, (file) => counted(length, file.arrayBuffer()));
 
 /** As it is: whoever reads it will know if it is broken. */
-export const raw = (url: string) => bring(url, (file) => file.arrayBuffer());
+export const raw = (url: string, patient = false) => bring(url, (file) => file.arrayBuffer(), patient);
 
 /** The same, compressed with zlib. */
 export const inflated = (url: string, length: number) =>
@@ -111,9 +116,9 @@ export const model = (url: string, patient = false) =>
   bring(
     url,
     async (file) => {
-      const { scene } = await loader.parseAsync(await file.arrayBuffer(), '');
+      const { scene, animations } = await loader.parseAsync(await file.arrayBuffer(), '');
       scene.updateMatrixWorld(true);
-      return { scene, bytes: file.size };
+      return { scene, animations, bytes: file.size };
     },
     patient,
   );

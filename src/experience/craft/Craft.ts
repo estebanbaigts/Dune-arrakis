@@ -197,7 +197,6 @@ export class Craft {
     this.mirror = new Mirror(shared);
     this.noise = noiseVolume(renderer);
     const nozzle = this.nozzle();
-    shadow.uCraftShadow.value = this.sun.texture;
     shadow.uCraftMatrix.value = this.sun.matrix;
     shadow.uCraftSoft.value = this.sun.soft;
     this.own = {
@@ -267,6 +266,11 @@ export class Craft {
     this.castGroup.matrixAutoUpdate = false;
     this.castScene.add(this.castGroup);
     this.pose({ blades: this.wings.parked, legs: [0, 0, 0], tailPitch: 0, tailYaw: 0 }, { eyes: [0, 0], nav: 0, beam: [0, 0], jet: [0, 0] });
+  }
+
+  /** Sky and sand all around, for whatever else shines. */
+  get around() {
+    return this.mirror.texture;
   }
 
   /** Writes in the points of each lit piece the number of its lamp. */
@@ -434,6 +438,8 @@ export class Craft {
     this.triangles = drawn;
     this.castGroup.matrix.copy(this.group.matrixWorld);
     this.sun.render(renderer, this.castScene);
+    // not before it is drawn: a card refuses to draw sand that would read an empty shadow
+    this.shadow.uCraftShadow.value = this.sun.texture;
   }
 
   /** Prepares every shader of the craft while something else is on the screen. */

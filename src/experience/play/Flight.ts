@@ -226,6 +226,8 @@ export class Flight {
   /** 1 lying along the ground, 0 free */
   private hold = 1;
   private readonly restAt = new THREE.Vector3();
+  /** how far something lifted the sand under it, metres */
+  private raised = 0;
   private readonly restTurn = new THREE.Quaternion();
   private readonly turn = new THREE.Quaternion();
   private readonly euler = new THREE.Euler();
@@ -305,6 +307,24 @@ export class Flight {
 
   private settle(x: number, z: number) {
     stand(this.feet, this.land, x, z, Math.PI - this.heading, this.restAt, this.restTurn);
+    this.raised = this.land.heave.at(x, z);
+  }
+
+  /** The sand itself goes up or down under its feet, and it goes along. */
+  private ride() {
+    const { position: p, restAt } = this;
+    if (this.land.heave.at(p.x, p.z) === this.raised) return;
+    const before = restAt.y;
+    this.settle(p.x, p.z);
+    p.y += restAt.y - before;
+    this.stance.plant(p, this.turn);
+  }
+
+  /** Something holds it back: this share of its speed is left. */
+  slow(share: number) {
+    this.ahead *= share;
+    this.side *= share;
+    this.up *= share;
   }
 
   /** Height at which it stands: wings that beat carry part of it. */
@@ -393,7 +413,8 @@ export class Flight {
         this.sway.set(0, 0, 0);
       } else this.ahead = this.side = this.up = this.spin = 0;
     }
-    if (!this.grounded) this.fly(dt, w, gaze);
+    if (this.grounded) this.ride();
+    else this.fly(dt, w, gaze);
     this.power.step(dt, this.thrust);
 
     // ---- legs, pair after pair

@@ -52,7 +52,6 @@
    "sound/legs.mp3",
    "sound/lock.mp3",
    "sound/roar.mp3",
-   "sound/steps.mp3",
    "sound/turbine.mp3",
    "sound/wake.mp3"
   ],
@@ -61,6 +60,15 @@
   ],
   "computer": [
    "models/ornithopter/craft.glb"
+  ]
+ },
+ "deep": {
+  "both": [],
+  "phone": [
+   "models/sandworm/sandworm_light.glb"
+  ],
+  "computer": [
+   "models/sandworm/sandworm.glb"
   ]
  }
 }

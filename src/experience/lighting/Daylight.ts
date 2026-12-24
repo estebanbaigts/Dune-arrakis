@@ -81,6 +81,8 @@ export class Daylight {
     /** half floats, four per point */
     const points = async (name: string, count: number) => new Uint16Array(await bytes(`${base}/${name}`, 8 * count));
     const [lut, ...raw] = await Promise.all([points(file.lut.file, file.lut.size ** 3), ...file.moments.map((m) => points(m.sky, w * h))]);
+    // the last row of each, the zenith, was only half filled: a dark spot right above one's head
+    for (const sky of raw) sky.copyWithin(4 * w * (h - 1), 4 * w * (h - 2), 4 * w * (h - 1));
     const all = new Uint16Array(4 * w * h * raw.length);
     raw.forEach((data, i) => all.set(data, 4 * w * h * i));
     const skies = new THREE.DataArrayTexture(all, w, h, raw.length);

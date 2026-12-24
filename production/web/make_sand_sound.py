@@ -1,0 +1,426 @@
+"""What the sandworm and the sand are heard by, made out of real recordings: steps in sand, an avalanche, thunder, a
+cannon, the deepest voices there are. Sand slowed down three times is a mass of sand three times larger: that is most
+of what this does. Needs numpy and ffmpeg. The recordings are fetched once, into a folder of their own:
+
+    python3 production/web/make_sand_sound.py --from /tmp/recordings [name ...]
+
+Recordings: National Park Service, Sound Gallery (public domain); steps by Peludo, opengameart.org (CC0).
+"""
+import argparse
+import subprocess
+import urllib.request
+from pathlib import Path
+
+import numpy as np
+
+SR = 48000
+OUT = Path(__file__).resolve().parents[2] / "src/audio/sand"
+NPS = "https://www.nps.gov/nps-audiovideo/legacy/mp3/nri/avElement/nri-"
+FILES = {
+    "steps": "https://opengameart.org/sites/default/files/sand_footsteps_0.mp3",
+    "avalanche": NPS + "AvalancheDENA.mp3",
+    "thunder": NPS + "Thunder.mp3",
+    "cannon": NPS + "cannon.mp3",
+    "alligator": NPS + "AlligatorEVER1.mp3",
+    "whale": NPS + "HumpbackGLBA.mp3",
+    "bison": NPS + "BisonYELL.mp3",
+}
+# A loop repeats exactly after its length. The file holds a little more: played from 0.2 s on, over that length, its two
+# ends, which an MP3 always spoils, are never heard.
+TURN = 0.4
+rng = np.random.default_rng(11)
+sources = {}
+
+
+def db(level):
+    return 10 ** (np.asarray(level, float) / 20)
+
+
+def rms(x):
+    return float(np.sqrt(np.mean(np.square(x)) + 1e-20))
+
+
+def fetch(folder):
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, url in FILES.items():
+        file = folder / (name + ".mp3")
+        if not file.exists():
+            asked = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            file.write_bytes(urllib.request.urlopen(asked, timeout=60).read())
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(file), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True, check=True).stdout
+        x = np.frombuffer(raw, "<f4").astype(float)
+        x = x / np.abs(x).max()
+        if name == "cannon":  # it starts with the blow
+            x = x[max(int(np.argmax(np.abs(x) > 0.25)) - 24, 0):]
+        sources[name] = x
+
+
+# ---- tools. A sound is an array of samples; for two ears, of pairs
+
+def band(x, low=0.0, high=0.0, steep=4):
+    """What is between two notes, Hz. Turns round: the end of a loop runs into its start."""
+    f = np.fft.rfftfreq(len(x), 1 / SR)
+    g = np.ones(len(f))
+    if low:
+        g *= 1 / np.sqrt(1 + (low / np.maximum(f, 1e-3)) ** (2 * steep))
+    if high:
+        g *= 1 / np.sqrt(1 + (f / high) ** (2 * steep))
+    F = np.fft.rfft(x, axis=0)
+    return np.fft.irfft(F * (g if x.ndim == 1 else g[:, None]), len(x), axis=0)
+
+
+def slow(x, rate):
+    """Played that many times faster: below 1, lower and longer."""
+    if rate > 1:
+        x = band(x, 0, 0.45 * SR / rate)
+    return np.interp(np.arange(0, len(x) - 1, rate), np.arange(len(x)), x)
+
+
+def path(points, n):
+    """A level that goes from each point (second, dB) to the next."""
+    t, level = zip(*points)
+    return db(np.interp(np.arange(n) / SR, t, level))
+
+
+def both(x):
+    return x if x.ndim == 2 else np.stack([x, x], 1)
+
+
+def pan(x, side):
+    a = (side + 1) * np.pi / 4
+    return np.stack([x * np.cos(a), x * np.sin(a)], 1) * 2 ** 0.5
+
+
+def put(out, x, at, gain=1.0, turns=False):
+    """Adds a sound to another, from that second on."""
+    i = int(at * SR)
+    x = (both(x) if out.ndim == 2 else x) * gain
+    if turns:
+        for a in range(0, len(x), len(out)):
+            part = x[a:a + len(out)]
+            k = (i + a + np.arange(len(part))) % len(out)
+            out[k] += part
+    else:
+        n = min(len(x), len(out) - i)
+        if n > 0:
+            out[i:i + n] += x[:n]
+
+
+def rain(seconds, name, rates, each, length, turns=True, wide=0.9, loud=0.0, when=None):
+    """Grains cut out of a recording where it is loud, `each` per second, slowed down by `rates`, so many seconds long."""
+    src = sources[name]
+    hop = 240
+    e = np.sqrt(np.convolve(src ** 2, np.ones(hop) / hop, "same")[::hop]) ** 1.5
+    e /= e.sum()
+    out = np.zeros((int(seconds * SR), 2))
+    for _ in range(int(each * seconds)):
+        rate = np.exp(rng.uniform(*np.log(rates)))
+        n = int(rng.uniform(*length) * SR * rate)
+        a = int(np.clip(rng.choice(len(e), p=e) * hop - n * rng.uniform(0.1, 0.6), 0, max(len(src) - n - 1, 0)))
+        g = slow(src[a:a + n], rate)
+        if len(g) < 64:
+            continue
+        up = max(int(rng.uniform(0.04, 0.3) * len(g)), 16)
+        w = np.minimum(np.arange(len(g)) / up, 1) * np.linspace(1, 0, len(g)) ** 1.3
+        at = rng.uniform(0, seconds) if when is None else when(rng.random())
+        put(out, pan(g * w / (rms(g) + 1e-6), rng.uniform(-wide, wide)), at, db(rng.uniform(-loud, 0)), turns)
+    return out / (rms(out) + 1e-9)
+
+
+def drift(seconds, hz, much):
+    """dB that wander around nothing, about that many times per second; the end meets the start."""
+    n = int(seconds * SR)
+    F = np.zeros(n // 2 + 1, complex)
+    k = np.arange(1, max(int(hz * seconds), 1) + 1)
+    F[k] = rng.normal(size=len(k)) + 1j * rng.normal(size=len(k))
+    x = np.fft.irfft(F, n)
+    return db(much * x / (np.abs(x).max() + 1e-12))
+
+
+def push(x, drive):
+    """Louder and rougher, as anything too strong for one's ears."""
+    return np.tanh(x * drive) / np.tanh(drive)
+
+
+def hold(x, top=-0.6, look=0.004, back=0.09):
+    """Nothing goes over that level, dB: the gain comes down just before, and up again slowly."""
+    peak = np.abs(x).max(1) if x.ndim == 2 else np.abs(x)
+    h = 48
+    m = np.array([peak[i:i + h].max() for i in range(0, len(peak), h)])
+    want = np.minimum(1, db(top) / np.maximum(m, 1e-9))
+    ahead = int(look * SR / h) + 1
+    want = np.array([want[max(0, i - 1):i + ahead + 1].min() for i in range(len(want))])
+    g, k = 1.0, np.exp(-h / (back * SR))
+    for i, w in enumerate(want):
+        g = min(w, 1 - (1 - g) * k)
+        want[i] = g
+    g = np.interp(np.arange(len(peak)), np.arange(len(want)) * h + h / 2, want)
+    y = x * (g[:, None] if x.ndim == 2 else g)
+    return np.clip(y, -db(top), db(top))
+
+
+def answer(x, seconds, low, high, near=0.03):
+    """What a ring of dunes sends back, from everywhere, dull and long."""
+    n = int(seconds * SR)
+    t = np.arange(n) / SR
+    ir = np.stack([band(rng.normal(size=n), low, high, 2) for _ in range(2)], 1) * (np.minimum(t / near, 1) * 10 ** (-3 * t / seconds))[:, None]
+    ir /= np.sqrt((ir ** 2).sum(0))
+    m = len(x) + n
+    y = np.fft.irfft(np.fft.rfft(both(x), m, axis=0) * np.fft.rfft(ir, m, axis=0), m, axis=0)
+    return y[:len(x)]
+
+
+def fall(seconds, notes, points):
+    """One low note that falls: (second, Hz), and how loud: (second, dB)."""
+    n = int(seconds * SR)
+    t, hz = zip(*notes)
+    f = np.exp(np.interp(np.arange(n) / SR, t, np.log(hz)))
+    return np.sin(2 * np.pi * np.cumsum(f) / SR) * path(points, n)
+
+
+def end(x, seconds=0.4):
+    n = int(seconds * SR)
+    w = np.ones(len(x))
+    w[-n:] = np.cos(np.linspace(0, np.pi / 2, n)) ** 2
+    return x * (w[:, None] if x.ndim == 2 else w)
+
+
+# ---- what is heard
+
+def steps():
+    """Twelve steps, one every 0.6 s: the heel sinks in, the toes push off. As recorded, with the weight of someone under it."""
+    src = sources["steps"]
+    heels = [0.92, 1.50, 2.08, 2.70, 3.31, 3.90, 4.52, 5.14, 5.76, 6.30, 6.89, 7.46]
+    out = np.zeros(int(0.6 * SR) * len(heels))
+    for i, at in enumerate(heels):
+        a = int((at - 0.085) * SR)
+        x = band(src[a:a + int(0.56 * SR)], 90, 15000, 2)
+        n = len(x)
+        w = np.minimum(np.arange(n) / (0.012 * SR), 1) * np.minimum((n - np.arange(n)) / (0.12 * SR), 1)
+        x = x * w / rms(x[int(0.05 * SR):int(0.2 * SR)]) * db(-20)
+        x = push(x * 2.2, 1.0) / 2.2  # a click here and there stood far above the rest
+        thud = fall(0.2, [(0, 96), (0.2, 58)], [(0, -60), (0.02, -26), (0.07, -29), (0.2, -70)])
+        put(out, x, 0.6 * i)
+        put(out, thud, 0.6 * i + 0.055)
+    return out / np.abs(out).max() * db(-1)
+
+
+def slide():
+    """Sand that runs down after the foot, on the steep side of a dune."""
+    n = 1.7
+    x = rain(n, "steps", (0.75, 1.5), 420, (0.02, 0.09), False, 0, 9, lambda u: 0.05 + 1.5 * u ** 2.1)[:, 0]
+    x = band(x, 900, 13000, 2) * path([(0, -50), (0.06, -4), (0.3, 0), (0.9, -10), (1.65, -45)], int(n * SR))
+    return end(x / np.abs(x).max() * db(-1), 0.2)
+
+
+def mass():
+    """A hill of sand that comes at one: it rolls, it breaks, and its rings strike the ground one after the other. A loop."""
+    s = 12
+    x = band(rain(s, "thunder", (0.5, 0.95), 7, (0.9, 2.2), loud=9), 26, 170)
+    x += band(rain(s, "avalanche", (0.35, 0.9), 7, (0.7, 1.8), loud=9), 45, 2600) * 1.1
+    # sand slowed down four times: it breaks like rock, and one hears each piece
+    x += band(rain(s, "steps", (0.09, 0.26), 13, (0.2, 0.7), loud=16), 80, 2600) * 1.25
+    x += band(rain(s, "steps", (0.28, 0.65), 60, (0.06, 0.25), loud=15), 420, 7500) * 0.8
+    x *= drift(s, 2.6, 6)[:, None]
+    # the rest of it hisses past
+    x += band(rain(s, "steps", (0.7, 1.3), 240, (0.02, 0.09), loud=10), 2200, 15000) * drift(s, 1.6, 5)[:, None] * 0.5
+    x *= drift(s, 0.5, 2.5)[:, None]
+    # ring after ring
+    for k in range(17):
+        ring = slow(sources["cannon"][: int(0.16 * SR)], rng.uniform(0.17, 0.23))
+        ring = band(np.concatenate([ring * path([(0, 0), (0.2, -4), (0.7, -45)], len(ring)), np.zeros(4000)]), 24, 210, 2)
+        put(x, pan(ring / np.abs(ring).max(), rng.uniform(-0.3, 0.3)), k * s / 17 + rng.uniform(-0.04, 0.04) + 0.05, db(rng.uniform(7, 10.5)), True)
+    x = push(x / rms(x) * 0.33, 1.2)
+    return x / np.abs(x).max() * db(-1)
+
+
+def song():
+    """Dunes that slide do sing: one note near 95 Hz, almost pure, that wanders (measured at Great Sand Dunes); and, this
+    deep, the same an octave lower. A loop."""
+    s = 9
+    n = s * SR
+    f = 95.0 * (drift(s, 1.2, 0.18) * drift(s, 7, 0.05))
+    turn = np.cumsum(f) / SR
+    turn *= round(turn[-1] / 2) * 2 / turn[-1]
+    x = np.zeros(n)
+    for k, level in ((0.5, -5), (1, 0), (1.5, -17), (2, -12), (3, -19), (4, -25), (5, -30)):
+        x += np.sin(2 * np.pi * k * turn + rng.uniform(0, 6)) * db(level) * drift(s, 3, 2.5)
+    x *= drift(s, 4.5, 3.5)
+    x = push(x / np.abs(x).max(), 1.4)
+    return x / np.abs(x).max() * db(-1)
+
+
+def pour():
+    """Sand that pours off it and runs down around it. A loop."""
+    s = 9
+    x = band(rain(s, "steps", (0.45, 1.0), 240, (0.05, 0.22), loud=8), 350, 9000)
+    x += band(rain(s, "steps", (0.9, 1.4), 330, (0.02, 0.08), loud=8), 2500, 14000) * 0.42
+    x += band(rain(s, "avalanche", (0.6, 1.1), 9, (0.6, 1.4), loud=4), 80, 900) * 0.8
+    x *= (drift(s, 0.8, 2.5) * drift(s, 6, 1.5))[:, None]
+    x = push(x / rms(x) * 0.3, 1.0)
+    return x / np.abs(x).max() * db(-1)
+
+
+def blow(seconds, rates, points, low=22, high=9000):
+    """The cannon, slowed down until it is a hill that jumps."""
+    out = np.zeros((int(seconds * SR), 2))
+    for i, r in enumerate(rates):
+        c = slow(sources["cannon"], r)
+        c = c / np.abs(c).max()
+        put(out, pan(c, (-0.25, 0.25, 0, 0.1)[i % 4]), 0.0 if i == 0 else 0.004 * i, db(-3 * i))
+    out = band(np.concatenate([out, np.zeros_like(out)]), low, high, 2)[:len(out)]
+    return out / np.abs(out).max() * path(points, len(out))[:, None]
+
+
+def burst():
+    """Not a sound; and the desert bursts open."""
+    s = 13
+    n = s * SR
+    x = np.zeros((n, 2))
+    # ---- the blow, felt before it is heard
+    drop = fall(4, [(0, 92), (0.10, 58), (0.5, 37), (1.4, 28), (4, 22)], [(0, -50), (0.004, 0), (0.5, -1), (1.4, -9), (3.9, -60)])
+    put(x, push(drop, 2.6), 0, 1.0)
+    # what is left of it where there is no bass, on a phone, on a laptop: so rough that one hears it all the same
+    put(x, band(push(drop, 14), 190, 2400, 2) * path([(0, 0), (0.12, -1), (0.4, -10), (1.2, -30), (4, -60)], len(drop)), 0, 1.5)
+    put(x, blow(5, (0.36, 0.22, 0.6), [(0, 0), (0.35, 0), (1.3, -12), (4.9, -50)]), 0, 1.5)
+    crack = slow(sources["cannon"], 1.0)
+    crack = band(np.concatenate([crack, np.zeros(SR)]), 500, 12000, 2)
+    put(x, crack / np.abs(crack).max() * path([(0, 0), (0.10, -4), (0.6, -45)], len(crack)), 0, 2.2)
+    torn = band(rain(0.7, "steps", (0.35, 1.3), 700, (0.02, 0.12), False, 1, 6, lambda u: 0.32 * u ** 2.6), 900, 16000)
+    put(x, torn / np.abs(torn).max() * path([(0, 0), (0.12, -4), (0.6, -30)], len(torn))[:, None], 0, 1.7)
+    # ---- once more, as its body comes through
+    second = fall(3, [(0, 66), (0.3, 40), (3, 25)], [(0, -50), (0.01, -1), (0.7, -7), (2.9, -60)])
+    put(x, push(second, 2.2), 0.55, 0.62)
+    put(x, blow(5, (0.27, 0.17), [(0, 0), (0.5, -1), (4.9, -50)], 22, 3000), 0.55, 0.95)
+    # ---- all that it throws up
+    debris = band(rain(s, "steps", (0.10, 0.36), 60, (0.12, 0.6), False, loud=13, when=lambda u: 7.5 * u ** 2.0), 70, 5200)
+    debris += 1.2 * band(rain(s, "avalanche", (0.4, 1.0), 13, (0.6, 1.6), False, loud=7, when=lambda u: 8 * u ** 1.9), 40, 3600)
+    debris += 0.8 * band(rain(s, "thunder", (0.6, 1.0), 9, (0.8, 2.0), False, loud=6, when=lambda u: 8 * u ** 1.6), 26, 220)
+    put(x, debris * path([(0, -10), (0.35, -8), (0.75, -1), (1.8, -2), (3.2, -7), (5.5, -16), (9, -30), (12.8, -60)], n)[:, None], 0, 0.40)
+    # ---- blocks that come down again
+    for _ in range(40):
+        at = 1.3 + 6.0 * rng.random() ** 1.2
+        r = np.exp(rng.uniform(np.log(0.15), np.log(0.5)))
+        c = slow(sources["cannon"][: int(0.5 * SR * r)], r)
+        c = band(np.concatenate([c, np.zeros(2000)]), 30, 1000 * r / 0.3, 2)
+        c *= path([(0, 0), (0.12, -6), (0.5, -45)], len(c))
+        put(x, pan(c / np.abs(c).max(), rng.uniform(-0.95, 0.95)), at, db(rng.uniform(-19, -5) - 1.7 * (at - 1.3)))
+    # ---- and the sand rains on the sand
+    drops = band(rain(s, "steps", (0.6, 1.5), 480, (0.02, 0.09), False, 1.0, 11, lambda u: 0.2 + 11.5 * u ** 1.25), 1100, 15000)
+    put(x, drops * path([(0, -12), (0.8, -8), (2.6, -3), (4.5, -3), (8, -12), (12.6, -50)], n)[:, None], 0, 0.15)
+    # ---- the dunes send it back
+    first = x[: int(1.0 * SR)] * np.linspace(1, 0, int(1.0 * SR))[:, None]
+    far = band(np.concatenate([first, np.zeros_like(first)]), 40, 800, 2)
+    for at, side, level in ((1.15, -0.8, -10), (1.75, 0.85, -12), (2.6, -0.4, -15), (3.6, 0.5, -19)):
+        put(x, pan(far.mean(1), side), at, db(level))
+    x += answer(x, 5.5, 45, 1500) * db(-9)
+    x = push(x / np.abs(x[: SR // 2]).max() * 1.5, 1.2)
+    # two blows that stand out, with a breath between them: what never stops being loud is not loud
+    x *= path([(0, 5), (0.15, 5), (0.32, -5), (0.53, -7), (0.55, 3), (0.74, 2), (1.15, -4), (2.2, -3), (s, -3)], n)[:, None]
+    return end(hold(x / np.abs(x[SR:]).max() * db(-2), back=0.05), 1.5)
+
+
+def voice(seconds, layers, low, high, rough):
+    """Animals, slowed down until they weigh a million tons: (recording, from, to, how fast, when, dB)."""
+    x = np.zeros(int(seconds * SR))
+    for name, a, b, rate, at, level in layers:
+        g = slow(sources[name][int(a * SR):int(b * SR)], rate)
+        k = int(0.12 * len(g))
+        w = np.ones(len(g))
+        w[:k] = np.linspace(0, 1, k)
+        w[-k:] = np.linspace(1, 0, k)
+        put(x, g * w / (rms(g) + 1e-9), at, db(level - 12))
+    x = band(np.concatenate([x, np.zeros(SR // 2)]), low, high, 3)[: len(x)]
+    # its throat closes and opens on it: it growls
+    t = np.arange(len(x)) / SR
+    throb = 1 - rough * (0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(23 + 7 * np.sin(0.9 * t) + 4 * np.sin(5.3 * t)) / SR)) ** 2
+    return push(x / rms(x) * 0.4 * throb, 1.6)
+
+
+def roar():
+    """It roars, its mouth wide open."""
+    s = 5
+    x = voice(s, [
+        ("bison", 0.93, 2.14, 0.34, 0.0, 0), ("bison", 3.36, 4.06, 0.25, 0.22, -3), ("bison", 5.32, 5.92, 0.20, 0.1, -5),
+        ("alligator", 15.8, 17.9, 0.56, 0.0, -3), ("alligator", 3.55, 4.85, 0.44, 0.35, -6),
+    ], 30, 4200, 0.28)
+    breath = band(rain(s, "steps", (0.25, 0.6), 110, (0.08, 0.3), False, 0.6, 7, lambda u: 3.6 * u), 260, 4200)
+    x = both(x * path([(0, -30), (0.14, -2), (0.7, 0), (2.5, -2), (3.8, -18), (4.9, -60)], len(x)))
+    x += breath * path([(0, -14), (0.3, 0), (2.2, -3), (3.9, -40), (5, -60)], len(x))[:, None] * 0.09
+    x += push(fall(s, [(0, 34), (0.6, 47), (2.4, 38), (5, 26)], [(0, -40), (0.3, -4), (2.4, -7), (4, -60), (5, -60)]), 1.5)[:, None] * 0.33
+    x += answer(x, 4.5, 60, 1400) * db(-8)
+    return end(hold(x / np.abs(x).max() * db(2)), 0.8)
+
+
+def call():
+    """It calls, from far above the plain."""
+    s = 9
+    x = voice(s, [
+        ("bison", 0.93, 2.14, 0.185, 0.1, 0), ("alligator", 8.7, 10.9, 0.36, 0.3, -2),
+        ("whale", 2.68, 3.06, 0.100, 0.8, -4), ("whale", 3.92, 4.36, 0.085, 1.6, -6),
+    ], 28, 1500, 0.2)
+    x = both(x * path([(0, -40), (0.9, -3), (2.4, 0), (4.6, -4), (7.2, -40), (9, -70)], len(x)))
+    x += answer(x, 6, 50, 1000) * db(-6)
+    return end(hold(x / np.abs(x).max() * db(1)), 1.5)
+
+
+def shut():
+    """Its mouth comes down on one: a wind that grows, teeth on teeth, and then one is inside. It shuts after 1.5 s."""
+    s, at = 6, 1.5
+    n = s * SR
+    x = np.zeros((n, 2))
+    wind = band(rain(s, "steps", (0.2, 0.5), 240, (0.08, 0.3), False, 0.9, 6, lambda u: 1.55 * u ** 0.6), 120, 5000)
+    wind += 0.8 * band(rain(s, "thunder", (0.8, 1.3), 24, (0.3, 0.9), False, loud=4, when=lambda u: 1.4 * u ** 0.7), 40, 400)
+    put(x, wind * path([(0, -36), (0.7, -19), (1.2, -9), (1.46, -2), (1.5, -60), (6, -80)], n)[:, None], 0, 0.26)
+    drop = fall(3.5, [(0, 96), (0.1, 52), (0.6, 33), (3.5, 24)], [(0, -50), (0.005, 0), (0.6, -5), (2, -18), (3.4, -60)])
+    put(x, push(drop, 2.4), at, 0.95)
+    put(x, blow(4, (0.42, 0.27, 0.8), [(0, 0), (0.25, -2), (1.2, -16), (3.9, -60)]), at, 1.5)
+    # each tooth finds its place, a little late: rock on rock
+    for i in range(34):
+        r = np.exp(rng.uniform(np.log(0.35), np.log(1.3)))
+        c = slow(sources["cannon"][: int(0.25 * SR)], r)
+        c = band(np.concatenate([c, np.zeros(3000)]), 380 * r, 5200 * r, 3) * path([(0, 0), (0.02, -9), (0.16, -50)], len(c) + 3000)
+        put(x, pan(c / np.abs(c).max(), rng.uniform(-1, 1)), at + 0.005 + 0.42 * rng.random() ** 1.7, db(rng.uniform(-9, 2)))
+    # inside: dull, close, a heart as large as a house
+    for k in range(3):
+        put(x, push(fall(0.9, [(0, 52), (0.9, 30)], [(0, -50), (0.03, -4), (0.3, -14), (0.9, -70)]), 1.6), at + 1.5 + 1.1 * k, db(-9 - 5 * k))
+    dull = band(x[int(at * SR):], 0, 420, 2)
+    x[int(at * SR):] = x[int(at * SR):] * path([(0, 0), (0.5, 0), (1.1, -30), (5, -60)], n - int(at * SR))[:, None] + dull * path([(0, -30), (0.5, -3), (3, -5), (4.5, -30)], n - int(at * SR))[:, None]
+    x += answer(x, 2.2, 40, 500, 0.01) * db(-9)
+    return end(hold(x / np.abs(x).max() * db(4)), 0.8)
+
+
+# name: what makes it, kbit/s, whether it is a loop
+SOUNDS = {
+    "steps": (steps, 96, False), "slide": (slide, 80, False), "song": (song, 64, True), "mass": (mass, 160, True), "burst": (burst, 192, False),
+    "roar": (roar, 128, False), "call": (call, 112, False), "shut": (shut, 160, False), "pour": (pour, 144, True),
+}
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--from", dest="folder", type=Path, required=True, help="where the recordings are, or will be")
+    p.add_argument("--wav", type=Path, help="keeps them uncompressed there too")
+    p.add_argument("names", nargs="*", help="only these: " + ", ".join(SOUNDS))
+    a = p.parse_args()
+    fetch(a.folder)
+    OUT.mkdir(parents=True, exist_ok=True)
+    global rng
+    for name, (make, rate, turns) in SOUNDS.items():
+        if a.names and name not in a.names:
+            continue
+        rng = np.random.default_rng(sum(name.encode()))
+        x = make()
+        if turns:
+            x = np.concatenate([x, x[: int(TURN * SR)]])
+        raw = x.astype("<f4").tobytes()
+        given = ["-f", "f32le", "-ar", str(SR), "-ac", str(1 if x.ndim == 1 else 2), "-i", "-"]
+        subprocess.run(["ffmpeg", "-v", "error", "-y", *given, "-map_metadata", "-1", "-c:a", "libmp3lame", "-b:a", f"{rate}k", str(OUT / f"{name}.mp3")], input=raw, check=True)
+        if a.wav:
+            a.wav.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", *given, str(a.wav / f"{name}.wav")], input=raw, check=True)
+        print(f"{name}: {len(x) / SR:.1f} s, {(OUT / f'{name}.mp3').stat().st_size / 1024:.0f} KB")
+
+
+if __name__ == "__main__":
+    main()

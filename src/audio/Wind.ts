@@ -44,9 +44,9 @@ export class Wind {
     this.exposure = x;
   }
 
-  /** Where the listener is: metres over the sand, and 0..1 how much the engines cover. */
-  surround(height: number, covered: number) {
-    this.near = Math.exp(-Math.max(height, 0) / REACH) * (1 - 0.7 * covered);
+  /** Where the listener is: metres over the sand; 0..1 how much something else covers it, and how much of it has fallen silent. */
+  surround(height: number, covered: number, hush = 0) {
+    this.near = Math.exp(-Math.max(height, 0) / REACH) * (1 - 0.7 * covered) * (1 - hush);
   }
 
   /** The craft has just landed: the air it stirred falls back, and all is quiet. */

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { inflated, json } from '../core/files';
 import { slopesFragment } from '../shaders/ground.glsl';
+import { Heave } from './Heave';
 import { Relief } from './Relief';
 
 interface Sheet {
@@ -151,6 +152,8 @@ function slopes(renderer: THREE.WebGLRenderer, heights: Heights, anisotropy: num
  * (every four and every thirty-two on a phone).
  */
 export class Land {
+  /** what moves the sand from below, and what it leaves there */
+  readonly heave = new Heave();
   /** for the shaders: heights and slopes (shaders/ground.glsl.ts) */
   readonly uniforms;
   private readonly slopes: THREE.WebGLRenderTarget[];
@@ -175,6 +178,7 @@ export class Land {
       uFarExtent: { value: country.extent },
       uSeam: { value: new THREE.Vector2(erg.extent / 2 - SEAM - 8, erg.extent / 2 - 8) },
       uBend: { value: 1 / (2 * radius) },
+      ...this.heave.uniforms,
     };
   }
 
@@ -190,7 +194,7 @@ export class Land {
     const out = this.erg.extent / 2 - 8;
     const k = THREE.MathUtils.smoothstep(edge, out - SEAM, out);
     const h = k >= 1 ? this.country.at(x, z) : k <= 0 ? this.erg.at(x, z) : this.erg.at(x, z) * (1 - k) + this.country.at(x, z) * k;
-    return h - (x * x + z * z) / (2 * this.radius);
+    return h - (x * x + z * z) / (2 * this.radius) + this.heave.at(x, z);
   }
 
   /** Direction the sand faces, over a disc of `r` metres. */
@@ -201,6 +205,7 @@ export class Land {
 
   dispose() {
     this.slopes.forEach((t) => t.dispose());
+    this.heave.dispose();
     this.erg.texture.dispose();
     this.country.texture.dispose();
   }

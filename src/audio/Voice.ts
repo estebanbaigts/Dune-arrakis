@@ -1,6 +1,8 @@
 import { raw } from '../experience/core/files';
 import type { Journey } from '../experience/play/Journey';
 import { CRANK, FULL } from '../experience/craft/Startup';
+import slide from './sand/slide.mp3';
+import steps from './sand/steps.mp3';
 
 /** The loops repeat themselves exactly after this long (production/blender/scripts/make_flight_sound.py). */
 const LOOP = 8.8;
@@ -9,23 +11,25 @@ const START = 0.2;
 const HANDOVER = 10;
 /** Beats per second in the recording of the wings. */
 const BEATS = 15;
-const STEPS = { count: 6, every: 0.6 };
-/**
- * On the steep side of a dune: how much deeper a step sounds, and the sand that runs down after it: grains, fewer and
- * fewer, for so many seconds; where they hiss, Hz, and how loud.
- */
-const SLIP = { deep: 0.16, time: 1.1, hiss: 3400, loud: 0.06 };
+/** Real steps in sand, one after the other in the file (production/web/make_sand_sound.py): how many, one for so many seconds, how loud. */
+const STEPS = { count: 12, every: 0.6, loud: 0.34 };
+/** On the steep side of a dune: how much deeper a step sounds, and how loud the sand that runs down after it. */
+const SLIP = { deep: 0.16, loud: 0.17 };
 /**
  * What speed makes of the air: it howls, higher and higher, between these two pitches, and throws sand at the hull, whose
  * hiss starts there: Hz. Between which speeds, metres per second.
  */
 const GALE = { low: 430, high: 1650, hiss: 2600, from: 22, to: 114 };
+/** How much of the craft is gone when nothing else is heard any more: it still flies. */
+const HUSH = 0.7;
 /** metres per second: how fast one hears it come */
 const SOUND = 340;
 const LOOPS = ['beat', 'turbine', 'roar', 'air'] as const;
-const ONCE = ['wake', 'lock', 'free', 'ignite', 'legs', 'fold', 'land', 'steps'] as const;
+const ONCE = ['wake', 'lock', 'free', 'ignite', 'legs', 'fold', 'land'] as const;
+/** The sand underfoot. */
+const SAND = { steps, slide } as const;
 type LoopName = (typeof LOOPS)[number];
-type OnceName = (typeof ONCE)[number];
+type OnceName = (typeof ONCE)[number] | keyof typeof SAND;
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(Math.max(x, a), b);
 
@@ -51,7 +55,6 @@ export class Voice {
   private wanted = false;
   private clock = 0;
   private foot = 0;
-  private grains: AudioBuffer | null = null;
   /** on foot, how much higher it sounds as it comes, how much lower as it goes */
   private shift = 1;
   private loading: Promise<void> | null = null;
@@ -62,7 +65,8 @@ export class Voice {
   load(base: string) {
     return (this.loading ??= (async () => {
       const reader = new OfflineAudioContext(2, 1, 48000);
-      await Promise.all([...LOOPS, ...ONCE].map(async (n) => this.sounds.set(n, await reader.decodeAudioData(await raw(`${base}/${n}.mp3`)))));
+      const files = [...[...LOOPS, ...ONCE].map((n) => [n, `${base}/${n}.mp3`]), ...Object.entries(SAND)];
+      await Promise.all(files.map(async ([n, file]) => this.sounds.set(n, await reader.decodeAudioData(await raw(file)))));
     })().catch((e: unknown) => {
       this.loading = null; // may be asked for again
       throw e;
@@ -173,34 +177,8 @@ export class Voice {
   /** `steep`: 0..1, how much sand runs down after the foot. */
   step(strength: number, steep = 0) {
     this.foot = (this.foot + 1 + Math.floor(Math.random() * (STEPS.count - 1))) % STEPS.count;
-    this.once('steps', this.ground, 0.9 * strength, (0.93 + 0.14 * Math.random()) * (1 - SLIP.deep * steep), this.foot * STEPS.every, STEPS.every - 0.02);
-    if (steep > 0.1) this.pour(steep);
-  }
-
-  private pour(steep: number) {
-    const c = this.context;
-    if (!c) return;
-    if (!this.grains) {
-      const n = Math.round(SLIP.time * c.sampleRate);
-      this.grains = c.createBuffer(1, n, c.sampleRate);
-      const d = this.grains.getChannelData(0);
-      for (let i = 0; i < n; i++) {
-        const left = 1 - i / n;
-        d[i] = Math.random() < 0.5 * left ** 3 ? (2 * Math.random() - 1) * Math.min(i / (0.05 * n), 1) : 0;
-      }
-    }
-    const source = c.createBufferSource();
-    source.buffer = this.grains;
-    source.playbackRate.value = 0.85 + 0.3 * Math.random();
-    const hiss = c.createBiquadFilter();
-    hiss.type = 'bandpass';
-    hiss.frequency.value = SLIP.hiss;
-    hiss.Q.value = 0.5;
-    const gain = c.createGain();
-    gain.gain.value = SLIP.loud * steep;
-    source.connect(hiss).connect(gain).connect(this.ground);
-    source.start();
-    source.onended = () => gain.disconnect();
+    this.once('steps', this.ground, STEPS.loud * strength, (0.94 + 0.12 * Math.random()) * (1 - SLIP.deep * steep), this.foot * STEPS.every, STEPS.every - 0.02);
+    if (steep > 0.1) this.once('slide', this.ground, SLIP.loud * steep, 0.85 + 0.3 * Math.random());
   }
 
   /** Six legs that fold; they come out a little faster. */
@@ -235,8 +213,8 @@ export class Voice {
     l.source.playbackRate.setTargetAtTime(rate * this.shift, t, 0.05);
   }
 
-  /** Once per picture. */
-  update(journey: Journey) {
+  /** Once per picture. `hush`: 0..1, how much of the world holds its breath. */
+  update(journey: Journey, hush = 0) {
     const c = this.context;
     if (!c || !this.wanted || c.state !== 'running') return;
     if (this.master.gain.value === 0) this.hear(true); // the first touch came after the visitor walked in
@@ -286,7 +264,7 @@ export class Voice {
 
     const near = 1 / (1 + (away / 22) ** 1.2);
     this.cover = near * (waking ? clamp(t / CRANK) : turbine) * (1 - 0.6 * still);
-    this.craft.gain.setTargetAtTime(near, c.currentTime, 0.2);
+    this.craft.gain.setTargetAtTime(near * (1 - HUSH * hush), c.currentTime, 0.2);
     this.far.frequency.setTargetAtTime(20000 / (1 + away / 40), c.currentTime, 0.2);
     this.side.pan.setTargetAtTime(aboard ? 0 : 0.7 * Math.sin(r.bearing) * clamp(away / 6), c.currentTime, 0.1);
   }

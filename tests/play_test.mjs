@@ -29,19 +29,32 @@ function listen() {
     constructor(...a) {
       super(...a);
       window.__SOUND__ = this;
-      this.tap = this.createAnalyser();
-      this.tap.fftSize = 32768;
+      [this.tap, this.under] = [this.createAnalyser(), this.createAnalyser()];
+      this.tap.fftSize = this.under.fftSize = 32768;
+    }
+    // what is heard from one side, without the wind nor the steps: the craft, and what lives under the sand while the craft sleeps
+    createStereoPanner() {
+      const side = super.createStereoPanner();
+      connect.call(side, this.under);
+      return side;
+    }
+    // the sounds of what lives under the sand: how many are ready
+    async decodeAudioData(...a) {
+      const sound = await super.decodeAudioData(...a);
+      window.__READY__++;
+      return sound;
     }
   };
+  window.__READY__ = 0;
   AudioNode.prototype.connect = function (to, ...rest) {
     if (to instanceof AudioDestinationNode && this.context.tap) connect.call(this, this.context.tap);
     return connect.call(this, to, ...rest);
   };
-  window.__LEVEL__ = () => {
+  window.__LEVEL__ = (tap = 'tap') => {
     const c = window.__SOUND__;
     if (!c || c.state !== 'running') return -120;
-    const d = new Float32Array(c.tap.fftSize);
-    c.tap.getFloatTimeDomainData(d);
+    const d = new Float32Array(c[tap].fftSize);
+    c[tap].getFloatTimeDomainData(d);
     return Math.round(10 * Math.log10(d.reduce((s, v) => s + v * v, 0) / d.length + 1e-12));
   };
 }
@@ -117,9 +130,10 @@ function pictures() {
   const { programs } = window.__ARRAKIS__.renderer.info;
   for (const { program } of programs) {
     const [v, f] = [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].map((type) => gl.getShaderSource(gl.getAttachedShaders(program).find((s) => gl.getShaderParameter(s, gl.SHADER_TYPE) === type)));
-    const given = [...f.matchAll(/^\s*((?:flat|centroid)\s+)?(?:varying|in)\s+((?:highp|mediump|lowp)\s+)?(\w+)\s+(\w+)\s*;/gm)];
+    // several of a kind may be given at once, or as an array
+    const given = [...f.matchAll(/^\s*((?:flat|centroid)\s+)?(?:varying|in)\s+((?:highp|mediump|lowp)\s+)?(\w+)\s+([^;]+);/gm)].flatMap((m) => m[4].split(',').map((one) => [m[0], m[1], m[2], m[3], ...one.trim().match(/^(\w+)\s*(\[[^\]]+\])?$/).slice(1)]));
     const zero = (t) => ({ float: '0.0', int: '0', uint: '0u' })[t] ?? `${t}(0)`;
-    const empty = `#version 300 es\nprecision highp float; precision highp int;\n${given.map((m) => `${m[1] ?? ''}out ${m[2] ?? ''}${m[3]} ${m[4]};`).join('\n')}\nvoid main() { ${given.map((m) => `${m[4]} = ${zero(m[3])};`).join(' ')} gl_Position = vec4(0.0); }`;
+    const empty = `#version 300 es\nprecision highp float; precision highp int;\n${given.map((m) => `${m[1] ?? ''}out ${m[2] ?? ''}${m[3]} ${m[4]}${m[5] ?? ''};`).join('\n')}\nvoid main() { ${given.map((m) => (m[5] ? '' : `${m[4]} = ${zero(m[3])};`)).join(' ')} gl_Position = vec4(0.0); }`;
     most = Math.max(most, link(empty, f), link(v, '#version 300 es\nprecision highp float; out vec4 o; void main() { o = vec4(1.0); }'));
   }
   return { most, programs: programs.length };
@@ -271,43 +285,76 @@ async function visit(phone) {
     return { slope: Math.acos(best.up) * 57.3, slid: go({}).off, walks: go({ ahead: 1 }).up, runs: go({ ahead: 1, fast: true }).up };
   });
   say(face.slope > 28 && face.slid < 0.01 && face.walks > 0.5 && face.runs > 1, `on a slope of ${face.slope.toFixed(0)}° one stands without sliding and climbs ${face.walks.toFixed(1)} m a second, ${face.runs.toFixed(1)} running`);
-  // steps as regular as a heart beats bring something under the sand; it never hears those of who breaks their rhythm, and loses the trail of who stands still
-  const heard = await page.evaluate(() => {
-    const { journey: { walker, flight, tremor } } = window.__ARRAKIS__;
-    const go = (seconds, wish) => {
-      let most = 0;
-      for (let t = 0; t < seconds; t += 1 / 60) {
-        walker.step(1 / 60, { side: 0, ahead: 0, fast: false, ...wish(t) }, 1.2);
-        tremor.step(1 / 60, walker.position, 0, walker, flight);
-        most = Math.max(most, tremor.stirs);
+  // ---- what lives under the sand, and comes last of all
+  {
+    const lives = await page.waitForFunction(() => window.__ARRAKIS__.journey.hunt, null, { timeout: 240000 }).then(() => true, () => false);
+    /** The next moments without waiting for them: so many seconds of these gestures, or until it does that. Then it holds still, for as long as one looks and listens; `free`: it goes on. */
+    const hunted = (acts, free = false) => page.evaluate(([acts, free]) => {
+      const x = window.__ARRAKIS__;
+      const { hunt, walker, tremor } = x.journey;
+      delete hunt.step;
+      const said = [];
+      for (const { ahead = 0, broken = false, seconds = 200, until, forget } of acts) {
+        if (forget) hunt.rest();
+        let t = 0;
+        for (; t < seconds && hunt.deed !== until; t += 1 / 30) x.run(1 / 30 - 1e-7, { ahead: broken && t % 1.7 > 1.1 ? 0 : ahead }, 1 / 30, 0);
+        const e = x.worm.joints[1].matrixWorld.elements; // level with its lips
+        const facing = Math.hypot(e[12] - walker.position.x, e[14] - walker.position.z);
+        said.push({ t, deed: hunt.deed, away: hunt.away, facing, teeth: x.worm.teeth.count, out: x.worm.group.visible, head: e[13] - x.desert.land.height(e[12], e[14]), heed: tremor.heed, shows: hunt.shows, catches: hunt.catches, kept: x.desert.land.heave.kept, dark: hunt.dark, at: [walker.position.x, walker.position.z] });
       }
-      return { most, now: tremor.stirs, away: Math.round(tremor.away) };
+      if (!free) hunt.step = () => false;
+      x.start();
+      return said;
+    }, [acts, free]);
+    /** How loud it gets, or how quiet, decibels: `tap`, all of it, or `under`, only what comes from under the sand: the craft sleeps. */
+    const sounds = async (tap, sign, limit) => {
+      const reached = await page.waitForFunction(([tap, sign, limit]) => sign * (window.__LEVEL__(tap) - limit) > 0, [tap, sign, limit], { timeout: 30000, polling: 100 }).then(() => true, () => false);
+      return { reached, level: await page.evaluate((tap) => window.__LEVEL__(tap), tap) };
     };
-    tremor.rest();
-    const broken = go(60, (t) => ({ ahead: t % 1.7 < 1.1 ? 1 : 0 }));
-    const even = go(80, () => ({ ahead: 1 }));
-    const still = go(45, () => ({}));
-    // and what one is told while it draws near
-    tremor.heed = 0.95;
-    tremor.at.set(walker.position.x + 300, 0, walker.position.z);
-    return { broken, even, still };
-  });
-  const warned = await page.getByText('Ça approche').waitFor({ timeout: PATIENCE }).then(() => true, () => false);
-  await shot('noise');
-  // forty metres away it is louder than the wind
-  const rumble = await page.evaluate(async () => {
-    const { tremor, walker } = window.__ARRAKIS__.journey;
-    for (let i = 0; i < 15; i++) {
-      tremor.heed = 0.95;
-      tremor.at.set(walker.position.x + 40, 0, walker.position.z);
-      await new Promise((r) => setTimeout(r, 200));
-    }
-    const loud = window.__LEVEL__();
-    tremor.rest();
-    return loud;
-  });
-  say(!heard.broken.most && heard.even.now === 2 && !heard.still.now && warned, `regular steps bring something under the sand (${heard.even.away} m away after 80 s), broken ones do not, and it goes away when one stands still`);
-  say(rumble > wind + 3, `one is told that it draws near, and hears it (${rumble} dB)`);
+    const reads = (text) => page.getByText(text).first().waitFor({ timeout: PATIENCE }).then(() => true, () => false);
+    // it never hears those who break the rhythm of their steps; steps as regular as a heart beat bring it from far away; one who stops in time is lost for it
+    const [broken, comes, near, lost, over] = await hunted([{ forget: true, ahead: 1, broken: true, seconds: 60 }, { ahead: 1, until: 'comes' }, { ahead: 1, seconds: 8 }, { until: 'strays' }, { until: 'away' }]);
+    say(lives && broken.deed === 'away' && comes.deed === 'comes' && comes.t > 20 && comes.away > 4000 && near.away < comes.away - 300 && lost.deed === 'strays' && over.deed === 'away', `a sandworm: broken steps never bring it, regular ones do after ${comes.t.toFixed(0)} s (from ${comes.away.toFixed(0)} m away), and it loses the trail of who stands still`);
+    // it comes again: one is told so, sees the line of sand, and hears it
+    await hunted([{ forget: true, ahead: 1, until: 'comes' }, { ahead: 1, seconds: 12 }]);
+    const told = await reads('Quelque chose vient sous le sable');
+    const line = await page.waitForFunction(() => +document.querySelector('.sand-line').style.opacity > 0.5, null, { timeout: PATIENCE }).then(() => true, () => false);
+    await shot('comes');
+    // seven sounds, read once it is there; here the time is made to run, and the processor draws the pictures too
+    await page.waitForFunction(() => window.__READY__ >= 7, null, { timeout: 120000 }).catch(() => {});
+    const [dives] = await hunted([{ ahead: 1, until: 'dives' }]);
+    const rumble = await sounds('under', 1, -30);
+    // it goes under: not a sound; whoever keeps still sees it burst out
+    const [listens] = await hunted([{ until: 'listens' }, { seconds: 1.5 }]);
+    const still = await reads('Plus un bruit');
+    const hush = await sounds('tap', -1, -50);
+    const [stands] = await hunted([{ until: 'stands' }, { seconds: 0.4 }]);
+    const burst = await sounds('under', 1, -20);
+    const [rises] = await hunted([{ seconds: 9 }]);
+    const bare = await page.waitForFunction(() => !document.querySelector('.say-line'), null, { timeout: PATIENCE }).then(() => true, () => false);
+    await page.waitForTimeout(2500);
+    await shot('worm');
+    say(told && line && dives.away < 1600 && rumble.reached, `one is told that it comes, sees it on the line of sand and hears it (${rumble.level} dB), until it goes under ${dives.away.toFixed(0)} m away`);
+    say(listens.deed === 'listens' && still && hush.reached && stands.deed === 'stands' && burst.reached, `then everything falls silent (${hush.level} dB), and the desert bursts (${burst.level} dB)`);
+    say(rises.out && rises.head > 800 && rises.away > 2400 && rises.shows === 1 && !rises.catches && rises.teeth === 1699 && bare, `it rises ${rises.head.toFixed(0)} m over the sand with its ${rises.teeth} teeth, ${rises.away.toFixed(0)} m away from who kept still, and nothing is written over it`);
+    const [back] = await hunted([{ until: 'away' }]);
+    say(back.deed === 'away' && !back.out && back.kept === 1, 'it goes back under the sand, which keeps the trace of it');
+    // whoever goes on walking then is taken: it bursts out before their eyes, falls upon them, and they wake up close to the craft
+    const [, step, leaps, taken] = await hunted([{ forget: true, ahead: 1, until: 'listens' }, { ahead: 1, until: 'takes' }, { ahead: 1, seconds: 2.4 }, { ahead: 1, seconds: 2.6 }]);
+    const knows = await reads('Il vous a entendu');
+    await shot('taken');
+    // what to remember is told in the dark, once nothing helps any more
+    await hunted([{ seconds: 1.8 }]);
+    const why = await reads('Il vient aux pas réguliers');
+    await shot('dark');
+    const [wakes] = await hunted([{ until: 'away' }]);
+    const home = await read();
+    say(step.t < 3 && leaps.out && leaps.facing > 900 && taken.facing < 600 && taken.head > 100 && taken.catches === 1 && knows && why && wakes.deed === 'away' && !wakes.out && home.mode === 'walking' && home.away < 40, `whoever makes one more noise is taken ${step.t.toFixed(1)} s later: its mouth is ${leaps.facing.toFixed(0)} m away, then ${taken.facing.toFixed(0)}; one wakes up ${home.away.toFixed(0)} m from the craft`);
+    // twice in a row: it had not gone back by itself in between
+    const [, , again] = await hunted([{ forget: true, ahead: 1, until: 'listens' }, { ahead: 1, until: 'takes' }, { ahead: 1, seconds: 2.4 }]);
+    const [gone] = await hunted([{ until: 'away' }], true);
+    say(again.out && again.facing > 900 && gone.catches === 2 && !gone.out, `the second time one sees it as well as the first (${again.facing.toFixed(0)} m away)`);
+  }
   // the rest of the way is the same: straight to the hull
   await page.evaluate(() => { const { walker, flight } = window.__ARRAKIS__.journey; walker.place(flight.position.x - 5.2, flight.position.z + 7); });
 
@@ -450,9 +497,22 @@ async function visit(phone) {
   const glide = await power();
   await shot('glide');
   say(glide.gliding && !glide.jets && glide.beats === 0 && glide.lit === 0 && glide.up < -4, `glides and falls: wings locked, not a flame (${glide.beats.toFixed(0)} beats, ${glide.up.toFixed(1)} m/s)`);
-  // one looks down: the wings lie back along the hull; one looks up: they open, and it glides
   const wingsAre = () => page.evaluate(() => { const { journey, camera, rush } = window.__ARRAKIS__; const { flight, report } = journey; return { spread: flight.power.spread, steep: Math.atan2(flight.up, flight.ahead) * 57.3, speed: report.speed, gliding: report.gliding, rush: journey.rush, open: camera.fov, air: rush.group.visible }; });
   const before = await wingsAre();
+  // sentences come and go one above the other: each is written once, and none stays behind
+  const around = () => (phone ? thumb('Regarder autour') : page.keyboard.press('KeyV'));
+  const coming = () => page.locator('.say').getByText('Quelque chose vient sous le sable').count();
+  await page.evaluate(() => Object.defineProperty(window.__ARRAKIS__.journey.hunt, 'sign', { value: 'comes', configurable: true }));
+  const warned = await page.locator('.say').getByText('Quelque chose vient sous le sable').first().waitFor({ timeout: PATIENCE }).then(() => true, () => false);
+  await around();
+  await back_.waitFor({ timeout: PATIENCE }).catch(() => {});
+  const times = await coming();
+  await page.evaluate(() => { delete window.__ARRAKIS__.journey.hunt.sign; });
+  await until(() => !document.querySelector('.say').textContent.includes('vient sous le sable'));
+  const behind = await coming();
+  await around();
+  say(warned && times === 1 && behind === 0 && (await faces()), `a sentence is written once among the others, and goes away with what it tells (${times}, then ${behind})`);
+  // one looks down: the wings lie back along the hull; one looks up: they open, and it glides
   await page.evaluate(() => { window.__ARRAKIS__.journey.pitch = -0.9; });
   await until(() => { const { flight } = window.__ARRAKIS__.journey; return flight.power.spread === 0 && Math.atan2(flight.up, flight.ahead) < -0.6; });
   const dive = await wingsAre();
@@ -631,20 +691,35 @@ async function calm() {
   await page.waitForFunction(() => window.__SEEN__.pictures > 8, null, { timeout: PATIENCE }).catch(() => {});
   const { pictures, apart, aside } = await page.evaluate(() => window.__SEEN__);
   check(pictures > 8 && apart < 2 && aside < 12, `less movement: one opens one's eyes in front of the craft, and nothing moves (${pictures} pictures, eyes at most ${apart.toFixed(1)} m from one's feet, gaze at most ${aside.toFixed(0)}° from the craft)`);
-  // something draws near under the sand: they are told so, and nothing trembles
+  // the sandworm comes: they are told so, and nothing trembles; when it takes them it is simply dark, and not for long
+  await page.waitForFunction(() => window.__ARRAKIS__.journey.hunt, null, { timeout: 240000 }).catch(() => {});
   const under = await page.evaluate(() => {
     const x = window.__ARRAKIS__;
-    const { tremor, walker, report } = x.journey;
+    const { journey } = x;
+    const { hunt, report } = journey;
     x.stop();
-    x.run(1, { ahead: 1, fast: true }, 1 / 60, 0); // it goes where the noise was
-    tremor.heed = 0.97;
-    tremor.at.set(walker.position.x + 100, 0, walker.position.z);
-    x.run(1, {}, 1 / 60, 0);
-    const seen = { felt: tremor.quake, shown: x.journey.quake, grains: x.shiver.mesh.visible, told: report.stirs };
-    tremor.rest();
-    return seen;
+    const walk = (until) => {
+      let t = 0;
+      for (; t < 200 && hunt.deed !== until; t += 1 / 30) x.run(1 / 30 - 1e-7, { ahead: 1 }, 1 / 30, 0);
+      return t;
+    };
+    walk('dives');
+    x.run(1 / 60, { ahead: 1 }, 1 / 60, 1);
+    const seen = { felt: hunt.quake, shown: journey.quake, grains: x.shiver.mesh.visible, told: report.stirs };
+    walk('takes');
+    let out = false;
+    const night = (() => {
+      let t = 0;
+      for (; t < 20 && hunt.deed === 'takes'; t += 1 / 30) {
+        x.run(1 / 30 - 1e-7, {}, 1 / 30, 0);
+        out ||= x.worm.group.visible;
+      }
+      return t;
+    })();
+    return { ...seen, out, night, mode: journey.mode };
   });
-  check(under.felt > 0.2 && under.shown === 0 && !under.grains && under.told === 2, `less movement: something comes by under the sand: one is told so, and neither the sand nor the picture trembles (${under.felt.toFixed(2)} for the others)`);
+  check(under.felt > 0.1 && under.shown === 0 && !under.grains && under.told === 'listens', `less movement: a sandworm comes: one is told so, and neither the sand nor the picture trembles (${under.felt.toFixed(2)} for the others)`);
+  check(!under.out && under.night < 5 && under.mode === 'walking', `less movement: whoever it takes sees nothing of it, and opens their eyes ${under.night.toFixed(1)} s later`);
   // a dive neither shakes nor stretches the picture for them, and nothing streams past: the same picture as a craft no faster than its wings
   const dive = await page.evaluate(() => {
     const x = window.__ARRAKIS__;

@@ -12,8 +12,48 @@ void main() {
   gl_FragColor = vec4((c + 2.0 * f + i - a - 2.0 * d - g) * uScale, (a + 2.0 * b + c - g - 2.0 * h - i) * uScale, 0.0, 1.0);
 }`;
 
+/** Metres from one ring of the worm to the next. */
+export const RINGS = 95;
+
+/** The sand that something moves from below (world/Heave.ts): a swelling on its way, and what it leaves behind. */
+export const heavePars = /* glsl */ `
+uniform sampler2D uTracks;     // metres added, rise per metre east and north, share of it that was stirred
+uniform vec4 uTracksAt;        // middle (east, south), one over its side, how much of it the wind has left
+uniform vec4 uSwell;           // crest of the swelling (east, south), the way it goes
+uniform vec4 uSwellAs;         // how high, how far it reaches ahead, behind and aside, metres
+uniform vec2 uSwellMore;       // how much of the tracks that lie ahead of its crest is still to come; its rings, metres
+bool heaving() { return uTracksAt.w > 0.0 || uSwellAs.x != 0.0; }
+vec2 tracksAt(vec2 xz) { return vec2(xz.x - uTracksAt.x, uTracksAt.y - xz.y) * uTracksAt.z + 0.5; }
+// the same four numbers with everything counted. left: what the picture says there
+vec4 heaved(vec2 xz, vec4 left) {
+  vec2 q = xz - uSwell.xy, way = uSwell.zw, side = vec2(-way.y, way.x);
+  float along = dot(q, way);
+  vec4 h = left * uTracksAt.w;
+  if (uSwellMore.x > 0.0) {
+    float t = clamp(1.0 + along / 200.0, 0.0, 1.0), k = 1.0 - uSwellMore.x * t * t * (3.0 - 2.0 * t);
+    h.yz = h.yz * k - h.x * uSwellMore.x * 6.0 * t * (1.0 - t) / 200.0 * vec2(way.x, -way.y);
+    h.xw *= k;
+  }
+  if (uSwellAs.x != 0.0) {
+    float far = along > 0.0 ? uSwellAs.y : -uSwellAs.z, across = dot(q, side) / uSwellAs.w;
+    float f = clamp(1.0 - along / far, 0.0, 1.0), c = max(1.0 - across * across, 0.0), a = f * f * (3.0 - 2.0 * f);
+    vec2 g = -6.0 * f * (1.0 - f) / far * c * c * way - 4.0 * a * c * across / uSwellAs.w * side;
+    h.x += uSwellAs.x * a * c * c;
+    h.yz += uSwellAs.x * vec2(g.x, -g.y);
+    // the rings of what goes underneath fold the sand; none of it lies still
+    const float TURN = 6.2831853 / ${RINGS}.0;
+    float much = 4.0 * a * (1.0 - a) * c * c, bow = along + 0.16 * across * across * uSwellAs.w;
+    h.x += uSwellMore.y * much * cos(TURN * bow);
+    g = uSwellMore.y * much * TURN * sin(TURN * bow) * (way + 0.32 * across * side);
+    h.yz -= vec2(g.x, -g.y);
+    h.w = max(h.w, min(3.0 * a * c * c, 1.0) * step(0.0, uSwellAs.x));
+  }
+  return h;
+}`;
+
 export const groundPars = /* glsl */ `
 precision highp usampler2D;
+${heavePars}
 uniform highp usampler2D uFineHeights;
 uniform highp usampler2D uFarHeights;
 uniform vec4 uFineScale;       // lowest height, metres per step, side of the picture (metres, points)
@@ -46,6 +86,7 @@ float groundHeight(vec2 xz, int lod) {
   float k = smoothstep(uSeam.x, uSeam.y, max(abs(xz.x), abs(xz.y)));
   float h = k < 1.0 ? sheet(uFineHeights, uFineScale, xz, lod) : 0.0;
   if (k > 0.0) h = mix(h, sheet(uFarHeights, uFarScale, xz, max(lod - 3, 0)), k);
+  if (heaving()) h += heaved(xz, textureLod(uTracks, tracksAt(xz), float(max(lod - 1, 0)))).x;
   return h - dot(xz, xz) * uBend;
 }`;
 
@@ -146,6 +187,7 @@ void main() {
   vWorld = vec3(at.x, y, at.y);
   // squares whose points are farther apart than the patches of the wind have no use for them
   vWind = square.w < 5.5 ? wind(vWorld) : vec4(0.0, 0.0, 0.45, 0.5);
+  if (heaving()) vWind.z *= 1.0 - heaved(at, textureLod(uTracks, tracksAt(at), 0.0)).w;
   float rise = 1.0 - smoothstep(0.55 * uReach, 0.95 * uReach, eye);
   if (rise > 0.0) vWorld.y += rise * longRipples(at, vWind, s);
   gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);

@@ -13,6 +13,8 @@ import { Crests } from '../particles/Crests';
 import { Dust } from '../particles/Dust';
 import { Rush } from '../particles/Rush';
 import { Shiver } from '../particles/Shiver';
+import { Storm } from '../particles/Storm';
+import { Worm, wormOnSand } from '../worm/Worm';
 import { skyFragment, skyVertex } from '../shaders/sky.glsl';
 import { ArrivalScene, BLENDER_SUN, SUN_AZIMUTH } from '../scenes/arrival';
 import { heart, OrnithopterScene } from '../scenes/ornithopter';
@@ -22,6 +24,7 @@ import { Post } from './Post';
 import { Temporal } from './Temporal';
 import { Timer } from './Timer';
 import { ahead, picture, prepare } from './files';
+import { gently } from './gently';
 import { flags } from '../../content/flags';
 import { Journey } from '../play/Journey';
 import { Solids } from '../play/Solids';
@@ -82,6 +85,10 @@ const POLITE = 12;
 /** Scenes per second at most: a wild scroll, or a long wait that ends, does not throw the camera across the desert. */
 const HASTE = 0.45;
 
+/** Draws something in a picture nobody sees; `flies`: over the desert, not in it. */
+type Show = (part: THREE.Object3D, flies?: boolean) => void;
+const NOBODY: THREE.Object3D[] = [];
+
 /** Something to do once: asked for again it gives the same answer, unless it failed. */
 function once<T>(work: () => Promise<T>) {
   let done: Promise<T> | null = null;
@@ -140,6 +147,10 @@ export class Experience {
   /** what the sand knows of the craft */
   private readonly print = onSand();
   craft: Craft | null = null;
+  /** what lives under the sand, and what the sand knows of it */
+  private readonly trace = wormOnSand();
+  worm: Worm | null = null;
+  storm: Storm | null = null;
   private dust: Dust | null = null;
   private rush: Rush | null = null;
   private shiver: Shiver | null = null;
@@ -244,7 +255,7 @@ export class Experience {
     Object.assign(shared, this.detail.uniforms, this.rock.uniforms);
     step(0.6);
     this.stones = await Stones.load(`${base}/models/letters`, shared, phone ? 1024 : 2048);
-    Object.assign(shared, this.stones.shadowUniforms, this.print);
+    Object.assign(shared, this.stones.shadowUniforms, this.print, this.trace);
     this.desert = await Desert.load(base, renderer, land, shades, shared, phone);
     step(0.8);
     this.post.uniforms.uLut.value = light.lut;
@@ -305,7 +316,9 @@ export class Experience {
     await Promise.all([craft.compile(renderer, camera, this.solid, this.air), ...[dust.mesh, rush.group, shiver.mesh].map((o) => renderer.compileAsync(o, camera, this.air))]);
     const journey = new Journey(craft, land, await Solids.of(this.stones));
     journey.calm = this.still;
-    await this.rehearse(craft, [dust.mesh, shiver.mesh, ...rush.group.children], journey);
+    const eye = new THREE.PerspectiveCamera(50, camera.aspect, camera.near, camera.far);
+    journey.preview(eye);
+    await this.rehearse(eye, (show) => this.wake(craft, [dust.mesh, shiver.mesh, ...rush.group.children], show));
     // already past the gate: it had been lost, and is set down while the eyes are shut
     if (this.running && this.state.progress > HIDDEN) await this.curtain.fall();
     this.craft = craft;
@@ -318,45 +331,77 @@ export class Experience {
     this.limit = Infinity;
     this.pace.hold(20);
     onShare(1);
+    this.haunt().catch((e: unknown) => console.warn(e)); // will be asked for again
   }
+
+  /** What lives under the sand comes last: one may be flying already. Without it, nothing answers the noise one makes. */
+  private readonly haunt = once(async () => {
+    const { renderer, camera, shared, trace, phone } = this;
+    const { land } = this.desert;
+    const { craft, journey } = this;
+    ahead('deep', () => {});
+    const worm = await Worm.load(`${import.meta.env.BASE_URL}assets/models/sandworm`, shared, trace, craft!.around, phone);
+    const storm = new Storm(renderer, shared, land, phone);
+    await gently(storm.volutes.bake());
+    await Promise.all([worm.compile(renderer, camera, this.solid, this.air), renderer.compileAsync(storm.mesh, camera, this.air)]);
+    await this.rehearse(camera.clone(), (show) => this.raise(worm, storm, show));
+    this.worm = worm;
+    this.storm = storm;
+    this.solid.add(worm.group);
+    this.air.add(worm.veil.mesh, storm.mesh);
+    trace.uCloud.value = storm.cloud;
+    trace.uCloudMore.value = storm.veil;
+    journey!.haunt(worm, storm);
+  });
 
   /**
    * The first time it draws something, a graphics card stops for a moment. So
-   * the craft is shown to it beforehand, a piece at a time, in pictures nobody
+   * what comes is shown to it beforehand, a piece at a time, in pictures nobody
    * sees, and while nothing moves on the screen.
    */
-  private rehearse(craft: Craft, air: THREE.Object3D[], journey: Journey) {
-    const { renderer, camera } = this;
-    const eye = new THREE.PerspectiveCamera(50, camera.aspect, camera.near, camera.far);
-    journey.preview(eye);
+  private rehearse(eye: THREE.Camera, pages: (show: Show) => Generator<void>) {
+    const { renderer } = this;
     const small = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
     const thin = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, depthBuffer: false });
-    const show = (part: THREE.Object3D, to: THREE.WebGLRenderTarget) => {
-      renderer.setRenderTarget(to);
+    const next = pages((part, flies = false) => {
+      renderer.setRenderTarget(flies ? thin : small);
       renderer.render(part, eye);
       renderer.setRenderTarget(null);
-    };
-    const sun = this.light.uniforms.uSunDir.value;
-    const { land } = this.desert;
-    function* scenes() {
-      craft.settle(land.height(craft.group.position.x, craft.group.position.z));
-      craft.update(renderer, sun);
-      yield;
-      for (const part of craft.parts()) {
-        show(part, small);
-        yield;
-      }
-      for (const part of [...craft.blur.group.children, ...air]) {
-        show(part, thin);
-        yield;
-      }
-      small.dispose();
-      thin.dispose();
-    }
+    });
     return new Promise<void>((done) => {
-      this.rehearsal = { next: scenes(), done };
+      const over = () => {
+        small.dispose();
+        thin.dispose();
+        done();
+      };
+      this.rehearsal = { next, done: over };
       while (!this.running && this.rehearsal) this.turnPage(); // nobody is watching yet
     });
+  }
+
+  private *wake(craft: Craft, air: THREE.Object3D[], show: Show): Generator<void> {
+    craft.settle(this.desert.land.height(craft.group.position.x, craft.group.position.z));
+    craft.update(this.renderer, this.light.uniforms.uSunDir.value);
+    yield;
+    for (const part of craft.parts()) {
+      show(part);
+      yield;
+    }
+    for (const part of [...craft.blur.group.children, ...air]) {
+      show(part, true);
+      yield;
+    }
+  }
+
+  private *raise(worm: Worm, storm: Storm, show: Show): Generator<void> {
+    this.desert.land.heave.prepare(this.renderer, this.phone);
+    yield;
+    yield* worm.rehearse(this.renderer, this.light.uniforms.uSunDir.value, show);
+    storm.blast(0, 0);
+    storm.step(0.5);
+    storm.update(this.camera.position, this.light.uniforms.uSunDir.value);
+    show(storm.mesh, true);
+    storm.clear();
   }
 
   private turnPage() {
@@ -370,6 +415,7 @@ export class Experience {
   play() {
     const { journey, state } = this;
     if (!journey || this.playing || this.curtain.moving) return;
+    this.haunt().catch((e: unknown) => console.warn(e)); // it may have been lost on the way
     this.goal = Math.max(this.goal, PASS); // the sun ends its climb
     const go = () => {
       this.hands?.(0); // what the hands did before does not count
@@ -534,6 +580,7 @@ export class Experience {
     }
     const sun = this.light.uniforms.uSunDir.value;
     this.detail.aim(this.light.azimuth);
+    desert.land.heave.update(renderer);
     desert.update(renderer, camera, sun, !this.running);
     if (craft) {
       const near = !this.bare && (!!stage || this.playing || s.progress > HIDDEN);
@@ -547,6 +594,8 @@ export class Experience {
       craft.blur.group.visible = near && craft.blur.on;
       this.dust!.mesh.visible = near;
     }
+    this.worm?.shade(renderer, sun, camera.position);
+    this.storm?.update(camera.position, sun);
     this.stones.group.visible = !this.bare;
     this.stones.updateShadow(renderer, sun);
     this.stones.detail(camera, this.canvas.height);
@@ -559,7 +608,7 @@ export class Experience {
     this.hasten(moving);
     const iris = this.playing ? this.journey!.iris : this.iris(s.progress);
     u.uExposure.value = 2 ** (stage ? stage.exposure ?? this.light.exposure : this.light.exposure + iris);
-    u.uVeil.value = Math.min(1, s.dawn * 3.2) * this.curtain.light;
+    u.uVeil.value = Math.min(1, s.dawn * 3.2) * this.curtain.light * (this.playing ? this.journey!.light : 1);
     u.uHeat.value = this.still ? 0 : 0.35 + 0.5 * Math.min(1, s.progress);
     renderer.info.reset();
     this.drawn = false;
@@ -584,7 +633,7 @@ export class Experience {
     const rush = this.playing && !this.stage ? journey!.rush : 0;
     if (rush > 0) flow.copy(journey!.flight.velocity).multiplyScalar(SHUTTER);
     this.rush?.update(rush && journey!.stream, flow, time);
-    this.shiver?.update(this.playing && !this.stage ? journey!.quake : 0, time);
+    this.shiver?.update(this.playing && !this.stage ? Math.min(journey!.quake, 1) : 0, time);
     uFlow.value.w = THREE.MathUtils.smoothstep(rush, 0.02, 0.4);
     if (!uFlow.value.w) return;
     const { x, y, z } = flow.applyQuaternion(this.q.copy(camera.quaternion).invert());
@@ -597,7 +646,8 @@ export class Experience {
   private gather(sun: THREE.Vector3, exposure: number) {
     const { renderer, camera, temporal } = this;
     const craft = this.craft?.group.visible ? this.craft : null;
-    const stirs = craft !== null && craft.stirred !== this.stirred;
+    const worm = this.worm?.group.visible ? this.worm : null;
+    const stirs = (craft !== null && craft.stirred !== this.stirred) || (this.journey?.hunt?.stirs ?? false);
     let strays = 0;
     if (craft) {
       // seen from here, in pixels of the finished picture
@@ -605,7 +655,7 @@ export class Experience {
       strays = ((craft.moved - this.moved) * this.canvas.height) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * away);
       [this.stirred, this.moved] = [craft.stirred, craft.moved];
     }
-    if (!temporal.begin(camera, sun, exposure, this.desert.shades.settled, craft?.group.matrixWorld ?? null, stirs, strays)) return;
+    if (!temporal.begin(camera, sun, exposure, this.desert.shades.settled, craft?.group.matrixWorld ?? null, stirs, strays, worm?.joints ?? NOBODY)) return;
     const { target } = this.post;
     const e = camera.projectionMatrix.elements;
     const [x, y] = [e[8], e[9]];
@@ -702,6 +752,8 @@ export class Experience {
     this.dust?.dispose();
     this.rush?.dispose();
     this.shiver?.dispose();
+    this.worm?.dispose();
+    this.storm?.dispose();
     this.stones?.dispose();
     this.crests?.dispose();
     this.desert?.dispose();

@@ -69,6 +69,7 @@ uniform vec3 uErgAt;           // layer of the one before, layer of the last one
 uniform vec3 uCountryAt;
 uniform vec3 uAroundAt;
 uniform vec3 uAround[2];       // the surroundings: middle (east, north) and side in metres
+float raised = 0.0;            // metres something has just added to the sand there: the shadows know nothing of it
 // metres above the first rays of the sun (below zero: in the shade), distance of the crest that hides it;
 // on the sand itself or in the air
 vec2 firstRays(vec2 uv, float layer, float y, bool air) {
@@ -76,7 +77,7 @@ vec2 firstRays(vec2 uv, float layer, float y, bool air) {
   vec4 s;
   if (!air) {
     s = textureLod(uShades, vec3(uv, layer), 0.0);
-    return vec2(-s.x, s.y);
+    return vec2(raised - s.x, s.y);
   }
   ivec2 n = textureSize(uShades, 0).xy;                  // heights must be exact: not left to the graphics chip
   vec2 q = uv * vec2(n) - 0.5;

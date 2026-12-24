@@ -5,6 +5,7 @@ import { STICK } from '../experience/play/Controls';
 import type { Journey, Report } from '../experience/play/Journey';
 import { STARTUP, useWords, type Words } from '../content/words';
 import { Credits } from './Credits';
+import { SandLine } from './SandLine';
 
 export interface CockpitHandle {
   update(journey: Journey, dt: number): void;
@@ -40,9 +41,17 @@ const HIGH = 90;
 /** What the visitor can do now; `kept`: they go on looking around without holding anything. */
 function lines(r: Report, kept: boolean, touch: boolean, words: Words): Line[] {
   if (kept && r.looking) return [{ key: 'V', text: words.ahead, tap: 'look' }, ...lines(r, false, touch, words)];
-  if (r.stirs && r.mode !== 'boarding' && r.mode !== 'waking') {
-    const { closer } = words;
-    return [{ text: r.stirs === 1 ? words.stirs : r.mode === 'flying' ? closer.fly : r.mode === 'ready' ? closer.stand : closer.walk }, ...lines({ ...r, stirs: 0 }, false, touch, words)];
+  if (r.stirs !== 'nothing' && r.mode !== 'boarding' && r.mode !== 'waking') {
+    const { worm } = words;
+    const who = r.mode === 'flying' ? 'fly' : r.mode === 'ready' ? 'stand' : 'walk';
+    if (r.stirs === 'comes') return [{ text: worm.comes(r.whence ? (r.whence > 0 ? 'right' : 'left') : null) }, ...lines({ ...r, stirs: 'nothing' }, false, touch, words)];
+    if (r.stirs === 'knows') return [{ text: worm.knows }];
+    if (r.stirs === 'takes') return [{ text: worm.took[who] }];
+    // one may always step aboard, or out, and is told how to take off: on a phone, these words are the only way to do so
+    const can = r.near || r.mode === 'ready' ? lines({ ...r, stirs: 'nothing' }, false, touch, words) : [];
+    if (r.stirs === 'shows') return can; // nothing else to say: one looks
+    if (r.stirs === 'nears') return [{ text: worm.nears[who] }, ...can];
+    return [{ text: r.stirs === 'listens' && r.height > 45 ? worm.under : worm[r.stirs] }, ...can];
   }
   if (r.mode === 'walking') {
     if (r.near) return [{ key: 'E', text: words.aboard, tap: 'act' }];
@@ -90,6 +99,8 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const ring = useRef<HTMLDivElement>(null);
   const knob = useRef<HTMLElement>(null);
   const resume = useRef<HTMLButtonElement>(null);
+  const trace = useRef<HTMLCanvasElement>(null);
+  const sand = useRef<SandLine | null>(null);
   const memory = useRef({ key: '', wait: 0, used: { walk: 0, fly: 0 } });
   const tap = useRef({ id: -1, x: 0, y: 0 });
 
@@ -97,6 +108,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
     update(journey, dt) {
       const r = journey.report;
       const m = memory.current;
+      if (trace.current) (sand.current ??= new SandLine(trace.current, journey.calm)).update(journey, dt);
       if (controls.stick && ring.current && knob.current) {
         const { x0, y0, x, y } = controls.stick;
         const d = Math.hypot(x - x0, y - y0);
@@ -177,7 +189,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
         ))}
       </p>
       <div className="say" aria-live="polite">
-        {said.map((l) =>
+        {said.map((l, i) =>
           touch && l.tap ? (
             // it lies where the left thumb walks: a finger that slides from it walks too, only a tap presses it. Browsers
             // make no click of a second finger, the one that is free while the other steers: the tap is known without them
@@ -198,14 +210,19 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
               {l.text}
             </button>
           ) : (
-            <p key={l.key ?? 'line'} className="say-line">
+            <p key={l.key ?? i} className="say-line">
               {l.key && !touch && <Key>{l.key}</Key>}
-              <span>{l.text}</span>
+              <span>
+                {l.text.split('\n').map((s, k) => (
+                  <span key={k}>{s}</span>
+                ))}
+              </span>
             </p>
           ),
         )}
         {teach && <p className="teach">{(touch ? words.teachTouch : words.teach(keys))[walking ? 'walk' : 'fly']}</p>}
       </div>
+      <canvas ref={trace} className="sand-line" aria-hidden="true" />
       <p className="flight">
         <span ref={height} />
         <span ref={speed} />

@@ -75,8 +75,9 @@ export class Ground {
     const drop = (Math.abs(x) + half) ** 2 + (Math.abs(z) + half) ** 2;
     // the corners of the triangles fall on the points of the relief, half a step further east and south
     const step = this.land.erg.cell / 2;
-    this.box.min.set(x - half + step, lo - drop / (2 * this.land.radius) - 1, z - half + step);
-    this.box.max.set(x + half + step, hi + 1, z + half + step);
+    const [sunk, risen] = this.land.heave.room(x, z, half);
+    this.box.min.set(x - half + step, lo + sunk - drop / (2 * this.land.radius) - 1, z - half + step);
+    this.box.max.set(x + half + step, hi + risen + 1, z + half + step);
     if (!this.frustum.intersectsBox(this.box)) return;
     if (size === 0 || this.box.distanceToPoint(this.eye) > REACH * 2 ** (size - 1)) {
       if (this.squares < MOST) this.patches.setXYZW(this.squares++, x - half, z - half, 2 * half, size);

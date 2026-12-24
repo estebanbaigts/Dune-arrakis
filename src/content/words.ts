@@ -35,9 +35,24 @@ export interface Words {
   /** on foot, far from it: it comes by itself */
   call: string;
   onItsWay(metres: number, side: Side): string;
-  /** what the noise one makes wakes under the sand: it moves; it draws near, on foot, in a craft on the ground, in a craft that flies low */
-  stirs: string;
-  closer: { walk: string; stand: string; fly: string };
+  /** what the noise one makes wakes under the sand */
+  worm: {
+    /** from far away, on that side */
+    comes(side: Side): string;
+    /** on foot, in a craft on the ground, in a craft that flies low */
+    nears: { walk: string; stand: string; fly: string };
+    /** it has gone under: one that is near hears every step, one that flies high only sees it go */
+    listens: string;
+    under: string;
+    /** it stands there, and someone makes a noise */
+    hears: string;
+    /** it has lost the trail */
+    strays: string;
+    /** the sand goes down under someone's feet: too late */
+    knows: string;
+    /** what to remember, in the dark, once it took one */
+    took: { walk: string; stand: string; fly: string };
+  };
   aboard: string;
   stepOut: string;
   space: string;
@@ -104,8 +119,16 @@ export const WORDS: Record<Lang, Words> = {
     away: (metres, side) => `The ornithopter is ${metres} m ${side ? `to your ${side}` : 'away'}`,
     call: 'Call the ornithopter',
     onItsWay: (metres, side) => `The ornithopter is coming, ${metres} m ${side ? `to your ${side}` : 'away'}`,
-    stirs: 'Something is moving under the sand',
-    closer: { walk: 'It is coming closer. Not one more step', stand: 'It is coming closer. Take off', fly: 'It is coming closer. Climb' },
+    worm: {
+      comes: (side) => `Something is coming under the sand${side ? `, from your ${side}` : ''}`,
+      nears: { walk: 'It is following your steps. Stand still', stand: 'It is following the beat of the wings. Take off', fly: 'It is following the noise. Climb' },
+      listens: 'Not a sound',
+      under: 'It has gone under',
+      hears: 'It heard. Not a sound',
+      strays: 'It has lost the trail',
+      knows: 'It has heard you',
+      took: { walk: 'It comes to steady steps.\nStop, and it loses the trail', stand: 'It comes to wings that beat close to the sand', fly: 'It comes to wings that beat close to the sand' },
+    },
     aboard: 'Step aboard',
     stepOut: 'Step out',
     space: 'Space',
@@ -185,8 +208,16 @@ export const WORDS: Record<Lang, Words> = {
     away: (metres, side) => `L’ornithoptère est à ${metres} m${side ? `, sur la ${side === 'left' ? 'gauche' : 'droite'}` : ''}`,
     call: 'Rappeler l’ornithoptère',
     onItsWay: (metres, side) => `L’ornithoptère arrive, ${metres} m${side ? `, sur la ${side === 'left' ? 'gauche' : 'droite'}` : ''}`,
-    stirs: 'Quelque chose bouge sous le sable',
-    closer: { walk: 'Ça approche. Plus un pas', stand: 'Ça approche. Décoller', fly: 'Ça approche. Prendre de la hauteur' },
+    worm: {
+      comes: (side) => `Quelque chose vient sous le sable${side ? `, sur la ${side === 'left' ? 'gauche' : 'droite'}` : ''}`,
+      nears: { walk: 'Il suit vos pas. Ne bougez plus', stand: 'Il suit le battement des ailes. Décollez', fly: 'Il suit le bruit. Prenez de la hauteur' },
+      listens: 'Plus un bruit',
+      under: 'Il a plongé',
+      hears: 'Il a entendu. Plus un bruit',
+      strays: 'Il a perdu la trace',
+      knows: 'Il vous a entendu',
+      took: { walk: 'Il vient aux pas réguliers.\nArrêtez-vous, et il perd la trace', stand: 'Il vient aux ailes qui battent près du sable', fly: 'Il vient aux ailes qui battent près du sable' },
+    },
     aboard: 'Monter à bord',
     stepOut: 'Sortir',
     space: 'Espace',

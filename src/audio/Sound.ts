@@ -34,9 +34,10 @@ export class Sound {
 
   /** Once per picture of the open desert: the craft, and what it leaves to hear of the wind. */
   follow(journey: Journey) {
-    this.voice.update(journey);
+    const hush = journey.hunt?.hush ?? 0;
+    this.voice.update(journey, hush);
     this.deep.update(journey);
-    this.wind.surround(journey.report.height, Math.max(this.voice.cover, this.deep.cover));
+    this.wind.surround(journey.report.height, Math.max(this.voice.cover, this.deep.cover), hush);
   }
 
   /** The visitor goes into the open desert; pauses, or goes back to the guided visit. */
@@ -73,16 +74,22 @@ export class Sound {
     const session = (navigator as { audioSession?: { type: string } }).audioSession;
     if (session) session.type = 'playback';
     const c = (this.context = new AudioContext({ latencyHint: 'interactive' }));
-    const limit = c.createDynamicsCompressor();
-    limit.threshold.value = -7;
-    limit.knee.value = 6;
-    limit.ratio.value = 14;
-    limit.attack.value = 0.002;
-    limit.release.value = 0.14;
-    limit.connect(c.destination);
-    this.wind.connect(c, limit);
-    this.voice.connect(c, limit);
-    this.deep.connect(c, limit);
+    const door = (to: AudioNode, threshold: number, knee: number, ratio: number, attack: number, release: number) => {
+      const limit = c.createDynamicsCompressor();
+      Object.entries({ threshold, knee, ratio, attack, release }).forEach(([name, value]) => (limit[name as 'knee'].value = value));
+      limit.connect(to);
+      return limit;
+    };
+    // nothing goes over the top, not even the first instant of a crash, which a limiter lets through
+    const out = c.createGain();
+    out.gain.value = 0.93;
+    out.connect(c.destination);
+    const top = door(out, -2, 2, 20, 0.001, 0.08);
+    // the world is held back before that already: the desert that bursts open must be louder than all of it
+    const world = door(top, -7, 6, 14, 0.002, 0.14);
+    this.wind.connect(c, world);
+    this.voice.connect(c, world);
+    this.deep.connect(c, top);
   }
 
   dispose() {

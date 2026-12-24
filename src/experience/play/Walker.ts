@@ -39,7 +39,7 @@ const step = THREE.MathUtils.smoothstep;
 export class Walker {
   readonly position = new THREE.Vector3();
   /** metres per second, east and south */
-  private readonly speed = new THREE.Vector2();
+  readonly speed = new THREE.Vector2();
   private readonly slope = new THREE.Vector3();
   private stride = 0;
   private feet = 0;

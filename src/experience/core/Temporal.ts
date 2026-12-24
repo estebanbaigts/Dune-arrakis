@@ -8,6 +8,12 @@ export const foldPars = /* glsl */ `
 vec3 fold(vec3 c) { c *= uExposure; return c / (1.0 + max(c.r, max(c.g, c.b))); }
 vec3 unfold(vec3 c) { return c / max(1.0 - max(c.r, max(c.g, c.b)), 1.2e-4) / uExposure; }`;
 
+/** The craft is never larger than this around its heart; so far away, it is too small to be looked after. Metres. */
+const SPAN = 17;
+const AWAY = 500;
+/** Joints of the worm that are looked after, from its mouth: the others never leave the sand. */
+const CHAIN = 32;
+
 const fragment = /* glsl */ `
 precision highp float;
 uniform sampler2D uFresh;      // this picture: coarse, shifted by a fraction of a pixel
@@ -25,6 +31,9 @@ uniform mat4 uBefore;          // world -> previous picture
 uniform mat4 uBody;            // where a point of the craft was in the previous picture; its distances are kept below zero
 uniform float uStirs;          // 0..1: how much the parts of the craft move on their own, seen from here
 uniform vec4 uCraft;           // its heart, seen from the eye, and how far from it the craft reaches; nothing there: 0
+uniform vec3 uChain[${CHAIN}];      // the joints of the worm, whose distances are below zero too; how far each came from
+uniform vec3 uMoves[${CHAIN}];
+uniform int uLinks;            // how many of them; no worm: 0
 uniform float uRate;           // share of this picture in the new average
 uniform float uSteady;         // 1 when the camera has not moved
 uniform float uExposure;
@@ -53,10 +62,24 @@ vec4 past(vec2 uv) {
 // how many times in a row it has slipped, from how far it is written
 float slips(float dist) { return max(floor((dist - length(uCraft.xyz)) / SLIP + 0.5), 0.0); }
 
+// a point of the worm goes along with the nearest place of its axis
+vec3 dragged(vec3 p) {
+  float least = 1e12;
+  vec3 move = vec3(0.0);
+  for (int i = 0; i < uLinks - 1; i++) {
+    vec3 a = uChain[i], ab = uChain[i + 1] - a;
+    float t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);
+    vec3 off = p - a - ab * t;
+    float d = dot(off, off);
+    if (d < least) { least = d; move = mix(uMoves[i], uMoves[i + 1], t); }
+  }
+  return move;
+}
+
 // where a point seen in this pixel, so far from the eye, was in the previous picture
 vec2 before(vec3 ray, float dist, bool craft, out vec3 there, out bool seen) {
   there = uEye + ray * dist;
-  if (craft) there = (uBody * vec4(there, 1.0)).xyz;
+  if (craft) there = uLinks > 0 && distance(ray * dist, uCraft.xyz) > ${SPAN + 8}.0 ? there + dragged(there) : (uBody * vec4(there, 1.0)).xyz;
   vec4 q = uBefore * vec4(there, 1.0);
   vec2 was = q.xy / max(q.w, 1e-4) * 0.5 + 0.5;
   seen = q.w > 0.0 && all(greaterThanEqual(was, vec2(0.0))) && all(lessThanEqual(was, vec2(1.0)));
@@ -143,7 +166,7 @@ void main() {
     // it may have been hidden behind something nearer
     float moved = distance(there, uEyeBefore) - dist;
     float stored = metres(old.a);
-    if (old.a < 0.0 && uCraft.w > 0.0) stored -= SLIP * slips(stored);
+    if (old.a < 0.0 && uCraft.w > 0.0 && length(cross(ray, uCraft.xyz)) < uCraft.w) stored -= SLIP * slips(stored);
     float a = metres(near_) + moved, b = metres(far_) + moved;
     float lost = max(a * 0.93 - 0.3 - stored, stored - b * 1.07 - 0.3) / max(dist * 0.05, 0.3);
     vec3 margin = (hi - lo) * 0.2 + 0.004;
@@ -158,9 +181,6 @@ void main() {
   gl_FragColor = vec4(unfold(clamp(mix(old.rgb, now, rate), 0.0, 0.99988)), here < 0.0 ? -a : a);
 }`;
 
-/** The craft is never larger than this around its heart; so far away, it is too small to be looked after. Metres. */
-const SPAN = 17;
-const AWAY = 500;
 /** Parts of the craft that move by themselves less than this are not seen to, from one picture to the next; more than that, their past is soon forgotten. Pixels. */
 const STRAY = { none: 0.1, much: 1.2 };
 
@@ -218,6 +238,9 @@ export class Temporal {
     uBody: { value: new THREE.Matrix4() },
     uStirs: { value: 0 },
     uCraft: { value: new THREE.Vector4() },
+    uChain: { value: Array.from({ length: CHAIN }, () => new THREE.Vector3()) },
+    uMoves: { value: Array.from({ length: CHAIN }, () => new THREE.Vector3()) },
+    uLinks: { value: 0 },
     uRate: { value: 1 },
     uSteady: { value: 0 },
     uExposure: { value: 1 },
@@ -265,9 +288,11 @@ export class Temporal {
    * To call once the camera, the light and the craft are set. False: nothing left to learn.
    * `settled`: the shadows are where the sun wants them; `body`: where the craft is;
    * `stirs`: something of it has changed, a joint or a lamp; `strays`: how far its joints took
-   * its parts from where the craft as a whole takes them, pixels of the finished picture.
+   * its parts from where the craft as a whole takes them, pixels of the finished picture;
+   * `chain`: the joints of the worm, from its mouth.
    */
-  begin(camera: THREE.PerspectiveCamera, sun: THREE.Vector3, exposure: number, settled: boolean, body: THREE.Matrix4 | null, stirs: boolean, strays: number): boolean {
+  begin(camera: THREE.PerspectiveCamera, sun: THREE.Vector3, exposure: number, settled: boolean, body: THREE.Matrix4 | null, stirs: boolean, strays: number, chain: readonly THREE.Object3D[]): boolean {
+    this.follow(chain);
     this.now.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const close = (a: THREE.Matrix4, b: THREE.Matrix4) => a.elements.every((v, i) => Math.abs(v - b.elements[i]) <= 1e-7 * Math.max(1, Math.abs(v)));
     this.uniforms.uStirs.value = THREE.MathUtils.smoothstep(strays, STRAY.none, STRAY.much);
@@ -286,6 +311,19 @@ export class Temporal {
     this.shift.set(halton(this.index, 2) - 0.5, halton(this.index, 3) - 0.5);
     this.turn.value = (this.index * 0.618034) % 1;
     return true;
+  }
+
+  /** How far each joint moved since the last picture. */
+  private follow(chain: readonly THREE.Object3D[]) {
+    const { uChain, uMoves, uLinks } = this.uniforms;
+    const known = uLinks.value > 0;
+    uLinks.value = Math.min(chain.length, CHAIN);
+    for (let i = 0; i < uLinks.value; i++) {
+      const [at, move] = [uChain.value[i], uMoves.value[i].copy(uChain.value[i])];
+      at.setFromMatrixPosition(chain[i].matrixWorld);
+      if (known) move.sub(at);
+      else move.set(0, 0, 0);
+    }
   }
 
   resolve(renderer: THREE.WebGLRenderer, fresh: THREE.WebGLRenderTarget, camera: THREE.PerspectiveCamera, exposure: number) {

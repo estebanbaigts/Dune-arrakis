@@ -23,6 +23,8 @@ const WORLD = /\/assets\/(packs|light|models|textures|sound)\//;
 /** true once the desert is there, false as soon as the page gives up */
 const ready = (page) => page.waitForFunction(() => (window.__ARRAKIS__?.diagnostics.ready ? 'yes' : document.querySelector('[role=alert]') && 'no'), null, { timeout: 60000 }).then(async (v) => (await v.jsonValue()) === 'yes', () => false);
 const complete = (page) => page.waitForFunction(() => window.__ARRAKIS__?.diagnostics.complete, null, { timeout: 60000 }).then(() => true, () => false);
+/** what lives under the sand comes last of all */
+const haunted = (page) => page.waitForFunction(() => window.__ARRAKIS__?.journey?.hunt, null, { timeout: 240000 }).then(() => true, () => false);
 /** the ornithopter, which follows by itself */
 const open = (page) => page.waitForFunction(() => window.__ARRAKIS__?.journey, null, { timeout: 60000 }).then(() => true, () => false);
 const alertOf = (page) => page.evaluate(() => document.querySelector('[role=alert]')?.innerText.replace(/\s+/g, ' ') ?? '');
@@ -45,10 +47,11 @@ async function together(page) {
   await ready(page);
   await rest(page);
   const early = asked.filter((f) => f.startsWith('packs/opening')).length;
-  const whole = (await complete(page)) && (await open(page));
+  const whole = (await complete(page)) && (await open(page)) && (await haunted(page));
   const alone = asked.filter((f) => !f.startsWith('packs/'));
-  const { device } = await page.evaluate(() => ({ device: innerWidth < 600 ? 'phone' : 'computer' }));
+  const { device, teeth } = await page.evaluate(() => ({ device: innerWidth < 600 ? 'phone' : 'computer', teeth: window.__ARRAKIS__.worm?.teeth.count }));
   check(whole && early > 0 && !alone.length, `${device}: ${early} downloads before the first picture, ${asked.length} in all${alone.length ? `, OUTSIDE OF THE PACKS (npm run assets:packs): ${alone.join(' ')}` : ''}`);
+  check(teeth === 1699, `${device}: a sandworm with all its teeth (${teeth})`);
 }
 
 /** The built site, served badly: `way` says what becomes of the nth request for a file. */
@@ -166,6 +169,28 @@ const scenarios = {
     await ready(page);
     await page.waitForFunction(() => window.__ARRAKIS__.running, null, { timeout: 20000 }).catch(() => {});
     check(before > 0.8 && Math.abs((await place()) - before) < 0.02, `a page opened again: one finds one's place (${before.toFixed(2)}, then ${(await place()).toFixed(2)})`);
+  },
+
+  // the desert, the ornithopter, all the rest is there: nothing answers the noise one makes. It is asked for again and again
+  async 'a sandworm that never arrives'(page) {
+    let gone = true;
+    await page.route(/packs\/deep-phone|sandworm_light\.glb/, (route) => (gone ? route.fulfill({ status: 503, body: '' }) : route.continue()));
+    await page.goto(url);
+    await ready(page);
+    await rest(page);
+    const said = page.waitForEvent('console', { predicate: (m) => m.type() === 'warning' && /sandworm/.test(m.text()), timeout: 90000 }).then(() => true, () => false);
+    const there = await open(page);
+    const lost = await said;
+    const quiet = await page.evaluate(() => {
+      const x = window.__ARRAKIS__;
+      x.play();
+      x.journey.hurry();
+      x.run(60, { ahead: 1 }, 1 / 30, 0);
+      return { stirs: x.journey.report.stirs, alert: !!document.querySelector('[role=alert]') };
+    });
+    check(there && lost && quiet.stirs === 'nothing' && !quiet.alert, 'a sandworm that never arrives: one walks and flies all the same, and nothing comes');
+    gone = false;
+    check(await haunted(page), 'a sandworm that never arrives: once it can be had, it comes by itself');
   },
 
   // the visit waits for it at the gate; without it, it stops on the pass, where one may call it again

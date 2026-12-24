@@ -1,3 +1,4 @@
+import { heavePars } from './ground.glsl';
 import { lightPars } from './light.glsl';
 
 // The sand of the erg: real-time version of MAT_ErgSand
@@ -137,6 +138,45 @@ float craftOpen(vec3 p, vec3 n) {
   return exp(-1.15 * hidden);                 // several balls in a row hide the same sky
 }
 
+uniform highp sampler2DShadow uWormShadow;    // the sandworm
+uniform mat4 uWormMatrix;
+uniform vec4 uWormSoft;
+uniform vec4 uWormAt;                         // the middle of what is out, and how far around it that reaches; nothing: 0
+float wormShadow(vec3 p, vec3 n) {
+  if (uWormAt.w <= 0.0) return 1.0;
+  vec3 q = uWormAt.xyz - p;
+  float along = dot(q, uSunDir), blur = max(along, 0.0) * uSunRadius, r = uWormAt.w + blur;
+  if (along < -r || dot(q, q) - along * along > r * r) return 1.0;
+  return shadowOf(uWormShadow, uWormMatrix, uWormSoft, blur, p, n);
+}
+uniform vec4 uCloud;                          // the dust it throws up: its middle, how wide it is; none: 0
+uniform vec2 uCloudMore;                      // how high that is, how much of the sun it takes
+float cloudShadow(vec3 p) {
+  if (uCloud.w <= 0.0) return 1.0;
+  vec3 q = uCloud.xyz - p, side = normalize(vec3(uSunDir.z, 0.0, -uSunDir.x));
+  float along = dot(q, uSunDir), a = dot(q, side) / uCloud.w, b = dot(q, cross(side, uSunDir)) / uCloudMore.x, r = a * a + b * b;
+  if (r > 5.0 || along < -uCloud.w) return 1.0;
+  float rags = textureLod(uNoise, vec2(dot(p, side), along) / 1300.0, 2.0).g;
+  return 1.0 - uCloudMore.y * smoothstep(-1.0, 0.4, along / uCloud.w) * exp(-r * (0.5 + 1.8 * rags));
+}
+
+${heavePars}
+uniform vec3 uHole;            // the hole it left: east, south, how far from it something was thrown; none: 0
+// what has been lifted throws its shade too: the sun is low. own: metres added here
+float heapShadow(vec2 xz, float own) {
+  float near_ = uSwellAs.x != 0.0 ? distance(xz, uSwell.xy) - max(max(uSwellAs.y, uSwellAs.z), uSwellAs.w) : 1e4;
+  if (uHole.z > 0.0) near_ = min(near_, distance(xz, uHole.xy) - 0.6 * uHole.z);
+  if (near_ > 450.0) return 1.0;
+  float flat_ = length(uSunDir.xz), climb = uSunDir.y / flat_, least = 1.0;
+  float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + uTurn);
+  for (int i = 0; i < 6; i++) {
+    float d = 24.0 * exp2(0.8 * (float(i) + turn));
+    vec2 q = xz + uSunDir.xz / flat_ * d;
+    least = min(least, (own + climb * d - heaved(q, textureLod(uTracks, tracksAt(q), 1.0)).x) / (0.02 * d) + 0.5);
+  }
+  return clamp(least, 0.0, 1.0);
+}
+
 const float RIPPLE = 0.085;    // wavelength, metres
 const float MEGA = 38.0;       // the same wind, on ripples a stride long
 
@@ -195,12 +235,19 @@ void main() {
   vec2 lean = vec2(0.0);
   if (beyond < 1.0) lean = texture2D(uFineSlopes, at0).rg;
   if (beyond > 0.0) lean = mix(lean, texture2D(uFarSlopes, at1).rg, beyond);
+  px *= uSharp;
+  py *= uSharp;
+  vec4 heap = vec4(0.0);                                 // what something has just moved: ground.glsl.ts
+  if (heaving()) {
+    heap = heaved(vWorld.xz, textureGrad(uTracks, tracksAt(vWorld.xz), px * uTracksAt.z, py * uTracksAt.z));
+    lean += heap.yz;
+    raised = heap.x;
+  }
+  float asleep = 1.0 - heap.w;
   vec3 n0 = normalize(vec3(-lean.x, 1.0, lean.y));
   vec3 toEye = cameraPosition - vWorld;
   float dist = length(toEye);
   vec3 v = toEye / dist;
-  px *= uSharp;
-  py *= uSharp;
   float footprint = max(length(px), length(py));
   float along = length(vec2(px.x, py.x));                // metres of wind direction in one pixel
 
@@ -218,9 +265,15 @@ void main() {
   vec3 n = n0;
   float past = 1.0;                                      // sun that gets past the neighbouring crests
   float megaSeen = 1.0 - smoothstep(0.16, 0.5, along / (RIPPLE * MEGA));
-  float even = 0.60 * smoothstep(0.950, 0.990, n0.y) * (1.0 - max(relief.r, relief.b)), mega = even * vWind.z;
+  float even = 0.60 * smoothstep(0.950, 0.990, n0.y) * (1.0 - max(relief.r, relief.b)) * asleep, mega = even * vWind.z;
   vec2 swellAt = p / uSwellTile;
   if (even > 0.01 && footprint < 1.0) n = tilt(n, texture(uRipples, vec3(swellAt, 2.0)).rg * 0.072 * even * (1.0 - smoothstep(0.45, 1.0, footprint)));
+  // sand that fell back lies in lumps
+  if (heap.w > 0.01 && footprint < 4.0) {
+    vec2 k = 5.3 / uSwellTile;
+    vec2 lumps = textureGrad(uRipples, vec3(p * k + 0.37, 2.0), px * k, py * k).rg + 0.7 * textureGrad(uRipples, vec3(vec2(p.y, -p.x) * 3.1 * k, 2.0), px * 3.1 * k, py * 3.1 * k).rg;
+    n = tilt(n, lumps * 0.3 * heap.w * (1.0 - smoothstep(1.5, 4.0, footprint)));
+  }
   vec2 carried = p + vWind.xy;
   vec2 lost = uRippleSpread * mega * mega * (1.0 - megaSeen);
   if (mega * megaSeen > 0.004) {
@@ -228,10 +281,10 @@ void main() {
     vec4 m = ripples(carried * k, px * k, py * k, vWind.w * 5.0);
     float up = tangent(dot(n, uSunDir));
     past *= mix(1.0, smoothstep(-0.016, 0.016, up - m.z * mega), megaSeen);
-    n = tilt(n, m.xy * mega);
+    n = tilt(n, m.xy * mega * sqrt(megaSeen));           // what it loses here has been counted
   }
   float rippleSeen = 1.0 - smoothstep(0.24, 0.72, along / RIPPLE);
-  float ripple = smoothstep(0.862, 0.965, n0.y) * (1.0 - 0.85 * bare);
+  float ripple = smoothstep(0.862, 0.965, n0.y) * (1.0 - 0.85 * bare) * asleep;
   float crest = 0.5;
   if (ripple * rippleSeen > 0.004) {
     float k = 1.0 / uRippleTile;
@@ -248,7 +301,7 @@ void main() {
     vec4 r = ripples(at, px * k, py * k, pick);
     float up = tangent(dot(n, uSunDir));
     past *= mix(1.0, smoothstep(-0.018, 0.018, up - r.z * ripple), rippleSeen);
-    n = tilt(n, r.xy * ripple);
+    n = tilt(n, r.xy * ripple * sqrt(rippleSeen));
     crest = mix(0.5, r.a, rippleSeen * ripple);
   }
   lost += uRippleSpread * ripple * ripple * (1.0 - rippleSeen);
@@ -290,6 +343,8 @@ void main() {
   float sun = dot(n0, uSunDir) < -0.32 ? 0.0 : past * sandShadow(vWorld);
   if (sun > 0.0) sun *= stoneShadow(vWorld, n0);
   if (sun > 0.0) sun *= craftShadow(vWorld, n0);
+  if (sun > 0.0) sun *= wormShadow(vWorld, n0) * cloudShadow(vWorld);
+  if (sun > 0.0 && heaving()) sun *= heapShadow(vWorld.xz, heap.x);
   float open = masks.a * mix(shelter(vWorld.xz, footprint), 1.0, beyond) * craftOpen(vWorld, n0);
   open *= (1.0 - 0.44 * (0.5 - crest)) * banks;          // hollows see less of the sky
   float coat = 0.21 * coatAlbedo(nv, 0.45) * (1.0 - 0.85 * masks.b); // spice does not shine as sand does

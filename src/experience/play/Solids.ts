@@ -17,6 +17,10 @@ interface Letter {
   low: THREE.Vector3;
   size: readonly [number, number, number];
   field: Float32Array;
+  /** where it stands, and how far it reaches around that place, metres */
+  x: number;
+  z: number;
+  reach: number;
 }
 
 /**
@@ -25,6 +29,8 @@ interface Letter {
  * is slowed down and led along the rock, never thrown back.
  */
 export class Solids {
+  /** something else that stands in the way for a while, and how far it is */
+  beast: { distance(p: THREE.Vector3): number } | null = null;
   private readonly letters: Letter[] = [];
   private balls: { x: number; y: number; z: number; r: number }[] = [];
   private readonly q = new THREE.Vector3();
@@ -45,6 +51,9 @@ export class Solids {
       l.holder.updateWorldMatrix(true, false);
       l.inverse.copy(l.holder.matrixWorld).invert();
       l.scale = l.holder.scale.x;
+      const [w, h, d] = l.size.map((n) => ((n - 1) * CELL) / 2);
+      const heart = this.q.copy(l.low).add(this.r.set(w, h, d)).applyMatrix4(l.holder.matrixWorld);
+      [l.x, l.z, l.reach] = [heart.x, heart.z, (Math.max(w, d) - AROUND) * l.scale];
     }
     this.balls = this.stones.scattered
       .map(({ position: { x, y, z }, size }) => ({ x, y, z, r: (size[0] + size[1] + size[2] / 2) / 2.4 }))
@@ -56,7 +65,7 @@ export class Solids {
     let d = Infinity;
     for (const l of this.letters) d = Math.min(d, this.toLetter(l, p));
     for (const b of this.balls) d = Math.min(d, Math.hypot(p.x - b.x, p.y - b.y, p.z - b.z) - b.r);
-    return d;
+    return this.beast ? Math.min(d, this.beast.distance(p)) : d;
   }
 
   private toLetter(l: Letter, p: THREE.Vector3) {
@@ -77,6 +86,20 @@ export class Solids {
     const low = mix(at) + (mix(at + sy) - mix(at)) * v;
     const high = mix(at + sz) + (mix(at + sz + sy) - mix(at + sz)) * v;
     return (low + (high - low) * w) * l.scale;
+  }
+
+  /** 0..1: how well the letters hide what is so far in that direction (radians, 0 the north). */
+  hide({ x, z }: THREE.Vector3, azimuth: number, far: number) {
+    let hidden = 0;
+    for (const l of this.letters) {
+      const [dx, dz] = [l.x - x, l.z - z];
+      const d = Math.hypot(dx, dz);
+      if (d > far) continue;
+      const half = Math.atan2(l.reach, d);
+      const off = Math.acos(Math.min(Math.max((dx * Math.sin(azimuth) - dz * Math.cos(azimuth)) / Math.max(d, 1), -1), 1));
+      hidden = Math.max(hidden, 1 - THREE.MathUtils.smoothstep(off, half, half + 0.07));
+    }
+    return hidden;
   }
 
   /** The way out: where the stones get farther. */
@@ -185,5 +208,5 @@ function* measure(holder: THREE.Object3D, mesh: THREE.Mesh): Generator<void, Let
       }
       field[n] = d;
     }
-  return { holder, inverse: new THREE.Matrix4(), scale: 1, low, size, field };
+  return { holder, inverse: new THREE.Matrix4(), scale: 1, low, size, field, x: 0, z: 0, reach: 0 };
 }

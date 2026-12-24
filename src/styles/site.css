@@ -349,6 +349,10 @@ header {
   color: inherit;
   font: 500 clamp(25px, 2.2vw, 38px) / 1.15 var(--display);
   text-align: left;
+  text-wrap: balance;
+}
+.say-line span span {
+  display: block;
 }
 kbd {
   min-width: 34px;
@@ -373,6 +377,18 @@ kbd {
   gap: 26px;
   font-variant-numeric: tabular-nums;
   text-shadow: 0 0 10px rgb(18 10 5 / 0.45);
+}
+
+/* the noise one makes, and who hears it: close to the horizon, where one looks */
+.sand-line {
+  position: absolute;
+  left: 50%;
+  top: calc(clamp(18px, 3.1vh, 36px) + 30px + env(safe-area-inset-top));
+  width: clamp(320px, 34vw, 560px);
+  height: 64px;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 0 1.5px rgb(18 10 5 / 0.75)) drop-shadow(0 0 7px rgb(18 10 5 / 0.4));
+  opacity: 0;
 }
 
 /* two thumbs */
@@ -479,7 +495,7 @@ kbd {
   pointer-events: auto;
 }
 /* its words take the place of the others */
-.is-paused :is(.say, .flight) {
+.is-paused :is(.say, .flight, .sand-line) {
   visibility: hidden;
 }
 .pause h2 {
@@ -671,6 +687,10 @@ button:focus-visible {
 }
 .is-touch .teach {
   max-width: 24ch;
+}
+.is-touch .sand-line {
+  top: calc(84px + env(safe-area-inset-top));
+  width: min(80vw, 360px);
 }
 
 @media (max-height: 520px) and (orientation: landscape) {

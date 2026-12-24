@@ -1,127 +1,211 @@
+import type { Deed, Hunt } from '../experience/play/Hunt';
 import type { Journey } from '../experience/play/Journey';
+import { raw } from '../experience/core/files';
+import burst from './sand/burst.mp3';
+import call from './sand/call.mp3';
+import mass from './sand/mass.mp3';
+import pour from './sand/pour.mp3';
+import roar from './sand/roar.mp3';
+import shut from './sand/shut.mp3';
+import song from './sand/song.mp3';
 
-/** Dunes that slide do sing: one low note, Hz, that a small loudspeaker only gives by its overtones; how loud each of these is. */
-const NOTE = 74;
-const OVERTONES = [1, 0.85, 0.5, 0.42, 0.24, 0.17, 0.09];
-/** seconds: what is computed once, and turns */
-const LOOP = 8;
-/** metres: from where one hears it half as loud as right above it; and where the sand it pushes aside is heard */
-const HEARD = 230;
-const CLOSE = 95;
-/** how loud each part is, when it is as close as can be */
-const LOUD = { song: 0.17, sub: 0.95, body: 1.9, sand: 0.6 };
-/** in the air one hears nothing of it: metres over the sand */
-const HIGH = [8, 110] as const;
+// Real sand, real avalanches, real beasts, slowed down until they are its size: production/web/make_sand_sound.py.
+
+/** What lasts: it repeats itself exactly after so many seconds; how loud it gets. */
+const LOOPS = {
+  mass: { file: mass, turn: 12, loud: 1 },
+  song: { file: song, turn: 9, loud: 0.2 },
+  pour: { file: pour, turn: 9, loud: 0.24 },
+} as const;
+/** What is heard once. */
+const ONCE = {
+  burst: { file: burst, loud: 1.15 },
+  shut: { file: shut, loud: 1.75 },
+  roar: { file: roar, loud: 0.6 },
+  call: { file: call, loud: 0.6 },
+} as const;
+type LoopName = keyof typeof LOOPS;
+type OnceName = keyof typeof ONCE;
+const NAMES = Object.keys(LOOPS) as LoopName[];
+/** Where a loop starts in its file, seconds. */
+const START = 0.2;
+
+/** When it does this, one hears that: so many seconds after it started; how loud; how much faster, and higher, than it was made. */
+const CUES: Partial<Record<Deed, readonly { at: number; what: OnceName; loud: number; rate: number }[]>> = {
+  stands: [
+    { at: 0, what: 'burst', loud: 1, rate: 1 },
+    { at: 4.2, what: 'call', loud: 1, rate: 1 },
+    { at: 12, what: 'roar', loud: 1.3, rate: 0.8 },
+    { at: 26, what: 'call', loud: 0.6, rate: 0.86 },
+  ],
+  leaves: [
+    { at: 0.2, what: 'call', loud: 0.65, rate: 0.8 },
+    { at: 11.5, what: 'burst', loud: 0.4, rate: 0.75 },
+  ],
+  takes: [
+    { at: 0.55, what: 'burst', loud: 1, rate: 1 },
+    { at: 2, what: 'roar', loud: 1, rate: 1 },
+    { at: 4.15, what: 'shut', loud: 1, rate: 1 },
+  ],
+};
+/** Those who asked for less movement only hear it close. */
+const GENTLY = [{ at: 0.1, what: 'shut', loud: 0.4, rate: 0.9 }] as const;
+/** A cue one comes to later than that, seconds, is let go. */
+const LATE = 0.6;
+/** Metres: from where one starts to hear it, and where it goes under; at what distance it is as loud as it was made. */
+const WAY = { from: 4600, to: 1500, made: 2700 };
+/** The mass of sand it pushes: decibels, from where one starts to hear it to where it goes under; and what the air lets through, Hz. */
+const COMES = { level: [-40, -3.5], through: [150, 11000] } as const;
+/** As it dives, seconds: all of that is still there; it is swallowed; not a sound. */
+const DIVES = [0.9, 2.3] as const;
+/** In the air one hears nothing of what is under the sand: metres over it. */
+const HIGH = [12, 120] as const;
+/** How low its song falls as it goes under. */
+const SINKS = 0.55;
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(Math.max(x, a), b);
+const between = ([a, b]: readonly [number, number], k: number) => a * (b / a) ** k;
 
 /**
- * What moves under the sand, synthesised: the dunes it goes through hum, the
- * ground shakes, the sand it pushes aside pours. It comes from where it is, in
- * long surges, and the wind falls as it draws near.
+ * What lives under the sand. A hill of sand comes from afar, louder and
+ * louder; it dives, and there is nothing at all to hear; the desert bursts.
+ * Every sound comes from where it is.
  */
 export class Deep {
   private context: AudioContext | null = null;
   private master!: GainNode;
   private side!: StereoPannerNode;
-  private surge!: GainNode;
-  private voice: AudioBufferSourceNode | null = null;
-  private parts: Record<keyof typeof LOUD, GainNode> | null = null;
+  /** what the distance leaves of the mass of sand */
+  private far!: BiquadFilterNode;
+  private readonly parts = new Map<LoopName, { source: AudioBufferSourceNode; gain: GainNode }>();
+  private readonly sounds = new Map<OnceName, AudioBuffer>();
+  private readonly playing = new Set<{ source: AudioBufferSourceNode; gain: GainNode }>();
+  private loading: Promise<void> | null = null;
   private wanted = false;
+  /** what it was doing, and which of the cues of that have been given */
+  private deed: Deed = 'away';
+  private given = 0;
   /** how much of the wind it takes away, 0..1 */
   cover = 0;
 
   connect(c: AudioContext, out: AudioNode) {
     this.context = c;
-    const gain = (to: AudioNode, value = 0) => {
-      const g = c.createGain();
-      g.gain.value = value;
-      g.connect(to);
-      return g;
-    };
-    this.master = gain(out, this.wanted ? 1 : 0);
+    this.master = c.createGain();
+    this.master.gain.value = this.wanted ? 1 : 0;
+    this.master.connect(out);
     this.side = c.createStereoPanner();
     this.side.connect(this.master);
-    this.surge = gain(this.side, 1);
+    this.far = c.createBiquadFilter();
+    this.far.type = 'lowpass';
+    this.far.frequency.value = COMES.through[0];
+    this.far.Q.value = 0.5;
+    this.far.connect(this.side);
   }
 
   /** The visitor is in the open desert; pauses, or goes back to the guided visit. */
   hear(on: boolean) {
     this.wanted = on;
-    if (this.context) this.master.gain.setTargetAtTime(on ? 1 : 0, this.context.currentTime, on ? 0.3 : 0.1);
-    if (!on) this.cover = 0;
+    if (this.context) this.master.gain.setTargetAtTime(on ? 1 : 0, this.context.currentTime, on ? 0.3 : 0.08);
+    if (on) return;
+    this.cover = 0;
+    this.quiet();
   }
 
-  /** Made the first time there is something to hear. */
-  private turn() {
-    const c = this.context!;
-    const n = Math.round(LOOP * c.sampleRate);
-    const [song, noise] = [c.createBuffer(1, n, c.sampleRate), c.createBuffer(1, n, c.sampleRate)];
-    const [s, d] = [song.getChannelData(0), noise.getChannelData(0)];
-    // each overtone is three voices a little apart, which beat against one another; all of them end where they start
-    OVERTONES.forEach((loud, k) => {
-      for (const off of [-0.9, 0, 1.1]) {
-        const w = (2 * Math.PI * Math.round((NOTE + off) * (k + 1) * LOOP)) / n;
-        const [a, b] = [Math.random() * 6.3, Math.random() * 6.3];
-        const breath = (2 * Math.PI * (2 + Math.floor(Math.random() * 6))) / n;
-        for (let i = 0; i < n; i++) s[i] += 0.16 * loud * (0.65 + 0.35 * Math.sin(breath * i + b)) * Math.sin(w * i + a);
-      }
-    });
-    let low = 0;
-    for (let i = 0; i < n; i++) {
-      low = (low + 0.024 * (2 * Math.random() - 1)) / 1.018;
-      d[i] = 3.4 * low + 0.12 * (2 * Math.random() - 1);
+  /** What was heard once is over. */
+  private quiet() {
+    for (const { source, gain } of this.playing) {
+      gain.gain.setTargetAtTime(0, this.context!.currentTime, 0.08);
+      source.stop(this.context!.currentTime + 0.5);
     }
-    for (let i = 0; i < 2400; i++) d[i] = (d[i] * i + d[n - 2400 + i] * (2400 - i)) / 2400; // no click where it starts again
-    const loop = (buffer: AudioBuffer) => {
-      const source = c.createBufferSource();
-      source.buffer = buffer;
-      source.loop = true;
-      source.loopEnd = buffer === noise ? LOOP - 2400 / c.sampleRate : LOOP;
-      source.start(0, Math.random() * (LOOP - 0.1));
-      return source;
+  }
+
+  /** All of it, as soon as there is something to be heard one day. A sound that never arrives leaves the others alone. */
+  load() {
+    return (this.loading ??= (async () => {
+      const c = this.context!;
+      const read = async (file: string) => c.decodeAudioData(await raw(file, true));
+      const once = Object.entries(ONCE).map(async ([name, { file }]) => this.sounds.set(name as OnceName, await read(file)));
+      const loops = Object.entries(LOOPS).map(async ([name, { file, turn }]) => {
+        const source = c.createBufferSource();
+        source.buffer = await read(file);
+        source.loop = true;
+        source.loopStart = START;
+        source.loopEnd = START + turn;
+        const gain = c.createGain();
+        gain.gain.value = 0;
+        source.connect(gain).connect(name === 'mass' ? this.far : this.side);
+        source.start(0, START);
+        this.parts.set(name as LoopName, { source, gain });
+      });
+      for (const one of await Promise.allSettled([...once, ...loops])) if (one.status === 'rejected') console.warn('Not heard under the sand:', one.reason);
+    })());
+  }
+
+  private once(name: OnceName, loud: number, rate: number) {
+    const buffer = this.sounds.get(name);
+    if (!buffer) return;
+    const c = this.context!;
+    const source = c.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    const gain = c.createGain();
+    gain.gain.value = ONCE[name].loud * loud;
+    source.connect(gain).connect(this.side);
+    source.start();
+    const one = { source, gain };
+    this.playing.add(one);
+    source.onended = () => {
+      gain.disconnect();
+      this.playing.delete(one);
     };
-    const part = (source: AudioNode, type: BiquadFilterType, frequency: number, q: number) => {
-      const filter = c.createBiquadFilter();
-      filter.type = type;
-      filter.frequency.value = frequency;
-      filter.Q.value = q;
-      const g = c.createGain();
-      g.gain.value = 0;
-      source.connect(filter).connect(g).connect(this.surge);
-      return g;
-    };
-    this.voice = loop(song);
-    const rumble = loop(noise);
-    this.parts = { song: part(this.voice, 'lowpass', 460, 0.5), sub: part(rumble, 'lowpass', 58, 0.9), body: part(rumble, 'bandpass', 140, 0.6), sand: part(rumble, 'bandpass', 1150, 0.35) };
   }
 
   /** Once per picture. */
   update(journey: Journey) {
     const c = this.context;
-    if (!c || !this.wanted) return;
-    const { tremor, report: r } = journey;
-    const high = clamp((r.height - HIGH[0]) / (HIGH[1] - HIGH[0]));
-    const heard = tremor.stirring * (1 - high) ** 2;
-    if (!this.parts) {
-      if (heard < 0.02) return;
-      this.turn();
+    if (!c || !this.wanted || c.state !== 'running') return;
+    const { hunt, report: r } = journey;
+    if (!hunt) return;
+    void this.load();
+    const { deed, clock, away } = hunt;
+    if (deed !== this.deed) {
+      this.deed = deed;
+      this.given = 0;
     }
-    const far = heard / (1 + (tremor.away / HEARD) ** 1.7);
-    const near = heard / (1 + (tremor.away / CLOSE) ** 2);
-    this.cover = far;
+    // ---- what is heard once
+    const near = clamp(WAY.made / Math.max(away, 1), 0.25, 1.4);
+    const cues = deed === 'takes' && hunt.calm ? GENTLY : (CUES[deed] ?? []);
+    for (; this.given < cues.length && clock >= cues[this.given].at; this.given++) {
+      const { at, what, loud, rate } = cues[this.given];
+      if (clock - at < LATE) this.once(what, deed === 'takes' ? loud : loud * near, rate);
+    }
+    // ---- what lasts
+    const { through, ...volumes } = this.volumes(hunt, near, 1 - clamp((r.height - HIGH[0]) / (HIGH[1] - HIGH[0])));
     const t = c.currentTime;
-    const parts = this.parts!;
-    const aim = (name: keyof typeof LOUD, volume: number) => parts[name].gain.setTargetAtTime(LOUD[name] * volume, t, 0.25);
-    aim('song', far ** 0.5); // the first thing one hears, from far away
-    aim('sub', far);
-    aim('body', near);
-    aim('sand', near ** 1.4);
-    // it pushes forward in long surges
-    this.surge.gain.setTargetAtTime(0.72 + 0.2 * Math.sin(1.7 * t) + 0.14 * Math.sin(2.9 * t + 1) + 0.1 * (Math.random() - 0.5), t, 0.12);
-    this.voice!.playbackRate.setTargetAtTime(0.88 + 0.2 * clamp(Math.abs(tremor.pace) / 28), t, 0.6);
-    const { at, away } = tremor;
+    const soon = deed === 'listens' || deed === 'takes' ? 0.04 : 0.2;
+    for (const name of NAMES) this.parts.get(name)?.gain.gain.setTargetAtTime(LOOPS[name].loud * volumes[name], t, soon);
+    this.far.frequency.setTargetAtTime(between(COMES.through, through), t, 0.12);
+    this.cover = clamp(4 * volumes.mass);
+    const sinks = deed === 'dives' ? clamp(clock / DIVES[1]) : 0;
+    this.parts.get('song')?.source.playbackRate.setTargetAtTime((0.9 + 0.1 * clamp(hunt.pace / 108)) * (1 - SINKS * sinks), t, 0.2);
     const here = r.mode === 'walking' || r.mode === 'arriving' ? journey.walker.position : journey.flight.position;
-    this.side.pan.setTargetAtTime(0.85 * Math.sin(Math.atan2(at.x - here.x, here.z - at.z) - journey.azimuth) * clamp(away / 60), t, 0.15);
+    const around = deed === 'takes' ? 0 : 0.7 * Math.sin(Math.atan2(hunt.at.x - here.x, here.z - hunt.at.z) - journey.azimuth) * clamp(away / 400);
+    this.side.pan.setTargetAtTime(around, t, 0.15);
+  }
+
+  /** How loud each loop is now, 0..1, and how much of the mass the air lets through; `low`: 1 on the sand, 0 in the sky. */
+  private volumes({ deed, clock, away, slides, dark }: Hunt, near: number, low: number): Record<LoopName | 'through', number> {
+    const none = { mass: 0, song: 0, pour: 0, through: 0 };
+    if (deed === 'comes' || deed === 'strays' || deed === 'dives') {
+      const swallowed = deed === 'dives' ? clamp((clock - DIVES[0]) / (DIVES[1] - DIVES[0])) : 0;
+      const left = low * low * (deed === 'strays' ? (1 - clamp(clock / 7)) ** 2 : 1 - swallowed ** 2);
+      const close = clamp((WAY.from - away) / (WAY.from - WAY.to));
+      const [from, to] = COMES.level;
+      return { ...none, song: left * (0.3 + 0.7 * close), mass: left * 10 ** ((from + (to - from) * close) / 20), through: close ** 1.2 * (1 - 0.9 * swallowed) };
+    }
+    if (deed === 'stands') return { ...none, mass: 0.3 * Math.min(near, 1) * slides, pour: near * clamp(clock / 1.5) * (0.8 * slides + 0.8 * Math.exp(-Math.max(clock - 6, 0) / 8)), through: 0.45 };
+    if (deed === 'leaves') return { ...none, mass: 0.45 * Math.min(near, 1) * slides, pour: near * slides, through: 0.5 };
+    if (deed === 'takes') return { ...none, mass: (1 - dark) * 0.22 * clamp((clock - 1) / 1.5), pour: (1 - dark) * clamp((clock - 1) / 1), through: 0.6 };
+    return none;
   }
 }

@@ -24,17 +24,18 @@ The ornithopter is brought after everything else, while one is still in the vall
 | Folder | Role |
 |---|---|
 | `src/app` | React page: loading, scroll (GSAP ScrollTrigger), sunrise, texts, passage to the open desert |
-| `src/interface` | The door, the progress line (real profile of the dunes), the cockpit, the credits of the dunes (their text comes from `ground.json`), the `#stats` panel |
+| `src/interface` | The door, the progress line (real profile of the dunes), the cockpit, the line of sand that tells who hears one's noise (`SandLine`), the credits of the dunes (their text comes from `ground.json`), the `#stats` panel |
 | `src/content` | Words in both languages, list of scenes, test switches |
-| `src/audio` | `Sound` (one output, opened by a gesture), `Wind` (synthesised), `Voice` (the ornithopter), `Deep` (what moves under the sand, synthesised) |
+| `src/audio` | `Sound` (one output, opened by a gesture), `Wind` (synthesised), `Voice` (the ornithopter, the steps), `Deep` (the sandworm), and in `sand` what these two are heard by, made out of real recordings (`production/web/make_sand_sound.py`) |
 | `src/experience/core` | `Experience` (loop), `files` and `Pack` (loading), `Temporal` (pictures that complete one another), `Pace` (how many pixels this machine can draw), `Post` (glow, hot air, tone curve), `Curtain` (the eyes shut for a moment), `gently` (long work, a little at a time) |
 | `src/experience/scenes` | One file per scene: route, gaze, lens, sun, exposure; `camera` places what one looks at in the picture, whatever the screen |
 | `src/experience/lighting` | `Daylight` (Blender's light), `Sweep` (shadows of the dunes) and `Shades` (three of them, finer and finer around the eye), `Bounce` (light the dunes throw back), `SunMap` (shadows of the stones), `Shelter` (sky they hide) |
-| `src/experience/play` | The open desert: `Travel` (from the visit to the craft), `Journey` (who one is, where the camera stands), `Controls` (keys, mouse, thumbs), `Walker`, `Flight`, `Pilot` (brings the craft back to a visitor who calls it), `Tremor` (the noise one makes in the sand, and what hears it), `Solids` (the stones one bumps into) |
+| `src/experience/play` | The open desert: `Travel` (from the visit to the craft), `Journey` (who one is, where the camera stands), `Controls` (keys, mouse, thumbs), `Walker`, `Flight`, `Pilot` (brings the craft back to a visitor who calls it), `Tremor` (the noise one makes in the sand), `Hunt` (what the sandworm makes of it), `Solids` (the stones one bumps into) |
 | `src/experience/craft` | The ornithopter: skeleton, wing beat, start-up, pieces, metal and reflections, blurred wings |
-| `src/experience/world` | `Desert` (all that is made of sand), `Land` (its heights), `Ground` (its shape, finer near the eye), `Relief` (a coarse copy for the stones and the camera), `SandDetail` (ripples, grains), `RockDetail` (skin of the stones) |
+| `src/experience/worm` | `Worm` (skeleton, movements, skin, shadow), `Teeth` (every one of them), `Veil` (the sand that runs down it), `Lunge` (the way it falls upon someone) |
+| `src/experience/world` | `Desert` (all that is made of sand), `Land` (its heights), `Heave` (the sand that something moves), `Ground` (its shape, finer near the eye), `Relief` (a coarse copy for the stones and the camera), `SandDetail` (ripples, grains), `RockDetail` (skin of the stones) |
 | `src/experience/objects` | `Stones`, the letters standing on the ridges, and `Fallen`, the blocks at their feet |
-| `src/experience/particles` | `Drift` (sand snakes), `Crests` (smoking ridges), `Dust` (what the wings blow away, and the wake of a craft that rushes low over the sand), `Rush` (the air one feels the speed by), `Shiver` (the grains that hop when the sand trembles) |
+| `src/experience/particles` | `Drift` (sand snakes), `Crests` (smoking ridges), `Dust` (what the wings blow away, and the wake of a craft that rushes low over the sand), `Rush` (the air one feels the speed by), `Shiver` (the grains that hop when the sand trembles), `Storm` (the dust of the sandworm), `Volutes` (what its clouds are made of) |
 | `src/experience/shaders` | GLSL shared by all of them |
 
 ## Light: measured, not imitated
@@ -61,7 +62,7 @@ Dunes are geometry. Everything smaller is a relief read from pictures prepared o
 2. **Grains**, and the crumbs they gather in, up close.
 3. **Flows of sand** on the steep faces, where the dune slides: a tile of small avalanches, each with its scar, its banks and its rounded toe (`simulate_flows.py`, `blender` branch), laid down the slope in shifted strips.
 
-The three tiles are the layers of one single picture: the chips of Apple read sixteen pictures at most in a shader, and the sand needs thirteen. `npm run test:play` counts them.
+The three tiles are the layers of one single picture: the chips of Apple read sixteen pictures at most in a shader, and the sand needs fifteen. `npm run test:play` counts them.
 
 From afar a ripple is smaller than a pixel. It is then replaced by its average effect: low down, one mostly sees the faces turned towards the eye, and crests shade one another. Without this the distant sand turns pale.
 
@@ -80,9 +81,29 @@ One walks, boards the ornithopter, takes off, flies, lands and walks again (`Jou
 - On board one may look around without turning the craft: V or the right button of the mouse, held, or a thumb that slides from the eye drawn on a phone. The gaze that leads the craft stays where it was (`Journey.azimuth`), only the camera goes round (`Journey.aside`); let go, it comes back behind by the shorter side, on a spring that never goes too far. A short touch goes on looking around until the next one. Seen from the side, the craft stays in the middle of the picture, which opens less, and the sand of the air is thinner: it would cross the picture as a shower does.
 - On foot, R (the sentence itself on a phone) calls the craft from wherever it stands (`Pilot`). Nobody on board: it wakes, leaves, comes over the dunes, climbs over the stones, and lands facing its visitor, some fifteen metres from them, on the flattest sand it finds there. It is flown by the same wishes and the same gaze as theirs, on its wings, and lands as it does for them; `Flight.halt` tells when to ask for it. It waits with its wings beating, then goes to sleep if nobody comes. One hears it from afar: dull and faint, then clear and loud, a little higher for as long as it comes closer (`Voice.shift`).
 - To step aboard or out, the camera goes round the craft by the shorter side, never through it, and keeps it in the middle of the picture (`Journey.glide`). Those who asked their machine to move less are there at once.
-- On foot every dune can be climbed (`Walker`). The steeper, the slower: on the slip face, 34°, a little over one metre per second walking, more than two running. The steps get shorter and heavier, the foot sinks and the body nearly stops at each of them, the sand runs down after it and one hears its grains (`Voice.pour`). Down, one goes in long leaps. Standing still, one never slides.
-- The sand carries the noise one makes (`Tremor`): steps, the more so as they are heavy and as regular as a heart beats, wings that blow on the ground, jets close to it, a landing. Far away something hears it, comes, goes by underneath and loses interest. It forgets whoever stands still, breaks the rhythm of their steps or flies high. Walking straight on, one gets the first sign after some forty seconds, and it goes by underneath after two minutes; running, it takes half that time. Nothing of it is seen: its model has to come from Blender first, and `Tremor.at` is where it will be. One feels it by how far it is. The dunes hum on one low note and the ground rumbles, from the side it is on, while the wind falls (`audio/Deep`); the grains hop at one's feet (`particles/Shiver`, entirely on the graphics card) and the eye trembles; a sentence says that something moves, then that it draws near, for as long as it does. Those who asked their machine to move less hear it and are told, and nothing trembles.
+- On foot every dune can be climbed (`Walker`). The steeper, the slower: on the slip face, 34°, a little over one metre per second walking, more than two running. The steps get shorter and heavier, the foot sinks and the body nearly stops at each of them, the sand runs down after it and one hears its grains (`Voice.step`). Down, one goes in long leaps. Standing still, one never slides.
+- The sand carries the noise one makes (`Tremor`): steps, the more so as they are heavy and as regular as a heart beats, wings that blow on the ground, jets close to it, a landing. Far away something hears it, and is more and more sure that someone is there. Whoever stands still, breaks the rhythm of their steps or flies high is forgotten: a silent visitor never meets it.
 - The wind blows in gusts, with long calms between them, stays near the ground and falls after a landing (`Wind`). The craft covers it when it is close (`Sound.follow`).
+
+## The sandworm
+
+It is loaded last of all, once the ornithopter is there (`Experience.haunt`): one may already be walking or flying. Without it nothing answers the noise one makes; it is asked for again until it comes. `Hunt` tells the whole story, one deed after the other; every number of it is at the top of that file.
+
+1. **It comes.** After some thirty-five seconds of regular steps, half that time running. From 4600 metres away, where one sees it best: rather where one looks, over the lowest dunes, never through the stones nor out of the sun (`Hunt.choose`). It swims just under the surface: a wave of sand 150 metres high runs across the desert, throws up its dust and leaves a furrow behind it, 66 to 108 metres per second as it is more or less sure of itself. Stand still before it is within 2300 metres, or fly away: it loses the trail, and the wave sinks.
+2. **It goes under**, 1500 metres from the noise. The wave sinks, and with it every sound, the wind included: five seconds in which nothing is heard but one's own steps. It listens. One second of steps is already too much, a third of that running.
+3. **It bursts out**, for whoever kept still: 2700 metres away, its head between 1100 and 1400 metres over the sand, with its own movements (`Worm`, from Blender). From there one sees all of it, mouth included; rather where one looks, and with the sun on the side one sees. It looks around, then goes back under the sand by itself. Whoever makes a noise meanwhile will see it come again when it is done.
+4. **It takes** whoever did not keep still. Half a second more without a sound, and the sand bursts open before their eyes, 1200 metres away; it rises, opens its mouth and falls upon them, in five seconds. The eye goes up along with it and cannot leave it, on foot or aboard. Its body lies along a way worked out again for every picture (`worm/Lunge`), so that its mouth ends on them wherever they went. In the dark they are told what brought it, then they wake up close to the ornithopter.
+
+What one is told of it: a sentence, none while it stands there, and the line of sand at the top of the picture (`interface/SandLine`). The visitor is in its middle. Each step makes the grains jump and runs towards both ends, which warm up as it is about to come; then a heap of amber sand moves on that line, from the side it comes from, as near as it is. There is no other gauge.
+
+- **The sand that moves** (`world/Heave`) is added to the relief, not laid over it: the ground, the steps of the visitor, the craft and the camera all go up and down with it (`Land.height`), and it throws its own shade. The wave is a formula, worked out where it is needed. What stays behind it, a trench between two banks, the rim of the hole it comes out of, then the crater, is one picture four kilometres wide, painted a few rows at a time. After twenty-five seconds the wind fills it in.
+- **The worm** (`worm/Worm`) is the one of the Blender scene, with its skin, its joints and its three movements; `production/blender/exports/sandworm` on the `blender` branch, copied as it is. Its shadow runs over the dunes (one more `SunMap`).
+- **Its teeth** (`worm/Teeth`) are all there, 1699. The exported ones have a few points each. Where each is planted, how it is turned, how long it is and where it broke are read from them, and it is cut again there, as finely as the eye can ask for, in the shape Blender gives it and out of the same crystal: the light goes through its edge. The light file, for phones, stops after the first rows: the 893 that go down the throat come from a list of 79 kB, `throat.bin`, that `npm run assets:teeth` writes out of the whole file. Run it again when a new worm comes from Blender.
+- **The sand that runs down it** (`worm/Veil`), for as long as a ring has just come out: three skins of dust and grains around its own, one on a phone, moved by the same joints and torn into falls, its rings bare between them.
+- **What flies** (`particles/Storm`) is one mesh of some eleven hundred pieces at most, half as many on a phone, sorted from far to near: billows, jets of grains, clods, sheets of sand that fall. The billows are six clouds worked out once by the graphics card, each lit from six sides (`particles/Volutes`), so that the sun of the moment lights them for next to nothing. All of it is drawn with the flying sand, at half definition, and what it hides from the sun darkens the dunes.
+- **What one hears** (`audio/Deep`) is made of real recordings, slowed down until they are its size: sand played three times slower is a mass of sand three times larger. Steps in sand, an avalanche, thunder, a cannon, a bison, an alligator, a whale (`production/web/make_sand_sound.py`, which also says where they come from). A din that grows for as long as it comes: from afar the air lets only its lowest notes through, then more and more of it; under it, the note near 95 Hz that real dunes sing when they slide. It dives, and nothing at all is left, not even the wind. Then the blast: the wind, the steps and the craft are held back before they reach the last limiter, it is not (`Sound`), so that nothing is as loud. `Hunt` says when each is due, by its own clock: a pause holds them too. They are read last of all, once the worm is there.
+- **What the last pictures knew of it** moves along with it (`Temporal`). The craft goes as one piece; the worm bends, and each of its rings slides at its own speed: a point of its skin takes its past from where the nearest place of its axis was one picture earlier. Otherwise it would smear, or be drawn as coarse as it is the first time.
+- Those who asked their machine to move less hear it and are told, and nothing trembles; if it takes them it is simply dark, for three seconds.
 
 ## Shadows
 
@@ -123,8 +144,9 @@ In the open desert the line at the top of the screen says what this machine does
 |---|---|---|
 | Finished picture, at most | 6.4 million pixels | 2.9 million |
 | Drawn each time, at the start | 2.6 million at most | 1.1 million at most |
-| Downloaded before the first picture, page included | 10.4 MB | 6.0 MB |
-| Everything, open desert and craft included | 18.5 MB | 10.7 MB |
+| Downloaded before the first picture, page included | 12.4 MB | 6.8 MB |
+| Everything, open desert and craft included | 20.6 MB | 11.5 MB |
+| And the sandworm, its sounds included, last of all | 10.9 MB | 4.0 MB |
 | Triangles in a picture | 0.6 to 1.4 million | 0.2 to 0.9 million |
 
 The computer reads the relief of the erg every two metres, the phone every four: that is most of what it downloads first. The visit and the open desert share it, so nothing of the sand is downloaded twice.
@@ -137,7 +159,7 @@ On a tall screen the sun rises one degree higher: the picture shows the sand at 
 
 ## Loading
 
-The world is made of some forty files. A browser that asks for them one by one waits for forty answers, and one lost answer is enough to stop everything. So `npm run build` joins them in a few packs (`production/web/packs.mjs`), compressed, in the order they are needed: those of the first picture, then the rest of the visit, then the craft and its voice. A phone and a computer do not get the same detail, so each has its own.
+The world is made of some forty files. A browser that asks for them one by one waits for forty answers, and one lost answer is enough to stop everything. So `npm run build` joins them in a few packs (`production/web/packs.mjs`), compressed, in the order they are needed: those of the first picture, then the rest of the visit, then the craft and its voice, then the sandworm. A phone and a computer do not get the same detail, so each has its own.
 
 A pack is unpacked while it arrives (`Pack`), so its first files do not wait for its last. The loading figure counts the bytes received.
 
@@ -170,13 +192,13 @@ At 1440 x 900 and 390 x 844: thirteen stops along the visit, every letter of the
 npm run test:loading
 ```
 
-What a phone and a computer download, then eight scenarios: the page opened again in the middle of the visit, and seven where things go wrong. Part of a scenario's name runs it alone: `npm run test:loading -- http://127.0.0.1:4173/ "cut halfway"`.
+What a phone and a computer download, down to the last tooth of the sandworm, then nine scenarios: the page opened again in the middle of the visit, and eight where things go wrong. Part of a scenario's name runs it alone: `npm run test:loading -- http://127.0.0.1:4173/ "cut halfway"`.
 
 ```bash
 npm run test:play
 ```
 
-The whole journey with real clicks, keys and fingers, on a computer and on a phone: the door and its two languages, the sound that reaches the loudspeakers, the ornithopter below the pass, on with the visit, down to the craft in one movement that never loses it from sight, walking, standing on the steepest sand around and climbing it, regular steps that bring something under the sand, which one hears, and broken ones that do not, boarding, taking off, flying, looking around while the craft keeps to its way, gliding with the wings locked, even in the middle of a climb, diving with the wings against the hull, feeling the speed and coming up again, lighting the jets and putting them out, back on the wings, landing with one touch on the steepest sand around, each of its six feet on its own ground, stepping out, calling the craft from afar, a pause, the way back to the same place of the visit, the craft at its own; no shader above sixteen pictures; and, from forty-five places, no hole in the sand through which one would see the sky. Last, for those who asked their machine to move less: no way to travel, one opens one's eyes in front of the craft, nothing that trembles when something comes by under the sand, and a dive that leaves the picture still.
+The whole journey with real clicks, keys and fingers, on a computer and on a phone: the door and its two languages, the sound that reaches the loudspeakers, the ornithopter below the pass, on with the visit, down to the craft in one movement that never loses it from sight, walking, standing on the steepest sand around and climbing it, the sandworm, which regular steps bring and broken ones do not, that loses the trail of whoever stops, dives without a sound, bursts out, goes back under the sand, and takes whoever goes on walking, twice in a row, boarding, taking off, flying, looking around while the craft keeps to its way, gliding with the wings locked, even in the middle of a climb, diving with the wings against the hull, feeling the speed and coming up again, lighting the jets and putting them out, back on the wings, landing with one touch on the steepest sand around, each of its six feet on its own ground, stepping out, calling the craft from afar, a pause, the way back to the same place of the visit, the craft at its own; no shader above sixteen pictures; and, from forty-five places, no hole in the sand through which one would see the sky. Last, for those who asked their machine to move less: no way to travel, one opens one's eyes in front of the craft, nothing that trembles when something comes by under the sand, and a dive that leaves the picture still.
 
 ```bash
 npm run test:pace
