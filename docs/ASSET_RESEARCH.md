@@ -56,3 +56,19 @@ So it is modelled here from scratch.
 - A start-up that is read and heard part by part: batteries, eyes, lights, pumps, locks, wings, igniters, jets, turbines, beat. Pictures and sounds are made from the same list of moments (`lib/startup.py`).
 - **The sound** follows a video that the owner chose: « [Dune Ornithopter start // sound redesign](https://youtu.be/ZZlkkdBoKUs) » by ricoo_prod, a sound designer's own work. It is a reference, not a source: its layers, blows, whistles and rhythms were measured, then computed again (`lib/thopter_voice.py`). No sample of it is used, nor of the films.
 - **Dropped:** the whole first version (four wings, a round head, 18 m), a first pair of legs like landing struts, an ivory livery, and a first sound made of pure notes, which rang like bells.
+
+## Sandworm
+
+**The question:** what do the sources say of it, and how can ours be told from the films'?
+
+**What the sources say** (searched in December 2026; read in search results)
+- **The mouth** is round, some eighty metres across, with crystal teeth curved like crysknives glinting around the rim ([Wikipedia](https://en.wikipedia.org/wiki/Sandworm_(Dune)), [Library of Congress](https://blogs.loc.gov/headlinesandheroes/2024/03/dunes-shai-hulud-and-other-sandworms/)). The teeth rasp rock and sand.
+- **The body** is made of ring segments that tighten and slacken to go through the sand; each one « has a life of its own ». A hook lifts the edge of one, sand gets into the soft tissue under it, and the worm rolls away from it: this is how it is ridden ([Dune Wiki](https://dune.fandom.com/wiki/Maker_hooks)).
+- **Its size** is given differently from one source to the next. The owner decided: ours is the greatest of them all, ten times the first plan.
+- **Animals that swim in sand** make the ground around them loose, and move by a wave that runs from the head to the tail ([Georgia Tech](https://goldmanlab.gatech.edu/pages/publications/pdf/sharpePB_1478-3975_12_4_046009.pdf), [PMC2561000](https://pmc.ncbi.nlm.nih.gov/articles/PMC2561000)). Nothing was found on how the surface heaves above them: that part is ours.
+
+**Kept for the model**
+- Rings that overlap like the plates of a shell, free edge towards the tail. The hook of the novel has something to lift, and flesh is found under it.
+- A head that shuts like a bud of stone: 32 scutes with flesh between them. The worm of the films opens in three petals, or shows a ring of fine baleen: ours does neither.
+- Teeth of milky crystal in 18 circles, up to a hundred metres long at the rim, ten deep in the throat. They lie down when the mouth shuts.
+- Nothing this large can hurry. It takes about twelve seconds to rise, and what it throws takes as long to come down: this is what tells its size.

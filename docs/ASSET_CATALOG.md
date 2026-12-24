@@ -47,6 +47,29 @@ Every model is original: built or simulated by the scripts of this repository. N
 | Licence | original work of this project |
 | State | second version: the wings of the first were too slow, its hull shook at take-off, its shape was too mild. On the site, in the open desert: one walks up to it, steps aboard and flies it |
 
+## Sandworm
+
+| | |
+|---|---|
+| Source | `production/blender/scenes/sandworm.blend`, built by `rig_sandworm.py`; the pictures and the film are built finer, by `build_sandworm.py` and `film_sandworm.py` |
+| What it is | The greatest of all the worms: overlapping rings of a hide like old slate, a head that shuts like a bud of stone, a round mouth set with teeth of milky crystal down to the throat, embers far inside |
+| Size | 4.4 km long, 420 m through, mouth half a kilometre wide. 2.1 km of its length come out of the ground; bent over the plain, its highest point is about 1.4 km up |
+| Pieces | 166 rings (each with its own splits, broken edge and cracks), 32 scutes, 1 699 teeth, the soft body under the rings |
+| Place | the middle of the arena, 3.4 km north of the craft |
+| Skeleton | 59 bones, one every 80 m along its line |
+| Animations | `Breach` 19 s (it bursts out of the plain), `Sway` 11.4 s loop (it looks for what called it), `Withdraw` 14 s (it goes back) |
+| Mouth | two shapes, half open and shut. In Blender, property `mouth` (played by the movements) or `mouth_on_path` |
+| Triangles on the site | computer 232 116, of which 45 360 (`Worm_Tail`) stay under the sand in the three movements and can be hidden; phone 68 580 |
+| Materials | 2, procedural: `MAT_Worm_Hide` (slate, flesh, sand lying on it, embers) and `MAT_Worm_Crystal` (see `docs/MATERIALS.md`) |
+| Textures | none in Blender: numbers on the mesh and procedural noise. For the site they are computed by `export_sandworm.py` |
+| Film | 470 images, 19.6 s, 1920×1080, four shots, with its sound. The sand in the air (fluid, grains, blocks, light) is computed by this project's own programs, not by Blender (see `docs/BLENDER_PIPELINE.md`) |
+| Sounds | the sound of the film (`lib/worm_sound.py`), computed; nothing is recorded or sampled |
+| Reviews | taken out of the film: `renders/reviews/sandworm_blast.png`, `sandworm_wave.png`, `sandworm_storm.png`, `sandworm_below.png`, `sandworm_mouth.png`, `sandworm_dive.png` |
+| .blend | 53 MB, 748 000 points for the worm: light enough to be played and bent by hand. Three cameras (`CAM_Worm`, `CAM_Worm_Mouth`, `CAM_Worm_Side`), three people on the dune. Opened again from another folder and rendered: no picture missing, no script needed |
+| Files for the site | `production/blender/exports/sandworm/sandworm.glb` (11.8 MB, computer) and `sandworm_light.glb` (3.6 MB, phone); `sandworm.js`, next to them, is an example that loads, dresses and moves the worm in Three.js. Metres, the hole at the origin; x to the left of the worm, y up, z ahead of it. In the arena: root at (−1400, 8.29, −2150), turned by −56° about y |
+| Licence | original work of this project |
+| State | model, movements and film finished. The light files wait on this branch: they go to `main` with the code that reads them |
+
 ## The erg
 
 | | |

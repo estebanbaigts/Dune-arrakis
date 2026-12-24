@@ -76,6 +76,57 @@ Every material reads the same weather (group `NG_Thopter_Weather`): how far a po
 - **Lights and fire** (`Glow`, `Eye`, `Fire`, `Plume`): their strength is the object property `glow` (0 to 1), driven by the rig. They are made to be seen in the full sun of Arrakis; indoors a tenth is enough. The flame of a jet also tints what is seen through it: in the sun, light that is only added looks like a pale veil.
 - **Dust:** the scene property `thopter_dust` (0 to 1) goes from a craft that just left its hangar to one that stood outside for days.
 
+## Sandworm (`MAT_Worm_*`, `lib/worm_shader.py`)
+
+The pattern is read from the marks that `worm_body` writes on the mesh, at rest: nothing slides on the skin when the worm moves.
+
+| Matter | Linear reflectance | Where |
+|---|---|---|
+| slate | 0.058, 0.043, 0.032 to 0.235, 0.172, 0.115 | rings and scutes: dark varnish, ochre where it is worn through |
+| iron stains | 0.170, 0.085, 0.043 | here and there on the slate |
+| crevices | 0.016, 0.010, 0.0075 | splits, cracks, under the plates |
+| flesh | 0.155, 0.058, 0.036 to 0.078, 0.030, 0.023 | between the scutes and down the throat, veined, darker as it goes down |
+| sand | 0.60, 0.43, 0.26 | on whatever looks up, in the hollows, never on the undersides |
+| crystal | 0.15, 0.058, 0.022 at the root, 0.60, 0.42, 0.25, then 0.80, 0.71, 0.57 | teeth: milky quartz, amber at the root, knapped like flint, cracked inside |
+
+- **Shine:** slate 0.72 to 0.94 of roughness, flesh 0.42 (it is wet), sand 0.95, half the specular of plastic. Crystal 0.05 to 0.24, light goes through it.
+- **Embers** (1.0, 0.20, 0.035), deep in the throat, between the folds: the furnace of the novel.
+- **Sand in the air** (`lib/sand_light.py`): a thick cloud sends back 0.64, 0.475, 0.285; spice 0.52, 0.25, 0.10. Light that met one grain, a few, or many is followed apart: the first keeps the shape of the folds, the last makes the cloud glow through.
+
+**For the browser** the same recipe is computed point by point (`worm_light.paint`) and written in pictures. Two things differ, on purpose: the small relief is laid 30 % flatter (a browser looks at it through one ray a pixel, it would sparkle), and where next to no open air is seen the hide is darkened, down to a quarter of its colour.
+
+| Picture | Channels |
+|---|---|
+| `rings_colour`, `head_colour` | colour; alpha: how much sand this place keeps, −0.5 to 1 written as 0 to 1 |
+| `rings_normal`, `head_normal` | relief left out by the triangles, tangents given with the mesh |
+| `rings_rough`, `head_rough` | red: open air seen; green: roughness; blue: how high the ring in front stands, h / (1 + h), nothing on the head |
+| `head_embers` | the embers, deep in the throat |
+
+The sand that lies on what looks up depends on how the worm stands, so it is left to the shader. In three.js, after `#include <normal_fragment_maps>`:
+
+```glsl
+float keeps = texture2D(map, vMapUv).a * 1.5 - 0.5;                                     // how much sand this place keeps
+float up = normalize((vec4(normal, 0.0) * viewMatrix).xyz).y;
+float lies = clamp((keeps + up - 0.25) / 0.73, 0.0, 1.0), there = clamp((keeps - 0.25) / 0.73, 0.0, 1.0);      // now; already in the picture
+float film = 0.29 * clamp(up, 0.0, 1.0);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.60, 0.43, 0.26), 0.95 * max(max(lies - there, 0.0) / max(1.0 - 0.95 * there, 0.05), film));
+roughnessFactor = mix(roughnessFactor, 0.95, lies);
+```
+
+The rings also take the sun from one another. The shadow map cannot see it: one of its points is wider than a ring. So the colour of the sun is multiplied by what is left of it, in the loop of the lights:
+
+```glsl
+// to: towards the sun, in the space of the view. The bitangent runs towards the tail
+float sunLeft(vec3 to) {
+  vec4 o = texture2D(aoMap, vAoMapUv);
+  float n = dot(normalize(vNormal), to), ahead = -dot(normalize(vBitangent), to), h = o.b / max(1.0 - o.b, 0.05);
+  float ring = smoothstep(-0.03, 0.06, n - h * max(ahead, 0.0));                        // the ring in front
+  return ring * mix(1.0, clamp(n + 2.0 * o.r * o.r - 1.0, 0.0, 1.0), 0.8);              // the hollows of the relief
+}
+```
+
+In the shade the worm is lit by the ground: give it the red of the arena (0.44, 0.24, 0.115, sand and spice together), not that of the open desert. The warmth of its shaded side comes from there.
+
 ## Sand at rest and in the wind (`lib/sand_rest.py`, `lib/thopter_wind.py`)
 
 - **Lying sand** (`MAT_Sand_At_Rest`): the sand of the desert. Where it gets thinner than a few grains, single grains are left on the metal.

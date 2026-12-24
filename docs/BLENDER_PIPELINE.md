@@ -40,6 +40,11 @@ build_ornithopter.py      ->  scenes/ornithopter.blend   (the craft, its skeleto
 draw_ornithopter.py       ->  documentation/ornithopter_plan.jpg   (technical sheet traced from the model)
 render_ornithopter.py     ->  the craft in the desert: at rest, in the wind, in flight; reviews and films
 export_ornithopter.py     ->  craft.json, craft.bin: what shows of the craft from outside, for the branch `main`
+build_sandworm.py         ->  pictures of the worm in its arena, at full detail
+film_sandworm.py          ->  the film of the worm: Blender's pictures, the sand in the air, the sound, one file
+rig_sandworm.py           ->  scenes/sandworm.blend   (the worm in its arena, its skeleton, three movements)
+export_sandworm.py        ->  the light worm: meshes, pictures, skeleton, movements
+pack_sandworm.mjs         ->  exports/sandworm/sandworm.glb, sandworm_light.glb   (for the site)
 ```
 
 ### 1. Dune families (`simulate_dune_fields.py`, `lib/werner.py`)
@@ -233,6 +238,63 @@ The site does not imitate the renders: it reads what Blender measures.
 
 The site lives on the `main` branch. After an export, copy the `public/` folder there.
 
+### 12. The sandworm (`build_sandworm.py`, `film_sandworm.py`, `rig_sandworm.py`, `export_sandworm.py`)
+
+The greatest of all: 4.4 km long, 420 m through, a mouth of half a kilometre, 2.1 km of it standing over the plain. It comes out in the middle of its arena. Everything is computed from one plan (`lib/worm_plan.py`); nothing is imported.
+
+| File in `lib/` | What it holds |
+|---|---|
+| `worm_plan.py` | measures, the line of its back, the way its mouth opens |
+| `worm_body.py` | the volumes: 166 rings, the head and its 32 scutes, 1 699 teeth |
+| `worm_shader.py` | hide, flesh, crystal, the sand that lies on it |
+| `worm_motion.py`, `worm_ground.py` | where it is at every moment; the plain that swells and cracks, then the bank of sand round the hole |
+| `sand_burst.py` | the sand it throws in the air: the wind, the grains, the blocks, the blow |
+| `sand_light.py`, `sand_dust.py` | the sun in that sand, and the picture of it |
+| `worm_film.py`, `worm_between.py`, `film_tone.py`, `worm_sound.py`, `wanderer.py` | the pictures Blender makes; those in between; tone and grain; the sound; the people |
+| `worm_light.py` | the light version for a browser |
+
+- **The rings overlap**, free edge towards the tail, so that sand slides over them and never gets under. Every ring has its own splits, broken pieces and cracks. Every few rings a great one stands higher.
+- **The head shuts like a bud of stone.** The flesh between the scutes folds by exactly what the rim loses in length, and lies flat when the mouth gapes. The teeth lie down along the throat when it shuts and stand up when it opens.
+- **The hide keeps its marks at rest** (`rest`, `hollow`, `flesh`, `deep`, `tone`), so nothing slides on it when it moves.
+
+```bash
+python production/blender/scripts/build_sandworm.py --shot tower --out tower.png --res 1920x1080
+```
+
+**Its film** (`film_sandworm.py`): 470 images at 24 per second, in four shots. From the plain, 690 m from the hole; from the ring of dunes, a mile away; from right under it; then in the air, in front of the mouth. Three passes:
+
+1. `worm`: Cycles renders the worm, the desert and the people, without any sand in the air, for one image out of two or three, and for every image of the dive at the end. For each picture it also writes the distance of every point and what the sun alone brings.
+2. `sand`: the sand in the air is computed from the first image to the last and laid into the picture. An image that Blender did not make is followed from its two neighbours: each point of the hide, of the lips and of the ground is known at both moments, so it is moved, not blended. Checked against Blender's own pictures: on the worm, 0.1 to 0.2 % of the pixels are off by more than 0.08. A glint on a tooth is a thousand times brighter than what is next to it: it is followed, and enlarged, as it will be seen, or it takes jagged edges and a black rim. In the last shot the camera flies: what goes by it leaves a trail, as on film, and what is behind it keeps its own. The lips then have a soft edge: the sand is laid before them and behind them, each for its share of the pixel.
+3. `film`: Blender's tone curve, a halo round what is bright, hot air far away, grain, sound.
+
+**The sand in the air is not a picture of smoke.** Nothing this large exists to be filmed, so it is computed:
+
+- **The air is a fluid** on a grid of 16 m, 2.2 km across and 1 750 m high. It flows round the worm and is dragged along by the sand that falls through it, like the wind of a great waterfall.
+- **Every grain has a weight.** Millions of them: coarse ones fly like stones, fine ones go where the air goes and hang there. Where the coarse sand lands, dust starts, and its own wind spreads it over the plain.
+- **Blocks of the crust** are torn off with it: thousands, up to forty metres. They crumble, leave a trail, and burst where they fall.
+- **A blow** runs ahead along the ground. It reaches the first camera 1.6 seconds after the ground has opened.
+- **The dust is a body** (`sand_dust.py`), with folds from forty metres down to one. They are laid on the air itself: they roll with it, stretch into threads, and are laid again before they tear. A ray goes through it from each pixel, and others go from there to the sun and to the sky. The sand throws its shadow on the ground, on the worm and on itself.
+
+**Its sound** (`worm_sound.py`) is computed too: noise that takes a colour, blows, a voice made of pulses. No recording, no music. The falls of sand and the blocks are heard when the simulation says they fall. A great noise is felt in the ground at once and comes through the air later: here the plain groans first, and the roar grows until the wave of sand is on us. Checked by measurement, not by ear.
+
+```bash
+python production/blender/scripts/film_sandworm.py worm --shot near --frames ::2 --res 1600x900 --folder DIR
+python production/blender/scripts/film_sandworm.py sand --folder DIR
+python production/blender/scripts/film_sandworm.py film --folder DIR --out film.mp4
+```
+
+**In Blender** (`rig_sandworm.py` writes `scenes/sandworm.blend`): the worm stands in its arena on a skeleton of 59 bones. Press play: it comes out (`Breach`), looks for what called it (`Sway`), goes back (`Withdraw`). To move it another way, select `RIG_Sandworm`, set its property `on_path` to 1 and bend the curve `WORM_Path`: the worm lies along it. `advance` slides it, `mouth_on_path` opens it. The sand in the air is not in this scene: it belongs to the film.
+
+**On the site** (`lib/worm_light.py`, `export_sandworm.py`, `pack_sandworm.mjs`): the same rings, measured by the same functions.
+
+- **Few triangles, all the shape.** The mesh holds the rings, the scutes and the teeth. A picture holds the rest of the relief: it is worked out against the triangles themselves, so what they leave out comes back in the light.
+- **Twelve rings are drawn**, three times round each: three great ones, two that stand in the shade of a great one, seven ordinary ones, from the lowest to the highest. Every ring of the worm takes one of its own kind and height, turned by an angle of its own and mirrored or not. The head has its 32 shapes, and pictures for eight.
+- **How much open air each point sees** is baked by rays, for the folds, the space between the scutes and the throat.
+- **The shade that one ring throws on the next** is far too fine for the shadow map of a browser. How high the ring in front stands is written in a picture (blue channel of `rings_rough`), and a few lines of shader work out from it how much sun is left.
+- **Movements:** `Breach`, `Sway` (a loop, which starts where `Breach` ends), `Withdraw`. Two shapes, `half_open` and `shut`, move the mouth.
+- **Sand on what looks up** needs a few lines of shader (`docs/MATERIALS.md`, "Sandworm"): the alpha channel of the colours tells how much sand each place keeps, once the worm has moved.
+- **Compared with Blender** on two pictures of the film, same place, same light: the mean colour is within 3.5 % in red, green and blue.
+
 ## Rendering
 
 ```bash
@@ -267,6 +329,9 @@ python production/blender/scripts/render_previews.py --shot CAM_BrinkAlong --lig
 | the sand in the air, 204 images, 960×540, 4 spp, two at a time | 37 s per image, 1 h 05 in all |
 | the images put together | 36 min |
 | Blender scene of the craft at rest, then of the take-off | 1.5 min, 1 min |
+| Film of the sandworm: the worm and its desert, 1600×900, 8 spp | 1 to 4 min per image, 199 of them, 10 GB of memory |
+| the sand in the air, 1920×1080, six to eight million grains | 20 to 60 s per image, 470 images, the machine shared with the line above |
+| Sandworm for the site: pictures, meshes, movements | 6 min, then 20 s to pack |
 
 Evaluating the veils in the shader instead of on a grid cost about 11 s per veil before the first ray; the grids replaced it.
 
@@ -276,4 +341,4 @@ Evaluating the veils in the shader instead of on a grid cost about 11 s per veil
 python production/blender/scripts/build_blender_package.py
 ```
 
-Writes `production/blender/package/DUNE_ARRAKIS_Blender/`: seven animated scenes, the shared textures and a French guide. `--only 05_epice` writes a single scene. The two scenes of the ornithopter (`lib/thopter_package.py`) record its take-off frame by frame and read the worked sand around its feet from a 16-bit picture, which keeps the files under 100 MB. The motion blur makes Blender work the sand in the air out nine times per image: the packaged scene has a coarser grid than our film, and nothing to work out as long as no sand flies. An image is prepared in 34 seconds (9 to 17 before the sand rises), instead of 117 at first. Paths are relative, there is no cache and no add-on. Checked by unpacking it elsewhere, opening each scene, rendering two frames of each and a short MP4, with the `bpy` module on a CPU. Not checked: the Blender window itself and GPU rendering.
+Writes `production/blender/package/DUNE_ARRAKIS_Blender/`: eight animated scenes, the shared textures and a French guide. `--only 05_epice` writes a single scene; with `--out DIR` as well, a folder with that scene alone. The two scenes of the ornithopter (`lib/thopter_package.py`) record its take-off frame by frame and read the worked sand around its feet from a 16-bit picture, which keeps the files under 100 MB. The motion blur makes Blender work the sand in the air out nine times per image: the packaged scene has a coarser grid than our film, and nothing to work out as long as no sand flies. An image is prepared in 34 seconds (9 to 17 before the sand rises), instead of 117 at first. Paths are relative, there is no cache and no add-on. Checked by unpacking it elsewhere, opening each scene, rendering two frames of each and a short MP4, with the `bpy` module on a CPU. Not checked: the Blender window itself and GPU rendering.

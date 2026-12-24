@@ -108,8 +108,8 @@ def whistle(pitch, level, name, wander=6.0, flicker=2.5, pace=9.0, rough=0.0):
     return np.sqrt(2) * a * np.sin(TAU * np.cumsum(f) / RATE + rng(name).uniform(0, TAU))
 
 
-def blow(peaks, dies, name, rise=0.0015, seconds=0.4, scatter=1.5):
-    """Something that is struck: every third of octave has its own height (dB) and its own time to die (milliseconds, to 1/e)."""
+def blow(peaks, dies, name, rise=0.0015, seconds=0.4, scatter=1.5, tones=700):
+    """Something that is struck: every third of octave has its own height (dB) and its own time to die (milliseconds, to 1/e). It rings below `tones` (Hz)."""
     n, t = count(seconds), clock(seconds)
     r = rng(name)
     f = np.fft.rfftfreq(n, 1 / RATE)
@@ -121,7 +121,7 @@ def blow(peaks, dies, name, rise=0.0015, seconds=0.4, scatter=1.5):
             continue
         e = np.exp(-np.maximum(t - rise, 0) / (d / 1000)) * np.clip(t / rise, 0, 1) ** 2
         a = db(p + scatter * r.standard_normal())
-        if c < 700:                                                     # low notes: a tone or two, so that the blow has a body
+        if c < tones:                                                   # low notes: a tone or two, so that the blow has a body
             q = c * 2 ** (r.uniform(-0.14, 0.14, 2))
             y = np.sqrt(2) * (0.8 * np.sin(TAU * q[0] * t + r.uniform(0, TAU)) + 0.6 * np.sin(TAU * q[1] * t + r.uniform(0, TAU)))
         else:

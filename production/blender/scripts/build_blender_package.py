@@ -36,6 +36,7 @@ SHOTS = [
 
 DESERT = tuple(shot[0] for shot in SHOTS)
 THOPTER = ("06_ornithoptere_decollage", "07_ornithoptere_au_repos")
+WORM = "08_ver_des_sables"
 GUIDE = [       # text, and the scenes it is about: it is left out when none of them is in the folder
     ("""DUNE - ARRAKIS : le desert dans Blender
 ========================================
@@ -73,6 +74,9 @@ DANS LA SCENE DE L'EPICE
     ("""  07_ornithoptere_au_repos  le meme apres quelques jours dehors : du sable pose sur
                            le dos et les ailes, le vent qui passe par-dessus
 """, THOPTER[1:]),
+    ("""  08_ver_des_sables        le plus grand des vers, 4,4 km de long : il creve la plaine de
+                           son arene, cherche ce qui l'a appele, puis replonge (44 s)
+""", (WORM,)),
     ("""
 DANS LES SCENES DE L'ORNITHOPTERE
   Scene 06 : les reperes de la timeline changent de camera tout seuls (Yeux,
@@ -97,17 +101,38 @@ DANS LES SCENES DE L'ORNITHOPTERE
   de la collection FX_Wind.
 """, THOPTER),
     ("""
+DANS LA SCENE DU VER
+  Trois mouvements a la suite sur la timeline : il sort (images 1 a 457), il se
+  balance (457 a 731), il replonge (731 a 1067). Ils sont dans l'editeur
+  Nonlinear Animation (NLA) : on peut les deplacer, les couper, les repeter.
+  Trois cameras : CAM_Worm (depuis la dune, a 1,6 km, avec trois personnes sur
+  la crete), CAM_Worm_Mouth (devant sa gueule), CAM_Worm_Side (de profil).
+  LE FAIRE BOUGER TOI-MEME : clique RIG_Sandworm dans la liste en haut a droite,
+  puis Object Properties (le carre orange) > Custom Properties :
+    on_path        mets 1 : il quitte ses mouvements et se couche le long de
+                   la courbe WORM_Path
+    advance        le fait glisser le long de la courbe, en metres
+    mouth_on_path  ouvre sa gueule : 0 fermee, 1 grande ouverte
+  Pour changer son chemin : clique WORM_Path, touche Tab, deplace les points
+  (touche G), Tab pour finir.
+  Le sable qui explose n'est pas dans cette scene : il a ete calcule a part,
+  par nos propres programmes, et il est dans le film.
+""", (WORM,)),
+    ("""
 AVANT LE PREMIER RENDU (une seule fois)
   Edit > Preferences > System > Cycles Render Devices : Metal,
   coche seulement le GPU (sur Mac M1-M4). Le tout premier rendu prend
   quelques minutes de plus : Blender prepare le GPU.
 
 VOIR LE MOUVEMENT
-  Barre d'espace : lecture. Le vent suit la timeline.
+  Barre d'espace : lecture.
   View > Cameras > Active Camera : entrer dans la camera, ou en sortir.
-  La fenetre 3D montre un vent allege, sans brume ni air chaud : ils
-  n'apparaissent qu'au rendu.
-
+  La fenetre 3D ne montre ni la brume ni l'air chaud : ils n'apparaissent
+  qu'au rendu.
+""", ()),
+    ("""  Le vent suit la timeline ; dans la fenetre 3D il est allege.
+""", (*DESERT, "05_epice", *THOPTER)),
+    ("""
 RENDRE
   Les scenes sont reglees en 4K (3840 x 2160), 128 echantillons, debruiteur,
   24 images par seconde.
@@ -135,8 +160,16 @@ REGLER LE VENT DE L'EPICE
     Viewport Share  part des grains visibles dans la fenetre 3D
 """, ("05_epice",)),
     ("""
-Hommage non officiel. Terrain, matieres et effets sont originaux : rien ne
-vient des films.
+D'OU VIENNENT LES DUNES
+  De vrais deserts, mesures. Autour de toi : Great Sand Dunes, Colorado (U.S.
+  Geological Survey, 3D Elevation Program, domaine public). Au loin : Liwa,
+  en Arabie. Credit obligatoire, a garder avec les fichiers :
+  "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus
+  Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European
+  Union and ESA; all rights reserved"
+
+Hommage non officiel. L'arene, les objets, les matieres et les effets sont
+originaux : rien ne vient des films.
 """, ()),
 ]
 
@@ -275,6 +308,18 @@ def ornithopter(name, out):
     save(out, name)
 
 
+def sandworm(out):
+    """The worm in its arena, on its skeleton."""
+    bpy.ops.wm.open_mainfile(filepath=str(R.ROOT / "scenes" / "sandworm.blend"))       # built by rig_sandworm.py
+    scene = bpy.context.scene
+    first, last = scene.frame_start, scene.frame_end
+    viewer_layer(scene)
+    output_settings(scene, WORM)
+    scene.frame_start, scene.frame_end = first, last
+    scene.frame_set(first)
+    save(out, WORM)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(R.ROOT / "package" / "DUNE_ARRAKIS_Blender"))
@@ -296,6 +341,8 @@ def main():
     for name in THOPTER:                                                     # built by build_ornithopter.py
         if args.only in ("", name):
             ornithopter(name, out)
+    if args.only in ("", WORM):
+        sandworm(out)
     if args.only in ("", "bibliotheque_materiaux_sable"):
         bpy.ops.wm.open_mainfile(filepath=str(R.ROOT / "assets" / "materials" / "sand_library.blend"))
         save(out, "bibliotheque_materiaux_sable")
