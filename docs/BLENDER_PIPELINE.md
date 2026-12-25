@@ -377,6 +377,34 @@ node production/blender/scripts/pack_fremen.mjs <folder> production/blender/expo
 - **The cloak keeps its simulation.** Blender's cloth is computed for each move, made to loop, kept off the body, then followed by 35 bones laid out like a net on the pattern of the cloak (3 more for each panel of the belt). The bones miss the simulated cloth by 2 to 5 cm on average: the large folds are there, the smallest creases are not.
 - **In the craft** the cloak goes away: it would go through the seat.
 
+### The sietch
+
+```bash
+python production/blender/scripts/simulate_sietch.py                                     # the rock, tile by tile (kept in cache/sietch)
+python production/blender/scripts/simulate_sietch_shade.py                               # its hollows
+python production/blender/scripts/build_sietch.py --shot hall --res 1600x900             # a picture: far mouth gate cleft front portal door hall pool shelf
+python production/blender/scripts/film_sietch.py frames --shot hall                      # the film: what stands still
+python production/blender/scripts/film_sietch.py walker --shot front                     # who walks in it, a few frames at a time: memory grows with each one
+python production/blender/scripts/film_sietch.py film --out film.mp4
+```
+
+For the browser:
+
+```bash
+python production/blender/scripts/export_sietch.py rock <folder>
+python production/blender/scripts/export_sietch.py ground <folder>                       # the sand it has shaped, for the turned sietch
+python production/blender/scripts/export_sietch.py things <folder>
+node production/blender/scripts/pack_sietch.mjs lighten <folder>
+python production/blender/scripts/export_sietch.py floor <folder>
+python production/blender/scripts/export_sietch.py light <folder>                        # three to four minutes; about 4 GB
+python production/blender/scripts/export_sietch.py walk <folder>
+node production/blender/scripts/pack_sietch.mjs pack <folder> production/blender/exports/sietch
+```
+
+- **The shape is Blender's.** The triangles of the simulated rock are only made fewer: the surface strays by a few centimetres where one walks, more towards the top.
+- **The light is computed once**, by rays, for every point that is kept: the open sky, the sun that comes back from the walls, the lamps. It goes three times from wall to wall. Only the sun itself, the reflections and the water are drawn live.
+- **The court keeps the sun of its pictures**, high, from the south, as the hall keeps the sun of its wells: the sun of the game is too low for any of it to come down there. From the air, the court takes the light of everything else.
+
 ## Rendering
 
 ```bash

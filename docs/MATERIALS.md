@@ -160,6 +160,17 @@ In Blender every material is procedural: cloth (threads, fading, fraying hem), w
 - **The eyes** lie deep in the light skin: their relief is flattened and their shade opened, or they would be black.
 - **The dyes** of the players multiply the colour of the cloak and of the two panels only (`spawn({ dye })`). The suit does not change.
 
+## Sietch (`lib/sietch_scene.py`, `lib/sietch_shade.py`, `lib/sietch_metal.py`)
+
+The stone is the sandstone of the title with the beds of this rock. Where the hand has passed, the relief of the wind goes away, the stone is more even, and the rows of the pick show. Dust and soot stay in the hollows (two occlusions, 1.6 m and 16 m); feet and hands polish the edges; the rim of the pool is wet.
+
+**In the browser** (`sietch.js`) nothing of that is a picture: colour and marks are drawn at every pixel from two strips (`textures/rock/sietch_strata.png`, `sietch_beds.png`), the relief of the title's stones (`sandstone.webp`) and five small tiles painted by the card when it starts.
+
+- `_ROCK`: height in the bedding on two bytes, cut by hand, lamps. `_SHADE`: crease, nook, open sky, sun that comes back.
+- **Lamps**: what is written on the points is only what stands in the way of their light; the light itself is drawn at each pixel, from the nearest five (three on a phone).
+- **Shadows** are drawn once, when the light changes or the door has moved: four maps (near, far, court, wells).
+- **The hall shows itself** in the water, the wet stone and the metal: a cube drawn once from its middle.
+
 ## Sand at rest and in the wind (`lib/sand_rest.py`, `lib/thopter_wind.py`)
 
 - **Lying sand** (`MAT_Sand_At_Rest`): the sand of the desert. Where it gets thinner than a few grains, single grains are left on the metal.

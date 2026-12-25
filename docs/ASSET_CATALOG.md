@@ -111,6 +111,22 @@ Every model is original: built or simulated by the scripts of this repository. N
 | Triangles, browser | body 26 000 / 8 000 / 1 800, what they carry 3 400 / 1 200 / 200, cloak and panels on top; one skeleton of 72 bones, 41 of them for the cloth |
 | State | shape validated on 24 December 2026, sound of the walk and of the steps on 25 December, film finished the same day; light version made, waiting for the site |
 
+## The sietch
+
+| | |
+|---|---|
+| Source | `production/blender/scripts/simulate_sietch.py` (the rock), `simulate_sietch_shade.py` (its hollows), `build_sietch.py` (pictures): `lib/sietch.py` (its shape, cut by hand), `lib/sietch_scene.py` (the sand around, the stone), `lib/sietch_shade.py` (dust, soot and occlusion in the stone), `lib/sietch_metal.py` (door, lamps, catchers of water), `lib/sietch_life.py` (who lives there), `lib/sietch_air.py` (light in the dust) |
+| What it is | A city dug in a mesa: a cleft that nobody sees from afar, a round court of galleries under the open sky, a great door of brushed metal, a hall of pillars around its water |
+| Size | the mesa 660 m wide, about 110 m high; the court 90 m across; the door 21 m high; the hall 80 by 94 m and 60 m high |
+| Place | (720, 1620) in Blender, level of the court 96.62 m. **On the site it is turned by 216.8° where it stands**, so that the low sun of the game lights its cliff as in Blender's pictures; its cleft then looks north-west, towards the arena |
+| The rock | weathered by the simulation of the title's stones, in tiles; then the tools of its people: dressed faces, rows of the pick, steps |
+| Light | the sun; the day that falls into the hall through three wells; one hundred lamps |
+| Film | five shots, 24.5 s at 24 images per second, 1920x1080, with its own sound (`film_sietch.py`, `lib/sietch_sound.py`): the cliff, the cleft, the court, the door that opens, the hall |
+| Licence | original work of this project |
+| For the browser | `production/blender/exports/sietch/`: `sietch.glb` (12 MB) and `sietch_light.glb` (8.4 MB, for phones), `sietch_walk.bin` and `.json` (floor, walls, light on whoever stands there, sand around), made by `export_sietch.py` and `pack_sietch.mjs`; `sietch.js` dresses and lights it |
+| Triangles, browser | the rock 776 000 up close, 270 000 from afar, in 175 blocks of which only what is seen is drawn (the hall alone: 96 000); 63 000 for the whole mesa from the other side of the desert; metal 90 000. On phones 503 000, 235 000, 43 000 and 37 000 |
+| State | shape validated on 25 December 2026, pictures the same day; light version made, waiting for the site |
+
 ## The erg
 
 | | |
