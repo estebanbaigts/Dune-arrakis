@@ -107,7 +107,9 @@ Every model is original: built or simulated by the scripts of this repository. N
 | Film | four shots, 12.75 s at 24 images per second, 1600x900, with its own sound (`film_fremen.py`, `lib/fremen_sound.py`): the walk, the steps in the sand, the three of them, the eyes |
 | Reviews | taken out of the film: `renders/reviews/fremen_walk.png`, `fremen_steps.png`, `fremen_trio.png`, `fremen_eyes.png` |
 | Licence | original work of this project, but for the CC0 body |
-| State | shape validated on 24 December 2026, sound of the walk and of the steps on 25 December; the last shot of the film is being computed, the light version for the site is not made |
+| For the browser | `production/blender/exports/fremen/fremen_<who>.glb` (three sizes in one file) and `fremen_<who>_light.glb` (the two smaller ones, for phones), made by `export_fremen.py` and `pack_fremen.mjs`; eight moves with their cloaks; `fremen.js` plays them |
+| Triangles, browser | body 26 000 / 8 000 / 1 800, what they carry 3 400 / 1 200 / 200, cloak and panels on top; one skeleton of 72 bones, 41 of them for the cloth |
+| State | shape validated on 24 December 2026, sound of the walk and of the steps on 25 December, film finished the same day; light version made, waiting for the site |
 
 ## The erg
 

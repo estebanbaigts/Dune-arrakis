@@ -360,6 +360,23 @@ python production/blender/scripts/film_fremen.py film --shot all --res 1920x1080
 - **An act of the film is one desert and moving figures.** The desert of a shot is rendered once; then, for each image, only the part of the picture where the figures and their shadows are. The sand that runs over the ground is laid between them afterwards, by depth (`lib/fremen_air.py`).
 - **Memory:** the three together ask for about 12 GB at 1600x900. One render at a time.
 
+For the browser, one of them after the other (`--who sentinel`, `bearer`, `elder`):
+
+```bash
+python production/blender/scripts/export_fremen.py rest --who sentinel                    # the whole figure, arms open, ready to be painted from
+python production/blender/scripts/export_fremen.py skin --who sentinel                    # one skin around body and suit, in three sizes
+python production/blender/scripts/export_fremen.py gear --who sentinel                    # what is carried, in three sizes
+python production/blender/scripts/export_fremen.py cloth --who sentinel --act idle        # first idle, then: walk run sandwalk hang ride fall
+python production/blender/scripts/export_fremen.py bake --who sentinel                    # colour, shine, relief and shade, painted from the full model
+python production/blender/scripts/export_fremen.py pack --who sentinel --out <folder>
+node production/blender/scripts/pack_fremen.mjs <folder> production/blender/exports/fremen
+```
+
+- **One skin.** The suit of 1.5 million triangles is wrapped in a single surface, made lighter, and the stitches, the quilting and the hands are painted on it by Cycles.
+- **The moves** (`lib/fremen_moves.py`) are written as loops: the left foot comes down at the beginning of a walk, a run and a sandwalk, so that the browser can go from one to the other without sliding.
+- **The cloak keeps its simulation.** Blender's cloth is computed for each move, made to loop, kept off the body, then followed by 35 bones laid out like a net on the pattern of the cloak (3 more for each panel of the belt). The bones miss the simulated cloth by 2 to 5 cm on average: the large folds are there, the smallest creases are not.
+- **In the craft** the cloak goes away: it would go through the seat.
+
 ## Rendering
 
 ```bash

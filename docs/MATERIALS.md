@@ -150,6 +150,16 @@ What a mesh carries: `edge` (metres to the border of its sheet), `tone` (a numbe
 - **Light that has bounced** is worked out by the exporter with rays: how much sky each point sees, on which side, and what the sun and the lamps send back to it off the machine and off the sand. Call `harvester.light({ sun, sunE, sky })` whenever the light of the place changes.
 - **Its dust** (`plume.js`): the grains of the film are counted in boxes, 36 times in six seconds. What is finer is drawn with the numbers and the formulas of `lib/sand_dust.py`.
 
+## Fremen (`Fremen_*`, `lib/fremen_shader.py`)
+
+In Blender every material is procedural: cloth (threads, fading, fraying hem), waxed hide (cells, creases, pale where it rubs), brushed gunmetal and steel, old bronze, rubber, skin (pores, blood, freckles of the sun, light passing under it), eyes blue within blue, hair. Sand lies on all of it, more towards the feet.
+
+**In the browser** they are painted into ordinary pictures, read by Three.js's own `MeshStandardMaterial`: colour, relief, and one picture for shade (red), roughness (green) and metal (blue). Nothing special to write in the shaders. What differs from Blender:
+
+- **The skin lets no light in.** It is painted darker than in Blender (0.74, 0.66, 0.60 of its colour) to look as brown under the same sun.
+- **The eyes** lie deep in the light skin: their relief is flattened and their shade opened, or they would be black.
+- **The dyes** of the players multiply the colour of the cloak and of the two panels only (`spawn({ dye })`). The suit does not change.
+
 ## Sand at rest and in the wind (`lib/sand_rest.py`, `lib/thopter_wind.py`)
 
 - **Lying sand** (`MAT_Sand_At_Rest`): the sand of the desert. Where it gets thinner than a few grains, single grains are left on the metal.
