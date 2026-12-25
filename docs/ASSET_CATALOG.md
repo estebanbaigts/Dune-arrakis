@@ -2,7 +2,7 @@
 
 One sheet per asset. Sizes are measured on the files, not estimated. "Validated" means that the project's owner has seen the renders and said yes.
 
-Every model is original: built or simulated by the scripts of this repository. No photograph, no downloaded model and no element taken from the films is used. One exception, the relief of the dunes: it was measured on two real deserts, and carries a credit (see The erg).
+Every model is original: built or simulated by the scripts of this repository. No photograph, no downloaded model and no element taken from the films is used. Two exceptions: the bare body under the clothes of the Fremen comes from MakeHuman (CC0, public domain); and the relief of the dunes: it was measured on two real deserts, and carries a credit (see The erg).
 
 ## Spice
 
@@ -89,6 +89,25 @@ Every model is original: built or simulated by the scripts of this repository. N
 | Licence | original work of this project |
 | Reviews | taken out of the film: `renders/reviews/harvester_sun.png`, `harvester_belts.png`, `harvester_crown.png`, `harvester_sky.png`, `harvester_alarm.png` |
 | State | approved by the owner on 24 December 2026. The light files wait on this branch: they go to `main` with the code that reads them |
+
+## The Fremen
+
+| | |
+|---|---|
+| Source | `production/blender/scripts/build_fremen.py`: `lib/fremen.py` (who they are, their poses, their cloaks), `lib/stillsuit.py` (the suit), `lib/garment.py` (sheets, seams, thread), `lib/human.py` (body, skeleton), `lib/drape.py` (cloth), `lib/fremen_gear.py` (what they hold), `lib/fremen_shader.py` (materials) |
+| What it is | Three people of the desert: the sentinel with a hook for the worm, the bearer of water with her jar, the elder with a staff and his rings of water |
+| Size | 1.92 m, 1.68 m and 1.75 m as they stand, to the top of the head |
+| Triangles | 1 583 000, 1 494 000 and 1 493 000 without the cloaks, of which 172 000 to 195 000 for the thread of the seams alone; about 290 000 more for the cloak once drawn |
+| The suit | our own drawing: a quilting whose seams run and fork like the ripples of the sand, computed on the body; amber bladders for the water on the thighs and calves, a cooled spine for the breath, a regulator on the chest, plates of brushed dark metal, wound boots, a mask with two filters |
+| Cloaks | half a disc of cloth, laid on the shoulders and left to fall in the wind by Blender's cloth simulation |
+| Materials | woven cloth, waxed hide, rubber, brushed gunmetal and steel, old bronze, skin, eyes blue within blue, hair; all procedural, all dusty from the ground up |
+| Hair | eyebrows and lashes (1 140), and the elder's beard (16 000) |
+| Movement | `lib/fremen_walk.py`: the walk without a rhythm (steps, drags, sweeps, never at the same interval), feet and staff planted on the real sand, prints that stay |
+| Body | the base mesh and shapes of MakeHuman, released under CC0 (public domain), prepared by `prepare_human.py` into `assets/human/human.npz` (15.8 MB); the costume, the gear and the movement are original |
+| Film | four shots, 12.75 s at 24 images per second, 1600x900, with its own sound (`film_fremen.py`, `lib/fremen_sound.py`): the walk, the steps in the sand, the three of them, the eyes |
+| Reviews | taken out of the film: `renders/reviews/fremen_walk.png`, `fremen_steps.png`, `fremen_trio.png`, `fremen_eyes.png` |
+| Licence | original work of this project, but for the CC0 body |
+| State | shape validated on 24 December 2026, sound of the walk and of the steps on 25 December; the last shot of the film is being computed, the light version for the site is not made |
 
 ## The erg
 

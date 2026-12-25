@@ -344,6 +344,22 @@ python production/blender/scripts/export_plume.py --from plume_0427.pickle --out
 - **Belts and chains** are one shoe and one cutter, repeated by the graphics card along their path.
 - **Compared with Blender**, same camera, same moment: the machine and its sand stand at the same place to the pixel, the plume is made of the same puffs. What still differs, in the light of the film: steel rods and the deepest shade are darker, thin cables are drawn harder, and there is no motion blur.
 
+### The Fremen
+
+```bash
+python production/blender/scripts/prepare_human.py human_full_size.json targets.npz        # once: the CC0 body of MakeHuman, into assets/human/human.npz
+python production/blender/scripts/build_fremen.py portrait --who elder --view face         # one of them in a studio of sand: face, bust, belt, feet, body, back
+python production/blender/scripts/build_fremen.py desert --shot trio --res 1920x1080       # the three of them in the desert
+python production/blender/scripts/film_fremen.py cloth --shot walk                         # their cloaks for an act of the film (minutes, kept in cache/fremen)
+python production/blender/scripts/film_fremen.py frames --shot walk --frames all           # its images; stopped, it goes on where it was
+python production/blender/scripts/film_fremen.py film --shot all --res 1920x1080 --out film.mp4
+```
+
+- **The suit is cut on the body.** The lines of the quilting are the isolines of a field solved on the skin: they keep the same distance, and fork where the body widens, as ripples do on a dune. The sheets, their edges and every stitch of thread are geometry.
+- **The cloaks fall and beat by simulation**, on the body as it moves. The walk comes from a list of steps, written so that no interval comes twice: the feet and the staff are planted, the legs and the arm follow.
+- **An act of the film is one desert and moving figures.** The desert of a shot is rendered once; then, for each image, only the part of the picture where the figures and their shadows are. The sand that runs over the ground is laid between them afterwards, by depth (`lib/fremen_air.py`).
+- **Memory:** the three together ask for about 12 GB at 1600x900. One render at a time.
+
 ## Rendering
 
 ```bash
