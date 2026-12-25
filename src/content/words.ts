@@ -71,6 +71,10 @@ export interface Words {
     shakes: string;
     /** on its back: one leads it, one may see it from afar, how one gets down, how a thumb does it; it wants to go under the sand; it lets one down; how far one has led it, metres */
     obeys: string;
+    /** someone else leads it, one goes along */
+    shares: string;
+    jump: string;
+    tapJump: string;
     afar: string;
     stepDown: string;
     tapDown: string;
@@ -79,6 +83,31 @@ export interface Words {
     led: (far: number) => string;
     /** the button of a phone */
     hook: string;
+  };
+  /** with others, in the same desert */
+  together: {
+    title: string;
+    /** what the link does, for who sends it; for who came by it */
+    how: string;
+    invited: string;
+    link: string;
+    copy: string;
+    copied: string;
+    send: string;
+    name: string;
+    /** someone who gave no name, in that place, 1 to 8 */
+    nobody: string;
+    unnamed(place: number): string;
+    enter: string;
+    reaching: string;
+    lost: string;
+    back: string;
+    full: string;
+    /** someone comes, someone goes; who is there */
+    came(name: string): string;
+    left(name: string): string;
+    here(names: readonly string[]): string;
+    alone: string;
   };
   aboard: string;
   stepOut: string;
@@ -168,6 +197,9 @@ export const WORDS: Record<Lang, Words> = {
       clings: 'Let go of the hook to climb',
       shakes: 'It shakes itself. Hold on to the hook',
       obeys: 'It goes where you look',
+      shares: 'Someone else leads it: you ride along',
+      jump: 'Jump off',
+      tapJump: 'Touch the down arrow to jump off',
       afar: 'See it from afar',
       stepDown: 'Step down',
       tapDown: 'Touch the down arrow to step down',
@@ -175,6 +207,27 @@ export const WORDS: Record<Lang, Words> = {
       lowers: 'It is letting you down',
       led: (far) => `You led it for ${far < 995 ? `${Math.round(far / 10) * 10} m` : `${(far / 1000).toFixed(1)} km`}`,
       hook: 'Hook',
+    },
+    together: {
+      title: 'Play together',
+      how: 'Send this link: whoever opens it comes to the same desert as you. Up to eight people.',
+      invited: 'Someone is waiting for you in their desert. Up to eight people can be there.',
+      link: 'Link to this desert',
+      copy: 'Copy the link',
+      copied: 'Link copied',
+      send: 'Send the link',
+      name: 'Your name, for the others',
+      nobody: 'Nomad',
+      unnamed: (place) => `Nomad ${place}`,
+      enter: 'Enter together',
+      reaching: 'Looking for the others',
+      lost: 'The others cannot be reached for now. Trying again',
+      back: 'Back with the others',
+      full: 'This desert is full: eight people at most',
+      came: (name) => `${name} is here`,
+      left: (name) => `${name} has left`,
+      here: (names) => `With you: ${names.join(', ')}`,
+      alone: 'Nobody else is here yet. Send the link',
     },
     aboard: 'Step aboard',
     stepOut: 'Step out',
@@ -278,6 +331,9 @@ export const WORDS: Record<Lang, Words> = {
       clings: 'Lâcher le crochet pour grimper',
       shakes: 'Il se secoue. Tenir le crochet',
       obeys: 'Il va où vous regardez',
+      shares: 'Quelqu’un d’autre le mène : vous l’accompagnez',
+      jump: 'Sauter',
+      tapJump: 'Toucher la flèche du bas pour sauter',
       afar: 'Le voir de loin',
       stepDown: 'Descendre',
       tapDown: 'Toucher la flèche du bas pour descendre',
@@ -285,6 +341,27 @@ export const WORDS: Record<Lang, Words> = {
       lowers: 'Il vous dépose',
       led: (far) => `Vous l’avez mené sur ${far < 995 ? `${Math.round(far / 10) * 10} m` : `${(far / 1000).toFixed(1).replace('.', ',')} km`}`,
       hook: 'Crochet',
+    },
+    together: {
+      title: 'Jouer à plusieurs',
+      how: 'Envoyez ce lien : qui l’ouvre arrive dans le même désert que vous. Jusqu’à huit personnes.',
+      invited: 'On vous attend dans ce désert. Il peut accueillir jusqu’à huit personnes.',
+      link: 'Lien vers ce désert',
+      copy: 'Copier le lien',
+      copied: 'Lien copié',
+      send: 'Envoyer le lien',
+      name: 'Votre nom, pour les autres',
+      nobody: 'Nomade',
+      unnamed: (place) => `Nomade ${place}`,
+      enter: 'Entrer ensemble',
+      reaching: 'Recherche des autres',
+      lost: 'Impossible de joindre les autres pour l’instant. Nouvel essai',
+      back: 'De nouveau avec les autres',
+      full: 'Ce désert est plein : huit personnes au plus',
+      came: (name) => `${name} est là`,
+      left: (name) => `${name} n’est plus là`,
+      here: (names) => `Avec vous : ${names.join(', ')}`,
+      alone: 'Personne d’autre pour l’instant. Envoyez le lien',
     },
     aboard: 'Monter à bord',
     stepOut: 'Sortir',

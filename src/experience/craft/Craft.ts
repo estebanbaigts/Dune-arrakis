@@ -143,15 +143,24 @@ export class Craft {
     return new Craft(file, phone ? 'light' : 'fine', levels, bytes, renderer, shared, shadow, phone);
   }
 
+  /** Another one, that someone else flies: the same points and the same programs, its own joints, lamps and shadow. */
+  twin() {
+    const { file, version, bytes, renderer, shared, phone } = this;
+    return new Craft(file, version, [], bytes, renderer, shared, onSand(), phone, this);
+  }
+
   private constructor(
     readonly file: CraftFile,
-    version: 'fine' | 'light',
+    private readonly version: 'fine' | 'light',
     levels: THREE.BufferGeometry[],
     readonly bytes: number,
-    renderer: THREE.WebGLRenderer,
-    shared: Record<string, THREE.IUniform>,
-    private readonly shadow: ReturnType<typeof onSand>,
-    phone: boolean,
+    private readonly renderer: THREE.WebGLRenderer,
+    private readonly shared: Record<string, THREE.IUniform>,
+    /** what the sand must know of it */
+    readonly shadow: ReturnType<typeof onSand>,
+    private readonly phone: boolean,
+    /** the one it is a twin of */
+    private readonly kin: Craft | null = null,
   ) {
     this.zones = file[version].zones;
     this.errors = file[version].errors;
@@ -162,15 +171,8 @@ export class Craft {
     this.centres = this.zones.map(() => new THREE.Vector3());
 
     // every version of every piece in one index: they share the same points
-    this.from = [];
-    const total = levels.reduce((n, g) => (this.from.push(n), n + g.index!.count), 0);
-    const index = new Uint32Array(total);
-    levels.forEach((g, k) => index.set(g.index!.array, this.from[k]));
-    this.geometry = new THREE.BufferGeometry();
-    for (const [name, a] of Object.entries(levels[0].attributes)) this.geometry.setAttribute(name, a);
-    this.geometry.setIndex(new THREE.BufferAttribute(index, 1));
-    this.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2);
-    this.number();
+    this.from = kin?.from ?? [];
+    this.geometry = kin?.geometry ?? this.join(levels);
 
     const film = new Set(['Thopter_Mark_Dark', 'Thopter_Mark_Rust'].map((m) => file.materials.indexOf(m)));
     const slot = this.geometry.getAttribute('_part');
@@ -193,9 +195,9 @@ export class Craft {
     });
     this.bones = new THREE.DataTexture(new Float32Array(4 * 3 * BONES * rows), 3 * BONES, rows, THREE.RGBAFormat, THREE.FloatType);
     this.bones.minFilter = this.bones.magFilter = THREE.NearestFilter;
-    this.sun = new SunMap(phone ? 1024 : 2048);
-    this.mirror = new Mirror(shared);
-    this.noise = noiseVolume(renderer);
+    this.sun = new SunMap((phone ? 1024 : 2048) / (kin ? 2 : 1));
+    this.mirror = kin?.mirror ?? new Mirror(shared);
+    this.noise = kin?.noise ?? noiseVolume(renderer);
     const nozzle = this.nozzle();
     shadow.uCraftMatrix.value = this.sun.matrix;
     shadow.uCraftSoft.value = this.sun.soft;
@@ -268,14 +270,27 @@ export class Craft {
     this.pose({ blades: this.wings.parked, legs: [0, 0, 0], tailPitch: 0, tailYaw: 0 }, { eyes: [0, 0], nav: 0, beam: [0, 0], jet: [0, 0] });
   }
 
+  /** Every version of every piece in one index. */
+  private join(levels: THREE.BufferGeometry[]) {
+    const total = levels.reduce((n, g) => (this.from.push(n), n + g.index!.count), 0);
+    const index = new Uint32Array(total);
+    levels.forEach((g, k) => index.set(g.index!.array, this.from[k]));
+    const geometry = new THREE.BufferGeometry();
+    for (const [name, a] of Object.entries(levels[0].attributes)) geometry.setAttribute(name, a);
+    geometry.setIndex(new THREE.BufferAttribute(index, 1));
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2);
+    this.number(geometry);
+    return geometry;
+  }
+
   /** Sky and sand all around, for whatever else shines. */
   get around() {
     return this.mirror.texture;
   }
 
   /** Writes in the points of each lit piece the number of its lamp. */
-  private number() {
-    const part = this.geometry.getAttribute('_part');
+  private number(geometry: THREE.BufferGeometry) {
+    const part = geometry.getAttribute('_part');
     for (const z of this.zones) {
       const lamp = LAMPS.find(([name]) => name.test(z.name));
       if (!lamp) continue;
@@ -470,12 +485,10 @@ export class Craft {
   }
 
   dispose() {
-    this.geometry.dispose();
     this.blur.dispose();
     this.bones.dispose();
     this.sun.dispose();
-    this.mirror.dispose();
-    this.noise.dispose();
+    if (!this.kin) for (const shared of [this.geometry, this.mirror, this.noise]) shared.dispose();
     for (const m of [...this.sides.flatMap((s) => LOOKS.map((l) => s[l])), ...this.casts]) m.material.dispose();
   }
 }

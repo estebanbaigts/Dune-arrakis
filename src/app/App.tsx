@@ -4,21 +4,26 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Sound } from '../audio/Sound';
 import { flags } from '../content/flags';
 import { placeAt, SCREENS, shareAt } from '../content/scenes';
+import { invent, keepName, name as called, ROOMS } from '../content/rooms';
 import { keep, likely, NAMES, Spoken, WORDS, type Lang } from '../content/words';
 import { Experience } from '../experience/core/Experience';
 import { smooth } from '../experience/animation/track';
+import { PLACES, type Message } from '../experience/company/Company';
 import { Controls, walkingKeys } from '../experience/play/Controls';
 import { Cockpit, type CockpitHandle } from '../interface/Cockpit';
 import { Credits } from '../interface/Credits';
 import { Entrance } from '../interface/Entrance';
 import { ProgressLine, type ProgressLineHandle } from '../interface/ProgressLine';
 import { Stats } from '../interface/Stats';
+import { Together } from '../interface/Together';
+import { Room, type Tie } from '../net/Room';
 
 gsap.registerPlugin(ScrollTrigger);
 
 declare global {
   interface Window {
     __ARRAKIS__?: Experience;
+    __ROOM__?: Room;
   }
 }
 
@@ -51,6 +56,8 @@ export function App() {
   const [phase, setPhase] = useState<Phase>(() => (canDraw() ? 'loading' : 'unsupported'));
   const [lang, setLang] = useState(likely);
   const words = WORDS[lang];
+  const spoken = useRef(lang);
+  spoken.current = lang;
   /** the visitor has opened a door: the sun may rise */
   const [inside, setInside] = useState(flags.lang !== null);
   const entered = useRef(inside);
@@ -80,7 +87,16 @@ export function App() {
   const cockpit = useRef<CockpitHandle>(null);
   const journeyLine = useRef<HTMLDivElement>(null);
 
+  /** the desert one shares with others, and the line to them */
+  const [salon, setSalon] = useState(ROOMS ? flags.salon : null);
+  const room = useRef<Room | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [says, setSays] = useState('');
+  const [name, setName] = useState(called);
+  const [busy, setBusy] = useState(false);
+
   const again = () => {
+    part();
     controls.current?.give();
     sound.current?.leave();
     setPlay(0);
@@ -239,7 +255,56 @@ export function App() {
     document.documentElement.classList.toggle('playing', playing);
   }, [playing]);
 
-  const enter = () => {
+  /** The line to the others is cut: one goes. */
+  const part = () => {
+    room.current?.leave();
+    room.current = null;
+  };
+  /** Meets the others first, then goes in: each has a place of their own. */
+  const join = async () => {
+    const experience = world.current;
+    if (!salon || busy || play !== 'ready' || !experience?.journey) return;
+    keepName(name.trim());
+    setBusy(true);
+    setSays(words.together.reaching);
+    enter(true); // the hands first: a browser only lends the mouse to a click
+    const line = (window.__ROOM__ = room.current = new Room(ROOMS, salon, name.trim()));
+    const company = experience.company!;
+    let place = 0;
+    line.onMessage = (m) => {
+      const said = m as Message;
+      if (said.t === 'hi') place = said.place;
+      company.hear(said);
+    };
+    company.onSay = (what) => line.say(what);
+    company.onChange = (what, who, at) => {
+      const { together } = WORDS[spoken.current];
+      cockpit.current?.tell(together[what === 'in' ? 'came' : 'left'](who || together.unnamed(at + 1)));
+    };
+    await line.answer();
+    setBusy(false);
+    if (world.current !== experience || room.current !== line) return;
+    if (line.tie === 'full') {
+      part();
+      controls.current?.give();
+      return setSays(words.together.full);
+    }
+    setSays('');
+    setAsking(false);
+    let was: Tie = 'open';
+    line.onTie = (tie) => {
+      if (tie !== 'open') company.cut();
+      // said once, however many times it is tried again
+      if (tie !== was && tie !== 'reaching') cockpit.current?.tell(WORDS[spoken.current].together[tie === 'open' ? 'back' : tie]);
+      was = tie;
+    };
+    experience.journey.place = PLACES[place];
+    begin();
+    if (line.tie === 'lost') window.setTimeout(() => line.onTie?.('lost'), 100);
+  };
+
+  /** `later`: only the hands and the ears; `begin` does the rest. */
+  const enter = (later = false) => {
     const experience = world.current;
     if (!experience?.journey || experience.playing || !hands.current || play !== 'ready') return;
     stroll.current?.kill();
@@ -255,6 +320,10 @@ export function App() {
     experience.onJourney = (journey, dt) => {
       cockpit.current?.update(journey, dt);
       heard?.follow(journey);
+      const word = room.current && experience.company!.tell(journey, experience.paused);
+      if (word) room.current!.say(word);
+      const lore = room.current && experience.company!.lore(journey.hunt, experience.paused);
+      if (lore) room.current!.say(lore);
     };
     const { journey } = experience;
     const { walker, flight, travel } = journey;
@@ -274,8 +343,11 @@ export function App() {
     power.onSweep = (swept) => voice?.sweep(swept);
     power.onIgnite = () => voice?.ignite();
     power.onDouse = () => voice?.douse(0.12);
-    heard?.hear(true);
-    experience.play();
+    if (!later) begin();
+  };
+  const begin = () => {
+    sound.current?.hear(true);
+    world.current!.play();
     setPlay('on');
   };
   const pause = () => {
@@ -296,13 +368,17 @@ export function App() {
   const leave = () => {
     const experience = world.current;
     if (!experience) return;
+    part();
     controls.current?.give();
     experience.onJourney = null;
     sound.current?.leave();
     experience.leave(() => placeAt(scrollY / (document.documentElement.scrollHeight - innerHeight)));
     setPlay('ready');
   };
-  useEffect(() => () => controls.current?.dispose(), []);
+  useEffect(() => () => {
+    part();
+    controls.current?.dispose();
+  }, []);
   // nobody flies while looking at another page
   useEffect(() => {
     const look = () => document.hidden && pause();
@@ -342,6 +418,22 @@ export function App() {
     </button>
   );
 
+  /** Alone, or with others; who came by a link is expected. */
+  const together = ROOMS
+    ? way(words.together.title, () => {
+        setSalon((code) => code ?? invent());
+        setSays('');
+        setAsking(true);
+      })
+    : null;
+  const doors = () => (
+    <>
+      {flags.salon && together}
+      {way(words.enter, () => enter())}
+      {!flags.salon && together}
+    </>
+  );
+
   if (phase === 'unsupported') {
     return (
       <main className="still">
@@ -376,7 +468,7 @@ export function App() {
               </button>
             ) : (
               <>
-                {way(words.enter, enter)}
+                {doors()}
                 {way(words.goOn, () => goOn(2))}
               </>
             )}
@@ -385,7 +477,7 @@ export function App() {
         <section ref={third} className="chapter veiled" aria-label={words.third.title}>
           <h2>{words.third.title}</h2>
           <p>{words.third.line}</p>
-          <p className="ways">{way(words.enter, enter)}</p>
+          <p className="ways">{doors()}</p>
           <p className="notice">
             {words.notice} <Credits lines={world.current?.desert?.land.credits ?? []} />
           </p>
@@ -400,6 +492,7 @@ export function App() {
           keys={keys}
           touch={touch}
           paused={play === 'paused'}
+          salon={room.current ? salon : null}
           onResume={carryOn}
           onLeave={leave}
         />
@@ -426,6 +519,18 @@ export function App() {
         </div>
       )}
       {flags.lang === null && phase !== 'failed' && <Entrance open={inside} onChoose={choose} />}
+      {asking && salon && !playing && (
+        <Together
+          code={salon}
+          name={name}
+          invited={salon === flags.salon}
+          says={says}
+          ready={play === 'ready' && !busy}
+          onName={setName}
+          onEnter={() => void join()}
+          onClose={() => !busy && setAsking(false)}
+        />
+      )}
       {flags.stats && <Stats world={world} />}
     </Spoken>
   );

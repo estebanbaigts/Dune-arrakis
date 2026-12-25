@@ -13,6 +13,8 @@ const NOISE = { walk: 0.3, run: 0.9, stray: 0.25, even: 0.2, learn: 0.17, wings:
  * landing tells it at once; for as long as it is tired of it, it is that much less curious.
  */
 const HEED = { deaf: 0.1, rise: 0.036, fall: 0.03, land: 0.07, dull: 0.4 };
+/** Seconds between two steps of whoever walks the slowest; one who waited longer was standing still. */
+const SLOWEST = 1.5;
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(Math.max(x, a), b);
 const ease = (dt: number, speed: number) => 1 - Math.exp(-dt * speed);
@@ -73,7 +75,7 @@ export class Tremor {
     if (walker.steps !== this.steps) {
       this.steps = walker.steps;
       this.rhythm += Math.abs(this.since - this.last) < NOISE.even * this.last ? (1 - this.rhythm) * NOISE.learn : -0.5 * this.rhythm;
-      this.last = this.since;
+      this.last = Math.min(this.since, SLOWEST);
       this.since = 0;
     } else if (this.since > 1.6 * this.last) this.rhythm -= this.rhythm * ease(dt, 3); // one more step was due
     if (this.since > 1.6 * this.last && this.since > 0.5) return 0;

@@ -106,7 +106,7 @@ export class Hooks {
   private readonly z = new THREE.Vector3();
   private readonly m = new THREE.Matrix4();
 
-  constructor(uniforms: Record<string, THREE.IUniform>) {
+  constructor(private readonly uniforms: Record<string, THREE.IUniform>) {
     const solid = (tall: number, least: number) =>
       new THREE.ShaderMaterial({ uniforms: { ...uniforms, uLeast: { value: least / tall } }, vertexShader: hookVertex, fragmentShader: hookFragment });
     const metal = solid(1, 0);
@@ -125,6 +125,11 @@ export class Hooks {
       m.renderOrder = -1;
       this.group.add(m);
     }
+  }
+
+  /** The same, in the hands of someone else. */
+  twin() {
+    return new Hooks(this.uniforms);
   }
 
   get parts(): THREE.Mesh[] {

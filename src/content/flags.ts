@@ -12,4 +12,8 @@ export const flags = {
   lang: (['fr', 'en'] as const).find((l) => l === params.get('lang')) ?? null,
   /** straight to the open desert */
   play: params.has('play'),
+  /** the desert someone shares: the link they sent */
+  salon: /^[a-z0-9]{6,16}$/.exec(params.get('salon') ?? '')?.[0] ?? null,
+  /** the server of the shared deserts is the one of this machine */
+  rooms: params.has('rooms'),
 };

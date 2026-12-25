@@ -175,6 +175,8 @@ export class Journey {
   readonly sun = new THREE.Vector3(0, 0.1, -1);
   /** the visitor asked their machine to move less: the horizon stays level */
   calm = false;
+  /** where the craft waits for one: with others in the desert, each has a place of their own */
+  place: Readonly<{ x: number; z: number; heading: number }> = PLACE;
   onMode: ((mode: Mode) => void) | null = null;
   /** what happens to whoever climbs on the worm */
   onRide: ((turn: Turn) => void) | null = null;
@@ -243,15 +245,21 @@ export class Journey {
     this.tremor.rest();
     this.hunt?.rest();
     this.late.set(0, 0, 0);
+    this.place = PLACE;
     this.park();
   }
 
   /** The craft back on its flat, asleep. */
   private park() {
     this.pilot.rest();
-    this.flight.park(PLACE.x, PLACE.z, PLACE.heading);
+    this.flight.park(this.place.x, this.place.z, this.place.heading);
     this.woken = false;
     this.asked = 0;
+  }
+
+  /** The craft must be put somewhere else than where the visit shows it. */
+  get moves() {
+    return this.place !== PLACE;
   }
 
   /** What the walker will see first, coming from this camera. */
@@ -266,6 +274,7 @@ export class Journey {
   /** From where the guided visit left the camera, down to the sand; `iris`: how open the eye was. */
   begin(camera: THREE.PerspectiveCamera, iris: number) {
     this.solids.settle();
+    if (this.moves) this.park();
     this.stand(camera);
     this.behold();
     this.iris = iris;
@@ -345,7 +354,7 @@ export class Journey {
     const ride = hunt?.ride;
     if (ride && wish.thumbs) ride.thumbs = true;
     const aboard = this.mode === 'boarding' || this.mode === 'waking' || this.mode === 'ready' || this.mode === 'flying';
-    if (hunt?.deed === 'takes') {
+    if (hunt?.takes) {
       // nothing one does helps any more, but one may look
       wish = { ...nothing(), turn: wish.turn, tilt: wish.tilt };
       if (aboard) flight.slow(Math.exp(-TAKEN * dt));
@@ -357,7 +366,7 @@ export class Journey {
     this.azimuth = wrap(this.azimuth + wish.turn * mine);
     const [low, high] = aboard ? [ORBIT.low, ORBIT.high] : [LOOK.low, LOOK.high];
     this.pitch = Math.min(Math.max(this.pitch + wish.tilt * mine, low), high);
-    this.glance(dt, aboard && hunt?.deed === 'takes' && !this.calm ? this.drawn(dt, hunt.lure, wish) : around ? wish : null);
+    this.glance(dt, aboard && hunt?.takes && !this.calm ? this.drawn(dt, hunt.lure, wish) : around ? wish : null);
     this.distance = Math.min(Math.max(this.distance * Math.exp(0.08 * wish.zoom), 0.55), 2.4);
 
     // ---- who moves

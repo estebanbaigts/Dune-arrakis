@@ -41,8 +41,13 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 - **Chevauchée** : une fois qu'il s'est montré, il repasse au ras du sable à côté de qui est à pied. Ne pas bouger tant que sa gueule n'est pas passée ; courir à son flanc ; E (sur téléphone, le bouton au crochet) au moment où passe le bord d'un grand anneau ; avancer pour grimper, tenir E quand il se secoue ; là-haut il va où l'on regarde, V le montre de loin, tenir E quand il veut replonger, C pour descendre. Chaque étape peut se rater. Au doigt, ses propres réglages : le regard suit le ver tant qu'on ne touche pas la vue, le pouce gauche à fond court, un cercle se ferme sur le bouton au crochet, qui ne s'allume que tant que le crochet tiendrait, et le ver fait demi-tour, deux fois au plus, pour qui a couru jusqu'à lui et l'a raté (`docs/ARCHITECTURE.md`, « On its back »).
 - **Vitesse** : `Flight.rush`, de 0 à 1, dit à quel point on doit la sentir (rien sur les ailes, tout en piqué). La caméra, les grains de sable qui filent, le flou, le sillage et le vent le suivent. Rien de tout cela, sauf le son, en mouvement réduit.
 
+- **À plusieurs** : « Jouer à plusieurs » donne un lien ; qui l'ouvre arrive dans le même désert (huit au plus). On se voit marcher, voler, et chevaucher **le même ver** (`docs/ARCHITECTURE.md`, « The others »). Le bouton n'apparaît que si `ONLINE`, dans `src/content/rooms.ts`, contient l'adresse du serveur.
+
 | Fichier | Rôle |
 |---|---|
+| `server/` (nouveau) | le petit serveur Cloudflare : qui est là, qui mène le ver ; il ne garde rien |
+| `src/experience/company/`, `src/net/Room.ts` (nouveaux) | les autres : ce qu'ils disent, ce qu'on en montre ; le ver mené par quelqu'un d'autre (`Echo.ts`) |
+| `src/interface/Together.tsx`, `Names.ts` (nouveaux) | le lien à envoyer, les noms au-dessus des autres |
 | `src/experience/craft/Power.ts` (nouveau) | ailes bloquées ou non (`locked`), collées à la coque ou non (`swept`), réacteurs allumés ou non (`jets`), seconde par seconde ; flammes |
 | `src/experience/play/Flight.ts` | `choose()` décide du mode, `flap()` vole sur les ailes, `glide()` plane, `dive()` plonge, `descend()` se pose, `fly()` applique ; la coque sur un ressort (`settleDown()`) |
 | `src/experience/play/Pilot.ts` (nouveau) | vole à la place du visiteur : mêmes ordres (`Wish`), même regard ; choisit où se poser |
@@ -81,12 +86,19 @@ Tests passés sur cette version : jeu (ordinateur, téléphone, mouvement rédui
 
 Le ver qui sort du sable (étape 1) est validé, à garder tel quel : c'est celui de Blender, avec toutes ses dents, et de vrais bruits de sable ; on le voit venir de loin, il plonge, plus un bruit, puis l'explosion ; il n'apparaît que si on fait du bruit ; une jauge dit qu'il approche ; trop près, on meurt.
 
+- **Jouer à plusieurs** (étape 1 du jeu) : fait et testé avec des joueurs simulés, jamais entre deux vraies machines. Il manque le compte Cloudflare du propriétaire, puis l'adresse du serveur dans `ONLINE`.
+
 ### Ensuite, une chose à la fois
 
 Le reste du vol est validé (ailes, plané, réacteurs, atterrissage, piqué ailes collées, pattes, vitesse, Maj en pleine montée), le nouveau désert aussi. La collision du vaisseau est mise de côté par lui : « on verra plus tard ».
 
-1. La moissonneuse : exportée par le compte Blender sur la branche `blender` (`production/blender/exports/harvester`), elle attend le code qui saura la lire.
-2. L'épice, une fois exportée par le compte Blender.
+Le site devient un jeu en ligne léger, à sa demande. Après « Jouer à plusieurs » :
+
+1. Se parler : un vocal de proximité (parler fait du bruit, donc attire le ver).
+2. Tirer avec le vaisseau, sur ses ennemis ou sur ses alliés.
+3. La moissonneuse : exportée par le compte Blender sur la branche `blender` (`production/blender/exports/harvester`), elle attend le code qui saura la lire.
+4. L'épice : exportée aussi (`production/blender/exports/spice`).
+5. Les factions et les personnages, une fois faits par le compte Blender. Pas de « Paul » jouable, et des noms à nous avant d'ouvrir à tout le monde.
 
 ### Ce que le propriétaire a demandé, toujours valable
 
@@ -101,7 +113,7 @@ Le reste du vol est validé (ailes, plané, réacteurs, atterrissage, piqué ail
 
 ### Vérifier
 
-`npm run build`, puis `npx vite preview --port 4173`, puis `npm run test:play`, `test:arrival`, `test:loading`, `test:pace` (détails dans `docs/ARCHITECTURE.md`, « Tests »). Trois navigateurs au plus en même temps sans carte graphique. Si un fichier de `public/assets/` apparaît, disparaît ou change de nom : `npm run assets:packs`. Si un nouveau ver arrive de Blender : `npm run assets:teeth`.
+`npm run build`, puis `npx vite preview --port 4173`, puis `npm run test:play`, `test:arrival`, `test:loading`, `test:pace`, `test:worm`, et avec le serveur en marche `test:rooms` et `test:together` (détails dans `docs/ARCHITECTURE.md`, « Tests »). Trois navigateurs au plus en même temps sans carte graphique. Si un fichier de `public/assets/` apparaît, disparaît ou change de nom : `npm run assets:packs`. Si un nouveau ver arrive de Blender : `npm run assets:teeth`.
 
 ## Pour comprendre le projet
 

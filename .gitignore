@@ -11,3 +11,4 @@ tests/output/
 production/blender/package/
 *.fx.exr
 __pycache__/
+.wrangler/

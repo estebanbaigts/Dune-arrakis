@@ -118,6 +118,32 @@ function follow(x: number, speed: number, to: number, firm: number, dt: number):
 
 export type Engines = 'asleep' | 'waking' | 'running' | 'dozing';
 
+/** A craft as seen by someone else: metres, metres per second, radians, seconds; axes of the desert. */
+export interface Flown {
+  at: [number, number, number];
+  /** height of the sand under it */
+  ground: number;
+  turn: [number, number, number, number];
+  speed: [number, number, number];
+  /** where the score of the start-up is */
+  clock: number;
+  /** how much of the beat is that of a cruise, of a climb */
+  gait: [number, number];
+  legs: [number, number, number];
+  load: number;
+  lift: number;
+  spin: number;
+  nose: number;
+  thrust: number;
+  /** 1 lying along the ground, 0 free */
+  hold: number;
+  stands: boolean;
+  lands: boolean;
+  locked: boolean;
+  jets: boolean;
+  swept: boolean;
+}
+
 /** What the wings, or the jets, make of a wish. */
 interface Course {
   /** metres per second it wants to climb, and how quickly it gets there */
@@ -275,6 +301,16 @@ export class Flight {
   /** Asked to change, and waiting to be fast enough, or high enough. */
   get pending() {
     return this.wanted !== null;
+  }
+
+  /** What someone else must know to see it as it is now (company/Guest.ts reads it). */
+  tell(): Flown {
+    const { position: p, turn: q, before: v, power } = this;
+    return {
+      at: [p.x, p.y, p.z], ground: p.y - this.height, turn: [q.x, q.y, q.z, q.w], speed: [v.x, v.y, v.z],
+      clock: this.clock, gait: [this.cruise, this.climb], legs: this.legs, load: this.load, lift: this.lift, spin: this.spin, nose: this.nose, thrust: this.thrust, hold: this.hold,
+      stands: this.grounded, lands: this.landing && !this.gliding, locked: power.locked, jets: power.jets, swept: power.swept,
+    };
   }
 
   /** Puts the craft on its feet, asleep, whatever it was doing. */

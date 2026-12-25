@@ -24,8 +24,9 @@ The ornithopter is brought after everything else, while one is still in the vall
 | Folder | Role |
 |---|---|
 | `src/app` | React page: loading, scroll (GSAP ScrollTrigger), sunrise, texts, passage to the open desert |
-| `src/interface` | The door, the progress line (real profile of the dunes), the cockpit, the line of sand that tells who hears one's noise (`SandLine`), the credits of the dunes (their text comes from `ground.json`), the `#stats` panel |
-| `src/content` | Words in both languages, list of scenes, test switches |
+| `src/interface` | The door, the progress line (real profile of the dunes), the cockpit, the line of sand that tells who hears one's noise (`SandLine`), the credits of the dunes (their text comes from `ground.json`), the `#stats` panel, `Together` (the link to send, one's name), `Names` (written over the others) |
+| `src/content` | Words in both languages, list of scenes, test switches, `rooms` (where those who share a desert meet, the link they send) |
+| `src/net` | `Room`: the line to the others, that mends itself when it breaks |
 | `src/audio` | `Sound` (one output, opened by a gesture), `Wind` (synthesised), `Voice` (the ornithopter, the steps), `Deep` (the sandworm), and in `sand` what these two are heard by, made out of real recordings (`production/web/make_sand_sound.py`) |
 | `src/experience/core` | `Experience` (loop), `files` and `Pack` (loading), `Temporal` (pictures that complete one another), `Pace` (how many pixels this machine can draw), `Post` (glow, hot air, tone curve), `Curtain` (the eyes shut for a moment), `gently` (long work, a little at a time) |
 | `src/experience/scenes` | One file per scene: route, gaze, lens, sun, exposure; `camera` places what one looks at in the picture, whatever the screen |
@@ -33,6 +34,7 @@ The ornithopter is brought after everything else, while one is still in the vall
 | `src/experience/play` | The open desert: `Travel` (from the visit to the craft), `Journey` (who one is, where the camera stands), `Controls` (keys, mouse, thumbs), `Walker`, `Flight`, `Pilot` (brings the craft back to a visitor who calls it), `Tremor` (the noise one makes in the sand), `Hunt` (what the sandworm makes of it), `Ride` (whoever climbs on it), `Solids` (the stones one bumps into) |
 | `src/experience/craft` | The ornithopter: skeleton, wing beat, start-up, pieces, metal and reflections, blurred wings |
 | `src/experience/worm` | `Worm` (skeleton, movements, skin, shadow), `Teeth` (every one of them), `Veil` (the sand that runs down it), `Lunge` (the way it falls upon someone), `Swim` (the way it goes over the dunes), `Hide` (where its skin is, and the edges of its rings), `Hooks` (what one holds on to it by, and whoever does, seen from afar) |
+| `src/experience/company` | The others in the same desert: `Company` (who is there), `Guest` (one of them: craft, figure, shadows, hooks), `said` (what one says of oneself, ten times per second), `Memory` (what they said, and what they do between two words), `Echo` (the same for the worm), `Figure` (someone on foot, until Blender makes a real one), `Shade` (their shadows) |
 | `src/experience/world` | `Desert` (all that is made of sand), `Land` (its heights), `Heave` (the sand that something moves), `spline` (the curve both of them follow between two points), `Ground` (its shape, finer near the eye), `Relief` (a coarse copy for the stones and the camera), `SandDetail` (ripples, grains), `RockDetail` (skin of the stones) |
 | `src/experience/objects` | `Stones`, the letters standing on the ridges, and `Fallen`, the blocks at their feet |
 | `src/experience/particles` | `Drift` (sand snakes), `Crests` (smoking ridges), `Dust` (what the wings blow away, and the wake of a craft that rushes low over the sand), `Rush` (the air one feels the speed by), `Shiver` (the grains that hop when the sand trembles), `Storm` (the dust of the sandworm), `Volutes` (what its clouds are made of) |
@@ -129,6 +131,29 @@ The key that shows the land around shows both of them from 500 metres away; the 
 - **What the last pictures knew of it** moves along with it (`Temporal`). The craft goes as one piece; the worm bends, and each of its rings slides at its own speed: a point of its skin takes its past from where the nearest place of its axis was one picture earlier. Otherwise it would smear, or be drawn as coarse as it is the first time.
 - Those who asked their machine to move less hear it and are told, and nothing trembles, not even on its flank; if it takes them it is simply dark, for three seconds, and so is a fall from its back.
 
+## The others
+
+Up to eight people share one desert. Whoever opens the same link, `?salon=<code>`, is in the same room; the code is drawn at random, ten letters nobody guesses. Alone, no second craft is made and no line is opened.
+
+**The server** (`server/`, a Cloudflare Worker and one Durable Object per room) knows nothing of the desert. It says who is there, gives each of them a place, passes on what one says to all the others, and decides one thing only: who leads the worm. It keeps nothing. The site finds it at the address `ONLINE`, in `src/content/rooms.ts`; as long as that is empty, the button « Jouer à plusieurs » is not there. On one's own machine:
+
+```bash
+npm --prefix server install
+```
+
+```bash
+npm --prefix server run dev
+```
+
+then the site with `?rooms` in its address.
+
+- **Each plays their own game.** Nobody waits for the server: one's own craft and feet answer at once. Ten times per second one says where one is and what one's craft does (`said`); the others show it a fifth of a second later, so that there is almost always a next word to go towards (`Memory`). A word that is late: they go on as they went, for a third of a second. Clocks need not agree.
+- **Their craft** is a twin of ours (`Craft.twin`): same pieces, same textures, its own joints, wings, shadow. Its legs find the ground here, whatever definition the relief has on their machine.
+- **One worm for all.** Whoever wakes it leads it: their machine works out all that `Hunt` does, and says what it is up to, where it is, and the points of its way over the dunes (`Echo`). The others do the same with it a third of a second later, a few metres apart at most; the sand, the dust, the sounds are worked out by each. It hears whoever leads it; but whoever makes noise while it listens or comes by takes it over, and is the one it takes. Who stands within 110 metres of that one goes with them.
+- **On its back** whoever plants the hook first leads it. Others may climb on it too: they go along, stand beside the first one, and may jump off. When the one who leads it falls, jumps, or closes the page, the next one leads it from where it is.
+- **Whoever leaves the line** while they lead it: it goes back under the sand by itself. A line that breaks is tried again after 1, 2, 4, 8, then every 15 seconds; meanwhile one plays on alone.
+- What comes from the others is only believed when it looks like it: right length, sensible numbers, names of 18 letters without signs. The server hears nobody more than thirty times per second, and nobody from another site.
+
 ## Shadows
 
 The sun is so low that shadows run for kilometres. `Sweep` computes, on the relief itself, the altitude under which the sun is hidden at each point: a dozen small passes, then one lookup per pixel.
@@ -223,6 +248,26 @@ npm run test:play
 ```
 
 The whole journey with real clicks, keys and fingers, on a computer and on a phone: the door and its two languages, the sound that reaches the loudspeakers, the ornithopter below the pass, on with the visit, down to the craft in one movement that never loses it from sight, walking, standing on the steepest sand around and climbing it, the sandworm, which regular steps bring and broken ones do not, that loses the trail of whoever stops, dives without a sound, bursts out, goes back under the sand, and takes whoever goes on walking, twice in a row, the hook that slips, the one that holds, planted with a real key or a real thumb, its flank, its back, where it goes and what one sees of it from afar, the dive one stops, the way down, the fall of whoever does not hold on, the sand it moved, the same for the graphics card as under the feet, the end of whoever walks before its mouth has gone by, on a phone the thumb that runs, the circle that closes on the hook and the worm that turns round for whoever missed it, boarding, taking off, flying, looking around while the craft keeps to its way, gliding with the wings locked, even in the middle of a climb, diving with the wings against the hull, feeling the speed and coming up again, lighting the jets and putting them out, back on the wings, landing with one touch on the steepest sand around, each of its six feet on its own ground, stepping out, calling the craft from afar, a pause, the way back to the same place of the visit, the craft at its own; no shader above sixteen pictures; and, from forty-five places, no hole in the sand through which one would see the sky. Last, for those who asked their machine to move less: no way to travel, one opens one's eyes in front of the craft, nothing that trembles when something comes by under the sand nor when one climbs on it, a fall in the dark, a dive that leaves the picture still; and whoever leaves as its mouth closes on them finds everything as new when they come back.
+
+```bash
+npm run test:worm
+```
+
+One worm for two people: two games played step by step, without a picture, that speak to one another with the delays of a network. Both see it come, dive, burst out, leave and pass, at the same place; both climb on it, the first one jumps and the second one leads it; whoever walks on is taken and the other one is not; the one who leads it leaves.
+
+```bash
+npm --prefix server run dev
+```
+
+```bash
+npm run test:rooms
+```
+
+```bash
+npm run test:together
+```
+
+With the server on this machine. The first asks it for all it promises: places, names, who leads the worm, eight people and no more. The second is two real pages, a computer and a phone that comes by the link: they see one another walk, step aboard and fly, the line breaks and mends itself, one leaves; then a server that does not answer, and a desert that is full. `meet` or `line` at the end runs one half of it alone.
 
 ```bash
 npm run test:pace

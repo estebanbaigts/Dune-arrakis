@@ -27,6 +27,7 @@ import { ahead, picture, prepare } from './files';
 import { gently } from './gently';
 import { flags } from '../../content/flags';
 import { Journey } from '../play/Journey';
+import { Company, type Mark } from '../company/Company';
 import { Solids } from '../play/Solids';
 import { nothing, type Wish } from '../play/Controls';
 
@@ -169,6 +170,8 @@ export class Experience {
   private stage: Stage | null = null;
   /** the visitor on their own: where they are and what they do */
   journey: Journey | null = null;
+  /** those who share the desert */
+  company: Company | null = null;
   playing = false;
   /** everything stops but the wind */
   paused = false;
@@ -326,8 +329,9 @@ export class Experience {
     this.rush = rush;
     this.shiver = shiver;
     this.journey = journey;
-    this.solid.add(craft.group);
-    this.air.add(craft.blur.group, dust.mesh, shiver.mesh, rush.group);
+    this.company = new Company(craft, land, shared);
+    this.solid.add(craft.group, this.company.solid);
+    this.air.add(craft.blur.group, dust.mesh, shiver.mesh, rush.group, this.company.air);
     this.limit = Infinity;
     this.pace.hold(20);
     onShare(1);
@@ -352,6 +356,8 @@ export class Experience {
     trace.uCloud.value = storm.cloud;
     trace.uCloudMore.value = storm.veil;
     journey!.haunt(worm, storm);
+    this.company!.worm = worm;
+    journey!.hunt!.bond = this.company!.bond;
   });
 
   /**
@@ -428,9 +434,15 @@ export class Experience {
       this.playing = true;
       this.paused = false;
     };
-    if (!this.still || !this.running) return go();
+    // with others the craft waits elsewhere: it is not seen to jump
+    if ((!this.still && !journey.moves) || !this.running) return go();
     // for those who asked their machine to move less: no flight, one opens one's eyes there
     void this.curtain.fall().then(go);
+  }
+
+  /** Where the others are in the picture. */
+  marks(): Mark[] {
+    return this.playing ? this.company!.marks(this.camera) : [];
   }
 
   /** Back to the guided visit, where the scroll says; the craft is put back where it was, out of sight. */
@@ -439,6 +451,7 @@ export class Experience {
     const back = () => {
       this.playing = this.paused = false;
       this.journey!.home();
+      this.company!.rest();
       this.dust!.clear();
       this.goal = this.state.progress = place();
       this.temporal.reset();
@@ -502,6 +515,7 @@ export class Experience {
     if (!this.playing) return;
     const journey = this.journey!;
     if (!this.paused) this.go(dt, this.hands?.(dt) ?? nothing());
+    this.company!.step(dt);
     this.onJourney?.(journey, dt);
   }
 
@@ -594,6 +608,11 @@ export class Experience {
       craft.blur.group.visible = near && craft.blur.on;
       this.dust!.mesh.visible = near;
     }
+    const { company } = this;
+    if (company) {
+      company.solid.visible = company.air.visible = this.playing && !stage;
+      if (company.solid.visible) company.draw(renderer, camera, sun, this.post.target.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))));
+    }
     this.worm?.shade(renderer, sun, camera.position);
     this.storm?.update(camera.position, sun);
     this.stones.group.visible = !this.bare;
@@ -647,7 +666,7 @@ export class Experience {
     const { renderer, camera, temporal } = this;
     const craft = this.craft?.group.visible ? this.craft : null;
     const worm = this.worm?.group.visible ? this.worm : null;
-    const stirs = (craft !== null && craft.stirred !== this.stirred) || (this.journey?.hunt?.stirs ?? false);
+    const stirs = (craft !== null && craft.stirred !== this.stirred) || (this.journey?.hunt?.stirs ?? false) || (this.company?.stirs ?? false);
     let strays = 0;
     if (craft) {
       // seen from here, in pixels of the finished picture
@@ -655,7 +674,7 @@ export class Experience {
       strays = ((craft.moved - this.moved) * this.canvas.height) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * away);
       [this.stirred, this.moved] = [craft.stirred, craft.moved];
     }
-    if (!temporal.begin(camera, sun, exposure, this.desert.shades.settled, craft?.group.matrixWorld ?? null, stirs, strays, worm?.joints ?? NOBODY)) return;
+    if (!temporal.begin(camera, sun, exposure, this.desert.shades.settled, craft?.group.matrixWorld ?? null, stirs, strays, worm?.joints ?? NOBODY, this.company?.solid.visible ? this.company.bodies : [])) return;
     const { target } = this.post;
     const e = camera.projectionMatrix.elements;
     const [x, y] = [e[8], e[9]];
@@ -749,6 +768,7 @@ export class Experience {
     this.stop();
     this.timer.dispose();
     this.craft?.dispose();
+    this.company?.dispose();
     this.dust?.dispose();
     this.rush?.dispose();
     this.shiver?.dispose();

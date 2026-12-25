@@ -1,0 +1,14 @@
+{
+  "name": "dune-arrakis-rooms",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Passes messages between the people who share a desert. Runs on Cloudflare Workers.",
+  "scripts": {
+    "dev": "wrangler dev --port 8787 --ip 127.0.0.1",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}

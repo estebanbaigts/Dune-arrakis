@@ -21,6 +21,32 @@ const ARCH = 200;
 /** From there on, metres behind its first joint, its tail sinks: so many metres down after `over` more. */
 const TAIL = { from: 2100, over: 900, deep: 380 };
 
+/** What is told of a point: where it is, the way it goes there, how steep, the sand around it. */
+export const PER = 6;
+/** What was ahead of what one is told is caught up with, per second. */
+const CATCHES = 0.7;
+
+/** What whoever leads it says of how it swims: how far on its way, how fast, how it is turned, how much deeper; where it arches its back, how high; its mouth; someone is on it. */
+export interface Swum {
+  gone: number;
+  pace: number;
+  roll: number;
+  sunk: number;
+  behind: number;
+  arch: number;
+  open: number;
+  held: boolean;
+}
+
+/** Its way, as someone else told it: `kept` points of `PER` numbers, each in its place; `stamp`: another way altogether. */
+export interface Path {
+  points: Float64Array;
+  kept: number;
+  first: number;
+  last: number;
+  stamp: number;
+}
+
 const clamp = (x: number, a = 0, b = 1) => Math.min(Math.max(x, a), b);
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -101,6 +127,62 @@ export class Swim implements Way {
   step(dt: number) {
     this.gone += this.pace * dt;
     while (this.last * STEP < this.gone + STEP) this.grow();
+  }
+
+  // ---- led by someone else
+
+  /** So many of the last points of its way. */
+  stretch(many: number) {
+    const first = this.last - Math.min(many, KEPT) + 1;
+    const points: number[] = [];
+    for (let k = first; k <= this.last; k++) {
+      const { x, y, z, way, rise, sand } = this.points[k % KEPT];
+      points.push(x, y, z, way, rise, sand);
+    }
+    return { first, points };
+  }
+
+  /** which way was told, up to which point; how far ahead of what one is told it still is, metres */
+  private stamp = -1;
+  private learnt = -1;
+  private early = 0;
+
+  /** It is where they say, on the way they say. `known`: it was there already. */
+  follow(dt: number, told: Swum, path: Path, known: boolean) {
+    const { points } = this;
+    if (path.stamp !== this.stamp) {
+      this.stamp = path.stamp;
+      this.early = known && Math.abs(this.gone - told.gone) < 150 ? this.gone - told.gone : 0;
+      this.learnt = path.first - 1;
+      // before what is known of it, straight on
+      const [x, y, z, way, rise, sand] = path.points.subarray((path.first % path.kept) * PER);
+      for (let k = Math.max(path.last - KEPT + 1, 0); k < path.first; k++) {
+        const l = (k - path.first) * STEP;
+        const flat = l * Math.cos(rise);
+        Object.assign(points[k % KEPT], { x: x + Math.sin(way) * flat, y: y + l * Math.sin(rise), z: z - Math.cos(way) * flat, way, rise, sand });
+      }
+    }
+    if (path.last !== this.learnt || this.last < path.last) {
+      for (let k = Math.max(this.learnt + 1, path.first); k <= path.last; k++) {
+        const [x, y, z, way, rise, sand] = path.points.subarray((k % path.kept) * PER);
+        Object.assign(points[k % KEPT], { x, y, z, way, rise, sand });
+      }
+      this.last = this.learnt = path.last;
+      const [p, q] = [points[(this.last - 1) % KEPT], points[this.last % KEPT]];
+      this.turns = (q.way - p.way) / STEP;
+      this.lifts = (q.rise - p.rise) / STEP;
+      this.bend = this.turns * ROUND;
+      this.high = q.y - q.sand;
+    }
+    this.early *= Math.exp(-dt * CATCHES);
+    Object.assign(this, { pace: told.pace, roll: told.roll, sunk: told.sunk, gone: told.gone + this.early });
+    Object.assign(this.arch, { behind: told.behind, high: told.arch });
+    while (this.last * STEP < this.gone + STEP) this.grow();
+  }
+
+  /** From now on nobody else says where it is. */
+  part() {
+    this.stamp = this.learnt = -1;
   }
 
   /** One more point of its way. */

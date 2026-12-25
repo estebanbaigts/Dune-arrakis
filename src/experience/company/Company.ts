@@ -1,0 +1,253 @@
+import * as THREE from 'three';
+import type { Craft } from '../craft/Craft';
+import type { Body } from '../core/Temporal';
+import { GUESTS } from '../core/Temporal';
+import type { Journey } from '../play/Journey';
+import { PLACE } from '../scenes/ornithopter';
+import type { Land } from '../world/Land';
+import { Guest } from './Guest';
+import { Echo, POINTS, tellWay, type Way } from './Echo';
+import type { Bond, Hunt } from '../play/Hunt';
+import { tell, understand, type Said } from './said';
+import type { Worm } from '../worm/Worm';
+
+/** Where each craft waits, one place each: flat sand around the one of the guided visit, away from the stones and from one another; all look the same way. Metres. */
+export const PLACES = ([[PLACE.x, PLACE.z], [-1114, 1193], [-1142, 1271], [-1086, 1232], [-1170, 1232], [-1101, 1279], [-1155, 1185], [-1068, 1182]] as const)
+  .map(([x, z], i) => (i ? { x, z, heading: PLACE.heading } : PLACE));
+/** Seconds between two words: as one moves, as nothing changes. */
+const WORDS = { moving: 0.1, still: 1 };
+/** Seconds after which all of the way of the worm is told again: nobody misses a part of it for long. */
+const ALL = 8;
+/** Farther than this from the eye, metres, nobody sees whether a craft casts a shadow on itself. */
+const SHADED = 900;
+
+/** What is said between those who share a desert (server/src/index.js). */
+export type Message =
+  | { t: 'hi'; you: number; place: number; who: [id: number, place: number, name: string][]; worm: number }
+  | { t: 'in'; id: number; place: number; name: string }
+  | { t: 'out'; id: number }
+  | { t: 'name'; id: number; name: string }
+  | { t: 'worm'; id: number }
+  | (Way & { id: number })
+  | (Said & { id: number });
+
+/** What is written over someone: who, how far, where in the picture, 0..1. */
+export interface Mark {
+  id: number;
+  place: number;
+  name: string;
+  away: number;
+  x: number;
+  y: number;
+}
+
+/** The others in the same desert. Holds nothing of its own as long as nobody comes. */
+export class Company {
+  readonly solid = new THREE.Group();
+  readonly air = new THREE.Group();
+  readonly guests = new Map<number, Guest>();
+  /** our clock, seconds; tests have their own */
+  clock = () => performance.now() / 1000;
+  onChange: ((what: 'in' | 'out', name: string, place: number) => void) | null = null;
+  /** something of theirs has changed since the last picture */
+  stirs = false;
+  readonly bodies: Body[] = [];
+  /** the worm, once it is there */
+  worm: Worm | null = null;
+  /** says something to the others, now */
+  onSay: ((what: object) => void) | null = null;
+  /** who one is here, 0: alone; who leads the worm, 0: nobody; what they say of it; all of its way is to be told, or was, seconds ago */
+  private me = 0;
+  private leads = 0;
+  private readonly echo = new Echo();
+  private whole = true;
+  private telling = { at: -Infinity, all: -Infinity, turn: -1 };
+  readonly bond: Bond = ((company) => ({
+    told() {
+      const { leads, me, guests, echo } = company;
+      if (!leads || leads === me) return null;
+      const now = company.clock();
+      // as long as whoever leads it now has not said a word, what the one before them said
+      return echo.silent(now) ? null : echo.at(guests.get(echo.by)?.memory.time(now) ?? null, now);
+    },
+    get free() {
+      const { me, leads, echo } = company;
+      return me > 0 && (leads === 0 || (leads !== me && echo.silent(company.clock())));
+    },
+    take(yes: boolean) {
+      company.lead(yes);
+    },
+  }))(this);
+  /** those who left: whoever comes takes what they had */
+  private readonly free: Guest[] = [];
+  private readonly box = new THREE.BoxGeometry(1, 1, 1);
+  private told = { at: -Infinity, text: '' };
+  private readonly v = new THREE.Vector3();
+  private readonly eye = new THREE.Vector3();
+
+  constructor(private readonly craft: Craft, private readonly land: Land, private readonly shared: Record<string, THREE.IUniform>) {}
+
+  private make() {
+    const g = new Guest(this, this.craft.twin(), this.land, { ...this.shared, uMirror: { value: this.craft.around } }, this.box);
+    this.solid.add(g.craft.group, g.figure.group, g.hooks);
+    this.air.add(g.craft.blur.group, g.shades.craft.mesh, g.shades.figure.mesh);
+    return g;
+  }
+
+  private come(id: number, place: number, name: string) {
+    if (this.guests.has(id)) return;
+    const g = this.free.pop() ?? this.make();
+    g.come(place, name);
+    this.guests.set(id, g);
+  }
+
+  hear(m: Message) {
+    if (m.t === 'hi') {
+      this.rest();
+      [this.me, this.leads] = [m.you, m.worm];
+      this.echo.await(this.clock());
+      this.told.at = -Infinity;
+      for (const [id, place, name] of m.who) {
+        this.come(id, place, name);
+        this.guests.get(id)!.greeted = true;
+      }
+    } else if (m.t === 'worm') {
+      if (m.id !== this.leads) this.echo.await(this.clock());
+      this.leads = m.id;
+      this.whole = true;
+    } else if (m.t === 'way') {
+      if (m.id === this.leads) this.echo.hear(m, this.clock());
+    } else if (m.t === 'in') {
+      this.whole = true; // they know nothing of its way
+      this.come(m.id, m.place, m.name);
+    } else if (m.t === 'name') {
+      const g = this.guests.get(m.id);
+      if (!g) return;
+      g.name = m.name;
+      if (!g.greeted) this.onChange?.('in', g.name, g.place);
+      g.greeted = true;
+    } else if (m.t === 'out') {
+      const g = this.guests.get(m.id);
+      if (!g) return;
+      this.onChange?.('out', g.name, g.place);
+      this.guests.delete(m.id);
+      g.leave();
+      this.free.push(g);
+    } else if (m.t === 's') {
+      const word = understand(m);
+      if (word) this.guests.get(m.id)?.memory.hear(word, this.clock());
+    }
+  }
+
+  /** One leads the worm from now on, or lets it go. */
+  private lead(yes: boolean) {
+    if (!this.me || (yes ? this.leads === this.me : this.leads !== this.me)) return;
+    this.leads = yes ? this.me : 0;
+    this.echo.forget();
+    this.whole = true;
+    this.telling.at = -Infinity;
+    this.onSay?.({ t: 'worm', take: yes });
+  }
+
+  /** What to say of the worm now, if one leads it. */
+  lore(hunt: Hunt | null, paused = false): Way | null {
+    if (!hunt || !this.me || this.leads !== this.me || hunt.deed === 'away') return null;
+    // one who only waits lets it go
+    if (paused) return this.lead(false), null;
+    const now = this.clock();
+    const { telling } = this;
+    if (now - telling.at < WORDS.moving - 0.004) return null;
+    const told = hunt.tells;
+    const all = this.whole || told.turn !== telling.turn || now - telling.all > ALL;
+    this.whole = false;
+    this.telling = { at: now, all: all ? now : telling.all, turn: told.turn };
+    return tellWay(told, now, told.swim ? hunt.ride.swim.stretch(all ? POINTS.all : POINTS.few) : null, all);
+  }
+
+  /** The line is cut: nobody says anything any more. */
+  cut() {
+    this.rest();
+  }
+
+  /** What to say of oneself now, if anything. */
+  tell(journey: Journey, paused = false): Said | null {
+    const now = this.clock();
+    if (now - this.told.at < WORDS.moving - 0.004 || journey.mode === 'arriving') return null;
+    const said = tell(journey, now, paused);
+    const text = JSON.stringify([said.c, said.f, said.r]);
+    if (text === this.told.text && now - this.told.at < WORDS.still) return null;
+    this.told = { at: now, text };
+    return said;
+  }
+
+  step(dt: number) {
+    const now = this.clock();
+    this.stirs = false;
+    for (const g of this.guests.values()) {
+      g.step(dt, now);
+      this.stirs ||= g.moved;
+    }
+  }
+
+  /** `focal`: pixels drawn per radian. */
+  draw(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, sun: THREE.Vector3, focal: number) {
+    this.bodies.length = 0;
+    this.eye.setFromMatrixPosition(camera.matrixWorld);
+    for (const { shown, craft, figure, onFoot, shades, body } of this.guests.values()) {
+      craft.group.visible = shown;
+      if (!shown) continue;
+      const at = craft.group.position;
+      const away = at.distanceTo(this.eye);
+      craft.settle(this.land.height(at.x, at.z));
+      if (away < SHADED || !craft.shadow.uCraftShadow.value) craft.update(renderer, sun);
+      craft.choose(camera, focal);
+      craft.blur.group.visible = craft.blur.on;
+      const { x, y, z, w } = craft.shadow.uCraftAt.value;
+      if (away < SHADED) shades.craft.lay(this.v.set(x, y, z), w, sun, this.land, this.eye);
+      else shades.craft.mesh.visible = false;
+      this.bodies.push(body);
+      if (onFoot) {
+        shades.figure.lay(figure.waist, 1.5, sun, this.land, this.eye);
+        this.bodies.push(figure);
+      } else shades.figure.mesh.visible = false;
+    }
+    if (this.bodies.length > GUESTS) {
+      const far = (b: Body) => this.v.setFromMatrixPosition(b.matrix).distanceTo(this.eye) / b.reach;
+      this.bodies.sort((a, b) => far(a) - far(b));
+    }
+  }
+
+  /** Who is where in the picture; those behind the eye are not. */
+  marks(camera: THREE.PerspectiveCamera): Mark[] {
+    const marks: Mark[] = [];
+    for (const [id, g] of this.guests) {
+      if (!g.shown) continue;
+      const p = this.v.copy(g.above);
+      const away = p.distanceTo(camera.position);
+      p.applyMatrix4(camera.matrixWorldInverse);
+      if (p.z > -1) continue;
+      p.applyMatrix4(camera.projectionMatrix);
+      if (Math.abs(p.x) < 1.05 && Math.abs(p.y) < 1.05) marks.push({ id, place: g.place, name: g.name, away, x: 0.5 + p.x / 2, y: 0.5 - p.y / 2 });
+    }
+    return marks;
+  }
+
+  /** Alone again. */
+  rest() {
+    for (const g of this.guests.values()) {
+      g.leave();
+      this.free.push(g);
+    }
+    this.guests.clear();
+    this.echo.forget();
+    this.me = this.leads = 0;
+    this.bodies.length = 0;
+    this.stirs = false;
+    this.told = { at: -Infinity, text: '' };
+  }
+
+  dispose() {
+    for (const g of [...this.guests.values(), ...this.free]) g.dispose();
+    this.box.dispose();
+  }
+}

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Storm } from '../particles/Storm';
 import type { Land } from '../world/Land';
 import { Hide, type Edge } from '../worm/Hide';
-import { ROUND, Swim } from '../worm/Swim';
+import { ROUND, Swim, type Path, type Swum } from '../worm/Swim';
 import type { Planted } from '../worm/Hooks';
 import type { Worm } from '../worm/Worm';
 import { nothing, type Wish } from './Controls';
@@ -91,6 +91,11 @@ const PLUNGE = { every: [17, 30], warns: 1.3, held: 2, sinks: 17, rises: 26, dip
 const TELLS = { missed: 2.2, led: 8 };
 /** It lets someone down: metres per second it goes then, and sinks. */
 const LETS = { pace: 3, sinks: 15 };
+/**
+ * Someone else leads it, and one climbs on it too: it no longer turns to help one up, one climbs that many times faster. Up
+ * there one goes and stands beside them, so far to one's side, metres; that soon, per second.
+ */
+const SHARES = { climbs: 3.3, beside: 3.2, soon: 0.7 };
 /** Off its flank or its back: how heavy one is, m/s²; how fast one is thrown aside, up, and which share of its speed one keeps. */
 const FALL = { heavy: 17, aside: 7, up: 3, keeps: 0.55, skin: 226 };
 /** Where it may not go, metres: closer to the stones, to the craft; farther from the middle of the desert. It looks that far ahead. */
@@ -181,6 +186,10 @@ export class Ride {
   /** how far from them its axis is to pass, metres; how far they are to the right of its way by now */
   private aside: number = RULES.keys.aside;
   private off = 0;
+  /** someone else leads it */
+  passenger = false;
+  /** where one is on its hide, for the others to see: how far behind its first joint, metres, how far round, radians; 0..1, on one's feet */
+  readonly perch: [behind: number, angle: number, standing: number] = [0, 0, 0];
   /** which place of its body goes by them */
   private along = 0;
   /** how wide open its mouth is, 0..1 */
@@ -235,12 +244,19 @@ export class Ride {
     this.swim.begin(from.x, from.z, way, DEEP);
     this.swim.pace = PASS.fast;
     if (this.land.heave.kept <= 0) this.land.heave.begin(from.x, from.z);
+    this.meet();
+    this.ahead = far;
+  }
+
+  /** It is at the surface, and has nothing to do with anyone yet. */
+  meet() {
+    this.passenger = false;
     this.grip = 'none';
     this.edge = null;
     this.over = this.tried = this.leaves = this.lets = this.plunges = this.known = this.chases = false;
     this.open = SHUT;
     this.turned = this.climbs = this.rolls = this.standing = this.shakes = this.warns = this.dazed = this.sinking = this.bend = this.led = this.tells = 0;
-    this.ahead = far;
+    this.ahead = PASS.up;
     this.away = Infinity;
     this.edges.length = 0;
   }
@@ -253,6 +269,30 @@ export class Ride {
   /** It has heard them: its mouth comes for them. */
   chase() {
     this.chases = true;
+  }
+
+  /** Whoever led it no longer does: one does now, on its back or beside it. */
+  lead() {
+    this.passenger = this.plunges = this.lets = this.leaves = this.over = false;
+    this.swim.part();
+    this.turned = this.swim.roll;
+    this.sinking = this.since = 0;
+    this.bend = clamp(this.swim.bend, -1, 1);
+    if (this.grip === 'rides') this.until = rand(PLUNGE.every);
+  }
+
+  /** Nobody leads it any more: it goes back under the sand. */
+  part() {
+    this.passenger = false;
+    this.swim.part();
+    this.turned = this.swim.roll;
+    this.leaves = true;
+  }
+
+  /** What the others are told of how it swims. */
+  get told(): Swum {
+    const { swim } = this;
+    return { gone: swim.gone, pace: swim.pace, roll: swim.roll, sunk: swim.sunk, behind: swim.arch.behind, arch: swim.arch.high, open: this.open, held: this.grip === 'climbs' || this.grip === 'rides' };
   }
 
   /** Its mouth is upon them. */
@@ -322,6 +362,25 @@ export class Ride {
     return this.soon <= 1 || this.plunges || (this.grip === 'climbs' && this.until <= 0);
   }
 
+  /** A moment further, led by someone else: it is where they say. `known`: it was there already. */
+  echo(dt: number, here: Readonly<THREE.Vector3>, wish: Wish, told: Swum, path: Path, known: boolean) {
+    const { swim } = this;
+    this.passenger = true;
+    this.leaves = this.over = false;
+    this.dazed = Math.max(0, this.dazed - dt);
+    this.tells = Math.max(0, this.tells - dt);
+    const from = swim.gone;
+    swim.follow(dt, told, path, known);
+    this.turned = swim.roll;
+    this.open = told.open;
+    this.measure(here);
+    if (this.grip === 'climbs') this.climb(dt, wish);
+    else if (this.grip === 'rides') this.share(dt, wish);
+    this.worm.lie(swim, swim.gone - LIPS, this.open, dt, true);
+    this.furrow(dt, known ? clamp(swim.gone - from, 0, 60) : 0);
+    this.cling(dt, here, wish);
+  }
+
   /** A moment further. `here`: who it passes by; `azimuth`: where they look, radians. */
   step(dt: number, here: Readonly<THREE.Vector3>, wish: Wish, azimuth: number) {
     const { swim, worm } = this;
@@ -340,6 +399,10 @@ export class Ride {
     this.open += ((this.chases ? 1 : SHUT) - this.open) * ease(dt, CHASE.opens);
     worm.lie(swim, swim.gone - LIPS, this.open, dt, true);
     this.furrow(dt, swim.gone - from);
+    this.cling(dt, here, wish);
+  }
+
+  private cling(dt: number, here: Readonly<THREE.Vector3>, wish: Wish) {
     if (this.grip === 'falls') this.tumble(dt);
     else if (this.grip === 'none') this.beside(here, wish);
     else this.carry(dt, wish);
@@ -366,14 +429,21 @@ export class Ride {
 
   // ---- it passes by
 
-  private pass(dt: number, { x, z }: Readonly<THREE.Vector3>) {
-    const { swim } = this;
-    const at = swim.place(swim.gone, this.v);
-    const { way } = swim;
+  /** How far its mouth still is from them, and how far aside. */
+  private measure({ x, z }: Readonly<THREE.Vector3>) {
+    const at = this.swim.place(this.swim.gone, this.v);
+    const { way } = this.swim;
     const [dx, dz] = [x - at.x, z - at.z];
-    const far = Math.hypot(dx, dz);
     this.ahead = dx * Math.sin(way) - dz * Math.cos(way) + LIPS;
     this.off = dx * Math.cos(way) + dz * Math.sin(way);
+    return [dx, dz] as const;
+  }
+
+  private pass(dt: number, here: Readonly<THREE.Vector3>) {
+    const { swim } = this;
+    const [dx, dz] = this.measure(here);
+    const { way } = swim;
+    const far = Math.hypot(dx, dz);
     if (this.chases && this.ahead < -JAWS.past) this.chases = false; // they are out of its way: it has lost them
     if (this.chases) this.bend = CHASE.turns * clamp(towards(way, Math.atan2(dx, -dz)) / 0.2, -1, 1);
     else if (this.ahead > PASS.sure) {
@@ -473,10 +543,12 @@ export class Ride {
     // ---- up, as long as one neither holds on nor hangs there
     const goes = wish.hold || shaking ? 0 : clamp(wish.ahead);
     const k = ease(dt, CLIMB.keen);
-    this.climbs += (goes * CLIMB.climbs - this.climbs) * k;
-    this.rolls += (goes * CLIMB.rolls - this.rolls) * k;
+    this.climbs += (goes * CLIMB.climbs * (this.passenger ? SHARES.climbs : 1) - this.climbs) * k;
+    this.rolls += (this.passenger ? -this.rolls : goes * CLIMB.rolls - this.rolls) * k;
     this.angle -= side * this.climbs * dt;
-    this.turned -= side * this.rolls * dt;
+    if (this.passenger) {
+      if (this.under) return this.throw(); // it has turned the other way, for someone else
+    } else this.turned -= side * this.rolls * dt;
     if (side * (this.angle + this.turned) < CLIMB.top) return this.stand();
     if (this.hung > CLIMB.lasts) this.throw();
   }
@@ -505,6 +577,7 @@ export class Ride {
     const before = v.copy(at);
     if (!skin.place(l - mix(HANGS.front, DRIVE.stands, k), angle, at)) return;
     if (dt > 0) this.going.lerp(before.sub(at).divideScalar(-dt), ease(dt, 6));
+    Object.assign(this.perch, [l - mix(HANGS.front, DRIVE.stands, k), angle, k]);
     // towards its head; off its hide; up along the edge
     swim.pose(swim.gone - l, v, this.q);
     f.set(0, 0, 1).applyQuaternion(this.q);
@@ -596,6 +669,23 @@ export class Ride {
     this.onTurn?.('yields');
   }
 
+  /** Someone else leads it: one goes along, beside them. */
+  private share(dt: number, wish: Wish) {
+    const { swim } = this;
+    this.led += swim.pace * dt;
+    this.angle += (this.side * (SHARES.beside / SKIN) - swim.roll - this.angle) * ease(dt, SHARES.soon);
+    this.bend = clamp(swim.bend, -1, 1);
+    this.until = Infinity;
+    this.shakes = this.warns = 0;
+    if (this.lowest) return swim.pace < 3 * LETS.pace ? this.letGo('lands') : this.throw();
+    if (wish.land) this.throw();
+  }
+
+  /** The place one hangs from goes under the sand. */
+  private get under() {
+    return this.hung > 1 && this.at.y < this.land.still(this.at.x, this.at.z) - 6;
+  }
+
   /** The sand is at one's feet. */
   private get lowest() {
     return this.at.y < this.land.height(this.at.x, this.at.z) + 0.5;
@@ -605,10 +695,10 @@ export class Ride {
   private down() {
     this.at.y = this.land.height(this.at.x, this.at.z);
     this.leaves = true;
-    this.part('lands');
+    this.letGo('lands');
   }
 
-  private part(turn: Turn) {
+  private letGo(turn: Turn) {
     this.grip = 'none';
     if (turn === 'lands' && this.led > 0) this.tells = TELLS.led;
     this.worm.hooks.rest();
@@ -654,7 +744,7 @@ export class Ride {
     const flank = this.grip === 'climbs';
     if (!flank) this.side = Math.random() < 0.5 ? 1 : -1;
     going.set(sin * swim.pace * FALL.keeps + this.side * cos * FALL.aside, FALL.up, -cos * swim.pace * FALL.keeps + this.side * sin * FALL.aside);
-    this.part('throws');
+    this.letGo('throws');
     this.grip = 'falls';
     if (!flank) this.leaves = true;
   }
@@ -680,6 +770,6 @@ export class Ride {
     if (at.y > sand) return;
     at.y = sand;
     this.dazed = this.rules.dazed;
-    this.part('lands');
+    this.letGo('lands');
   }
 }

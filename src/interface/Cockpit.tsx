@@ -5,10 +5,14 @@ import { STICK } from '../experience/play/Controls';
 import type { Journey, Report } from '../experience/play/Journey';
 import { STARTUP, useWords, type Words } from '../content/words';
 import { Credits } from './Credits';
+import { Names } from './Names';
+import { Invitation } from './Together';
 import { SandLine } from './SandLine';
 
 export interface CockpitHandle {
   update(journey: Journey, dt: number): void;
+  /** something happens to the others */
+  tell(text: string): void;
 }
 
 interface Props {
@@ -18,6 +22,8 @@ interface Props {
   keys: string;
   touch: boolean;
   paused: boolean;
+  /** the desert one shares */
+  salon: string | null;
   onResume(): void;
   onLeave(): void;
 }
@@ -41,6 +47,8 @@ const HIGH = 90;
 const LEADS = 9;
 /** Seconds for which a thumb clings to its flank before one is told how to climb. */
 const CLINGS = 0.9;
+/** Seconds for which one is told who came, and who left. */
+const NEWS = 5;
 /** The circle that closes on the hook of a phone: seconds before, times the size of the button. */
 const CLOSES = { from: 1.5, size: 1.8 };
 
@@ -60,6 +68,7 @@ function lines(r: Report, kept: boolean, ahead: string, touch: boolean, words: W
     if (r.stirs === 'early' || r.stirs === 'late') return [{ text: worm[r.stirs] }, plant];
     if (r.stirs === 'brushes') return [plant];
     if (r.stirs === 'shakes' || r.stirs === 'plunges') return [{ key: 'E', text: worm[r.stirs] }];
+    if (r.stirs === 'shares') return [{ text: worm.shares }, { key: 'C', text: touch ? worm.tapJump : worm.jump }];
     if (r.stirs === 'lifts') return [{ key: ahead, text: !touch ? worm.lifts : r.holds > CLINGS ? worm.clings : worm.push }];
     if (r.stirs === 'obeys') {
       const tells: Line[] = r.leads < LEADS ? [{ text: worm.obeys }] : r.leads < 2 * LEADS && !r.looking ? [{ key: 'V', text: worm.afar, tap: 'look' }] : [];
@@ -136,7 +145,7 @@ function Thumb({ ref, controls, hold, place, name, lit = false, children }: Thum
 }
 
 /** Everything written over the open desert: what one can do, how fast and how high one is. */
-export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world, controls, keys, touch, paused, onResume, onLeave }, ref) {
+export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world, controls, keys, touch, paused, salon, onResume, onLeave }, ref) {
   const words = useWords();
   const [said, setSaid] = useState<Line[]>([]);
   const [mode, setMode] = useState<Report['mode']>('arriving');
@@ -157,13 +166,24 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const trace = useRef<HTMLCanvasElement>(null);
   const sand = useRef<SandLine | null>(null);
   const memory = useRef({ key: '', wait: 0, used: { walk: 0, fly: 0 } });
+  const names = useRef<HTMLDivElement>(null);
+  const over = useRef<Names | null>(null);
+  const [news, setNews] = useState('');
   const tap = useRef({ id: -1, x: 0, y: 0 });
 
+  useEffect(() => {
+    if (!news) return;
+    const id = window.setTimeout(() => setNews(''), 1000 * NEWS);
+    return () => window.clearTimeout(id);
+  }, [news]);
+
   useImperativeHandle(ref, () => ({
+    tell: setNews,
     update(journey, dt) {
       const r = journey.report;
       const m = memory.current;
       if (trace.current) (sand.current ??= new SandLine(trace.current, journey.calm)).update(journey, dt);
+      if (salon && names.current) (over.current ??= new Names(names.current)).update(world.marks(), (place) => words.together.unnamed(place + 1));
       if (controls.stick && ring.current && knob.current) {
         const { x0, y0, x, y } = controls.stick;
         const d = Math.hypot(x - x0, y - y0);
@@ -225,6 +245,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
     if (paused) resume.current?.focus({ preventScroll: true });
   }, [paused]);
 
+  const others = paused && salon ? [...(world.company?.guests.values() ?? [])].map((g) => g.name || words.together.unnamed(g.place + 1)) : [];
   const walking = mode === 'walking' || mode === 'arriving' || mode === 'leaving';
   const riding = mode === 'riding';
   /** there is something to plant a hook in, or to hold on to */
@@ -274,6 +295,8 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
         )}
         {teach && <p className="teach">{(touch ? words.teachTouch : words.teach(keys))[walking ? 'walk' : 'fly']}</p>}
       </div>
+      {salon && <div ref={names} className="names" />}
+      {salon && <p className="news" role="status">{news}</p>}
       <canvas ref={trace} className="sand-line" aria-hidden="true" />
       <p className="flight">
         <span ref={height} />
@@ -339,6 +362,12 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
             <button ref={resume} type="button" className="again" onClick={onResume}>{words.resume}</button>
             <button type="button" className="again" onClick={onLeave}>{words.leave}</button>
           </p>
+          {salon && (
+            <div className="with">
+              <p>{others.length ? words.together.here(others) : words.together.alone}</p>
+              <Invitation code={salon} />
+            </div>
+          )}
           <dl>
             {(touch ? words.controlsTouch : words.controls(keys)).map(([k, what]) => (
               <div key={k}>

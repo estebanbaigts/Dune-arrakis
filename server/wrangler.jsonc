@@ -1,0 +1,9 @@
+{
+  // One worker for the door, one Durable Object per desert that people share. The free plan is enough to begin with.
+  "name": "dune-arrakis-rooms",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "send_metrics": false,
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}

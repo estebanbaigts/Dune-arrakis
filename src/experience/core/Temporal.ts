@@ -13,6 +13,15 @@ const SPAN = 17;
 const AWAY = 500;
 /** Joints of the worm that are looked after, from its mouth: the others never leave the sand. */
 const CHAIN = 32;
+/** Those who share the desert, their craft and themselves: the nearest ones. */
+export const GUESTS = 10;
+
+/** Something that moves as one: its heart, how far it reaches around it, metres, and where it was in the last picture. */
+export interface Body {
+  readonly matrix: THREE.Matrix4;
+  readonly before: THREE.Matrix4;
+  readonly reach: number;
+}
 
 const fragment = /* glsl */ `
 precision highp float;
@@ -35,6 +44,9 @@ uniform vec3 uChain[${CHAIN}];      // the joints of the worm, whose distances a
 uniform vec3 uMoves[${CHAIN}];
 uniform vec3 uTurns[${CHAIN}];
 uniform int uLinks;            // how many of them; no worm: 0
+uniform vec4 uGuests[${GUESTS}];     // what others move, seen from the eye, and how far it reaches; from there to where it was
+uniform mat4 uGuestsWere[${GUESTS}];
+uniform int uAround;           // how many
 uniform float uRate;           // share of this picture in the new average
 uniform float uSteady;         // 1 when the camera has not moved
 uniform float uExposure;
@@ -77,10 +89,23 @@ vec3 dragged(vec3 p) {
   return mix(uMoves[near] + cross(uTurns[near], p - uChain[near]), uMoves[near + 1] + cross(uTurns[near + 1], p - uChain[near + 1]), share);
 }
 
+// whose it is, when it belongs to someone else
+int guestAt(vec3 p) {
+  float least = uCraft.w > 0.0 ? distance(p, uCraft.xyz) / uCraft.w : 1e9;
+  int who = -1;
+  for (int i = 0; i < uAround; i++) {
+    float far = distance(p, uGuests[i].xyz) / uGuests[i].w;
+    if (far < 1.0 && far < least) { least = far; who = i; }
+  }
+  return who;
+}
+
 // where a point seen in this pixel, so far from the eye, was in the previous picture
 vec2 before(vec3 ray, float dist, bool craft, out vec3 there, out bool seen) {
   there = uEye + ray * dist;
-  if (craft) there = uLinks > 0 && distance(ray * dist, uCraft.xyz) > ${SPAN + 8}.0 ? there + dragged(there) : (uBody * vec4(there, 1.0)).xyz;
+  int guest = craft ? guestAt(ray * dist) : -1;
+  if (guest >= 0) there = (uGuestsWere[guest] * vec4(there, 1.0)).xyz;
+  else if (craft) there = uLinks > 0 && distance(ray * dist, uCraft.xyz) > ${SPAN + 8}.0 ? there + dragged(there) : (uBody * vec4(there, 1.0)).xyz;
   vec4 q = uBefore * vec4(there, 1.0);
   vec2 was = q.xy / max(q.w, 1e-4) * 0.5 + 0.5;
   seen = q.w > 0.0 && all(greaterThanEqual(was, vec2(0.0))) && all(lessThanEqual(was, vec2(1.0)));
@@ -176,7 +201,7 @@ void main() {
     // keep the sky that was there
     if (old.a < 0.0 ? ours == 0.0 : ours >= (uStirs > 0.9 ? 7.0 : 9.0)) lost = 1.0;
     rate = max(rate, clamp(lost, 0.0, 1.0));
-    if (craft) rate = max(rate, 0.3 * uStirs);
+    if (craft) rate = max(rate, 0.3 * (guestAt(ray * dist) < 0 ? uStirs : 1.0));
   }
   float a = mix(abs(old.a), abs(here), max(rate, 1.0 - uSteady));
   gl_FragColor = vec4(unfold(clamp(mix(old.rgb, now, rate), 0.0, 0.99988)), here < 0.0 ? -a : a);
@@ -243,6 +268,9 @@ export class Temporal {
     uMoves: { value: Array.from({ length: CHAIN }, () => new THREE.Vector3()) },
     uTurns: { value: Array.from({ length: CHAIN }, () => new THREE.Vector3()) },
     uLinks: { value: 0 },
+    uGuests: { value: Array.from({ length: GUESTS }, () => new THREE.Vector4()) },
+    uGuestsWere: { value: Array.from({ length: GUESTS }, () => new THREE.Matrix4()) },
+    uAround: { value: 0 },
     uRate: { value: 1 },
     uSteady: { value: 0 },
     uExposure: { value: 1 },
@@ -295,10 +323,11 @@ export class Temporal {
    * `settled`: the shadows are where the sun wants them; `body`: where the craft is;
    * `stirs`: something of it has changed, a joint or a lamp; `strays`: how far its joints took
    * its parts from where the craft as a whole takes them, pixels of the finished picture;
-   * `chain`: the joints of the worm, from its mouth.
+   * `chain`: the joints of the worm, from its mouth; `guests`: what others move.
    */
-  begin(camera: THREE.PerspectiveCamera, sun: THREE.Vector3, exposure: number, settled: boolean, body: THREE.Matrix4 | null, stirs: boolean, strays: number, chain: readonly THREE.Object3D[]): boolean {
+  begin(camera: THREE.PerspectiveCamera, sun: THREE.Vector3, exposure: number, settled: boolean, body: THREE.Matrix4 | null, stirs: boolean, strays: number, chain: readonly THREE.Object3D[], guests: readonly Body[] = []): boolean {
     this.follow(chain);
+    this.meet(guests, camera);
     this.now.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const close = (a: THREE.Matrix4, b: THREE.Matrix4) => a.elements.every((v, i) => Math.abs(v - b.elements[i]) <= 1e-7 * Math.max(1, Math.abs(v)));
     this.uniforms.uStirs.value = THREE.MathUtils.smoothstep(strays, STRAY.none, STRAY.much);
@@ -317,6 +346,19 @@ export class Temporal {
     this.shift.set(halton(this.index, 2) - 0.5, halton(this.index, 3) - 0.5);
     this.turn.value = (this.index * 0.618034) % 1;
     return true;
+  }
+
+  /** Where the others are, and where they were. */
+  private meet(guests: readonly Body[], camera: THREE.Camera) {
+    const { uGuests, uGuestsWere, uAround } = this.uniforms;
+    uAround.value = Math.min(guests.length, GUESTS);
+    this.eye.setFromMatrixPosition(camera.matrixWorld);
+    for (let i = 0; i < uAround.value; i++) {
+      const { matrix, before, reach } = guests[i];
+      const p = this.heart.setFromMatrixPosition(matrix).sub(this.eye);
+      uGuests.value[i].set(p.x, p.y, p.z, reach);
+      uGuestsWere.value[i].copy(matrix).invert().premultiply(before);
+    }
   }
 
   /** How far each joint moved, and turned, since the last picture. */

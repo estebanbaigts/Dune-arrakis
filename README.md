@@ -2,7 +2,7 @@
 
 Un voyage interactif sur Arrakis : un désert fabriqué dans Blender, dessiné en direct dans le navigateur. Hommage non officiel, avec des créations originales.
 
-**Où on en est :** la visite va de l'arrivée jusqu'à l'ornithoptère. Du haut des dunes, ou au pied de l'appareil, on peut entrer dans le désert : marcher, monter à bord, décoller, voler, se poser, puis revenir à la visite. Qui y fait trop de bruit voit venir le ver des sables ; les plus adroits le chevauchent. Les scènes suivantes sont en construction.
+**Où on en est :** la visite va de l'arrivée jusqu'à l'ornithoptère. Du haut des dunes, ou au pied de l'appareil, on peut entrer dans le désert : marcher, monter à bord, décoller, voler, se poser, puis revenir à la visite. Qui y fait trop de bruit voit venir le ver des sables ; les plus adroits le chevauchent. Le jeu à plusieurs est prêt dans le code, jusqu'à huit dans le même désert avec un lien à envoyer ; il apparaîtra sur le site une fois son petit serveur en ligne. Les scènes suivantes sont en construction.
 
 ## Lancer le site
 
@@ -15,6 +15,20 @@ npm run dev
 ```
 
 Puis ouvrir http://localhost:5173. Pour voir ce que la machine fait vraiment (images par seconde, définition, carte graphique) : http://localhost:5173/#stats
+
+## Jouer à plusieurs sur sa machine
+
+Le petit serveur (dossier `server/`), dans une deuxième fenêtre :
+
+```bash
+npm --prefix server install
+```
+
+```bash
+npm --prefix server run dev
+```
+
+Puis ouvrir http://localhost:5173/?rooms dans deux fenêtres, avec le lien que donne « Jouer à plusieurs ».
 
 ## Les branches
 

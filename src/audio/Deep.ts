@@ -228,7 +228,7 @@ export class Deep {
     const cues = deed !== 'takes' ? (CUES[deed] ?? []) : hunt.calm ? GENTLY : hunt.snapped ? SNAPS : CUES.takes!;
     for (; this.given < cues.length && clock >= cues[this.given].at; this.given++) {
       const { at, what, loud, rate, from } = cues[this.given];
-      if (clock - at < LATE) this.once(what, deed === 'takes' ? loud : loud * near, rate, from);
+      if (clock - at < LATE) this.once(what, hunt.takes ? loud : loud * near, rate, from);
     }
     if (deed === 'passes') this.rides(hunt.ride, Math.min(c.currentTime - this.before, 0.2));
     this.before = c.currentTime;
@@ -242,7 +242,7 @@ export class Deep {
     const sinks = deed === 'dives' ? clamp(clock / DIVES[1]) : 0;
     this.parts.get('song')?.source.playbackRate.setTargetAtTime((0.9 + 0.1 * clamp(hunt.pace / 108)) * (1 - SINKS * sinks), t, 0.2);
     const here = r.mode === 'walking' || r.mode === 'arriving' || r.mode === 'riding' ? journey.walker.position : journey.flight.position;
-    const around = deed === 'takes' ? 0 : 0.7 * Math.sin(Math.atan2(hunt.at.x - here.x, here.z - hunt.at.z) - journey.azimuth) * clamp(away / 400);
+    const around = hunt.takes ? 0 : 0.7 * Math.sin(Math.atan2(hunt.at.x - here.x, here.z - hunt.at.z) - journey.azimuth) * clamp(away / 400);
     this.side.pan.setTargetAtTime(around, t, 0.15);
   }
 
