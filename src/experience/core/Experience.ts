@@ -83,6 +83,8 @@ const HIDDEN = 0.56;
 const PASS = 1;
 /** Seconds the ornithopter leaves to what comes before it: on a lost connection it does not wait for ever. */
 const POLITE = 12;
+/** One shows the others a place no farther than this, metres. */
+const AIMS = 3000;
 /** Scenes per second at most: a wild scroll, or a long wait that ends, does not throw the camera across the desert. */
 const HASTE = 0.45;
 
@@ -141,7 +143,7 @@ export class Experience {
   desert!: Desert;
   private stones!: Stones;
   private crests!: Crests;
-  private arrival!: ArrivalScene;
+  private arrival?: ArrivalScene;
   private second!: OrnithopterScene;
   private sky!: THREE.Mesh;
   private shared!: Record<string, THREE.IUniform>;
@@ -440,6 +442,20 @@ export class Experience {
     void this.curtain.fall().then(go);
   }
 
+  /** The place of the sand one looks at, metres; towards the horizon, as far as one may mean. */
+  aim(): [x: number, z: number] {
+    const { position: eye } = this.camera;
+    const way = this.camera.getWorldDirection(new THREE.Vector3());
+    const { land } = this.desert!;
+    for (let [d, was] = [4, 0]; d < AIMS; was = d, d *= 1.05)
+      if (eye.y + way.y * d < land.height(eye.x + way.x * d, eye.z + way.z * d)) {
+        const m = (d + was) / 2;
+        return [eye.x + way.x * m, eye.z + way.z * m];
+      }
+    const flat = Math.hypot(way.x, way.z) || 1;
+    return [eye.x + (way.x / flat) * AIMS, eye.z + (way.z / flat) * AIMS];
+  }
+
   /** Where the others are in the picture. */
   marks(): Mark[] {
     return this.playing ? this.company!.marks(this.camera) : [];
@@ -469,7 +485,7 @@ export class Experience {
 
   /** How open the eye is along the visit, stops. */
   private iris(progress: number) {
-    return progress > PASS ? this.second.exposure(progress - PASS) : this.arrival.exposure(progress);
+    return progress > PASS ? this.second.exposure(progress - PASS) : this.arrival!.exposure(progress);
   }
 
   /** One exact picture from anywhere (tests, comparisons with Blender). */
@@ -585,12 +601,12 @@ export class Experience {
       camera.updateMatrixWorld(true);
       this.light.set(stage.sun[1], stage.sun[0]);
     } else {
-      this.light.set(sunHeight ?? this.arrival.sunHeight(s.progress, s.dawn), SUN_AZIMUTH);
+      this.light.set(sunHeight ?? this.arrival!.sunHeight(s.progress, s.dawn), SUN_AZIMUTH);
       if (this.playing) {
         this.journey!.sun.copy(this.light.uniforms.uSunDir.value);
         this.journey!.aim(camera);
       } else if (s.progress > PASS) this.second.pose(s.progress - PASS, camera);
-      else this.arrival.pose(s.progress, camera);
+      else this.arrival!.pose(s.progress, camera);
     }
     const sun = this.light.uniforms.uSunDir.value;
     this.detail.aim(this.light.azimuth);
@@ -714,6 +730,8 @@ export class Experience {
   }
 
   resize() {
+    // a phone turned while the desert loads: `load` frames it once it is there
+    if (!this.arrival) return;
     const w = this.canvas.clientWidth || innerWidth;
     const h = this.canvas.clientHeight || innerHeight;
     // the address bar of a phone comes and goes while one scrolls: nothing to redo

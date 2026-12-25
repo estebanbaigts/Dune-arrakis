@@ -399,7 +399,7 @@ export class Journey {
     if (this.mode === 'arriving' && this.travel.over) this.go('walking');
     else if (this.mode === 'leaving' && arrived) this.go('walking');
     else if (this.mode === 'walking' && act && near) this.board();
-    else if (this.mode === 'walking' && wish.call && !near && hunt?.deed !== 'passes') this.pilot.call(walker.position, this.first());
+    else if (this.mode === 'walking' && wish.call && !near && (hunt?.deed !== 'passes' || ride!.past)) this.pilot.call(walker.position, this.first());
     else if (this.mode === 'boarding' && arrived) this.go('waking');
     else if (this.mode === 'waking' && flight.engines === 'running') this.go('ready');
     else if (this.mode === 'ready' && !flight.grounded) this.go('flying');

@@ -4,16 +4,16 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Sound } from '../audio/Sound';
 import { flags } from '../content/flags';
 import { placeAt, SCREENS, shareAt } from '../content/scenes';
+import type { Call } from '../content/calls';
 import { invent, keepName, name as called, ROOMS } from '../content/rooms';
-import { keep, likely, NAMES, Spoken, WORDS, type Lang } from '../content/words';
+import { keep, likely, NAMES, Spoken, WORDS } from '../content/words';
 import { Experience } from '../experience/core/Experience';
 import { smooth } from '../experience/animation/track';
 import { PLACES, type Message } from '../experience/company/Company';
 import { Controls, walkingKeys } from '../experience/play/Controls';
 import { Cockpit, type CockpitHandle } from '../interface/Cockpit';
 import { Credits } from '../interface/Credits';
-import { Entrance } from '../interface/Entrance';
-import { ProgressLine, type ProgressLineHandle } from '../interface/ProgressLine';
+import { Film, type FilmHandle } from '../interface/Film';
 import { Stats } from '../interface/Stats';
 import { Together } from '../interface/Together';
 import { Room, type Tie } from '../net/Room';
@@ -30,6 +30,9 @@ declare global {
 type Phase = 'loading' | 'open' | 'unsupported' | 'failed';
 /** the open desert: on its way (0..1), lost on the way, ready, in it, paused */
 type Play = number | 'lost' | 'ready' | 'on' | 'paused';
+
+/** How far the sun has risen as one comes out of the dark of the film, 0..1. */
+const FIRST_LIGHT = 0.28;
 
 function canDraw(): boolean {
   try {
@@ -58,14 +61,18 @@ export function App() {
   const words = WORDS[lang];
   const spoken = useRef(lang);
   spoken.current = lang;
-  /** the visitor has opened a door: the sun may rise */
-  const [inside, setInside] = useState(flags.lang !== null);
-  const entered = useRef(inside);
+  /** the desert is ready: the sun may rise */
   const rise = useRef<(() => void) | null>(null);
+  /** the film of the opening, in which the worm eats us while the desert loads; it is over, and one stands on Arrakis */
+  const film = useRef<FilmHandle>(null);
+  const [landed, setLanded] = useState(false);
+  /** what is loaded next, as soon as there is time for it */
+  const follows = useRef<(() => void) | null>(null);
+  /** the browser lets the sound out */
+  const [heard, setHeard] = useState(false);
   const sound = useRef<Sound | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const track = useRef<HTMLDivElement>(null);
-  const line = useRef<ProgressLineHandle>(null);
   const header = useRef<HTMLElement>(null);
   const signature = useRef<HTMLDivElement>(null);
   const second = useRef<HTMLElement>(null);
@@ -85,7 +92,6 @@ export function App() {
   const hands = useRef<HTMLDivElement>(null);
   const controls = useRef<Controls | null>(null);
   const cockpit = useRef<CockpitHandle>(null);
-  const journeyLine = useRef<HTMLDivElement>(null);
 
   /** the desert one shares with others, and the line to them */
   const [salon, setSalon] = useState(ROOMS ? flags.salon : null);
@@ -100,6 +106,7 @@ export function App() {
     controls.current?.give();
     sound.current?.leave();
     setPlay(0);
+    setLanded(false);
     setPhase('loading');
     setAttempt((n) => n + 1);
   };
@@ -115,6 +122,7 @@ export function App() {
       console.error(e);
       if (!alive) return;
       experience.stop();
+      sound.current?.reel.rest();
       setReason(e instanceof Error ? e.message : String(e));
       setPhase('failed');
     };
@@ -145,8 +153,6 @@ export function App() {
       waiting += ((experience.held ? 1 : 0) - waiting) * 0.06;
       show(held.current, waiting * guided);
       show(shade.current, smooth(0.3, 0.9, dawn) * (1 - 0.3 * free));
-      show(journeyLine.current, guided);
-      line.current?.travel(progress);
       sound.current?.wind.setExposure(Math.min(progress, 1));
     };
 
@@ -168,7 +174,9 @@ export function App() {
     gsap.ticker.lagSmoothing(0); // the sunrise lasts nine seconds, even on a slow machine
 
     experience
-      .load((share) => line.current?.load(share))
+      .load((share) => {
+        film.current?.load(share);
+      })
       .then(() => {
         if (!alive) return;
         setPhase('open');
@@ -183,11 +191,19 @@ export function App() {
           experience.start();
           // arriving in the middle of the journey (reload): no need to replay the sunrise
           const resumed = trigger.progress > 0.02;
+          // its mouth opens on the first light, not on the night
+          if (flags.lang === null) experience.state.dawn = FIRST_LIGHT;
           dawn = gsap.to(experience.state, { dawn: 1, duration: calm ? 0.01 : resumed ? 1.4 : 9, ease: 'sine.inOut' });
         };
-        if (entered.current) rise.current();
-        // the ornithopter follows, once the visit has everything it needs before
-        call(experience);
+        let seeing = true;
+        if (flags.lang === null) seeing = film.current?.ready() ?? false;
+        else {
+          rise.current();
+          land();
+        }
+        // the ornithopter follows, once the visit has everything it needs before; nothing else is done while its mouth opens
+        follows.current = () => call(experience);
+        if (seeing) follow();
       })
       .catch(fail);
 
@@ -204,10 +220,12 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);
 
-  // the sound is part of the journey: it opens with the first door and stays
+  // the sound is part of the journey: it opens as soon as the browser allows it, and stays
   useEffect(() => {
     const s = (sound.current = new Sound());
+    s.onHeard = () => setHeard(true);
     s.listen();
+    if (flags.lang === null) s.open();
     return () => s.dispose();
   }, []);
 
@@ -215,17 +233,20 @@ export function App() {
     keep(lang);
   }, [lang]);
 
-  // no scrolling from outside the door
+  // no scrolling before one stands on Arrakis
   useEffect(() => {
-    document.documentElement.classList.toggle('outside', !inside);
-  }, [inside]);
+    document.documentElement.classList.toggle('outside', !landed);
+  }, [landed]);
 
-  const choose = (l: Lang) => {
-    sound.current?.open();
-    setLang(l);
-    entered.current = true;
-    setInside(true);
-    rise.current?.();
+  /** One stands on Arrakis. */
+  const land = () => {
+    sound.current?.arrive();
+    document.documentElement.classList.remove('thrown');
+    setLanded(true);
+  };
+  const follow = () => {
+    follows.current?.();
+    follows.current = null;
   };
 
   /** Brings the ornithopter and its voice. */
@@ -281,6 +302,10 @@ export function App() {
       const { together } = WORDS[spoken.current];
       cockpit.current?.tell(together[what === 'in' ? 'came' : 'left'](who || together.unnamed(at + 1)));
     };
+    company.onHeard = (heard) => {
+      cockpit.current?.hear(heard);
+      sound.current?.calls.whistle(heard.call, heard.side, heard.away);
+    };
     await line.answer();
     setBusy(false);
     if (world.current !== experience || room.current !== line) return;
@@ -303,6 +328,14 @@ export function App() {
     if (line.tie === 'lost') window.setTimeout(() => line.onTie?.('lost'), 100);
   };
 
+  /** One calls out to the others, or writes to them; to send them somewhere is to look at the place. */
+  const speak = (call: Call | null, text: string) => {
+    const experience = world.current;
+    if (!experience?.company?.speak({ call, text, at: call === 'there' ? experience.aim() : null })) return cockpit.current?.tell(words.together.lost);
+    cockpit.current?.say(call, text);
+    sound.current?.calls.whistle(call);
+  };
+
   /** `later`: only the hands and the ears; `begin` does the rest. */
   const enter = (later = false) => {
     const experience = world.current;
@@ -311,7 +344,11 @@ export function App() {
     const c = (controls.current ??= new Controls(hands.current));
     c.touch = touch;
     c.onRelease = pause;
-    c.onKey = (code) => code === 'Escape' && pause();
+    c.onKey = (code) => {
+      if (code !== 'Escape') return cockpit.current?.key(code) ?? false;
+      pause();
+      return false;
+    };
     c.onLayout = setKeys;
     c.take();
     const heard = sound.current;
@@ -389,10 +426,6 @@ export function App() {
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   /** Where the page must be scrolled for this place of the journey. */
   const top = (place: number) => shareAt(place) * (document.documentElement.scrollHeight - innerHeight);
-  const visit = (place: number) => {
-    stroll.current?.kill();
-    window.scrollTo({ top: top(place), behavior: calm() ? 'auto' : 'smooth' });
-  };
 
   /** On with the visit, without a hand: down to the ornithopter and around it. */
   const goOn = (place: number) => {
@@ -493,6 +526,7 @@ export function App() {
           touch={touch}
           paused={play === 'paused'}
           salon={room.current ? salon : null}
+          onSay={speak}
           onResume={carryOn}
           onLeave={leave}
         />
@@ -501,7 +535,7 @@ export function App() {
         <span className="wordmark">
           <Inked text="Dune" />
         </span>
-        <button type="button" className="tongue" lang={other} onClick={() => choose(other)}>
+        <button type="button" className="tongue" lang={other} onClick={() => setLang(other)}>
           <Inked text={NAMES[other]} />
         </button>
       </header>
@@ -514,11 +548,31 @@ export function App() {
           <p className="notice">{reason}</p>
         </div>
       ) : (
-        <div ref={journeyLine}>
-          <ProgressLine ref={line} onVisit={visit} loading={phase === 'loading' || !inside} />
-        </div>
+        !landed &&
+        flags.lang === null && (
+          <Film
+            key={attempt}
+            ref={film}
+            again={attempt > 0}
+            touch={touch}
+            heard={heard}
+            onPlay={(reel) => sound.current?.reel.follow(reel)}
+            onDark={() => {
+              sound.current?.reel.rest();
+              rise.current?.();
+            }}
+            onOpen={() => {
+              sound.current?.reel.out();
+              sound.current?.arrive();
+              document.documentElement.classList.add('thrown');
+            }}
+            onOut={() => {
+              land();
+              follow();
+            }}
+          />
+        )
       )}
-      {flags.lang === null && phase !== 'failed' && <Entrance open={inside} onChoose={choose} />}
       {asking && salon && !playing && (
         <Together
           code={salon}

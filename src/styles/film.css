@@ -1,0 +1,158 @@
+/* the film of the opening, on a black screen of its own, as wide as in a cinema. What moves here is a transform or an
+   opacity: the browser moves it by itself, even while the page works */
+.film {
+  position: fixed;
+  inset: 0;
+  height: 100vh;
+  height: 100lvh;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.film > * {
+  position: absolute;
+}
+.film-dark,
+.film video,
+.film-still {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.film-dark {
+  background: #000;
+  transition: opacity var(--clears) cubic-bezier(0.45, 0, 0.3, 1);
+}
+.film video,
+.film-still {
+  object-fit: contain;
+  transition: opacity 0.35s ease;
+}
+@media (orientation: portrait) {
+  .film.is-tall :is(video, .film-still) {
+    object-fit: cover;
+  }
+}
+.film.is-over :is(video, .film-still) {
+  opacity: 0;
+}
+.film.is-clears,
+.film.is-opens {
+  pointer-events: none;
+}
+.film.is-clears :is(.film-dark, .film-still) {
+  opacity: 0;
+}
+.film.is-clears .film-still {
+  transition-duration: var(--clears);
+}
+
+/* its mouth opens at once on the desert of the site, which rushes towards us; the light blinds for a moment */
+.film-teeth {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  visibility: hidden;
+}
+.film.is-opens .film-teeth {
+  visibility: visible;
+}
+.film.is-opens .film-dark {
+  opacity: 0;
+  transition: none;
+}
+.film-glare {
+  inset: 0;
+  background: radial-gradient(circle at 52% 44%, rgb(255 240 212), rgb(255 206 140 / 0.7) 32%, rgb(255 168 84 / 0.3) 70%, rgb(255 150 60 / 0.16));
+  opacity: 0;
+}
+.film.is-opens .film-glare {
+  animation: film-glare 1.6s ease-out;
+}
+@keyframes film-glare {
+  12% {
+    opacity: 0;
+  }
+  38% {
+    opacity: 0.5;
+  }
+}
+.thrown .world {
+  /* over before the teeth have left the edges of the screen */
+  animation: thrown 0.85s cubic-bezier(0.1, 0.4, 0.2, 1);
+}
+/* they leave the sides of a screen that stands sooner */
+@media (max-aspect-ratio: 4/5) {
+  .thrown .world {
+    animation-duration: 0.42s;
+  }
+}
+@keyframes thrown {
+  from {
+    transform: scale(0.9);
+  }
+}
+
+/* the last light between its teeth waits in the dark, and grows with what arrives */
+.film-light {
+  left: 50%;
+  top: 50%;
+  width: 34vmin;
+  height: 34vmin;
+  margin: -17vmin;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(255 236 200 / 0.95), rgb(255 186 104 / 0.55) 9%, rgb(214 116 40 / 0.2) 30%, rgb(140 62 16 / 0.07) 62%, transparent);
+  opacity: 0;
+  transform: scale(calc(0.32 + 0.68 * var(--share)));
+  transition: opacity 0.9s ease, transform 0.9s ease;
+}
+.film.is-waits.is-over .film-light {
+  opacity: 1;
+  animation: film-breathes 3.4s ease-in-out infinite;
+}
+@keyframes film-breathes {
+  50% {
+    opacity: 0.62;
+  }
+}
+.film-number {
+  left: 0;
+  right: 0;
+  bottom: calc(clamp(18px, 3.4vh, 36px) + env(safe-area-inset-bottom));
+  text-align: center;
+  color: rgb(251 238 219 / 0.72);
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+.film.is-waits .film-number {
+  opacity: 1;
+}
+
+.film-word {
+  bottom: calc(clamp(10px, 2.2vh, 26px) + env(safe-area-inset-bottom));
+  left: calc(var(--edge) - 10px);
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: rgb(251 238 219 / 0.78);
+  font: inherit;
+  text-shadow: 0 0 10px rgb(0 0 0 / 0.6);
+  cursor: pointer;
+  animation: film-word 1s ease 0.8s backwards;
+}
+.film-word:hover {
+  color: var(--ivory);
+}
+.film-skip {
+  left: auto;
+  right: calc(var(--edge) - 10px);
+  animation-delay: 0s;
+}
+@keyframes film-word {
+  from {
+    opacity: 0;
+  }
+}

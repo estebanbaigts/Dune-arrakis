@@ -4,15 +4,23 @@ import type { Controls, Hold } from '../experience/play/Controls';
 import { STICK } from '../experience/play/Controls';
 import type { Journey, Report } from '../experience/play/Journey';
 import { STARTUP, useWords, type Words } from '../content/words';
+import type { Call } from '../content/calls';
+import type { Heard } from '../experience/company/Company';
 import { Credits } from './Credits';
 import { Names } from './Names';
 import { Invitation } from './Together';
 import { SandLine } from './SandLine';
+import { Talk, type TalkHandle } from './Talk';
 
 export interface CockpitHandle {
   update(journey: Journey, dt: number): void;
   /** something happens to the others */
   tell(text: string): void;
+  /** one says something oneself; one of them does */
+  say(call: Call | null, text: string): void;
+  hear(heard: Heard): void;
+  /** a key is pressed: true when it was for the others */
+  key(code: string): boolean;
 }
 
 interface Props {
@@ -24,6 +32,8 @@ interface Props {
   paused: boolean;
   /** the desert one shares */
   salon: string | null;
+  /** one says something to the others */
+  onSay(call: Call | null, text: string): void;
   onResume(): void;
   onLeave(): void;
 }
@@ -145,7 +155,7 @@ function Thumb({ ref, controls, hold, place, name, lit = false, children }: Thum
 }
 
 /** Everything written over the open desert: what one can do, how fast and how high one is. */
-export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world, controls, keys, touch, paused, salon, onResume, onLeave }, ref) {
+export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world, controls, keys, touch, paused, salon, onSay, onResume, onLeave }, ref) {
   const words = useWords();
   const [said, setSaid] = useState<Line[]>([]);
   const [mode, setMode] = useState<Report['mode']>('arriving');
@@ -169,6 +179,8 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const names = useRef<HTMLDivElement>(null);
   const over = useRef<Names | null>(null);
   const [news, setNews] = useState('');
+  const talk = useRef<TalkHandle>(null);
+  const [alone, setAlone] = useState(true);
   const tap = useRef({ id: -1, x: 0, y: 0 });
 
   useEffect(() => {
@@ -179,11 +191,14 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
 
   useImperativeHandle(ref, () => ({
     tell: setNews,
+    say: (call, text) => talk.current?.hear(null, call, text),
+    hear: ({ name, place, call, text }) => talk.current?.hear(name || words.together.unnamed(place + 1), call, text),
+    key: (code) => talk.current?.key(code) ?? false,
     update(journey, dt) {
       const r = journey.report;
       const m = memory.current;
       if (trace.current) (sand.current ??= new SandLine(trace.current, journey.calm)).update(journey, dt);
-      if (salon && names.current) (over.current ??= new Names(names.current)).update(world.marks(), (place) => words.together.unnamed(place + 1));
+      if (salon && names.current) (over.current ??= new Names(names.current)).update(world.marks(), words);
       if (controls.stick && ring.current && knob.current) {
         const { x0, y0, x, y } = controls.stick;
         const d = Math.hypot(x - x0, y - y0);
@@ -210,6 +225,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
       setJets(r.jets);
       setLooking(r.looking);
       setStirs(r.stirs);
+      setAlone(!world.company?.guests.size);
       setTaught((t) => {
         const walk = m.used.walk > 14;
         const fly = m.used.fly > 16;
@@ -297,6 +313,15 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
       </div>
       {salon && <div ref={names} className="names" />}
       {salon && <p className="news" role="status">{news}</p>}
+      {salon && (
+        <Talk
+          ref={talk}
+          touch={touch}
+          alone={alone}
+          paused={paused}
+          onSay={onSay}
+        />
+      )}
       <canvas ref={trace} className="sand-line" aria-hidden="true" />
       <p className="flight">
         <span ref={height} />
@@ -369,7 +394,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
             </div>
           )}
           <dl>
-            {(touch ? words.controlsTouch : words.controls(keys)).map(([k, what]) => (
+            {[...(touch ? words.controlsTouch : words.controls(keys)), ...(salon ? (touch ? words.talk.controlsTouch : words.talk.controls) : [])].map(([k, what]) => (
               <div key={k}>
                 <dt>{k}</dt>
                 <dd>{what}</dd>

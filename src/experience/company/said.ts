@@ -1,3 +1,4 @@
+import { CALLS, LONGEST, type Word } from '../../content/calls';
 import type { Flown } from '../play/Flight';
 import type { Journey } from '../play/Journey';
 
@@ -34,6 +35,8 @@ export interface Said {
   r?: number[];
   /** they are on its back: nobody takes it from them */
   on?: 1;
+  /** something they call out, by its number, or write; the place it is about */
+  w?: [what: number | string, x?: number, z?: number];
 }
 
 const FLAGS = ['stands', 'lands', 'locked', 'jets', 'swept'] as const;
@@ -62,6 +65,22 @@ export function tell(journey: Journey, now: number, paused = false): Said {
 
 const LONG = 24;
 const sound = (a: unknown, n: number): a is number[] => Array.isArray(a) && a.length === n && a.every((x) => typeof x === 'number' && Math.abs(x) < 1e6);
+
+/** Words without what nobody can see, nor lines of their own. */
+export const clean = (text: string) => text.replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, LONGEST);
+
+export const utter = ({ call, text, at }: Word): Said['w'] => [call ? CALLS.indexOf(call) : text, ...(at ?? []).map(Math.round)] as Said['w'];
+
+/** What they call out or write, if it makes any sense. */
+export function hearken({ w }: Partial<Said>): Word | null {
+  if (!Array.isArray(w)) return null;
+  const [what] = w;
+  const at: unknown = w.slice(1);
+  const call = typeof what === 'number' ? CALLS[what] : null;
+  const text = typeof what === 'string' ? clean(what) : '';
+  if (!call && !text) return null;
+  return { call: call ?? null, text, at: sound(at, 2) ? [at[0], at[1]] : null };
+}
 
 /** What came from the others is only believed when it looks like it. */
 export function understand(m: Partial<Said>): Moment | null {

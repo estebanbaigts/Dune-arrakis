@@ -832,7 +832,7 @@ export class Hunt {
         this.claim(); // whoever plants the hook first leads it
         ride.lead();
       } else if (ride.grip === 'none' && prey.walks) {
-        if (!told.swim!.held && ride.ahead > 0 && ride.ahead < SHARED.passes && this.clock > ride.rules.stops && this.hears(dt, prey, BEARS.passing)) {
+        if (!told.swim!.held && ride.may && ride.ahead > 0 && ride.ahead < SHARED.passes && this.clock > ride.rules.stops && this.hears(dt, prey, BEARS.passing)) {
           this.claim();
           ride.lead();
           ride.chase();

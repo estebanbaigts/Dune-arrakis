@@ -1,4 +1,4 @@
-// The whole visit in one's own hands, with real clicks, keys and fingers: the door and its two languages, the
+// The whole visit in one's own hands, with real clicks, keys and fingers, once the film of the opening is over: the two languages, the
 // sound, the ornithopter one sees from the pass, on with the visit or into the desert: the way down to the craft,
 // walk, step aboard, take off, fly, land, step out, come back. Then the door of those who asked for less movement.
 //   npm run build && npx vite preview --port 4173 &   then   npm run test:play [http://127.0.0.1:4173/] [desktop|phone|calm]
@@ -254,6 +254,46 @@ function rider({ early = 0.05, waits = false, holds = true, seconds = 60, until,
   return { turned: apart(j.azimuth, looked), off: apart(j.azimuth, Math.atan2(-out.x, out.y)), t, seen, least, shaken, moved: Math.hypot(p.x - from.x, p.z - from.z), mode: j.mode, grip: ride.grip, deed: hunt.deed, sign: hunt.sign, high: j.report.height, speed: j.report.speed, way: ride.way, led: ride.led, eye: j.eye.distanceTo(p), dark: hunt.dark, catches: hunt.catches, under: x.desert.land.height(p.x, p.z) - p.y };
 }
 
+/**
+ * In the page: someone who runs away from it as it comes back, once its mouth is that many metres from them. For how long it
+ * goes for them, how many times it goes round them; whether they could call their craft before its mouth had gone by, and after.
+ */
+function runs(at) {
+  const x = window.__ARRAKIS__;
+  const { journey: j } = x;
+  const { hunt, pilot } = j;
+  const { ride } = hunt;
+  delete hunt.step;
+  let calls = 0;
+  pilot.call = () => calls++;
+  let [t, chased, round, last, early, late] = [0, 0, 0, null, 0, 0];
+  for (; t < 60 && hunt.deed === 'passes'; t += 1 / 30) {
+    const does = { call: true };
+    if (ride.ahead < at) {
+      const out = ride.outward(j.flat.clone());
+      j.azimuth = Math.atan2(out.x, -out.y);
+      does.ahead = does.fast = 1;
+    }
+    const ahead = ride.ahead > 0;
+    const before = calls;
+    x.run(1 / 30 - 1e-7, does, 1 / 30, 0);
+    if (hunt.deed !== 'passes') break;
+    if (ahead) early += calls - before;
+    else late += calls - before;
+    const p = j.walker.position;
+    const way = Math.atan2(hunt.at.x - p.x, p.z - hunt.at.z);
+    if (ride.chases) {
+      chased += 1 / 30;
+      if (last !== null) round += Math.atan2(Math.sin(way - last), Math.cos(way - last)) / (2 * Math.PI);
+    }
+    last = way;
+  }
+  delete pilot.call;
+  hunt.step = () => false;
+  x.start();
+  return { t, chased, round: Math.abs(round), early, late, deed: hunt.deed, away: ride.away };
+}
+
 /** In the page of a phone: whether the button of the hook is lit, how many times its size the circle around it is (0: nobody sees it). */
 function lights() {
   const x = window.__ARRAKIS__;
@@ -284,18 +324,16 @@ async function visit(phone) {
   });
   const shot = (n) => page.screenshot({ path: join(out, `play_${name}_${n}.png`) });
 
-  // ---- the door
-  await page.goto(`${url}#play`);
-  await button('Français').waitFor();
+  // ---- the arrival, without the film (film_test.mjs)
+  await page.goto(`${url}?lang=fr#play`);
   await page.waitForFunction(() => window.__ARRAKIS__?.diagnostics.ready, null, { timeout: 60000 });
   await page.waitForTimeout(400);
-  const waiting = await page.evaluate(() => ({ english: !!document.querySelector('.doors'), frames: window.__ARRAKIS__.diagnostics.frames, sound: !!window.__SOUND__ }));
-  say((await button('English').isVisible()) && !waiting.sound && waiting.frames < 3, 'two languages at the door, not a sound and no drawing before one has chosen');
-  await push('Français');
+  say(!(await page.evaluate(() => !!window.__SOUND__)), 'not a sound before one has touched the page');
+  await (phone ? page.touchscreen.tap(200, 300) : page.mouse.click(300, 160));
   await page.waitForFunction(() => window.__LEVEL__() > -60, null, { timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(1200);
   const wind = await level();
-  say(wind > -45 && wind < -12, `the wind rises with the door (${wind} dB)`);
+  say(wind > -45 && wind < -12, `the wind rises with the first touch (${wind} dB)`);
   say((await page.evaluate(() => document.documentElement.lang)) === 'fr', 'the page speaks French');
   await button('Entrer').waitFor({ timeout: 60000 });
   const buttons = await page.locator('header button .only-read').allTextContents();
@@ -556,6 +594,13 @@ async function visit(phone) {
       const again = await rides({ early: -5, until: 'offers' });
       say(told && misses.least < 3 && turns.sign === 'returns' && again.sign === 'offers' && again.catches === misses.catches, `whoever ran to it and missed it sees it turn round: it goes by again ${(turns.t + again.t).toFixed(0)} s later`);
     }
+    // whoever it hears too late for its mouth to reach them is not held there: it goes by, and they may call their craft
+    const free = [];
+    for (const at of [300, 600]) {
+      await page.evaluate(returning);
+      free.push(await page.evaluate(runs, at));
+    }
+    say(free.every((r) => r.deed !== 'takes' && r.chased < 3 && r.round < 0.3 && !r.early && r.late > 0), `it hears someone it can no longer reach: it does not go round them (${free.map((r) => `${r.chased.toFixed(1)} s, ${r.round.toFixed(2)} of a turn`).join('; ')}), and they may call their craft once its mouth has gone by`);
     // whoever makes noise while its mouth is still to come is taken, and told what to remember
     await page.evaluate(returning);
     const [noisy] = await hunted([{ ahead: 1, until: 'takes' }, { seconds: 1.2 }]);

@@ -75,6 +75,11 @@ function inside(DT) {
       [now, out, box, does] = [start, [], [], plays];
     },
     does: (what) => (does = what),
+    /** The sand under them is so much higher than it is, metres: their feet touch it first. */
+    dune(more) {
+      const { land } = hunt.ride;
+      hunt.ride.land = Object.create(land, { height: { value: (x, z) => land.height(x, z) + more } });
+    },
     play(heard, steps) {
       box.push(...heard);
       const seen = [];
@@ -148,6 +153,7 @@ async function play(seconds, both, each = () => false) {
   const saw = [[], []];
   const hand = {
     does: (i, what) => pages[i].evaluate((w) => window.pair.does(w), what),
+    dune: (i, more) => pages[i].evaluate((m) => window.pair.dune(m), more),
     leaves(i) {
       people[i].here = false;
       tell(now, { t: 'out', id: people[i].id });
@@ -199,12 +205,13 @@ const PASS = [{ at: [-1500, -2000], azimuth: 1.05, under: [838, -3350], plays: '
   const far = Object.fromEntries(['comes', 'stands', 'passes'].map((d) => [d, apart(a, b, d)]));
   check(far.comes < 3 && far.stands < 20 && far.passes < 4, `at the same place: ${Object.entries(far).map(([d, m]) => `${d} ${m.toFixed(1)} m`).join(', ')} apart`);
 }
-// ---- both climb on it; whoever leads it jumps
+// ---- both climb on it; whoever leads it jumps, a moment after the sand is at the feet of the other one
 {
   let [jumped, landed] = [false, Infinity];
   const [a, b] = await play(110, PASS, async (hand, [one, two], t) => {
     if (!jumped && one.grip === 'rides' && two.grip === 'rides') {
       jumped = true;
+      await hand.dune(1, 1.5);
       await hand.does(0, 'jumps');
     } else if (jumped && one.mode === 'walking') landed = Math.min(landed, t);
     return t > landed + 3;
@@ -212,6 +219,7 @@ const PASS = [{ at: [-1500, -2000], azimuth: 1.05, under: [838, -3350], plays: '
   check(b.some((s) => s.other), 'the other one is seen on its hide');
   check(b.some((s) => s.grip === 'rides' && s.passenger), 'a second one climbs on it, and goes along');
   const last = b.at(-1);
+  await pages[1].evaluate(() => window.pair.dune(-1.5));
   check(jumped && a.at(-1).mode === 'walking' && last.grip === 'rides' && !last.passenger && a.at(-1).follows, 'the first one jumps: the second one leads it');
   const jump = Math.max(...b.slice(1).map((s, i) => (s.deed === 'passes' && b[i].deed === 'passes' && s.now - b[0].now > 5 ? Math.hypot(...s.places[0].map((x, k) => x - b[i].places[0][k])) : 0)));
   check(jump < 12, `it never leaps: ${jump.toFixed(1)} m at most from one picture to the next`);

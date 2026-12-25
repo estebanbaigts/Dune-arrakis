@@ -2,9 +2,20 @@
 
 One world, one camera, one clock. During the guided visit every picture is a pure function of the scroll, the sunrise and the time, so going back and forth, or landing in the middle, always gives the same picture. The texts read the same smoothed scroll as the camera: they cannot drift apart. From the pass, and again at the foot of the ornithopter, the visitor may take over: the scroll is the entrance of an open desert, and both are the same one.
 
-## The door
+## The opening
 
-One enters by choosing a language, « Français » or « English ». Browsers keep every page silent until the first click or touch, so this choice also opens the sound: the page says so, and from there on the sound belongs to the journey, with nothing to turn it off. The language is remembered; the header offers the other one at any time. All the words are in `src/content/words.ts`.
+Nothing is asked. A film starts by itself while the desert loads (`interface/Film`, `styles/film.css`): someone on the crest of a dune, a hill of sand that comes out of the sun, the sand that jumps at their feet, silence; the desert bursts open, the sandworm throws itself on us and swallows us, once. Then nothing but the dark; and its mouth opens again, all at once, and throws us out between its teeth onto Arrakis.
+
+- **Shot in the site.** The film is the desert, the worm, the dust and the light of the game, with a camera and a sun of its own: `production/web/make_film.mjs` opens the built site and plays the shots of `production/web/film/shots.js` a moment at a time, several moments to a picture, as a shutter that stays open does. Two frames: 2.39 for a screen that lies, 9:16 for one that stands. Each film exists twice, H.264 first, for the chip every machine has, then VP9.
+- **The way out is laid over the site itself** (`interface/teeth.ts`). It is a second film, of its teeth alone; the other half of each of its pictures says what they hide, and a small shader puts the two together. What one sees between them is no film: it is the word ARRAKIS under the rising sun, drawn at that moment, on any screen. It is fetched whole beforehand, so that nothing holds it up.
+- **The desert may take longer than the film.** A light then waits in the dark, with how much has arrived, in per cent, and its mouth opens as soon as all of it is there. If it takes less, the film goes on to its end, and one may skip the rest. The ornithopter is brought meanwhile, or after the way out, never during it.
+- **Sound.** A film with a sound is one no browser starts by itself. This one is silent, and its sound follows it (`audio/Reel`): it comes in where the picture is, at the first click, touch or key; until then one line says so. From there on the sound belongs to the journey, with nothing to turn it off.
+- **Never a way to be kept out.** The browser refuses to play it (a phone that saves its battery), the film is not there, or it stops on the way: one picture of it, how much has arrived, and the dark clears on Arrakis. The same for whoever asked for less movement. If the desert itself is missing, the film gives way to the page that says so; tried again, the film is not shown a second time.
+- Whoever comes with `?lang=` in the address, as the tests do, goes straight in, without the film.
+
+The site speaks the language of the browser, French or English, or the one chosen the last time; the header offers the other one at any time. All the words are in `src/content/words.ts`.
+
+The icon of the site (`public/icon*`, `site.webmanifest`), a sun whose heart is that mouth, is drawn by `production/web/make_icon.mjs`.
 
 The header is written over a moving picture. Each of its letters takes the ink, ivory or brown, that reads on what lies behind it at that moment (`Post.darkness`): when a stone passes behind a word, the word changes letter by letter.
 
@@ -24,10 +35,10 @@ The ornithopter is brought after everything else, while one is still in the vall
 | Folder | Role |
 |---|---|
 | `src/app` | React page: loading, scroll (GSAP ScrollTrigger), sunrise, texts, passage to the open desert |
-| `src/interface` | The door, the progress line (real profile of the dunes), the cockpit, the line of sand that tells who hears one's noise (`SandLine`), the credits of the dunes (their text comes from `ground.json`), the `#stats` panel, `Together` (the link to send, one's name), `Names` (written over the others) |
-| `src/content` | Words in both languages, list of scenes, test switches, `rooms` (where those who share a desert meet, the link they send) |
+| `src/interface` | `Film` (the opening: the worm eats us while the desert loads) and `teeth` (its mouth, laid over the site as it opens again), the cockpit, the line of sand that tells who hears one's noise (`SandLine`), the credits of the dunes (their text comes from `ground.json`), the `#stats` panel, `Together` (the link to send, one's name), `Names` (written over the others, with what they just said, and over the places they mean), `Talk` (what people say to one another, the eight calls, the line to write on) |
+| `src/content` | Words in both languages, list of scenes, test switches, `rooms` (where those who share a desert meet, the link they send), `calls` (what one calls out without writing) |
 | `src/net` | `Room`: the line to the others, that mends itself when it breaks |
-| `src/audio` | `Sound` (one output, opened by a gesture), `Wind` (synthesised), `Voice` (the ornithopter, the steps), `Deep` (the sandworm), and in `sand` what these two are heard by, made out of real recordings (`production/web/make_sand_sound.py`) |
+| `src/audio` | `Sound` (one output, opened by a gesture), `Wind` (synthesised), `Voice` (the ornithopter, the steps), `Deep` (the sandworm), and in `sand` what these two are heard by, made out of real recordings (`production/web/make_sand_sound.py`); `Reel` (the sound of the film, made by `production/web/make_film_sound.py`), `Calls` (whistles, synthesised) |
 | `src/experience/core` | `Experience` (loop), `files` and `Pack` (loading), `Temporal` (pictures that complete one another), `Pace` (how many pixels this machine can draw), `Post` (glow, hot air, tone curve), `Curtain` (the eyes shut for a moment), `gently` (long work, a little at a time) |
 | `src/experience/scenes` | One file per scene: route, gaze, lens, sun, exposure; `camera` places what one looks at in the picture, whatever the screen |
 | `src/experience/lighting` | `Daylight` (Blender's light), `Sweep` (shadows of the dunes) and `Shades` (three of them, finer and finer around the eye), `Bounce` (light the dunes throw back), `SunMap` (shadows of the stones), `Shelter` (sky they hide) |
@@ -103,7 +114,7 @@ What one is told of it: a sentence, none while it stands there, and the line of 
 
 `Ride` holds all of it, and every number at the top of that file. It is meant to be hard; each part has its own way of failing:
 
-1. **Its mouth goes by first**, 262 metres aside. It is still to come and hears every step: three seconds of them, or one of running, and it turns towards whoever makes them. Unless they get out of its way it swallows them as it swims by.
+1. **Its mouth goes by first**, 262 metres aside. It is still to come and hears every step: three seconds of them, or one of running, and it turns towards whoever makes them. Unless they get out of its way it swallows them as it swims by. It cannot turn on the spot: whoever stands inside the circle it turns on is out of its reach (`reaches`), so it goes straight on, and tries no more until the next time it comes. Once its mouth has gone by, one may call one's craft.
 2. **The hook.** Then its flank goes by for about a minute, at 34 metres per second, and one has to run to it. A hook holds under the raised edge of a great ring, some ten on each side, from 0.12 second before the edge is there to 0.3 second after. Otherwise it slips, one is told whether it was too early or too late, and the flank throws one back.
 3. **Its flank.** The worm turns about itself to keep the open ring away from the sand, and one climbs along the edge. Every few seconds it shakes itself, one second after one hears it coming: whoever does not hold on then falls some eighty metres down its side, and may try again as long as there are rings to come.
 4. **Its back.** It goes where one looks, between 94 and 280 km/h, and finds its own way around the stones and the craft. Every 17 to 30 seconds, sooner and harder each time, it wants to go back under the sand: its back sinks until one has pulled on the hook for two seconds, then more. Pull too late, and one is thrown on the sand.
@@ -150,9 +161,10 @@ then the site with `?rooms` in its address.
 - **Each plays their own game.** Nobody waits for the server: one's own craft and feet answer at once. Ten times per second one says where one is and what one's craft does (`said`); the others show it a fifth of a second later, so that there is almost always a next word to go towards (`Memory`). A word that is late: they go on as they went, for a third of a second. Clocks need not agree.
 - **Their craft** is a twin of ours (`Craft.twin`): same pieces, same textures, its own joints, wings, shadow. Its legs find the ground here, whatever definition the relief has on their machine.
 - **One worm for all.** Whoever wakes it leads it: their machine works out all that `Hunt` does, and says what it is up to, where it is, and the points of its way over the dunes (`Echo`). The others do the same with it a third of a second later, a few metres apart at most; the sand, the dust, the sounds are worked out by each. It hears whoever leads it; but whoever makes noise while it listens or comes by takes it over, and is the one it takes. Who stands within 110 metres of that one goes with them.
-- **On its back** whoever plants the hook first leads it. Others may climb on it too: they go along, stand beside the first one, and may jump off. When the one who leads it falls, jumps, or closes the page, the next one leads it from where it is.
+- **On its back** whoever plants the hook first leads it. Others may climb on it too: they go along, stand beside the first one, and may jump off. When the one who leads it falls, jumps, or closes the page, the next one leads it from where it is. The sand comes to their feet too: they stay up there for a moment, until it is theirs to lead (`SHARES.waits`).
+- **They talk** (`interface/Talk`, `audio/Calls`). Eight calls, on the keys 1 to 8 or behind the bubble of a phone, each with a whistle of its own that comes from where they are, and a line to write on (T). It is read in the list, and over the head of whoever says it. « Over there » shows the place one looks at (`Experience.aim`); « come here », « follow me » and « wait for me » show for 25 seconds where whoever calls is, even behind one's back. All of it travels as `w` in what one says of oneself: the server passes it on without knowing of it, and keeps nothing. A call is a number, so each reads it in their own language.
 - **Whoever leaves the line** while they lead it: it goes back under the sand by itself. A line that breaks is tried again after 1, 2, 4, 8, then every 15 seconds; meanwhile one plays on alone.
-- What comes from the others is only believed when it looks like it: right length, sensible numbers, names of 18 letters without signs. The server hears nobody more than thirty times per second, and nobody from another site.
+- What comes from the others is only believed when it looks like it: right length, sensible numbers, names of 18 letters without signs, 120 letters at once, six things said in five seconds. The server hears nobody more than thirty times per second, and nobody from another site.
 
 ## Shadows
 
@@ -223,7 +235,7 @@ Nothing on the way is taken for granted (`files`, `download`):
 
 The list of what travels together is in `production/web/packs.json`, written by `npm run assets:packs`, which watches what the site asks for. Run it again when the route of the camera or the terrain changes; the loading test fails if it was forgotten. While developing there are no packs, files are read one by one.
 
-**Not measured yet: speed on real graphics hardware.** Tests here run on SwiftShader, a processor imitating a graphics card. They prove what is drawn, never how fast. Open the site with `#stats` on a real machine to read the figures.
+**Speed on real graphics hardware is hardly known**: one figure, read by the owner on their computer, 37 pictures per second at 1696 x 943 with 42 % of the points drawn, in flight among the coils of the sandworm. Tests here run on SwiftShader, a processor imitating a graphics card. They prove what is drawn, never how fast. Open the site with `#stats` on a real machine to read the figures.
 
 ## Tests
 
@@ -238,6 +250,12 @@ npm run test:arrival
 At 1440 x 900 and 390 x 844: thirteen stops along the visit, every letter of the header readable at each of them, camera always above the sand and away from the fallen blocks, never a jump, not even from one scene to the next, an ornithopter that is never seen to appear (with it or without it, the picture is the same when it is set down), stones rooted in the dunes, same picture whichever way one comes from, no trail behind what moves, texts at the right moment, nothing overflowing, no error. Pictures go to `tests/output/`. Playwright must be installed on the machine. All the suites run in Chromium. The pictures and the shaders were also looked at in Firefox and in WebKit for Linux, the engine of Safari; Safari itself, on a Mac or an iPhone, and keys, fingers and sound anywhere but in Chromium still have to be checked.
 
 ```bash
+npm run test:film
+```
+
+The opening, on a computer and on a phone: the film starts by itself, in the frame made for that screen, no language is asked, the sound comes in where the picture is, one may skip the rest once the desert is there; the dark, its mouth that opens on the desert already drawn behind, the sun that rises. A slow line, a browser that does not want to play it, no film at all, one that never comes, less movement, a desert that is missing and asked for again; the icon of the site. `computer`, `phone`, `slow`, `refused`, `gone`, `stuck`, `calm`, `missing` or `icon` at the end runs these parts alone. The other tests come with `?lang=`, without the film.
+
+```bash
 npm run test:loading
 ```
 
@@ -247,13 +265,13 @@ What a phone and a computer download, down to the last tooth of the sandworm, th
 npm run test:play
 ```
 
-The whole journey with real clicks, keys and fingers, on a computer and on a phone: the door and its two languages, the sound that reaches the loudspeakers, the ornithopter below the pass, on with the visit, down to the craft in one movement that never loses it from sight, walking, standing on the steepest sand around and climbing it, the sandworm, which regular steps bring and broken ones do not, that loses the trail of whoever stops, dives without a sound, bursts out, goes back under the sand, and takes whoever goes on walking, twice in a row, the hook that slips, the one that holds, planted with a real key or a real thumb, its flank, its back, where it goes and what one sees of it from afar, the dive one stops, the way down, the fall of whoever does not hold on, the sand it moved, the same for the graphics card as under the feet, the end of whoever walks before its mouth has gone by, on a phone the thumb that runs, the circle that closes on the hook and the worm that turns round for whoever missed it, boarding, taking off, flying, looking around while the craft keeps to its way, gliding with the wings locked, even in the middle of a climb, diving with the wings against the hull, feeling the speed and coming up again, lighting the jets and putting them out, back on the wings, landing with one touch on the steepest sand around, each of its six feet on its own ground, stepping out, calling the craft from afar, a pause, the way back to the same place of the visit, the craft at its own; no shader above sixteen pictures; and, from forty-five places, no hole in the sand through which one would see the sky. Last, for those who asked their machine to move less: no way to travel, one opens one's eyes in front of the craft, nothing that trembles when something comes by under the sand nor when one climbs on it, a fall in the dark, a dive that leaves the picture still; and whoever leaves as its mouth closes on them finds everything as new when they come back.
+The whole journey with real clicks, keys and fingers, on a computer and on a phone, without the film: the two languages, the sound that reaches the loudspeakers, the ornithopter below the pass, on with the visit, down to the craft in one movement that never loses it from sight, walking, standing on the steepest sand around and climbing it, the sandworm, which regular steps bring and broken ones do not, that loses the trail of whoever stops, dives without a sound, bursts out, goes back under the sand, and takes whoever goes on walking, twice in a row, the hook that slips, the one that holds, planted with a real key or a real thumb, its flank, its back, where it goes and what one sees of it from afar, the dive one stops, the way down, the fall of whoever does not hold on, the sand it moved, the same for the graphics card as under the feet, the end of whoever walks before its mouth has gone by, the way out of whoever it can no longer reach, on a phone the thumb that runs, the circle that closes on the hook and the worm that turns round for whoever missed it, boarding, taking off, flying, looking around while the craft keeps to its way, gliding with the wings locked, even in the middle of a climb, diving with the wings against the hull, feeling the speed and coming up again, lighting the jets and putting them out, back on the wings, landing with one touch on the steepest sand around, each of its six feet on its own ground, stepping out, calling the craft from afar, a pause, the way back to the same place of the visit, the craft at its own; no shader above sixteen pictures; and, from forty-five places, no hole in the sand through which one would see the sky. Last, for those who asked their machine to move less: no way to travel, one opens one's eyes in front of the craft, nothing that trembles when something comes by under the sand nor when one climbs on it, a fall in the dark, a dive that leaves the picture still; and whoever leaves as its mouth closes on them finds everything as new when they come back.
 
 ```bash
 npm run test:worm
 ```
 
-One worm for two people: two games played step by step, without a picture, that speak to one another with the delays of a network. Both see it come, dive, burst out, leave and pass, at the same place; both climb on it, the first one jumps and the second one leads it; whoever walks on is taken and the other one is not; the one who leads it leaves.
+One worm for two people: two games played step by step, without a picture, that speak to one another with the delays of a network. Both see it come, dive, burst out, leave and pass, at the same place; both climb on it, the first one jumps and the second one leads it, even when the sand is at their feet first; whoever walks on is taken and the other one is not; the one who leads it leaves.
 
 ```bash
 npm --prefix server run dev
@@ -267,7 +285,7 @@ npm run test:rooms
 npm run test:together
 ```
 
-With the server on this machine. The first asks it for all it promises: places, names, who leads the worm, eight people and no more. The second is two real pages, a computer and a phone that comes by the link: they see one another walk, step aboard and fly, the line breaks and mends itself, one leaves; then a server that does not answer, and a desert that is full. `meet` or `line` at the end runs one half of it alone. Through the real server: `npm run test:rooms https://dune-arrakis-rooms.desert-partage.workers.dev`, and `npm run test:together http://127.0.0.1:4173/ meet online`.
+With the server on this machine. The first asks it for all it promises: places, names, who leads the worm, eight people and no more. The second is two real pages, a computer and a phone that comes by the link: they see one another walk, step aboard and fly, the line breaks and mends itself, one leaves; two others call one another, write, and show a place; then a server that does not answer, and a desert that is full. `meet`, `talk` or `line` at the end runs one part of it alone. Through the real server: `npm run test:rooms https://dune-arrakis-rooms.desert-partage.workers.dev`, and `npm run test:together http://127.0.0.1:4173/ meet online`.
 
 ```bash
 npm run test:pace

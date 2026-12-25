@@ -8,7 +8,7 @@ import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const url = `${process.argv[2] ?? 'http://127.0.0.1:4173/'}?lang=en`; // the language is known: no door to open
+const url = `${process.argv[2] ?? 'http://127.0.0.1:4173/'}?lang=en`; // the language is known: no film to see first
 const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, 'output');
 mkdirSync(out, { recursive: true });

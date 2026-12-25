@@ -1,5 +1,7 @@
 import type { Journey } from '../experience/play/Journey';
+import { Calls } from './Calls';
 import { Deep } from './Deep';
+import { Reel } from './Reel';
 import { Voice } from './Voice';
 import { Wind } from './Wind';
 
@@ -14,14 +16,23 @@ export class Sound {
   readonly wind = new Wind();
   readonly voice = new Voice();
   readonly deep = new Deep();
+  /** what people call out to one another */
+  readonly calls = new Calls();
+  /** the film of the opening */
+  readonly reel = new Reel();
+  /** the browser lets the sound out at last */
+  onHeard: (() => void) | null = null;
   private context: AudioContext | null = null;
+  /** the wind of the site, once one is there: the film has its own */
+  private outside: GainNode | null = null;
+  private there = false;
   private readonly gestures = ['pointerup', 'keydown', 'touchend', 'click'] as const;
 
   constructor() {
     document.addEventListener('visibilitychange', this.look);
   }
 
-  /** From a click, a touch or a key. */
+  /** From a click, a touch or a key; some browsers need none. */
   open = () => {
     if (!this.context) this.build();
     if (this.context!.state !== 'running' && !document.hidden) void this.context!.resume().catch(() => undefined);
@@ -30,6 +41,13 @@ export class Sound {
   /** Whatever the visitor does first opens the sound, and opens it again if a phone call took it away. */
   listen() {
     this.gestures.forEach((g) => window.addEventListener(g, this.open, { passive: true }));
+  }
+
+  /** One stands on Arrakis. */
+  arrive() {
+    if (this.there) return;
+    this.there = true;
+    this.outside?.gain.setTargetAtTime(1, this.context!.currentTime, 0.9);
   }
 
   /** Once per picture of the open desert: the craft, and what it leaves to hear of the wind. */
@@ -74,6 +92,9 @@ export class Sound {
     const session = (navigator as { audioSession?: { type: string } }).audioSession;
     if (session) session.type = 'playback';
     const c = (this.context = new AudioContext({ latencyHint: 'interactive' }));
+    const running = () => c.state === 'running' && this.onHeard?.();
+    c.addEventListener('statechange', running);
+    running();
     const door = (to: AudioNode, threshold: number, knee: number, ratio: number, attack: number, release: number) => {
       const limit = c.createDynamicsCompressor();
       Object.entries({ threshold, knee, ratio, attack, release }).forEach(([name, value]) => (limit[name as 'knee'].value = value));
@@ -87,9 +108,14 @@ export class Sound {
     const top = door(out, -2, 2, 20, 0.001, 0.08);
     // the world is held back before that already: the desert that bursts open must be louder than all of it
     const world = door(top, -7, 6, 14, 0.002, 0.14);
-    this.wind.connect(c, world);
+    this.outside = c.createGain();
+    this.outside.gain.value = this.there ? 1 : 0;
+    this.outside.connect(world);
+    this.wind.connect(c, this.outside);
     this.voice.connect(c, world);
     this.deep.connect(c, top);
+    this.reel.connect(c, top);
+    this.calls.connect(c, top);
   }
 
   dispose() {

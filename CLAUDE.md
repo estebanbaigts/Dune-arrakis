@@ -42,12 +42,19 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 - **Vitesse** : `Flight.rush`, de 0 à 1, dit à quel point on doit la sentir (rien sur les ailes, tout en piqué). La caméra, les grains de sable qui filent, le flou, le sillage et le vent le suivent. Rien de tout cela, sauf le son, en mouvement réduit.
 
 - **À plusieurs** : « Jouer à plusieurs » donne un lien ; qui l'ouvre arrive dans le même désert (huit au plus). On se voit marcher, voler, et chevaucher **le même ver** (`docs/ARCHITECTURE.md`, « The others »). Le bouton n'apparaît que si `ONLINE`, dans `src/content/rooms.ts`, contient l'adresse du serveur.
+- **Se parler** : huit appels (touches 1 à 8 ; sur téléphone, la bulle), chacun avec son sifflement, et un petit chat écrit (T). « Va là-bas » montre l'endroit qu'on regarde ; « Viens », « Suis-moi » et « Attends-moi » montrent où est celui qui appelle. Le serveur n'a pas changé : il fait passer sans savoir.
+- **Intro** : plus de choix de langue (celle du navigateur, l'autre reste en haut de la page). Un film part tout seul pendant le chargement, tourné dans le moteur du site avec le ver du jeu : il arrive, il explose, il nous avale, noir complet ; puis d'un coup sa gueule se rouvre et nous projette dehors, et ce qu'on voit entre ses dents est le vrai site en direct (`docs/ARCHITECTURE.md`, « The opening »). Le son suit l'image dès le premier geste, aucun navigateur ne le permet avant. La ligne de progression en bas à droite n'existe plus. Le site a son icône : un soleil dont le cœur est une gueule.
+- **Ver et piège** : il ne tourne plus en rond autour de quelqu'un que sa gueule ne peut plus atteindre, et on peut rappeler le vaisseau dès qu'elle est passée.
 
 | Fichier | Rôle |
 |---|---|
 | `server/` (nouveau) | le petit serveur Cloudflare : qui est là, qui mène le ver ; il ne garde rien |
 | `src/experience/company/`, `src/net/Room.ts` (nouveaux) | les autres : ce qu'ils disent, ce qu'on en montre ; le ver mené par quelqu'un d'autre (`Echo.ts`) |
 | `src/interface/Together.tsx`, `Names.ts` (nouveaux) | le lien à envoyer, les noms au-dessus des autres |
+| `src/interface/Talk.tsx`, `src/content/calls.ts`, `src/audio/Calls.ts` (nouveaux) | les appels, le chat, les sifflements |
+| `src/interface/Film.tsx`, `teeth.ts`, `src/styles/film.css`, `src/audio/Reel.ts`, `src/assets/film/` (nouveaux) | l'intro : le film, les dents posées par-dessus le site quand la gueule se rouvre, leur son |
+| `production/web/make_film.mjs`, `film/`, `make_film_sound.py` (nouveaux) | tournent le film dans le site construit, plan par plan (`film/shots.js`), le montent, et font son son |
+| `production/web/make_icon.mjs` (nouveau) | dessine l'icône |
 | `src/experience/craft/Power.ts` (nouveau) | ailes bloquées ou non (`locked`), collées à la coque ou non (`swept`), réacteurs allumés ou non (`jets`), seconde par seconde ; flammes |
 | `src/experience/play/Flight.ts` | `choose()` décide du mode, `flap()` vole sur les ailes, `glide()` plane, `dive()` plonge, `descend()` se pose, `fly()` applique ; la coque sur un ressort (`settleDown()`) |
 | `src/experience/play/Pilot.ts` (nouveau) | vole à la place du visiteur : mêmes ordres (`Wish`), même regard ; choisit où se poser |
@@ -86,19 +93,26 @@ Tests passés sur cette version : jeu (ordinateur, téléphone, mouvement rédui
 
 Le ver qui sort du sable (étape 1) est validé, à garder tel quel : c'est celui de Blender, avec toutes ses dents, et de vrais bruits de sable ; on le voit venir de loin, il plonge, plus un bruit, puis l'explosion ; il n'apparaît que si on fait du bruit ; une jauge dit qu'il approche ; trop près, on meurt.
 
-- **Jouer à plusieurs** (étape 1 du jeu) : fait et testé avec des joueurs simulés, jamais entre deux vraies machines. Le serveur est en ligne sur son compte Cloudflare (`dune-arrakis-rooms`), à essayer avec un ami, chacun sur son appareil.
+- **Intro de cinéma** (le ver nous avale, noir, la gueule se rouvre sur le site), **icône, ligne de progression enlevée** : à regarder.
+- **Se parler à plusieurs** (appels et chat écrit) : fait et testé avec des joueurs simulés, à essayer à deux.
+- **Le ver ne prend plus personne au piège** : fait et testé, à essayer.
+
+Le jeu à plusieurs (étape 1) est essayé entre deux vraies machines : « le mode multijoueur, il marche bien ». Le serveur est en ligne sur son compte Cloudflare (`dune-arrakis-rooms`).
+
+Une vraie mesure, sur son ordinateur : 37 images par seconde en 1696 × 943 à 42 %, en vol au milieu des anneaux du ver. C'est sous les 40 à 60 demandées à cet endroit : à améliorer.
 
 ### Ensuite, une chose à la fois
 
 Le reste du vol est validé (ailes, plané, réacteurs, atterrissage, piqué ailes collées, pattes, vitesse, Maj en pleine montée), le nouveau désert aussi. La collision du vaisseau est mise de côté par lui : « on verra plus tard ».
 
-Le site devient un jeu en ligne léger, à sa demande. Après « Jouer à plusieurs » :
+Le site devient un jeu en ligne léger, à sa demande. Après « Jouer à plusieurs » et le chat écrit :
 
 1. Se parler : un vocal de proximité (parler fait du bruit, donc attire le ver).
 2. Tirer avec le vaisseau, sur ses ennemis ou sur ses alliés.
 3. La moissonneuse : exportée par le compte Blender sur la branche `blender` (`production/blender/exports/harvester`), elle attend le code qui saura la lire.
 4. L'épice : exportée aussi (`production/blender/exports/spice`).
-5. Les factions et les personnages, une fois faits par le compte Blender. Pas de « Paul » jouable, et des noms à nous avant d'ouvrir à tout le monde.
+5. Les personnages : trois Fremen sont exportés (`production/blender/exports/fremen`), à poser à la place de la silhouette provisoire de `Figure.ts`. Puis les factions. Pas de « Paul » jouable, et des noms à nous avant d'ouvrir à tout le monde.
+6. Le sietch : sa forme est validée, le compte Blender n'a pas encore exporté de fichier.
 
 ### Ce que le propriétaire a demandé, toujours valable
 
@@ -107,13 +121,13 @@ Le site devient un jeu en ligne léger, à sa demande. Après « Jouer à plusie
 - Commits à son nom (`estebanbaigts`, même adresse noreply que ses commits dans `git log`), sans mention de Claude. Pas de réécriture d'historique, pas de force push.
 - Lui parler en français, simplement, avec des images ou des films dès que possible.
 - La qualité de Blender dans le site, et 40 à 60 images par seconde.
-- Son toujours actif, sans bouton pour le couper ; il démarre au choix de la langue, jamais avant. Pas de barre de progression sous les km/h.
+- Son toujours actif, sans bouton pour le couper ; il démarre dès que le navigateur l'autorise, au premier geste (il n'y a plus de choix de la langue). Pas de barre de progression sous les km/h.
 - Rien de copié des films : ni musique, ni logos, ni plans, ni assets.
 - Ne jamais présenter un rendu logiciel comme une mesure sur une vraie carte graphique.
 
 ### Vérifier
 
-`npm run build`, puis `npx vite preview --port 4173`, puis `npm run test:play`, `test:arrival`, `test:loading`, `test:pace`, `test:worm`, et avec le serveur en marche `test:rooms` et `test:together` (détails dans `docs/ARCHITECTURE.md`, « Tests »). Trois navigateurs au plus en même temps sans carte graphique. Si un fichier de `public/assets/` apparaît, disparaît ou change de nom : `npm run assets:packs`. Si un nouveau ver arrive de Blender : `npm run assets:teeth`.
+`npm run build`, puis `npx vite preview --port 4173`, puis `npm run test:play`, `test:arrival`, `test:loading`, `test:pace`, `test:worm`, `test:film`, et avec le serveur en marche `test:rooms` et `test:together` (détails dans `docs/ARCHITECTURE.md`, « Tests »). Trois navigateurs au plus en même temps sans carte graphique. Si un fichier de `public/assets/` apparaît, disparaît ou change de nom : `npm run assets:packs`. Si un nouveau ver arrive de Blender : `npm run assets:teeth`.
 
 ## Pour comprendre le projet
 

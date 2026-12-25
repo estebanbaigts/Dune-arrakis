@@ -28,9 +28,10 @@ const MIDDLE = 700;
 const PASS = { more: [0, 40, 80], from: 2100, up: 1950, sure: 520, fast: 104, slow: 34, slows: [150, 900] } as const;
 /**
  * It has heard someone. How much tighter it turns; metres per second; how high its axis comes over the sand, metres, for its
- * mouth to be seen; how soon that opens, per second. In front of its lips, metres, there is no way out.
+ * mouth to be seen; how soon that opens, per second. In front of its lips, metres, there is no way out. Whoever stands inside
+ * the circle it turns on, so many metres from its edge, is out of its reach: it would only go round and round them.
  */
-const CHASE = { turns: 1.75, pace: 78, high: -52, opens: 0.8 };
+const CHASE = { turns: 1.75, pace: 78, high: -52, opens: 0.8, inside: 90 };
 const JAWS = { ahead: 45, past: 120, aside: 200 };
 /** It goes straight between these places of its way, metres from its lips to them. */
 const SURE = { from: 1500, to: -2000 };
@@ -93,9 +94,10 @@ const TELLS = { missed: 2.2, led: 8 };
 const LETS = { pace: 3, sinks: 15 };
 /**
  * Someone else leads it, and one climbs on it too: it no longer turns to help one up, one climbs that many times faster. Up
- * there one goes and stands beside them, so far to one's side, metres; that soon, per second.
+ * there one goes and stands beside them, so far to one's side, metres; that soon, per second. Once it has let them down, one
+ * stays up there for so many seconds, the sand at one's feet: the reins are on their way.
  */
-const SHARES = { climbs: 3.3, beside: 3.2, soon: 0.7 };
+const SHARES = { climbs: 3.3, beside: 3.2, soon: 0.7, waits: 1.2 };
 /** Off its flank or its back: how heavy one is, m/s²; how fast one is thrown aside, up, and which share of its speed one keeps. */
 const FALL = { heavy: 17, aside: 7, up: 3, keeps: 0.55, skin: 226 };
 /** Where it may not go, metres: closer to the stones, to the craft; farther from the middle of the desert. It looks that far ahead. */
@@ -141,8 +143,11 @@ export class Ride {
   /** one has asked to be let down; it dives, and one had better pull */
   lets = false;
   plunges = false;
-  /** it has heard someone, and goes for them */
+  /** it has heard someone, and goes for them; it has missed them, and tries only once each time it comes by */
   chases = false;
+  private missedThem = false;
+  /** the sand has been at one's feet for so many seconds, and one waits for the reins */
+  private grounded = 0;
   /** seconds for which one can do nothing but stagger */
   dazed = 0;
   /** it is gone; someone ran to it as it went by */
@@ -253,9 +258,9 @@ export class Ride {
     this.passenger = false;
     this.grip = 'none';
     this.edge = null;
-    this.over = this.tried = this.leaves = this.lets = this.plunges = this.known = this.chases = false;
+    this.over = this.tried = this.leaves = this.lets = this.plunges = this.known = this.chases = this.missedThem = false;
     this.open = SHUT;
-    this.turned = this.climbs = this.rolls = this.standing = this.shakes = this.warns = this.dazed = this.sinking = this.bend = this.led = this.tells = 0;
+    this.turned = this.climbs = this.rolls = this.standing = this.shakes = this.warns = this.dazed = this.sinking = this.bend = this.led = this.tells = this.grounded = 0;
     this.ahead = PASS.up;
     this.away = Infinity;
     this.edges.length = 0;
@@ -266,14 +271,30 @@ export class Ride {
     return this.thumbs ? RULES.thumbs : RULES.keys;
   }
 
-  /** It has heard them: its mouth comes for them. */
+  /** It has heard them: its mouth comes for them, if it can still turn to them. */
   chase() {
-    this.chases = true;
+    this.chases = this.may;
+  }
+
+  /** It has not tried yet, and would get there. */
+  get may() {
+    return !this.missedThem && this.reaches;
+  }
+
+  /** Can its mouth still get to where they are? */
+  private get reaches() {
+    const round = ROUND / CHASE.turns;
+    return this.ahead > -JAWS.past && Math.hypot(this.ahead - LIPS, Math.abs(this.off) - round) > round - CHASE.inside;
+  }
+
+  /** Its mouth has gone by: whoever stands there may call for the craft. */
+  get past() {
+    return this.ahead < 0 && !this.chases;
   }
 
   /** Whoever led it no longer does: one does now, on its back or beside it. */
   lead() {
-    this.passenger = this.plunges = this.lets = this.leaves = this.over = false;
+    this.passenger = this.plunges = this.lets = this.leaves = this.over = this.chases = false;
     this.swim.part();
     this.turned = this.swim.roll;
     this.sinking = this.since = 0;
@@ -366,7 +387,7 @@ export class Ride {
   echo(dt: number, here: Readonly<THREE.Vector3>, wish: Wish, told: Swum, path: Path, known: boolean) {
     const { swim } = this;
     this.passenger = true;
-    this.leaves = this.over = false;
+    this.leaves = this.over = this.chases = false;
     this.dazed = Math.max(0, this.dazed - dt);
     this.tells = Math.max(0, this.tells - dt);
     const from = swim.gone;
@@ -444,9 +465,13 @@ export class Ride {
     const [dx, dz] = this.measure(here);
     const { way } = swim;
     const far = Math.hypot(dx, dz);
-    if (this.chases && this.ahead < -JAWS.past) this.chases = false; // they are out of its way: it has lost them
+    // they have stepped out of its way: it goes straight on
+    if (this.chases && !this.reaches) {
+      this.chases = false;
+      this.missedThem = true;
+    }
     if (this.chases) this.bend = CHASE.turns * clamp(towards(way, Math.atan2(dx, -dz)) / 0.2, -1, 1);
-    else if (this.ahead > PASS.sure) {
+    else if (this.ahead > PASS.sure && !this.missedThem) {
       const aim = Math.atan2(dx, -dz) - this.side * Math.asin(Math.min(this.aside / far, 1));
       this.bend = clamp(towards(way, aim) / 0.35, -1, 1);
     } else if (this.ahead > -400) this.bend = 0;
@@ -495,6 +520,7 @@ export class Ride {
 
   private hold(edge: Edge, angle: number) {
     this.grip = 'climbs';
+    this.chases = false; // someone hangs there: it has other things to do
     this.held++;
     this.led = this.tells = 0;
     this.edge = edge;
@@ -556,7 +582,7 @@ export class Ride {
   private stand() {
     this.grip = 'rides';
     this.stood++;
-    this.shakes = this.warns = this.since = this.pulled = this.sinking = this.led = this.dived = 0;
+    this.shakes = this.warns = this.since = this.pulled = this.sinking = this.led = this.dived = this.grounded = 0;
     this.until = PLUNGE.every[1];
     this.plunges = this.lets = this.thrown = false;
     this.onTurn?.('stands');
@@ -576,6 +602,11 @@ export class Ride {
     const k = this.standing ** 2 * (3 - 2 * this.standing);
     const before = v.copy(at);
     if (!skin.place(l - mix(HANGS.front, DRIVE.stands, k), angle, at)) return;
+    if (this.grounded > 0) {
+      const sand = this.land.height(at.x, at.z);
+      if (at.y < sand) at.y = sand;
+      else if (!this.passenger) this.grounded = 0;
+    }
     if (dt > 0) this.going.lerp(before.sub(at).divideScalar(-dt), ease(dt, 6));
     Object.assign(this.perch, [l - mix(HANGS.front, DRIVE.stands, k), angle, k]);
     // towards its head; off its hide; up along the edge
@@ -677,7 +708,9 @@ export class Ride {
     this.bend = clamp(swim.bend, -1, 1);
     this.until = Infinity;
     this.shakes = this.warns = 0;
-    if (this.lowest) return swim.pace < 3 * LETS.pace ? this.letGo('lands') : this.throw();
+    this.grounded = this.lowest ? this.grounded + dt : 0;
+    if (this.grounded > 0 && swim.pace > 3 * LETS.pace) return this.throw();
+    if (this.grounded > SHARES.waits || (this.grounded > 0 && wish.land)) return this.letGo('lands');
     if (wish.land) this.throw();
   }
 

@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { Call } from './calls';
 import { flags } from './flags';
 
 /** Everything the site says, in the two languages one chooses from. */
@@ -8,10 +9,6 @@ type Side = 'left' | 'right' | null;
 type Rows = readonly (readonly [string, string])[];
 
 export interface Words {
-  /** the names of the scenes, in the order of content/scenes.ts */
-  scenes: readonly string[];
-  scenesName: string;
-  closed(scene: string): string;
   signature: string;
   cue: string;
   /** the pass, then the foot of the ornithopter */
@@ -23,6 +20,7 @@ export interface Words {
   dunes: string;
   close: string;
   loading(percent: number): string;
+  film: { tap: string; click: string; skip: string };
   noWebgl: string;
   failed: string;
   again: string;
@@ -109,6 +107,22 @@ export interface Words {
     here(names: readonly string[]): string;
     alone: string;
   };
+  /** what one says to the others */
+  talk: {
+    open: string;
+    write: string;
+    send: string;
+    close: string;
+    /** each call, by its name in content/calls.ts */
+    calls: Record<Call, string>;
+    /** the place someone means; one means it oneself */
+    there(name: string): string;
+    mine: string;
+    you: string;
+    /** the keys, for the pause */
+    controls: Rows;
+    controlsTouch: Rows;
+  };
   aboard: string;
   stepOut: string;
   space: string;
@@ -153,9 +167,6 @@ export const STARTUP = [0.8, 1.55, 1.95, 3.06, 4.62, 5.6] as const;
 
 export const WORDS: Record<Lang, Words> = {
   en: {
-    scenes: ['Arrival', 'The endless dunes', 'The ornithopter', 'The spice', 'The sandworm', 'The Fremen', 'The planet atlas', 'The desert remains'],
-    scenesName: 'Scenes',
-    closed: (scene) => `${scene}, not open yet`,
     signature: 'The desert is alive.',
     cue: 'Scroll to walk in',
     second: { title: 'The endless dunes', line: 'Nothing here stays still.' },
@@ -165,6 +176,7 @@ export const WORDS: Record<Lang, Words> = {
     dunes: 'The dunes have the shape of real ones: the Great Sand Dunes in Colorado, and Liwa in the Rub al Khali.',
     close: 'Close',
     loading: (percent) => `Loading ${percent}%`,
+    film: { tap: 'Tap for the sound', click: 'Click for the sound', skip: 'Skip' },
     noWebgl: 'This journey is drawn live in 3D, and this browser cannot do it. Open it in a recent version of Chrome, Safari, Firefox or Edge.',
     failed: 'Part of the desert did not arrive. Check your connection, then try again.',
     again: 'Try again',
@@ -229,6 +241,18 @@ export const WORDS: Record<Lang, Words> = {
       here: (names) => `With you: ${names.join(', ')}`,
       alone: 'Nobody else is here yet. Send the link',
     },
+    talk: {
+      open: 'Talk to the others',
+      write: 'Write to the others',
+      send: 'Send',
+      close: 'Close',
+      calls: { come: 'Come here!', follow: 'Follow me', there: 'Go over there', board: 'Get your ornithopter', worm: 'The worm is coming!', still: 'Don’t move', yes: 'OK', wait: 'Wait for me' },
+      there: (name) => `Over there, says ${name}`,
+      mine: 'Over there',
+      you: 'You',
+      controls: [['T', 'talk to the others'], ['1 to 8', 'call them: come here, follow me…']],
+      controlsTouch: [['The bubble', 'call the others, or write to them']],
+    },
     aboard: 'Step aboard',
     stepOut: 'Step out',
     space: 'Space',
@@ -287,9 +311,6 @@ export const WORDS: Record<Lang, Words> = {
     startup: ['Sensors', 'Beacons', 'Headlights', 'Wings unfolding', 'Wings in place', 'Wings beating'],
   },
   fr: {
-    scenes: ['L’arrivée', 'Les dunes sans fin', 'L’ornithoptère', 'L’épice', 'Le ver des sables', 'Les Fremen', 'L’atlas de la planète', 'Le désert demeure'],
-    scenesName: 'Scènes',
-    closed: (scene) => `${scene}, bientôt`,
     signature: 'Le désert est vivant.',
     cue: 'Faire défiler pour entrer',
     second: { title: 'Les dunes sans fin', line: 'Ici, rien ne tient en place.' },
@@ -299,6 +320,7 @@ export const WORDS: Record<Lang, Words> = {
     dunes: 'Ces dunes ont la forme de vraies dunes : les Great Sand Dunes, au Colorado, et Liwa, dans le Rub al-Khali.',
     close: 'Fermer',
     loading: (percent) => `Chargement ${percent} %`,
+    film: { tap: 'Toucher pour le son', click: 'Cliquer pour le son', skip: 'Passer' },
     noWebgl: 'Ce voyage est dessiné en direct, en 3D, et ce navigateur ne sait pas le faire. Il s’ouvre dans une version récente de Chrome, Safari, Firefox ou Edge.',
     failed: 'Une partie du désert n’est pas arrivée. Vérifiez la connexion, puis réessayez.',
     again: 'Réessayer',
@@ -363,6 +385,18 @@ export const WORDS: Record<Lang, Words> = {
       here: (names) => `Avec vous : ${names.join(', ')}`,
       alone: 'Personne d’autre pour l’instant. Envoyez le lien',
     },
+    talk: {
+      open: 'Parler aux autres',
+      write: 'Écrire aux autres',
+      send: 'Envoyer',
+      close: 'Fermer',
+      calls: { come: 'Viens !', follow: 'Suis-moi', there: 'Va là-bas', board: 'Prends ton ornithoptère', worm: 'Le ver arrive !', still: 'Ne bouge plus', yes: 'D’accord', wait: 'Attends-moi' },
+      there: (name) => `Là-bas, dit ${name}`,
+      mine: 'Là-bas',
+      you: 'Vous',
+      controls: [['T', 'parler aux autres'], ['1 à 8', 'les appeler : viens, suis-moi…']],
+      controlsTouch: [['La bulle', 'appeler les autres, ou leur écrire']],
+    },
     aboard: 'Monter à bord',
     stepOut: 'Sortir',
     space: 'Espace',
@@ -422,9 +456,7 @@ export const WORDS: Record<Lang, Words> = {
   },
 };
 
-/** The entrance speaks both. */
 export const NAMES: Record<Lang, string> = { fr: 'Français', en: 'English' };
-export const SOUND: Record<Lang, string> = { fr: 'Le son s’allume en entrant.', en: 'Sound turns on as you enter.' };
 
 const KEPT = 'arrakis-lang';
 

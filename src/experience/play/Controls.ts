@@ -71,7 +71,8 @@ export class Controls {
   stick: { x0: number; y0: number; x: number; y: number } | null = null;
   /** the mouse was given back: the visitor wants to stop for a moment */
   onRelease: (() => void) | null = null;
-  onKey: ((code: string) => void) | null = null;
+  /** true: the page keeps that key for itself, it writes nothing */
+  onKey: ((code: string) => boolean) | null = null;
   /** the names of the walking keys, learnt from the ones that are pressed */
   onLayout: ((keys: string) => void) | null = null;
 
@@ -107,7 +108,7 @@ export class Controls {
       this.off.push(() => target.removeEventListener(type, f as EventListener, options));
     };
     on(window, 'keydown', (e) => {
-      if (!this.active || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!this.active || e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement) return; // or one is writing
       if (e.code in KEYS || e.code === LAND || e.code === LOOK || e.code === CALL || FAST.includes(e.code) || ACT.includes(e.code)) {
         // the button of a panel keeps its keys
         if (e.target instanceof HTMLButtonElement && (e.code === 'Space' || e.code === 'Enter')) return;
@@ -122,7 +123,7 @@ export class Controls {
       if (e.code === LAND) this.land = true;
       if (e.code === CALL) this.call = true;
       if (e.code === LOOK) this.look(true, e);
-      this.onKey?.(e.code);
+      if (this.onKey?.(e.code)) e.preventDefault();
     });
     on(window, 'keyup', (e) => {
       this.held.delete(e.code);
