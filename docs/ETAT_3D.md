@@ -1,6 +1,6 @@
 # Où en sont les modèles 3D
 
-Tenu par le compte Blender. Dernière mise à jour : 25 décembre 2026, épice et Fremen compris.
+Tenu par le compte Blender. Dernière mise à jour : 25 décembre 2026, épice, Fremen et Sietch compris.
 
 | Modèle | Fichier Blender (branche `blender`, `production/blender/scenes/`) | Sur le site (`public/assets/`) | État |
 |---|---|---|---|
@@ -10,8 +10,8 @@ Tenu par le compte Blender. Dernière mise à jour : 25 décembre 2026, épice e
 | Épice | `spice.blend` | rien pour l'instant ; ses fichiers légers attendent sur la branche `blender`, dans `production/blender/exports/spice/` | validée dans Blender le 22 décembre, version légère faite le 24 ; à poser dans le site (voir plus bas) |
 | Ver des sables | `sandworm.blend` | `models/sandworm/` | en place : il sort du sable et on le chevauche |
 | Moissonneuse d'épice | `harvester.blend` | rien pour l'instant ; ses fichiers légers attendent sur la branche `blender`, dans `production/blender/exports/harvester/` | modèle, mouvements, panache et film finis le 24 décembre ; à poser dans le site (voir plus bas) |
-| Fremen | faits par `build_fremen.py` | rien pour l'instant ; leurs fichiers légers attendent sur la branche `blender`, dans `production/blender/exports/fremen/` | trois personnages, film et version légère finis le 25 décembre ; à poser dans le site, d'abord pour le multijoueur (voir plus bas) |
-| Sietch | aucun | rien | forme validée le 25 décembre ; détail et matières à faire |
+| Fremen | faits par `build_fremen.py` | `models/fremen/` | en place dans le jeu à plusieurs |
+| Sietch | fait par `build_sietch.py` | rien pour l'instant ; ses fichiers légers attendent sur la branche `blender`, dans `production/blender/exports/sietch/` | forme et images validées le 25 décembre, version légère faite le même jour ; à poser dans le site (voir plus bas) |
 | Atlas, scène finale | aucun | rien | scènes annoncées dans `src/content/scenes.ts`, en construction |
 
 ## Le nouveau désert, pour le code
@@ -80,6 +80,22 @@ Les fichiers entrent dans `public/assets/models/fremen/` en même temps que le c
 - **De loin** : `someone.see(distance, hauteurImage)` à chaque image ; trois tailles, qui changent à 9 m puis 32 m.
 - **Noms** : « sentinel », « bearer », « elder » sont des rôles, pas des noms de personnages.
 - **Crédit** : le corps de base vient de MakeHuman, sous licence CC0 ; rien d'obligatoire à afficher.
+
+## Le Sietch, pour le code
+
+Les fichiers entrent dans `public/assets/models/sietch/` en même temps que le code qui les lit.
+
+- **Fichiers** (branche `blender`, `production/blender/exports/sietch/`) : `sietch.glb` pour ordinateur (12 Mo), `sietch_light.glb` pour téléphone (8,4 Mo), `sietch_walk.bin` et `sietch_walk.json` pour y marcher (2,6 Mo). Il lit aussi trois images de `production/blender/textures/rock/` : `sandstone.webp`, `sietch_strata.png`, `sietch_beds.png`.
+- **Exemple prêt à lire** : `sietch.js`, à côté d'eux ; son en-tête dit comment s'en servir. Essayé avec three 0.188.
+- **Place** : (720, 96,62, −1620) dans le monde du site. Le modèle s'y pose tout seul, déjà tourné pour que le soleil du jeu éclaire sa falaise. On y entre à pied par la faille, au nord-ouest, puis la cour, la grande porte, la salle du bassin.
+- **Le sable autour change** : `walk.sand(x, z)` donne, en mètres, ce qu'il faut ajouter aux hauteurs du sol, à l'écran comme sous les pieds et sous le vaisseau. Sans cela, une dune remplit la cour. Zéro au-delà d'environ 850 m.
+- **Marcher** : `walk.floor(x, z)` donne le sol (ou `null` hors du Sietch : reprendre celui du désert), `walk.wall(x, z)` la distance au mur le plus proche. Arrêter le visiteur à 0,5 m. Le bassin et la porte fermée comptent comme des murs.
+- **Porte** : `sietch.open`, de 0 à 1. À plusieurs, il suffit d'envoyer ce nombre.
+- **Lumière** : `sietch.light({ sun, sunE, sky })` à chaque changement. La cour et la salle gardent leur propre soleil, comme sur les images de Blender : celui du jeu est trop bas pour y descendre. `sietch.iris(position)` dit de combien l'œil s'ouvre, en diaphragmes : à ajouter à l'exposition.
+- **Sable de la cour** : il faut `sietch.sunMap` (ombres) et `walk.glsl` (lumière des murs) dans le shader du sable.
+- **Personnages** : `walk.lit(position, hemisphere, directional)` règle deux lumières sur celle qui règne à cet endroit. Sans elles, les Fremen sont noirs dans la salle.
+- **Poussière et brume** : pas de vent de sable dans le passage ni dans la salle.
+- **Pas encore fait** : un volume simple pour que le vaisseau et le ver ne traversent pas le rocher. En attendant, les tenir à plus de 350 m de sa place.
 
 ## Détails
 
