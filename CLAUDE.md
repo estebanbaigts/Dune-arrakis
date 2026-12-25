@@ -86,7 +86,7 @@ Tests passés sur cette version : jeu (ordinateur, téléphone, mouvement rédui
 
 Le ver qui sort du sable (étape 1) est validé, à garder tel quel : c'est celui de Blender, avec toutes ses dents, et de vrais bruits de sable ; on le voit venir de loin, il plonge, plus un bruit, puis l'explosion ; il n'apparaît que si on fait du bruit ; une jauge dit qu'il approche ; trop près, on meurt.
 
-- **Jouer à plusieurs** (étape 1 du jeu) : fait et testé avec des joueurs simulés, jamais entre deux vraies machines. Il manque le compte Cloudflare du propriétaire, puis l'adresse du serveur dans `ONLINE`.
+- **Jouer à plusieurs** (étape 1 du jeu) : fait et testé avec des joueurs simulés, jamais entre deux vraies machines. Le serveur est en ligne sur son compte Cloudflare (`dune-arrakis-rooms`), à essayer avec un ami, chacun sur son appareil.
 
 ### Ensuite, une chose à la fois
 

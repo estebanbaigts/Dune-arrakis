@@ -11,6 +11,11 @@ const check = (ok, what) => {
   if (!ok) failed++;
 };
 const wait = (ms) => new Promise((go) => setTimeout(go, ms));
+/** On the internet a word takes its time, and two people's words may cross: wait until it is heard, three seconds at most. */
+const until = async (heard) => {
+  for (let i = 0; i < 60 && !heard(); i++) await wait(50);
+  return !!heard();
+};
 const room = () => Array.from({ length: 8 }, () => 'abcdefghijkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 32)]).join('');
 
 /** Someone who comes in: what they heard, and what they say. */
@@ -35,44 +40,47 @@ async function come(code, origin = 'http://127.0.0.1:4173') {
 const code = room();
 const a = await come(code);
 const b = await come(code);
-await wait(100);
+await until(() => a.last('in'));
 check(a.hi?.t === 'hi' && a.hi.who.length === 0 && b.hi.who.length === 1 && a.hi.place !== b.hi.place, 'two people in one desert, each in a place of their own');
 check(a.last('in')?.id === b.hi.you, 'the first one is told that someone came');
 b.say({ t: 'name', name: '  <b>Chani</b>\u0007 of the very deep desert ' });
 b.say({ t: 's', p: [1, 2, 3], id: 99 });
-await wait(100);
+await until(() => a.last('s'));
 check(a.last('name')?.name === 'bChani/b of the ve', 'a name is short, and nothing but a name');
 check(a.last('s')?.p[2] === 3 && a.last('s').id === b.hi.you && b.of('s') === 0, 'what one does reaches the other, not oneself, and nobody speaks for someone else');
 const c = await come(room());
 a.say({ t: 's', p: [4] });
-await wait(100);
+await until(() => b.last('s'));
+await wait(200);
 check(c.of('s') === 0, 'nothing goes from one desert to another');
 
 a.say({ t: 'worm', take: true });
-await wait(100);
+await until(() => b.last('worm'));
 b.say({ t: 's', on: 0 });
 a.say({ t: 's', on: 1 });
+await until(() => b.last('s')?.on === 1);
+const told = b.of('worm');
 b.say({ t: 'worm', take: true });
-await wait(100);
-check(b.last('worm')?.id === a.hi.you, 'whoever rides the worm keeps it');
+await until(() => b.of('worm') > told);
+check(b.of('worm') > told && b.last('worm').id === a.hi.you, 'whoever rides the worm keeps it');
 a.say({ t: 's', on: 0 });
+await until(() => b.last('s').on === 0);
 b.say({ t: 'worm', take: true });
-await wait(100);
-check(a.last('worm')?.id === b.hi.you, 'whoever climbs on a worm nobody rides leads it');
+check(await until(() => a.last('worm')?.id === b.hi.you), 'whoever climbs on a worm nobody rides leads it');
 b.socket.close();
-await wait(150);
-check(a.last('out')?.id === b.hi.you && a.last('worm').id === 0, 'the one who leaves lets go of the worm');
+check(await until(() => a.last('out')?.id === b.hi.you && a.last('worm').id === 0), 'the one who leaves lets go of the worm');
 
 const before = a.of('s');
 const d = await come(code);
 for (let i = 0; i < 400; i++) d.say({ t: 's', i });
 d.say('not json');
 d.say('[1]');
-await wait(300);
+await until(() => a.of('s') - before >= 80);
+await wait(500);
 check(a.of('s') - before <= 100 && a.of('s') - before >= 80, `someone who shouts is not heard more than others (${a.of('s') - before} of 400)`);
 const more = await Promise.all(Array.from({ length: 7 }, () => come(code)));
-await wait(100);
-check(more.filter((m) => m.refused === 4001).length === 1 && more.filter((m) => m.hi).length === 6, 'eight people, not one more');
+await until(() => more.some((m) => m.refused));
+check(more.filter((m) => m.refused === 4001).length === 1 && more.filter((m) => m.hi).length === 6, `eight people, not one more (${more.map((m) => (m.hi ? 'in' : m.refused || 'silence')).join(', ')})`);
 check((await come(code, 'https://elsewhere.example')).refused !== 0 && (await come('NO')).refused !== 0, 'nobody comes from another site, nor to a desert without a name');
 for (const x of [a, c, d, ...more]) x.socket.terminate();
 console.log(failed ? `${failed} FAILED` : 'all good');

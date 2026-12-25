@@ -2,7 +2,8 @@
 // They see one another wait, walk, step aboard and fly; a line that breaks mends itself; who leaves is gone.
 // Then a server that does not answer, and a desert that is full.
 //   npm run build && npx vite preview --port 4173 &   and   npm --prefix server run dev &
-//   then   npm run test:together [http://127.0.0.1:4173/] [meet|line]
+//   then   npm run test:together [http://127.0.0.1:4173/] [meet|line] [online]
+// `online`: they meet through the real server, the one the site uses (ONLINE in src/content/rooms.ts), not this machine's.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -10,7 +11,10 @@ import { fileURLToPath } from 'node:url';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const url = process.argv[2] ?? 'http://127.0.0.1:4173/';
-const only = process.argv[3];
+const online = process.argv.includes('online');
+const only = process.argv.slice(3).find((a) => a !== 'online');
+/** What the address says to meet on this machine. */
+const here = online ? '' : '&rooms';
 const out = join(dirname(fileURLToPath(import.meta.url)), 'output');
 mkdirSync(out, { recursive: true });
 const PATIENCE = 90000;
@@ -20,7 +24,8 @@ const check = (ok, what) => {
   if (!ok) failed++;
 };
 const errors = [];
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const proxy = online && process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1,localhost' } : undefined;
+const browser = await chromium.launch({ proxy, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 
 async function visitor(who, address, device) {
   const context = await browser.newContext(device);
@@ -48,12 +53,12 @@ const open = (page) => page.getByRole('button', { name: 'Play together' });
 
 /** Two people meet. */
 async function meet() {
-  const computer = await visitor('computer', `${url}?lang=en&rooms#play`, { viewport: { width: 800, height: 600 } });
+  const computer = await visitor('computer', `${url}?lang=en${here}#play`, { viewport: { width: 800, height: 600 } });
   await open(computer).waitFor({ timeout: PATIENCE });
   await until(computer, () => !document.querySelector('.ways button:disabled'));
   await open(computer).click();
   const link = await computer.getByLabel('Link to this desert').inputValue();
-  check(/\?salon=[a-z0-9]{10}&rooms=#play$/.test(link), `there is a link to send: ${link}`);
+  check((online ? /\?salon=[a-z0-9]{10}#play$/ : /\?salon=[a-z0-9]{10}&rooms=#play$/).test(link), `there is a link to send: ${link}`);
   await computer.getByLabel('Your name').fill('Liet');
   await computer.screenshot({ path: join(out, 'together_dialog.png') });
   await computer.getByRole('button', { name: 'Enter together' }).click();
@@ -143,8 +148,7 @@ async function line() {
   });
   await page.goto(`${url}?lang=en#play`);
   await until(page, () => document.querySelector('.ways button') && !document.querySelector('.ways button:disabled'));
-  // on this machine the site knows of the server only when asked to; online, only once it has an address
-  check((await open(page).count()) === 0, 'as long as there is no server, nothing is said of it');
+  check(await open(page).waitFor({ timeout: PATIENCE }).then(() => true, () => false), 'the site knows where the others meet, without being asked');
   await page.goto(`${url}?lang=en&rooms#play`);
   await page.reload();
   await until(page, () => document.querySelector('.ways button') && !document.querySelector('.ways button:disabled'));

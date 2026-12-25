@@ -4,7 +4,7 @@ import { flags } from './flags';
  * Where those who share a desert meet: the address of server/, once it is
  * online (wss://...). Empty: the site stays for one, and says nothing of it.
  */
-const ONLINE = '';
+const ONLINE = 'wss://dune-arrakis-rooms.desert-partage.workers.dev';
 
 /** While working on it, the one that runs on this machine: `npm --prefix server run dev`. */
 const here = ['localhost', '127.0.0.1'].includes(location.hostname);

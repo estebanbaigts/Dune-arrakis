@@ -135,7 +135,7 @@ The key that shows the land around shows both of them from 500 metres away; the 
 
 Up to eight people share one desert. Whoever opens the same link, `?salon=<code>`, is in the same room; the code is drawn at random, ten letters nobody guesses. Alone, no second craft is made and no line is opened.
 
-**The server** (`server/`, a Cloudflare Worker and one Durable Object per room) knows nothing of the desert. It says who is there, gives each of them a place, passes on what one says to all the others, and decides one thing only: who leads the worm. It keeps nothing. The site finds it at the address `ONLINE`, in `src/content/rooms.ts`; as long as that is empty, the button « Jouer à plusieurs » is not there. On one's own machine:
+**The server** (`server/`, a Cloudflare Worker and one Durable Object per room) knows nothing of the desert. It says who is there, gives each of them a place, passes on what one says to all the others, and decides one thing only: who leads the worm. It keeps nothing. It is online on the owner's Cloudflare account, as the worker `dune-arrakis-rooms`; the site finds it at the address `ONLINE`, in `src/content/rooms.ts`. Were that empty, the button « Jouer à plusieurs » would not be there. A change in `server/` goes online on its own, not with the site: `npm --prefix server run deploy`, by someone signed in to that account. Every room is emptied when it does, and everyone comes back by themselves. The free plan has a limit per day, after which one plays alone until midnight UTC. On one's own machine:
 
 ```bash
 npm --prefix server install
@@ -267,7 +267,7 @@ npm run test:rooms
 npm run test:together
 ```
 
-With the server on this machine. The first asks it for all it promises: places, names, who leads the worm, eight people and no more. The second is two real pages, a computer and a phone that comes by the link: they see one another walk, step aboard and fly, the line breaks and mends itself, one leaves; then a server that does not answer, and a desert that is full. `meet` or `line` at the end runs one half of it alone.
+With the server on this machine. The first asks it for all it promises: places, names, who leads the worm, eight people and no more. The second is two real pages, a computer and a phone that comes by the link: they see one another walk, step aboard and fly, the line breaks and mends itself, one leaves; then a server that does not answer, and a desert that is full. `meet` or `line` at the end runs one half of it alone. Through the real server: `npm run test:rooms https://dune-arrakis-rooms.desert-partage.workers.dev`, and `npm run test:together http://127.0.0.1:4173/ meet online`.
 
 ```bash
 npm run test:pace
