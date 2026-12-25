@@ -2,20 +2,24 @@ import { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Sound } from '../audio/Sound';
+import { HEARING, type Mic } from '../audio/Speech';
 import { flags } from '../content/flags';
 import { placeAt, SCREENS, shareAt } from '../content/scenes';
 import type { Call } from '../content/calls';
+import { keepLook, look as worn, type Look } from '../content/looks';
 import { invent, keepName, name as called, ROOMS } from '../content/rooms';
 import { keep, likely, NAMES, Spoken, WORDS } from '../content/words';
 import { Experience } from '../experience/core/Experience';
 import { smooth } from '../experience/animation/track';
 import { PLACES, type Message } from '../experience/company/Company';
 import { Controls, walkingKeys } from '../experience/play/Controls';
+import type { Journey } from '../experience/play/Journey';
 import { Cockpit, type CockpitHandle } from '../interface/Cockpit';
 import { Credits } from '../interface/Credits';
 import { Film, type FilmHandle } from '../interface/Film';
 import { Stats } from '../interface/Stats';
 import { Together } from '../interface/Together';
+import { Lines } from '../net/Lines';
 import { Room, type Tie } from '../net/Room';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -24,6 +28,7 @@ declare global {
   interface Window {
     __ARRAKIS__?: Experience;
     __ROOM__?: Room;
+    __VOICES__?: { lines: Lines; speech: Sound['speech'] };
   }
 }
 
@@ -33,6 +38,8 @@ type Play = number | 'lost' | 'ready' | 'on' | 'paused';
 
 /** How far the sun has risen as one comes out of the dark of the film, 0..1. */
 const FIRST_LIGHT = 0.28;
+/** Radians one turns oneself as the pointer crosses the window. */
+const TURN = 5;
 
 function canDraw(): boolean {
   try {
@@ -96,10 +103,14 @@ export function App() {
   /** the desert one shares with others, and the line to them */
   const [salon, setSalon] = useState(ROOMS ? flags.salon : null);
   const room = useRef<Room | null>(null);
+  /** the lines that carry the voices, from one to the other; one's own microphone */
+  const lines = useRef<Lines | null>(null);
+  const [mic, setMic] = useState<Mic>('off');
   const [asking, setAsking] = useState(false);
   const [says, setSays] = useState('');
   const [name, setName] = useState(called);
   const [busy, setBusy] = useState(false);
+  const [look, setLook] = useState(worn);
 
   const again = () => {
     part();
@@ -224,6 +235,8 @@ export function App() {
   useEffect(() => {
     const s = (sound.current = new Sound());
     s.onHeard = () => setHeard(true);
+    s.speech.onMic = setMic;
+    s.speech.onDeaf = (why) => cockpit.current?.tell(WORDS[spoken.current].voice[why]);
     s.listen();
     if (flags.lang === null) s.open();
     return () => s.dispose();
@@ -280,12 +293,25 @@ export function App() {
   const part = () => {
     room.current?.leave();
     room.current = null;
+    lines.current?.rest();
+    lines.current = null;
+    sound.current?.speech.rest();
+    if (world.current?.journey) world.current.journey.tremor.voice = 0;
   };
+  /** Before one goes to the others, one stands in the desert, as they will see one. */
+  const dress = (now: Look | null) => {
+    if (now) setLook(now);
+    world.current?.mirror(now).catch((e: unknown) => console.warn(e)); // one chooses without seeing
+  };
+  useEffect(() => {
+    document.documentElement.classList.toggle('choosing', asking && !playing);
+  }, [asking, playing]);
   /** Meets the others first, then goes in: each has a place of their own. */
   const join = async () => {
     const experience = world.current;
     if (!salon || busy || play !== 'ready' || !experience?.journey) return;
     keepName(name.trim());
+    keepLook(look);
     setBusy(true);
     setSays(words.together.reaching);
     enter(true); // the hands first: a browser only lends the mouse to a click
@@ -298,6 +324,15 @@ export function App() {
       company.hear(said);
     };
     company.onSay = (what) => line.say(what);
+    const { speech } = sound.current!;
+    const voices = (lines.current = new Lines());
+    window.__VOICES__ = { lines: voices, speech };
+    voices.onSay = (note) => company.note(note);
+    voices.onVoice = (id, voice) => speech.hear(id, voice);
+    voices.onEnd = (id) => speech.lose(id);
+    company.onNote = (id, note) => voices.hear(id, note);
+    company.speaks = (id) => (id ? speech.speaks(id) : speech.speaking);
+    void speech.learn();
     company.onChange = (what, who, at) => {
       const { together } = WORDS[spoken.current];
       cockpit.current?.tell(together[what === 'in' ? 'came' : 'left'](who || together.unnamed(at + 1)));
@@ -336,6 +371,33 @@ export function App() {
     sound.current?.calls.whistle(call);
   };
 
+  /** Who one hears, and where they are; who hears one: the others, and what lives under the sand. */
+  const listen = (journey: Journey, dt: number) => {
+    const [company, speech, voices] = [world.current!.company!, sound.current!.speech, lines.current!];
+    const there = company.voiced(journey);
+    company.open = speech.mic === 'open';
+    voices.voice = speech.voice;
+    voices.follow(company.self, there.map(({ id, away, open }) => ({ id, near: (open || company.open) && away < HEARING.near, hears: away < HEARING.lost })));
+    for (const { id, away, side } of there) speech.place(id, away, side);
+    speech.step(dt);
+    journey.tremor.voice = speech.level;
+  };
+  /** The key of the microphone, or a thumb on it. The first time the browser asks: the mouse is free to answer, and the desert waits. */
+  const speakUp = async (what: 'down' | 'up' | 'tap', at = performance.now()) => {
+    const { speech } = sound.current!;
+    const experience = world.current!;
+    if (what === 'up') return speech.letGo(at);
+    if (speech.mic === 'asks') return;
+    if (speech.mic === 'open' || speech.allowed) return what === 'down' ? speech.press(at) : speech.toggle();
+    controls.current?.give();
+    experience.paused = true;
+    await speech.open();
+    if (!room.current || !experience.playing) return speech.shut(true);
+    experience.paused = false;
+    if (document.hidden) return pause();
+    controls.current?.take();
+  };
+
   /** `later`: only the hands and the ears; `begin` does the rest. */
   const enter = (later = false) => {
     const experience = world.current;
@@ -344,11 +406,12 @@ export function App() {
     const c = (controls.current ??= new Controls(hands.current));
     c.touch = touch;
     c.onRelease = pause;
-    c.onKey = (code) => {
-      if (code !== 'Escape') return cockpit.current?.key(code) ?? false;
+    c.onKey = (code, at) => {
+      if (code !== 'Escape') return cockpit.current?.key(code, at) ?? false;
       pause();
       return false;
     };
+    c.onLetGo = (code, at) => cockpit.current?.letGo(code, at);
     c.onLayout = setKeys;
     c.take();
     const heard = sound.current;
@@ -357,6 +420,7 @@ export function App() {
     experience.onJourney = (journey, dt) => {
       cockpit.current?.update(journey, dt);
       heard?.follow(journey);
+      if (room.current) listen(journey, dt);
       const word = room.current && experience.company!.tell(journey, experience.paused);
       if (word) room.current!.say(word);
       const lore = room.current && experience.company!.lore(journey.hunt, experience.paused);
@@ -393,6 +457,7 @@ export function App() {
     experience.paused = true;
     controls.current?.give();
     sound.current?.hear(false);
+    sound.current?.speech.shut(true);
     setPlay('paused');
   };
   const carryOn = () => {
@@ -457,6 +522,7 @@ export function App() {
         setSalon((code) => code ?? invent());
         setSays('');
         setAsking(true);
+        dress(look);
       })
     : null;
   const doors = () => (
@@ -526,7 +592,10 @@ export function App() {
           touch={touch}
           paused={play === 'paused'}
           salon={room.current ? salon : null}
+          name={name.trim()}
           onSay={speak}
+          mic={mic}
+          onMic={(what, at) => void speakUp(what, at)}
           onResume={carryOn}
           onLeave={leave}
         />
@@ -580,9 +649,16 @@ export function App() {
           invited={salon === flags.salon}
           says={says}
           ready={play === 'ready' && !busy}
+          look={look}
           onName={setName}
+          onLook={dress}
+          onTurn={(by) => world.current?.company?.mirror.turn((TURN * by) / innerWidth)}
           onEnter={() => void join()}
-          onClose={() => !busy && setAsking(false)}
+          onClose={() => {
+            if (busy) return;
+            setAsking(false);
+            dress(null);
+          }}
         />
       )}
       {flags.stats && <Stats world={world} />}

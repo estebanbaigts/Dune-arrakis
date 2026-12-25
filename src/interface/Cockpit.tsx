@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { Experience } from '../experience/core/Experience';
 import type { Controls, Hold } from '../experience/play/Controls';
 import { STICK } from '../experience/play/Controls';
@@ -6,8 +6,11 @@ import type { Journey, Report } from '../experience/play/Journey';
 import { STARTUP, useWords, type Words } from '../content/words';
 import type { Call } from '../content/calls';
 import type { Heard } from '../experience/company/Company';
+import type { Mic } from '../audio/Speech';
 import { Credits } from './Credits';
+import { Microphone } from './Mouth';
 import { Names } from './Names';
+import { Roll } from './Roll';
 import { Invitation } from './Together';
 import { SandLine } from './SandLine';
 import { Talk, type TalkHandle } from './Talk';
@@ -20,7 +23,8 @@ export interface CockpitHandle {
   say(call: Call | null, text: string): void;
   hear(heard: Heard): void;
   /** a key is pressed: true when it was for the others */
-  key(code: string): boolean;
+  key(code: string, at: number): boolean;
+  letGo(code: string, at: number): void;
 }
 
 interface Props {
@@ -32,8 +36,13 @@ interface Props {
   paused: boolean;
   /** the desert one shares */
   salon: string | null;
+  /** the name one gave */
+  name: string;
   /** one says something to the others */
   onSay(call: Call | null, text: string): void;
+  /** one's own microphone; its key goes down, comes up, or a thumb touches it */
+  mic: Mic;
+  onMic(what: 'down' | 'up' | 'tap', at?: number): void;
   onResume(): void;
   onLeave(): void;
 }
@@ -47,6 +56,12 @@ interface Line {
 
 /** Once the visitor has locked the wings and let them go by hand, or lit the jets or looked around as many times, nobody tells them any more. */
 const LEARNT = 2;
+/** The key that shows who is here, as long as it is down. */
+const LIST = 'Tab';
+/** The key of the microphone: in the same place, with the same letter, on a French keyboard and on an English one. */
+const SPEAK = 'KeyB';
+/** Seconds for which one is told of it, once someone is there to hear, as long as one has not used it. */
+const TOLD = 40;
 /** a finger that moved less than this, pixels, has only tapped */
 const TAP = 12;
 /** below this height, metres, a craft that falls is told again what holds it up */
@@ -155,7 +170,7 @@ function Thumb({ ref, controls, hold, place, name, lit = false, children }: Thum
 }
 
 /** Everything written over the open desert: what one can do, how fast and how high one is. */
-export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world, controls, keys, touch, paused, salon, onSay, onResume, onLeave }, ref) {
+export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world, controls, keys, touch, paused, salon, name, mic, onSay, onMic, onResume, onLeave }, ref) {
   const words = useWords();
   const [said, setSaid] = useState<Line[]>([]);
   const [mode, setMode] = useState<Report['mode']>('arriving');
@@ -181,6 +196,20 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const [news, setNews] = useState('');
   const talk = useRef<TalkHandle>(null);
   const [alone, setAlone] = useState(true);
+  /** one looks at who is here */
+  const [roll, setRoll] = useState(false);
+  const here = useCallback(() => world.roll(), [world]);
+  /** the microphone, which swells as one speaks; one knows its key */
+  const mouth = useRef<HTMLElement | null>(null);
+  const [spoke, setSpoke] = useState(false);
+  useEffect(() => {
+    if (mic === 'open') setSpoke(true);
+  }, [mic]);
+  useEffect(() => {
+    if (alone) return;
+    const id = window.setTimeout(() => setSpoke(true), 1000 * TOLD);
+    return () => window.clearTimeout(id);
+  }, [alone]);
   const tap = useRef({ id: -1, x: 0, y: 0 });
 
   useEffect(() => {
@@ -193,12 +222,21 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
     tell: setNews,
     say: (call, text) => talk.current?.hear(null, call, text),
     hear: ({ name, place, call, text }) => talk.current?.hear(name || words.together.unnamed(place + 1), call, text),
-    key: (code) => talk.current?.key(code) ?? false,
+    key(code, at) {
+      if (salon && code === LIST) setRoll(true);
+      if (salon && code === SPEAK) onMic('down', at);
+      return (salon !== null && (code === LIST || code === SPEAK)) || (talk.current?.key(code) ?? false);
+    },
+    letGo(code, at) {
+      if (code === LIST) setRoll(false);
+      if (code === SPEAK) onMic('up', at);
+    },
     update(journey, dt) {
       const r = journey.report;
       const m = memory.current;
       if (trace.current) (sand.current ??= new SandLine(trace.current, journey.calm)).update(journey, dt);
       if (salon && names.current) (over.current ??= new Names(names.current)).update(world.marks(), words);
+      mouth.current?.style.setProperty('--loud', journey.tremor.voice.toFixed(2));
       if (controls.stick && ring.current && knob.current) {
         const { x0, y0, x, y } = controls.stick;
         const d = Math.hypot(x - x0, y - y0);
@@ -258,6 +296,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   }, [world, words]);
 
   useEffect(() => {
+    if (paused) setRoll(false);
     if (paused) resume.current?.focus({ preventScroll: true });
   }, [paused]);
 
@@ -320,8 +359,35 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
           alone={alone}
           paused={paused}
           onSay={onSay}
-        />
+        >
+          {!touch && (mic !== 'off' || (!spoke && !alone)) && (
+            <p ref={(el) => void (mouth.current = el)} className={`talk-key speak is-${mic}`} role="status">
+              <kbd>B</kbd> {mic === 'open' ? words.voice.on : mic === 'asks' ? words.voice.asks : words.voice.open}
+              {mic !== 'off' && <Microphone open />}
+            </p>
+          )}
+        </Talk>
       )}
+      {salon && touch && (
+        <button
+          ref={(el) => void (mouth.current = el)}
+          type="button"
+          className={`bubble speak is-${mic}`}
+          aria-label={mic === 'off' ? words.voice.open : words.voice.shut}
+          aria-pressed={mic !== 'off'}
+          onClick={() => onMic('tap')}
+        >
+          <Microphone open={mic !== 'off'} />
+        </button>
+      )}
+      {salon && touch && (
+        <button type="button" className="bubble people" aria-label={words.together.people} aria-expanded={roll} onClick={() => setRoll((r) => !r)}>
+          <svg viewBox="-12 -12 24 24" aria-hidden="true">
+            <path d="M-3.2 -3.6A3.2 3.2 0 0 0 3.2 -3.6A3.2 3.2 0 0 0 -3.2 -3.6M-6 8C-6 3 -3.5 1.6 0 1.6S6 3 6 8M-7.4 -5.4A2.4 2.4 0 1 0 -6.6 -1M7.4 -5.4A2.4 2.4 0 1 1 6.6 -1M-10.6 6C-10.6 3.4 -9.4 2 -7.6 1.7M10.6 6C10.6 3.4 9.4 2 7.6 1.7" />
+          </svg>
+        </button>
+      )}
+      {salon && roll && <Roll name={name} here={here} />}
       <canvas ref={trace} className="sand-line" aria-hidden="true" />
       <p className="flight">
         <span ref={height} />
@@ -394,7 +460,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
             </div>
           )}
           <dl>
-            {[...(touch ? words.controlsTouch : words.controls(keys)), ...(salon ? (touch ? words.talk.controlsTouch : words.talk.controls) : [])].map(([k, what]) => (
+            {[...(touch ? words.controlsTouch : words.controls(keys)), ...(salon ? (touch ? [...words.voice.controlsTouch, ...words.talk.controlsTouch, ...words.together.controlsTouch] : [...words.voice.controls, ...words.talk.controls, ...words.together.controls]) : [])].map(([k, what]) => (
               <div key={k}>
                 <dt>{k}</dt>
                 <dd>{what}</dd>

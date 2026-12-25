@@ -29,6 +29,8 @@ import { flags } from '../../content/flags';
 import { Journey } from '../play/Journey';
 import { Cast } from '../company/Cast';
 import { Company, type Mark } from '../company/Company';
+import { LIGHT } from '../company/Mirror';
+import type { Look } from '../../content/looks';
 import { Solids } from '../play/Solids';
 import { nothing, type Wish } from '../play/Controls';
 
@@ -175,6 +177,8 @@ export class Experience {
   journey: Journey | null = null;
   /** those who share the desert */
   company: Company | null = null;
+  /** the last time one asked to see oneself, or not to */
+  private asked: object | null = null;
   playing = false;
   /** everything stops but the wind */
   paused = false;
@@ -421,10 +425,30 @@ export class Experience {
     done();
   }
 
+  /** One looks at oneself, as the others will see one; null: no more. Shown out of sight, once it is there. */
+  async mirror(look: Look | null) {
+    const { company } = this;
+    if (!company || this.playing) return;
+    const { mirror } = company;
+    const asked = (this.asked = {});
+    if (look) {
+      company.look = look;
+      await mirror.wear(look);
+    }
+    if (this.asked !== asked || this.playing || mirror.on === (look !== null)) return;
+    if (this.running) await this.curtain.fall();
+    if (this.asked !== asked || this.playing || mirror.on === (look !== null)) return;
+    if (look) mirror.open();
+    else mirror.close();
+    this.temporal.reset();
+    this.pace.hold();
+  }
+
   /** The visitor takes over, from wherever the guided visit is. The craft must be there. */
   play() {
     const { journey, state } = this;
-    if (!journey || this.playing || this.curtain.moving) return;
+    const { company } = this;
+    if (!journey || this.playing || (this.curtain.moving && !company!.mirror.on)) return;
     this.haunt().catch((e: unknown) => console.warn(e)); // it may have been lost on the way
     this.goal = Math.max(this.goal, PASS); // the sun ends its climb
     const go = () => {
@@ -437,9 +461,11 @@ export class Experience {
       }
       this.playing = true;
       this.paused = false;
+      company!.mirror.close();
+      this.temporal.reset();
     };
-    // with others the craft waits elsewhere: it is not seen to jump
-    if ((!this.still && !journey.moves) || !this.running) return go();
+    // with others the craft waits elsewhere: it is not seen to jump, nor is one seen to vanish
+    if ((!this.still && !journey.moves && !company!.mirror.on) || !this.running) return go();
     // for those who asked their machine to move less: no flight, one opens one's eyes there
     void this.curtain.fall().then(go);
   }
@@ -461,6 +487,11 @@ export class Experience {
   /** Where the others are in the picture. */
   marks(): Mark[] {
     return this.playing ? this.company!.marks(this.camera) : [];
+  }
+
+  /** Who is here, and what they do. */
+  roll() {
+    return this.playing ? this.company!.roll(this.journey!, this.camera) : [];
   }
 
   /** Back to the guided visit, where the scroll says; the craft is put back where it was, out of sight. */
@@ -530,7 +561,7 @@ export class Experience {
 
   /** The journey of the visitor, a moment further. */
   private tick(dt: number) {
-    if (!this.playing) return;
+    if (!this.playing) return void (this.company?.mirror.on && this.company.step(dt));
     const journey = this.journey!;
     if (!this.paused) this.go(dt, this.hands?.(dt) ?? nothing());
     this.company!.step(dt);
@@ -594,7 +625,9 @@ export class Experience {
 
   private draw(time: number, passes = 1, sunHeight?: number) {
     const s = this.state;
-    const { renderer, camera, stage, desert, craft } = this;
+    const { renderer, camera, stage, desert, craft, company } = this;
+    /** one looks at oneself */
+    const seen = !this.playing && company?.mirror.on ? company.mirror : null;
     if (stage) {
       camera.fov = stage.fov;
       camera.updateProjectionMatrix();
@@ -603,11 +636,12 @@ export class Experience {
       camera.updateMatrixWorld(true);
       this.light.set(stage.sun[1], stage.sun[0]);
     } else {
-      this.light.set(sunHeight ?? this.arrival!.sunHeight(s.progress, s.dawn), SUN_AZIMUTH);
+      this.light.set(sunHeight ?? (seen ? LIGHT.sun : this.arrival!.sunHeight(s.progress, s.dawn)), SUN_AZIMUTH);
       if (this.playing) {
         this.journey!.sun.copy(this.light.uniforms.uSunDir.value);
         this.journey!.aim(camera);
-      } else if (s.progress > PASS) this.second.pose(s.progress - PASS, camera);
+      } else if (seen) seen.aim(camera);
+      else if (s.progress > PASS) this.second.pose(s.progress - PASS, camera);
       else this.arrival!.pose(s.progress, camera);
     }
     const sun = this.light.uniforms.uSunDir.value;
@@ -626,9 +660,8 @@ export class Experience {
       craft.blur.group.visible = near && craft.blur.on;
       this.dust!.mesh.visible = near;
     }
-    const { company } = this;
     if (company) {
-      company.solid.visible = company.air.visible = this.playing && !stage;
+      company.solid.visible = company.air.visible = (this.playing || seen !== null) && !stage;
       const tall = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
       if (company.solid.visible) company.draw(renderer, camera, sun, this.post.target.height / tall, this.canvas.height / tall);
     }
@@ -644,7 +677,7 @@ export class Experience {
     if (craft) for (const side of [0, 1]) craft.exhaust(side, camera, u.uJets.value[side], u.uHeats.value[side]);
     u.uTime.value = moving;
     this.hasten(moving);
-    const iris = this.playing ? this.journey!.iris : this.iris(s.progress);
+    const iris = this.playing ? this.journey!.iris : seen ? LIGHT.exposure : this.iris(s.progress);
     u.uExposure.value = 2 ** (stage ? stage.exposure ?? this.light.exposure : this.light.exposure + iris);
     u.uVeil.value = Math.min(1, s.dawn * 3.2) * this.curtain.light * (this.playing ? this.journey!.light : 1);
     u.uHeat.value = this.still ? 0 : 0.35 + 0.5 * Math.min(1, s.progress);

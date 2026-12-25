@@ -42,9 +42,11 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 - **Vitesse** : `Flight.rush`, de 0 à 1, dit à quel point on doit la sentir (rien sur les ailes, tout en piqué). La caméra, les grains de sable qui filent, le flou, le sillage et le vent le suivent. Rien de tout cela, sauf le son, en mouvement réduit.
 
 - **À plusieurs** : « Jouer à plusieurs » donne un lien ; qui l'ouvre arrive dans le même désert (huit au plus). On se voit marcher, voler, et chevaucher **le même ver** (`docs/ARCHITECTURE.md`, « The others »). Le bouton n'apparaît que si `ONLINE`, dans `src/content/rooms.ts`, contient l'adresse du serveur.
-- **Les Fremen** : les autres joueurs ont le corps des trois Fremen de Blender, selon leur place (la sentinelle, la porteuse d'eau, l'ancien, puis les mêmes avec une autre couleur de cape). Ils attendent, marchent, courent, tombent, s'accrochent au ver et s'y tiennent debout ; la tête suit le regard, les pieds se posent sur la pente, l'ombre est la vraie. Seul, on ne les télécharge jamais. Dans un vaisseau, on ne voit pas qui pilote : le verre ambré cache tout. Soi-même, vu de loin sur le ver, on reste la petite silhouette de `Hooks.ts`.
+- **Les Fremen** : chacun choisit le sien derrière « Jouer à plusieurs », avant d'entrer : la sentinelle, la porteuse d'eau ou l'ancien, et une couleur de cape parmi dix. On se voit debout dans le vrai désert devant son vaisseau, et on se fait tourner du doigt ou à la souris ; le choix est gardé pour la fois suivante. Les autres joueurs ont le corps des trois Fremen de Blender. Ils attendent, marchent, courent, tombent, s'accrochent au ver et s'y tiennent debout ; la tête suit le regard, les pieds se posent sur la pente, l'ombre est la vraie. Seul, on ne les télécharge jamais. Dans un vaisseau, on ne voit pas qui pilote : le verre ambré cache tout. Soi-même, vu de loin sur le ver, on reste la petite silhouette de `Hooks.ts`.
+- **Qui est là** : Tab tenu (sur téléphone, un bouton) montre la liste : nom, personnage, couleur de cape, ce que chacun fait, à quelle distance et de quel côté.
 - **Se parler** : huit appels (touches 1 à 8 ; sur téléphone, la bulle), chacun avec son sifflement, et un petit chat écrit (T). « Va là-bas » montre l'endroit qu'on regarde ; « Viens », « Suis-moi » et « Attends-moi » montrent où est celui qui appelle. Le serveur n'a pas changé : il fait passer sans savoir.
-- **Intro** : plus de choix de langue (celle du navigateur, l'autre reste en haut de la page). Un film part tout seul pendant le chargement, tourné dans le moteur du site avec le ver du jeu : il arrive, il explose, il nous avale, noir complet ; puis d'un coup sa gueule se rouvre et nous projette dehors, et ce qu'on voit entre ses dents est le vrai site en direct (`docs/ARCHITECTURE.md`, « The opening »). Le son suit l'image dès le premier geste, aucun navigateur ne le permet avant. La ligne de progression en bas à droite n'existe plus. Le site a son icône : un soleil dont le cœur est une gueule.
+- **La voix** : B tenu pour parler, un appui pour laisser le micro ouvert ; sur téléphone, un bouton micro. On s'entend de près (tout jusqu'à 12 m, plus rien à 260 m), du côté où est l'autre. Le ver entend aussi : parler sans arrêt le réveille en 25 secondes environ. Micro fermé au départ, et refermé dès qu'on met en pause ou qu'on s'en va. La voix va directement d'un navigateur à l'autre, sans passer par le serveur ; quelques réseaux ne le permettent pas (`docs/ARCHITECTURE.md`, « They speak »).
+- **Intro** : plus de choix de langue (celle du navigateur, l'autre reste en haut de la page). Un film part tout seul pendant le chargement, tourné dans le moteur du site avec le ver et la sentinelle du jeu : il arrive derrière elle, le sable saute sur ses bottes, silence, elle lève les yeux, il explose, il nous avale, noir complet ; puis d'un coup sa gueule se rouvre et nous projette dehors, et ce qu'on voit entre ses dents est le vrai site en direct (`docs/ARCHITECTURE.md`, « The opening »). Le son suit l'image dès le premier geste, aucun navigateur ne le permet avant. La ligne de progression en bas à droite n'existe plus. Le site a son icône : un soleil dont le cœur est une gueule.
 - **Ver et piège** : il ne tourne plus en rond autour de quelqu'un que sa gueule ne peut plus atteindre, et on peut rappeler le vaisseau dès qu'elle est passée.
 
 | Fichier | Rôle |
@@ -53,7 +55,10 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 | `src/experience/company/`, `src/net/Room.ts` (nouveaux) | les autres : ce qu'ils disent, ce qu'on en montre ; le ver mené par quelqu'un d'autre (`Echo.ts`) |
 | `src/experience/company/Fremen.ts`, `Cast.ts` (nouveaux), `Figure.ts` | leur corps : gestes, pieds, regard, matière ; lequel des trois, chargé à la demande ; où il est, et son ombre |
 | `src/interface/Together.tsx`, `Names.ts` (nouveaux) | le lien à envoyer, les noms au-dessus des autres |
+| `src/content/looks.ts`, `src/interface/Wardrobe.tsx`, `src/experience/company/Mirror.ts` (nouveaux) | les trois Fremen et les dix couleurs de cape ; les boutons pour choisir ; soi-même debout devant son vaisseau |
+| `src/interface/Roll.tsx` (nouveau) | la liste de qui est là |
 | `src/interface/Talk.tsx`, `src/content/calls.ts`, `src/audio/Calls.ts` (nouveaux) | les appels, le chat, les sifflements |
+| `src/audio/Speech.ts`, `src/net/Lines.ts`, `src/interface/Mouth.tsx` (nouveaux) | la voix : le micro, ce qu'on entend des autres et d'où ; la liaison directe entre deux joueurs ; les petits dessins |
 | `src/interface/Film.tsx`, `teeth.ts`, `src/styles/film.css`, `src/audio/Reel.ts`, `src/assets/film/` (nouveaux) | l'intro : le film, les dents posées par-dessus le site quand la gueule se rouvre, leur son |
 | `production/web/make_film.mjs`, `film/`, `make_film_sound.py` (nouveaux) | tournent le film dans le site construit, plan par plan (`film/shots.js`), le montent, et font son son |
 | `production/web/make_icon.mjs` (nouveau) | dessine l'icône |
@@ -95,10 +100,14 @@ Tests passés sur cette version : jeu (ordinateur, téléphone, mouvement rédui
 
 Le ver qui sort du sable (étape 1) est validé, à garder tel quel : c'est celui de Blender, avec toutes ses dents, et de vrais bruits de sable ; on le voit venir de loin, il plonge, plus un bruit, puis l'explosion ; il n'apparaît que si on fait du bruit ; une jauge dit qu'il approche ; trop près, on meurt.
 
-- **Intro de cinéma** (le ver nous avale, noir, la gueule se rouvre sur le site), **icône, ligne de progression enlevée** : à regarder.
+- **Icône, ligne de progression enlevée** : à regarder.
 - **Se parler à plusieurs** (appels et chat écrit) : fait et testé avec des joueurs simulés, à essayer à deux.
+- **La voix** : faite et testée avec de faux micros sur une seule machine, à essayer à deux avec de vrais micros, surtout sur iPhone et en 4G.
 - **Le ver ne prend plus personne au piège** : fait et testé, à essayer.
 - **Les Fremen** à la place des silhouettes : faits et testés avec des joueurs simulés, à essayer à deux.
+- **Choisir son Fremen et la couleur de sa cape**, **la liste des joueurs sur Tab** : à regarder et à essayer.
+
+L'intro est validée (« Intro validée ») : la sentinelle devant le ver, avalé une seule fois, noir, la gueule se rouvre sur le site. À garder telle quelle.
 
 Le jeu à plusieurs (étape 1) est essayé entre deux vraies machines : « le mode multijoueur, il marche bien ». Le serveur est en ligne sur son compte Cloudflare (`dune-arrakis-rooms`).
 
@@ -108,14 +117,13 @@ Une vraie mesure, sur son ordinateur : 37 images par seconde en 1696 × 943 à 4
 
 Le reste du vol est validé (ailes, plané, réacteurs, atterrissage, piqué ailes collées, pattes, vitesse, Maj en pleine montée), le nouveau désert aussi. La collision du vaisseau est mise de côté par lui : « on verra plus tard ».
 
-Le site devient un jeu en ligne léger, à sa demande. Après « Jouer à plusieurs » et le chat écrit :
+Le site devient un jeu en ligne léger, à sa demande. Après « Jouer à plusieurs », le chat écrit et la voix :
 
-1. Se parler : un vocal de proximité (parler fait du bruit, donc attire le ver).
-2. Tirer avec le vaisseau, sur ses ennemis ou sur ses alliés.
-3. La moissonneuse : exportée par le compte Blender sur la branche `blender` (`production/blender/exports/harvester`), elle attend le code qui saura la lire.
-4. L'épice : exportée aussi (`production/blender/exports/spice`).
-5. Les factions, avec les personnages qui sont là. Pas de « Paul » jouable, et des noms à nous avant d'ouvrir à tout le monde.
-6. Le sietch : sa forme est validée, le compte Blender n'a pas encore exporté de fichier.
+1. Tirer avec le vaisseau, sur ses ennemis ou sur ses alliés.
+2. La moissonneuse : exportée par le compte Blender sur la branche `blender` (`production/blender/exports/harvester`), elle attend le code qui saura la lire.
+3. L'épice : exportée aussi (`production/blender/exports/spice`).
+4. Les factions, avec les personnages qui sont là. Pas de « Paul » jouable, et des noms à nous avant d'ouvrir à tout le monde.
+5. Le sietch : sa forme est validée, le compte Blender n'a pas encore exporté de fichier.
 
 ### Ce que le propriétaire a demandé, toujours valable
 
@@ -130,7 +138,7 @@ Le site devient un jeu en ligne léger, à sa demande. Après « Jouer à plusie
 
 ### Vérifier
 
-`npm run build`, puis `npx vite preview --port 4173`, puis `npm run test:play`, `test:arrival`, `test:loading`, `test:pace`, `test:worm`, `test:film`, et avec le serveur en marche `test:rooms` et `test:together` (détails dans `docs/ARCHITECTURE.md`, « Tests »). Trois navigateurs au plus en même temps sans carte graphique. Si un fichier de `public/assets/` apparaît, disparaît ou change de nom : `npm run assets:packs`. Si un nouveau ver arrive de Blender : `npm run assets:teeth`.
+`npm run build`, puis `npx vite preview --port 4173`, puis `npm run test:play`, `test:arrival`, `test:loading`, `test:pace`, `test:worm`, `test:film`, et avec le serveur en marche `test:rooms`, `test:together` et `test:voice` (détails dans `docs/ARCHITECTURE.md`, « Tests »). Trois navigateurs au plus en même temps sans carte graphique. Si un fichier de `public/assets/` apparaît, disparaît ou change de nom : `npm run assets:packs`. Si un nouveau ver arrive de Blender : `npm run assets:teeth`.
 
 ## Pour comprendre le projet
 

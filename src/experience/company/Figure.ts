@@ -1,15 +1,14 @@
 import * as THREE from 'three';
+import { CLOTHS, type Cloak } from '../../content/looks';
 import type { Body } from '../core/Temporal';
 import { SunMap } from '../lighting/SunMap';
 import type { Land } from '../world/Land';
-import { castMaterial, Fremen, ROLES, type Kind } from './Fremen';
+import { castMaterial, Fremen, type Kind } from './Fremen';
 import type { Walked } from './said';
 
 /** How tall they are, metres; at least in the picture, share of its height. */
 const TALL = 1.9;
 const LEAST = 0.007;
-/** One dye for each of the eight: sand, indigo, rust, soot, bone, olive, wine, ochre. */
-const DYES = [[1, 1, 1], [0.34, 0.5, 0.86], [1.3, 0.56, 0.3], [0.36, 0.36, 0.38], [2.3, 2.3, 2.2], [0.66, 0.86, 0.5], [0.95, 0.32, 0.34], [1.8, 1.15, 0.36]] as const;
 /** What moves with them is no farther than this from their waist, metres. */
 const REACH = 1.7;
 /** Metres per second from which their feet go where they go, whatever they look at. */
@@ -47,10 +46,11 @@ export class Figure implements Body {
   readonly shadow = shadowOf();
   /** none: what they look like has not arrived yet */
   private fremen: Fremen | null = null;
-  private readonly dye = { value: new THREE.Vector3(1, 1, 1) };
+  /** the colour of their cloak; its dye, in light, the last one 0: none */
+  cloak: Cloak = 'natural';
+  private readonly dye = { value: new THREE.Vector4(0, 0, 0, 0) };
   private readonly sun: SunMap;
   private readonly castScene = new THREE.Scene();
-  private place = 0;
   private facing = NaN;
   private lean = 0;
   private readonly v = new THREE.Vector3();
@@ -64,11 +64,11 @@ export class Figure implements Body {
     this.group.visible = false;
   }
 
-  /** Theirs is the cloak of that place. */
-  wear(place: number) {
-    this.dye.value.fromArray(DYES[place % DYES.length]);
-    if (place % ROLES.length !== this.place % ROLES.length) this.dress(null);
-    this.place = place;
+  /** Their cloak is of that colour. */
+  wear(cloak: Cloak) {
+    this.cloak = cloak;
+    const { r, g, b } = new THREE.Color(CLOTHS[cloak] ?? 0);
+    this.dye.value.set(r, g, b, CLOTHS[cloak] ? 1 : 0);
   }
 
   /** They look like that one; nobody: like nothing yet. */
@@ -94,8 +94,8 @@ export class Figure implements Body {
     this.fremen?.appear();
   }
 
-  /** On the sand, or falling down to it. */
-  step(dt: number, { at: [x, z], speed: [vx, vz], azimuth, pitch, high }: Walked, land: Land) {
+  /** On the sand, or falling down to it. `gaze`: what they look at, when they do not face it. */
+  step(dt: number, { at: [x, z], speed: [vx, vz], azimuth, pitch, high }: Walked, land: Land, gaze = azimuth) {
     const { clamp } = THREE.MathUtils;
     const pace = Math.hypot(vx, vz);
     const fresh = Number.isNaN(this.facing);
@@ -115,7 +115,7 @@ export class Figure implements Body {
     this.fremen?.step(dt, {
       acts: falls ? { fall: 1 } : undefined,
       pace: back ? -pace : pace,
-      look: this.look(azimuth, pitch),
+      look: this.look(gaze, pitch),
       bend: this.lean,
       under: falls ? null : under,
     });

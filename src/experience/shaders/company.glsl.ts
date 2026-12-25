@@ -50,7 +50,8 @@ uniform vec4 uWormAt;
 uniform sampler2D uColour;
 uniform sampler2D uRelief;     // normals
 uniform sampler2D uShine;      // open air seen, roughness, metal
-uniform vec3 uDye;             // of their cloak, to tell them from one another
+uniform vec4 uDye;             // the colour of their cloak, and whether it is dyed at all
+uniform float uGives;          // how much of the light the cloth gave back before
 uniform highp sampler2DShadow uCraftShadow;    // what the sun sees of them
 uniform mat4 uCraftMatrix;
 uniform vec4 uCraftSoft;
@@ -70,7 +71,9 @@ vec3 relief(vec3 n, vec3 p, vec2 at) {
 void main() {
   vec3 away = vWorld - cameraPosition, v = -normalize(away), flat_ = normalize(vNormalW);
   if (!gl_FrontFacing) flat_ = -flat_;
-  vec3 n = relief(flat_, away, vAt), rho = texture2D(uColour, vAt).rgb * uDye, shine = texture2D(uShine, vAt).rgb;
+  vec3 n = relief(flat_, away, vAt), rho = texture2D(uColour, vAt).rgb, shine = texture2D(uShine, vAt).rgb;
+  // dyed, only the weave of the cloth is left of what it was
+  rho = mix(rho, uDye.rgb * (dot(rho, vec3(0.2126, 0.7152, 0.0722)) / uGives), uDye.a);
   // a relief finer than the pixels makes what shines duller
   vec3 dx = dFdx(n), dy = dFdy(n);
   float spread = min(0.35 * (dot(dx, dx) + dot(dy, dy)), 0.18);

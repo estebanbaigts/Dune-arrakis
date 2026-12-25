@@ -131,19 +131,26 @@ window.stage = (() => {
     height: (X, Z) => land.height(X, Z),
     get wide() { return w; },
     get high() { return h; },
-    /** Someone stands there and looks that way: one of the travellers of the game with others. */
-    someone(X, Z, azimuth, dye = 3) {
+    /** Someone stands there and looks that way: one of the Fremen of the game with others. There once they are dressed, down to the finest thread. */
+    async someone(X, Z, azimuth, look = () => ({})) {
       company.clock = () => clock;
       if (!company.guests.size) {
-        company.hear({ t: 'hi', you: 1, place: 0, who: [[2, dye, 'x']], worm: 0 });
+        company.hear({ t: 'hi', you: 1, place: 0, who: [[2, 0, 'x']], worm: 0 });
         company.told.at = -1e9;
         craft = company.tell(journey).c.slice();
       }
       stand = () => {
         const c = craft.slice();
         [c[0], c[1], c[2], c[3]] = [X + 9000, 0, Z + 9000, 0];
-        company.hear({ t: 's', id: 2, T: Math.round(clock * 1000), c, f: [X, Z, 0, 0, azimuth, 0, 0] });
+        company.hear({ t: 's', id: 2, T: Math.round(clock * 1000), c, f: [X, Z, 0, 0, azimuth, look().pitch ?? 0, 0] });
       };
+      stand(); // they are dressed once they have said who they are
+      const { figure } = company.guests.get(2);
+      const wait = () => new Promise((go) => setTimeout(go, 50));
+      while (!figure.dressed) await wait();
+      const { kind } = figure.fremen;
+      kind.approach();
+      while (!kind.fine) await wait();
     },
     nobody() { stand = null; },
     /** It comes under the sand from that side, so many metres away, metres per second. */

@@ -4,7 +4,7 @@
 // screen that lies, as wide as in a cinema, one for a screen that stands. Then the way out: its teeth alone, and beside
 // them what they hide, to be laid over the site. Without a graphics card, about two hours for all of it.
 //   npm run build && npx vite preview --port 4173 &
-//   node production/web/make_film.mjs shoot <folder> [wide|tall] [1 2 3 4 out] [--small]
+//   node production/web/make_film.mjs shoot <folder> [wide|tall] [1 2 3 4 5 out] [--small]
 //   node production/web/make_film.mjs cut <folder> [wide|tall]
 //   python3 production/web/make_film_sound.py
 import { createRequire } from 'node:module';
@@ -16,15 +16,15 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const FILM = join(here, '../../src/assets/film');
 const URL_ = process.env.SITE ?? 'http://127.0.0.1:4173/';
-/** Pixels of the film, and of the way out; how its two halves lie. */
+/** Pixels of the film, and of the way out; how its two halves lie; how fine the film stays, once for each of the two codecs, the lower the finer: a phone has less to bring, and shows it smaller. */
 const FRAMES = {
-  wide: { film: [1600, 670], out: [1280, 720], halves: 'vstack' },
-  tall: { film: [720, 1280], out: [720, 1280], halves: 'hstack' },
+  wide: { film: [1920, 804], out: [1600, 900], halves: 'vstack', fine: [21, 30] },
+  tall: { film: [1080, 1920], out: [900, 1600], halves: 'hstack', fine: [25, 34] },
 };
 /** Pictures per second. */
 const RATE = { film: 24, out: 30 };
 /** Moments to a picture: more of them where it goes fast. */
-const MOMENTS = { 1: 4, 2: 5, 3: 6, 4: 6, out: 6 };
+const MOMENTS = { 1: 4, 2: 5, 3: 4, 4: 6, 5: 6, out: 6 };
 /** Which picture of the first shot stands for the film where there is none. */
 const STILL = 52;
 /** A little more contrast, the shadows a little colder than the light. */
@@ -45,10 +45,14 @@ async function shoot(frame, shot) {
   const to = join(folder, frame, shot);
   mkdirSync(to, { recursive: true });
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const page = await browser.newPage({ viewport: { width: 320, height: 180 } });
+  // a small window would get what a phone gets: the lighter worm, half of the relief
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('pageerror', (e) => console.error(String(e)));
   await page.goto(`${URL_}?lang=en#play`);
-  await page.waitForFunction(() => window.__ARRAKIS__?.journey?.hunt, null, { timeout: 180000 });
+  // nothing is drawn meanwhile: the craft, and what lives under the sand, come sooner
+  await page.waitForFunction(() => window.__ARRAKIS__?.diagnostics.complete, null, { timeout: 300000 });
+  await page.evaluate(() => window.__ARRAKIS__.stop());
+  await page.waitForFunction(() => window.__ARRAKIS__.journey?.hunt, null, { timeout: 300000 });
   await page.evaluate(() => {
     const x = window.__ARRAKIS__;
     x.stop();
@@ -86,18 +90,18 @@ function encode(inputs, filter, name, h264, vp9) {
 
 function cut(frame) {
   mkdirSync(FILM, { recursive: true });
-  const { film, out, halves } = FRAMES[frame];
+  const { film, out, halves, fine } = FRAMES[frame];
   const pictures = (shot, ending, rate) => ['-framerate', rate, '-start_number', 0, '-i', join(folder, frame, shot, `%04d${ending}.jpg`)];
   const same = ([w, h]) => `scale=${w}:${h}:flags=lanczos,setsar=1`;
-  const four = ['1', '2', '3', '4'];
-  encode(four.map((s) => pictures(s, '', RATE.film)), `${four.map((s, i) => `[${i}:v]${same(film)}[v${i}];`).join('')}${four.map((s, i) => `[v${i}]`).join('')}concat=n=4:v=1[c];[c]${GRADE},${EDGES},${YUV}[v]`, frame, 22, 32);
-  if (existsSync(join(folder, frame, 'out'))) encode([pictures('out', '', RATE.out), pictures('out', 'm', RATE.out)].flat(), `[0:v]${same(out)},${GRADE},${YUV}[a];[1:v]${same(out)},${YUV}[b];[a][b]${halves}[v]`, `${frame}-out`, 23, 34);
+  const all = Object.keys(MOMENTS).filter((s) => s !== 'out');
+  encode(all.map((s) => pictures(s, '', RATE.film)), `${all.map((s, i) => `[${i}:v]${same(film)}[v${i}];`).join('')}${all.map((s, i) => `[v${i}]`).join('')}concat=n=${all.length}:v=1[c];[c]${GRADE},${EDGES},${YUV}[v]`, frame, ...fine);
+  if (existsSync(join(folder, frame, 'out'))) encode([pictures('out', '', RATE.out), pictures('out', 'm', RATE.out)].flat(), `[0:v]${same(out)},${GRADE},${YUV}[a];[1:v]${same(out)},${YUV}[b];[a][b]${halves}[v]`, `${frame}-out`, 22, 33);
   ffmpeg('-i', join(folder, frame, '1', `${String(STILL).padStart(4, '0')}.jpg`), '-vf', `${GRADE},${EDGES}`, '-quality', 82, join(FILM, `${frame}.webp`));
 }
 
 if (task === 'shoot' && folder) for (const frame of frames) for (const shot of shots) await shoot(frame, shot);
 else if (task === 'cut' && folder) frames.forEach(cut);
 else {
-  console.error('node production/web/make_film.mjs shoot|cut <folder> [wide|tall] [1 2 3 4 out] [--small]');
+  console.error('node production/web/make_film.mjs shoot|cut <folder> [wide|tall] [1 2 3 4 5 out] [--small]');
   process.exit(1);
 }

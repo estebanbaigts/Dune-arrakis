@@ -101,6 +101,7 @@ vec3 crisp(vec2 uv) {
   vec3 k = -0.155 * sqrt(clamp(min(lo, 1.0 - hi) / max(hi, vec3(1e-4)), 0.0, 1.0));
   return unfold(clamp((c + (n + s + e + w) * k) / (1.0 + 4.0 * k), 0.0, 0.99988));
 }
+const float SAME = 0.15;       // two points whose distances differ by less than that share are on the same side of an edge
 // What one rushes past leaves a trace on the film; the craft, which the eye follows, does not. From high up nothing is close
 // enough for that: beyond so many metres, all but the sky is taken to be as close as that. Heights of the picture, at most
 const float CLOSE = 105.0, LONGEST = 0.05;
@@ -124,6 +125,40 @@ vec3 streak(vec2 uv, vec2 way, vec3 here) {
   }
   return unfold(min(s / w, 0.99988));
 }
+// The flying sand is drawn at half the definition, as it lies behind or before one point out of four. Along the edge of
+// something that stands before it, a pixel takes it from the points on its own side of that edge
+float awayOf(ivec2 p) { return -log(max(1.0 - abs(texelFetch(uScene, p, 0).a), 1e-5)); }
+vec4 beside(vec4 there, float here) { return max(abs(there / max(here, 1e-4) - 1.0) - SAME, 0.0); }
+vec4 flying(vec2 uv) {
+  ivec2 all = textureSize(uScene, 0), n = textureSize(uVeils, 0), me = min(ivec2(uv * vec2(all)), all - 1);
+  vec2 p = uv * vec2(n) - 0.5, f = fract(p);
+  ivec2 at = ivec2(floor(p));
+  vec4 there, veils[4];
+  for (int i = 0; i < 4; i++) {
+    ivec2 q = clamp(at + ivec2(i & 1, i >> 1), ivec2(0), n - 1);
+    there[i] = awayOf(min(ivec2((vec2(q) + 0.5) * vec2(all) / vec2(n)), all - 1));
+    veils[i] = texelFetch(uVeils, q, 0);
+  }
+  vec4 w = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+  float here = awayOf(me);
+  if (beside(there, here) == vec4(0.0)) return veils[0] * w.x + veils[1] * w.y + veils[2] * w.z + veils[3] * w.w;
+  // on the edge itself a pixel is a little of both: how much, its colour between theirs tells
+  ivec2 near = me, far = me;
+  float least = here, most = here;
+  for (int i = 0; i < 9; i++) {
+    ivec2 q = clamp(me + 2 * (ivec2(i % 3, i / 3) - 1), ivec2(0), all - 1);
+    float z = awayOf(q);
+    if (z < least) { least = z; near = q; }
+    if (z > most) { most = z; far = q; }
+  }
+  vec3 c = fold(texelFetch(uScene, me, 0).rgb), a = fold(texelFetch(uScene, near, 0).rgb), b = fold(texelFetch(uScene, far, 0).rgb) - a;
+  float share = dot(b, b) > 1e-5 ? clamp(dot(c - a, b) / dot(b, b), 0.0, 1.0) : step(0.5 * (least + most), here);
+  vec4 x = beside(there, least), y = beside(there, most);
+  x = w / (1.0 + 900.0 * x * x) + 1e-6;
+  y = w / (1.0 + 900.0 * y * y) + 1e-6;
+  x = mix(x / dot(x, vec4(1.0)), y / dot(y, vec4(1.0)), share);
+  return veils[0] * x.x + veils[1] * x.y + veils[2] * x.z + veils[3] * x.w;
+}
 void main() {
   vec2 uv = vUv;
   float far = texture2D(uScene, uv).a;               // below zero on the craft
@@ -143,7 +178,7 @@ void main() {
       if (texture2D(uScene, uv + off).a > 0.2) uv += off;
     }
   }
-  vec4 veils = texture2D(uVeils, vUv);
+  vec4 veils = flying(vUv);
   veils /= max(veils.a, 1.0);                       // wings that cross hide no more than everything
   vec3 c = crisp(uv);
   if (uFlow.w > 0.0 && far > 0.0 && far < 0.9999) {

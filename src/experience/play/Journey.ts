@@ -414,7 +414,7 @@ export class Journey {
     prey.azimuth = this.azimuth;
     if (aboard) prey.going.copy(flight.velocity);
     else prey.going.set(walker.speed.x, 0, walker.speed.y);
-    this.tremor.step(dt, prey.at, this.mode === 'walking' ? walker : null, flight);
+    this.tremor.step(dt, prey.at, this.mode === 'walking' ? walker : null, flight, this.mode === 'riding');
     if (hunt?.step(dt, prey, wish)) this.wake(aspect);
     else if (ride) this.mount(ride);
 

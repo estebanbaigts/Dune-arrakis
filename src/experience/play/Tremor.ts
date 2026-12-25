@@ -5,14 +5,15 @@ import type { Walker } from './Walker';
 /**
  * What the sand carries, 0..1: steps, from the lightest to the heaviest; how much of them is left when they do not come
  * as regularly as a heart beats, how much two intervals may differ, and how fast steps make a rhythm; the wings that
- * blow on the sand; the jets, between these heights, metres.
+ * blow on the sand; the jets, between these heights, metres; one's own voice, and what the hull of a craft lets out of it.
  */
-const NOISE = { walk: 0.3, run: 0.9, stray: 0.25, even: 0.2, learn: 0.17, wings: 0.34, jets: 0.8, low: 12, high: 90 };
+const NOISE = { walk: 0.3, run: 0.9, stray: 0.25, even: 0.2, learn: 0.17, wings: 0.34, jets: 0.8, low: 12, high: 90, voice: 0.7, hull: 0.4 };
 /**
  * What listens: under this noise it hears nothing; how sure of itself it becomes, and how it forgets, per second; what a
- * landing tells it at once; for as long as it is tired of it, it is that much less curious.
+ * landing tells it at once; for as long as it is tired of it, it is that much less curious; between two sentences, for
+ * so many seconds, it forgets that much more slowly.
  */
-const HEED = { deaf: 0.1, rise: 0.036, fall: 0.03, land: 0.07, dull: 0.4 };
+const HEED = { deaf: 0.1, rise: 0.036, fall: 0.03, land: 0.07, dull: 0.4, waits: 6, slowly: 0.4 };
 /** Seconds between two steps of whoever walks the slowest; one who waited longer was standing still. */
 const SLOWEST = 1.5;
 
@@ -22,8 +23,8 @@ const step = THREE.MathUtils.smoothstep;
 
 /**
  * The noise the visitor makes in the sand, and how sure what lives below is
- * that someone is there. Regular steps, wings close to the ground, a landing
- * tell it; stand still, break the rhythm of one's steps, or fly high, and it
+ * that someone is there. Regular steps, wings close to the ground, a landing,
+ * a voice tell it; stand still, break the rhythm of one's steps, say nothing, or fly high, and it
  * forgets. What it does then: play/Hunt.ts.
  */
 export class Tremor {
@@ -36,6 +37,11 @@ export class Tremor {
   most = 0.3;
   /** seconds for which it will be less curious */
   tired = 0;
+  /** 0..1: how loud the visitor speaks, told by the microphone; how much of it the sand carries */
+  voice = 0;
+  speech = 0;
+  /** seconds since they last said something */
+  private hushed = Infinity;
   /** where the last noise came from */
   readonly source = new THREE.Vector3();
   /** seconds since the last step, between the two before; how many steps so far */
@@ -46,26 +52,29 @@ export class Tremor {
 
   /** All is quiet. */
   rest() {
-    this.noise = this.rhythm = this.heed = this.tired = 0;
+    this.noise = this.rhythm = this.heed = this.tired = this.speech = 0;
+    this.hushed = Infinity;
   }
 
-  /** `here`: where the visitor is; `walker`: null on board. */
-  step(dt: number, here: THREE.Vector3, walker: Walker | null, flight: Flight) {
+  /** `here`: where the visitor is; `walker`: null on board; `rides`: on the worm, where nobody hears them. */
+  step(dt: number, here: THREE.Vector3, walker: Walker | null, flight: Flight, rides = false) {
     // ---- how loud one is
     const feet = walker ? this.tread(dt, walker) : 0;
     const { power } = flight;
     const craft = Math.max(NOISE.wings * flight.wash, NOISE.jets * power.lit * (1 - step(flight.height, NOISE.low, NOISE.high)));
-    const loud = Math.max(feet, craft);
+    this.speech = rides ? 0 : NOISE.voice * this.voice * (walker ? 1 : NOISE.hull * (1 - step(flight.height, NOISE.low, NOISE.high)));
+    this.hushed = this.speech > HEED.deaf ? 0 : this.hushed + dt;
+    const loud = Math.max(feet, craft, this.speech);
     this.noise += (loud - this.noise) * ease(dt, 4);
     const fell = flight.grounded && !this.grounded;
     this.grounded = flight.grounded;
-    if (loud > HEED.deaf || fell) this.source.copy(feet > craft ? here : flight.position).setY(0);
+    if (loud > HEED.deaf || fell) this.source.copy(Math.max(feet, this.speech) > craft ? here : flight.position).setY(0);
 
     // ---- how sure it is
     this.tired = Math.max(0, this.tired - dt);
     const curious = this.tired > 0 ? HEED.dull : 1;
     if (fell) this.heed += HEED.land * curious;
-    this.heed += dt * (this.noise > HEED.deaf ? HEED.rise * this.noise * curious : -HEED.fall);
+    this.heed += dt * (this.noise > HEED.deaf ? HEED.rise * this.noise * curious : -HEED.fall * (this.hushed < HEED.waits ? HEED.slowly : 1));
     this.heed = clamp(this.heed, 0, this.most);
   }
 

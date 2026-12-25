@@ -1,5 +1,7 @@
 import { CALLS, LONGEST, type Word } from '../../content/calls';
+import { readLook } from '../../content/looks';
 import type { Flown } from '../play/Flight';
+import type { Note } from '../../net/Lines';
 import type { Journey } from '../play/Journey';
 
 // What each says of themselves to the others, ten times per second: as few letters as they can do with.
@@ -33,10 +35,16 @@ export interface Said {
   c: number[];
   f?: number[];
   r?: number[];
+  /** what they look like: which of the three, which cloak, by their numbers */
+  l?: number[];
   /** they are on its back: nobody takes it from them */
   on?: 1;
   /** something they call out, by its number, or write; the place it is about */
   w?: [what: number | string, x?: number, z?: number];
+  /** their microphone is open */
+  m?: 1;
+  /** alone, without the rest: what two of them tell each other to open a line for their voices */
+  v?: Note;
 }
 
 const FLAGS = ['stands', 'lands', 'locked', 'jets', 'swept'] as const;
@@ -81,6 +89,9 @@ export function hearken({ w }: Partial<Said>): Word | null {
   if (!call && !text) return null;
   return { call: call ?? null, text, at: sound(at, 2) ? [at[0], at[1]] : null };
 }
+
+/** What they look like, if they say it. */
+export const lookOf = ({ l }: Partial<Said>) => readLook(l);
 
 /** What came from the others is only believed when it looks like it. */
 export function understand(m: Partial<Said>): Moment | null {

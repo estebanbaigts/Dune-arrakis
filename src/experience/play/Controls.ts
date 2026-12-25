@@ -71,12 +71,16 @@ export class Controls {
   stick: { x0: number; y0: number; x: number; y: number } | null = null;
   /** the mouse was given back: the visitor wants to stop for a moment */
   onRelease: (() => void) | null = null;
-  /** true: the page keeps that key for itself, it writes nothing */
-  onKey: ((code: string) => boolean) | null = null;
+  /** true: the page keeps that key for itself, it writes nothing; `at`: when it went down, milliseconds, however late one hears of it */
+  onKey: ((code: string, at: number) => boolean) | null = null;
+  /** such a key is let go */
+  onLetGo: ((code: string, at: number) => void) | null = null;
   /** the names of the walking keys, learnt from the ones that are pressed */
   onLayout: ((keys: string) => void) | null = null;
 
   private readonly held = new Set<string>();
+  /** the keys the page keeps, as long as they are down */
+  private readonly seized = new Set<string>();
   private readonly buttons = new Set<Hold>();
   private turn = 0;
   private tilt = 0;
@@ -114,6 +118,7 @@ export class Controls {
         if (e.target instanceof HTMLButtonElement && (e.code === 'Space' || e.code === 'Enter')) return;
         e.preventDefault();
       }
+      if (this.seized.has(e.code)) e.preventDefault();
       if (e.repeat) return;
       this.held.add(e.code);
       if (e.code === 'KeyW' && /^[wz]$/i.test(e.key)) this.onLayout?.(e.key.toLowerCase() === 'z' ? 'ZQSD' : 'WASD');
@@ -123,10 +128,13 @@ export class Controls {
       if (e.code === LAND) this.land = true;
       if (e.code === CALL) this.call = true;
       if (e.code === LOOK) this.look(true, e);
-      if (this.onKey?.(e.code)) e.preventDefault();
+      if (!this.onKey?.(e.code, e.timeStamp)) return;
+      this.seized.add(e.code);
+      e.preventDefault();
     });
     on(window, 'keyup', (e) => {
       this.held.delete(e.code);
+      if (this.seized.delete(e.code)) this.onLetGo?.(e.code, e.timeStamp);
       if (e.code === LOOK) this.look(false, e);
     });
     on(window, 'blur', () => this.drop());
@@ -217,6 +225,8 @@ export class Controls {
 
   private drop() {
     this.held.clear();
+    for (const code of this.seized) this.onLetGo?.(code, performance.now());
+    this.seized.clear();
     this.buttons.clear();
     this.stick = this.thumb = null;
     this.dragging = this.right = false;

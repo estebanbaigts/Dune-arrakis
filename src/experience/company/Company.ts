@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { GATHER, type Word } from '../../content/calls';
+import { plainLook, tellLook, type Look } from '../../content/looks';
+import type { Note } from '../../net/Lines';
 import type { Craft } from '../craft/Craft';
 import type { Body } from '../core/Temporal';
 import { GUESTS } from '../core/Temporal';
@@ -7,11 +9,13 @@ import type { Journey } from '../play/Journey';
 import { PLACE } from '../scenes/ornithopter';
 import type { Land } from '../world/Land';
 import type { Cast } from './Cast';
-import { Guest } from './Guest';
+import { Guest, type Doing } from './Guest';
 import { Echo, POINTS, tellWay, type Way } from './Echo';
 import type { Bond, Hunt } from '../play/Hunt';
-import { hearken, tell, understand, utter, type Said } from './said';
-import { UNSEEN } from './Shade';
+import { Mirror } from './Mirror';
+import { hearken, lookOf, tell, understand, utter, type Said } from './said';
+import type { Figure } from './Figure';
+import { UNSEEN, type Shade } from './Shade';
 import type { Worm } from '../worm/Worm';
 
 /** Where each craft waits, one place each: flat sand around the one of the guided visit, away from the stones and from one another; all look the same way. Metres. */
@@ -21,6 +25,8 @@ export const PLACES = ([[PLACE.x, PLACE.z], [-1114, 1193], [-1142, 1271], [-1086
 const WORDS = { moving: 0.1, still: 1 };
 /** Seconds after which all of the way of the worm is told again: nobody misses a part of it for long. */
 const ALL = 8;
+/** Seconds before what someone looks like is asked for again, when it was lost on the way. */
+const AGAIN = 6;
 /** Farther than this from the eye, metres, nobody sees whether a craft casts a shadow on itself. */
 const SHADED = 900;
 
@@ -58,7 +64,33 @@ export interface Mark {
   there: boolean;
   /** one means it oneself */
   mine: boolean;
+  /** one hears them speak */
+  speaks: boolean;
   turn: number | null;
+}
+
+/** Someone who is here: what they look like, what they do, how far they are, metres, and the way to them, radians, 0 ahead, to the right. */
+export interface Here {
+  id: number;
+  place: number;
+  name: string;
+  /** none: they have not said it yet */
+  look: Look | null;
+  doing: Doing;
+  /** none: oneself, or nobody knows yet */
+  away: number | null;
+  turn: number;
+  /** their microphone is open; one hears them speak */
+  open: boolean;
+  speaks: boolean;
+}
+
+/** Someone whose voice may be heard: how far they are, metres, endless as long as nobody knows; on which side, -1..1; their microphone is open. */
+export interface Voiced {
+  id: number;
+  away: number;
+  side: number;
+  open: boolean;
 }
 
 /** Someone said something: who, on which side of us, -1..1, how far, metres. */
@@ -86,12 +118,24 @@ export class Company {
   /** something of theirs has changed since the last picture */
   stirs = false;
   readonly bodies: Body[] = [];
+  /** oneself, as one chooses what the others will see */
+  readonly mirror: Mirror;
+  /** what they see */
+  look: Look = plainLook(0);
   /** the worm, once it is there */
   worm: Worm | null = null;
   /** says something to the others, now */
   onSay: ((what: object) => void) | null = null;
-  /** who one is here, 0: alone; who leads the worm, 0: nobody; what they say of it; all of its way is to be told, or was, seconds ago */
+  /** what two of them tell each other to open a line for their voices */
+  onNote: ((id: number, note: Note) => void) | null = null;
+  /** one's own microphone is open; who is heard speaking, 0: oneself */
+  open = false;
+  speaks: (id: number) => boolean = () => false;
+  /** nobody takes the worm from us: whatever one says must repeat it */
+  private holds = false;
+  /** who one is here, 0: alone; in which place; who leads the worm, 0: nobody; what they say of it; all of its way is to be told, or was, seconds ago */
   private me = 0;
+  private mine = 0;
   private leads = 0;
   private readonly echo = new Echo();
   private whole = true;
@@ -121,7 +165,11 @@ export class Company {
   /** what is to the right of the picture */
   private readonly right = new THREE.Vector3(1, 0, 0);
 
-  constructor(private readonly craft: Craft, private readonly land: Land, private readonly uniforms: Record<string, THREE.IUniform>, private readonly cast: Cast) {}
+  constructor(private readonly craft: Craft, private readonly land: Land, private readonly uniforms: Record<string, THREE.IUniform>, private readonly cast: Cast) {
+    const { figure, shade } = (this.mirror = new Mirror(land, uniforms, this.box, cast));
+    this.solid.add(figure.group);
+    this.air.add(shade.mesh);
+  }
 
   private make() {
     const g = new Guest(this, this.craft.twin(), this.land, this.uniforms, this.box, this.cast.phone);
@@ -135,27 +183,34 @@ export class Company {
     const g = this.free.pop() ?? this.make();
     g.come(place, name);
     this.guests.set(id, g);
-    this.cast.call(place).then((kind) => g.here && g.place === place && g.figure.dress(kind), (e: unknown) => console.warn(e));
   }
 
-  /** What the next one who comes will look like: brought before they are there. */
-  private expect(place: number) {
-    const taken = [place, ...[...this.guests.values()].map((g) => g.place)];
-    const next = PLACES.findIndex((_, i) => !taken.includes(i));
-    if (next >= 0) this.cast.call(next).catch((e: unknown) => console.warn(e));
+  /** They look like that; brought now, if nobody did before. */
+  private dress(g: Guest, look: Look) {
+    if (g.look?.who === look.who && g.look.cloak === look.cloak) return;
+    const same = g.look?.who === look.who;
+    g.look = look;
+    if (same) return g.figure.wear(look.cloak);
+    this.cast.call(look.who).then((kind) => {
+      if (g.look?.who !== look.who) return; // they left, or changed
+      g.figure.wear(g.look.cloak);
+      g.figure.dress(kind);
+    }, (e: unknown) => {
+      console.warn(e);
+      window.setTimeout(() => g.look === look && (g.look = null), 1000 * AGAIN); // asked for at their next word
+    });
   }
 
   hear(m: Message) {
     if (m.t === 'hi') {
       this.rest();
-      [this.me, this.leads] = [m.you, m.worm];
+      [this.me, this.mine, this.leads] = [m.you, m.place, m.worm];
       this.echo.await(this.clock());
       this.told.at = -Infinity;
       for (const [id, place, name] of m.who) {
         this.come(id, place, name);
         this.guests.get(id)!.greeted = true;
       }
-      this.expect(m.place);
     } else if (m.t === 'worm') {
       if (m.id !== this.leads) this.echo.await(this.clock());
       this.leads = m.id;
@@ -180,10 +235,15 @@ export class Company {
       this.places.delete(m.id);
       g.leave();
       this.free.push(g);
-    } else if (m.t === 's') {
+    } else if (m.t === 's' && m.v) this.onNote?.(m.id, m.v);
+    else if (m.t === 's') {
       const g = this.guests.get(m.id);
       const moment = understand(m);
-      if (moment) g?.memory.hear(moment, this.clock());
+      if (g && moment) {
+        g.memory.hear(moment, this.clock());
+        g.open = m.m === 1;
+        this.dress(g, lookOf(m) ?? plainLook(g.place));
+      }
       const word = g && hearken(m);
       if (word) this.heed(m.id, g, word);
     }
@@ -212,6 +272,32 @@ export class Company {
   /** They mean that place. */
   private mean(id: number, name: string, place: number, [x, z]: [number, number]) {
     this.places.set(id, { name, place, at: new THREE.Vector3(x, this.land.height(x, z) + OVER, z), until: this.clock() + HEARD.shown });
+  }
+
+  /** Tells one of them how to open a line. */
+  note(v: Note) {
+    this.onSay?.({ t: 's', ...(this.holds ? { on: 1 } : {}), v });
+  }
+
+  /** Who one is here, 0: alone. */
+  get self() {
+    return this.me;
+  }
+
+  /** Everyone else, for their voices, and where they are: from where one stands, not from the eye. Who is silent for a while is still there: their line is kept. */
+  voiced(journey: Journey): Voiced[] {
+    const from = this.stands(journey);
+    const all: Voiced[] = [];
+    for (const [id, { shown, above, open }] of this.guests) {
+      const v = this.v.copy(above).sub(from);
+      const away = shown ? v.length() : Infinity;
+      all.push({ id, away, side: shown && away > 1 ? v.dot(this.right) / away : 0, open });
+    }
+    return all;
+  }
+
+  private stands({ mode, flight, walker }: Journey) {
+    return mode === 'flying' || mode === 'boarding' || mode === 'waking' || mode === 'ready' ? flight.position : walker.position;
   }
 
   /** One leads the worm from now on, or lets it go. */
@@ -250,9 +336,10 @@ export class Company {
     const now = this.clock();
     const word = this.utters.shift();
     if (!word && now - this.told.at < WORDS.moving - 0.004) return null;
-    const said = tell(journey, now, paused);
+    const said: Said = { ...tell(journey, now, paused), l: tellLook(this.look), ...(this.open && { m: 1 as const }) };
+    this.holds = said.on === 1;
     if (word) return { ...said, w: utter(word) };
-    const text = JSON.stringify([said.c, said.f, said.r]);
+    const text = JSON.stringify([said.c, said.f, said.r, said.l, said.m]);
     if (text === this.told.text && now - this.told.at < WORDS.still) return null;
     this.told = { at: now, text };
     return said;
@@ -260,7 +347,8 @@ export class Company {
 
   step(dt: number) {
     const now = this.clock();
-    this.stirs = false;
+    this.stirs = this.mirror.on;
+    if (this.mirror.on) this.mirror.step(dt);
     for (const g of this.guests.values()) {
       g.step(dt, now);
       this.stirs ||= g.moved;
@@ -286,40 +374,63 @@ export class Company {
       else shades.craft.mesh.visible = false;
       this.bodies.push(body);
       // nobody is seen through the glass of their craft
-      figure.group.visible = figure.dressed && onFoot;
-      shades.figure.mesh.visible = false;
-      if (!figure.group.visible) continue;
-      const far = figure.waist.distanceTo(this.eye);
-      figure.see(far, fine);
-      if (far < UNSEEN.figure) {
-        figure.shade(renderer, sun);
-        shades.figure.lay(figure.waist, 1.5, sun, this.land, this.eye);
-      }
-      this.bodies.push(figure);
+      this.person(figure, shades.figure, onFoot, renderer, sun, fine);
     }
+    const { mirror } = this;
+    this.person(mirror.figure, mirror.shade, mirror.on, renderer, sun, fine);
     if (this.bodies.length > GUESTS) {
       const far = (b: Body) => this.v.setFromMatrixPosition(b.matrix).distanceTo(this.eye) / b.reach;
       this.bodies.sort((a, b) => far(a) - far(b));
     }
   }
 
-  /** Who is where in the picture. Out of sight, only those who just called one to them, and the places people mean. */
+  private person(figure: Figure, shade: Shade, there: boolean, renderer: THREE.WebGLRenderer, sun: THREE.Vector3, fine: number) {
+    figure.group.visible = figure.dressed && there;
+    shade.mesh.visible = false;
+    if (!figure.group.visible) return;
+    const far = figure.waist.distanceTo(this.eye);
+    figure.see(far, fine);
+    if (far < UNSEEN.figure) {
+      figure.shade(renderer, sun);
+      shade.lay(figure.waist, 1.5, sun, this.land, this.eye);
+    }
+    this.bodies.push(figure);
+  }
+
+  /** Everyone who is here, oneself first, then as they came; oneself alone as long as the line is cut. */
+  roll(journey: Journey, camera: THREE.PerspectiveCamera): Here[] {
+    const { mode } = journey;
+    const doing: Doing = mode === 'riding' ? 'rides' : mode === 'flying' ? 'flies' : mode === 'boarding' || mode === 'waking' || mode === 'ready' ? 'sits' : 'walks';
+    const from = this.stands(journey);
+    const ahead = camera.getWorldDirection(this.v);
+    const azimuth = Math.atan2(ahead.x, -ahead.z);
+    const all: Here[] = [{ id: this.me, place: this.mine, name: '', look: this.look, doing, away: null, turn: 0, open: this.open, speaks: this.speaks(0) }];
+    for (const [id, { place, name, look, doing, shown, above, open }] of this.guests) {
+      const { x, y, z } = above;
+      const turn = Math.atan2(x - from.x, from.z - z) - azimuth;
+      all.push({ id, place, name, look, doing, away: shown ? Math.hypot(x - from.x, y - from.y, z - from.z) : null, turn: Math.atan2(Math.sin(turn), Math.cos(turn)), open, speaks: this.speaks(id) });
+    }
+    return all;
+  }
+
+  /** Who is where in the picture. Out of sight, only those who speak, or just called one to them, and the places people mean. */
   marks(camera: THREE.PerspectiveCamera): Mark[] {
     const marks: Mark[] = [];
     const now = this.clock();
     for (const [id, g] of this.guests) {
       if (!g.shown) continue;
       const said = this.spoken.get(id);
-      this.mark(marks, camera, g.above, said !== undefined && now < said.shown, { id, place: g.place, name: g.name, says: said && now < said.over ? said.word : null, there: false, mine: false });
+      const speaks = this.speaks(id);
+      this.mark(marks, camera, g.above, speaks || (said !== undefined && now < said.shown), { id, place: g.place, name: g.name, says: said && now < said.over ? said.word : null, there: false, mine: false, speaks });
     }
     for (const [id, { name, place, at, until }] of this.places) {
       if (now > until) this.places.delete(id);
-      else this.mark(marks, camera, at, true, { id: -id, place, name, says: null, there: true, mine: id === this.me });
+      else this.mark(marks, camera, at, true, { id: -id, place, name, says: null, there: true, mine: id === this.me, speaks: false });
     }
     return marks;
   }
 
-  private mark(marks: Mark[], camera: THREE.PerspectiveCamera, at: Readonly<THREE.Vector3>, called: boolean, who: Pick<Mark, 'id' | 'place' | 'name' | 'says' | 'there' | 'mine'>) {
+  private mark(marks: Mark[], camera: THREE.PerspectiveCamera, at: Readonly<THREE.Vector3>, called: boolean, who: Pick<Mark, 'id' | 'place' | 'name' | 'says' | 'there' | 'mine' | 'speaks'>) {
     const p = this.v.copy(at);
     const away = p.distanceTo(camera.position);
     p.applyMatrix4(camera.matrixWorldInverse);
@@ -349,6 +460,7 @@ export class Company {
     this.utters.length = 0;
     this.echo.forget();
     this.me = this.leads = 0;
+    this.holds = false;
     this.bodies.length = 0;
     this.stirs = false;
     this.told = { at: -Infinity, text: '' };
@@ -356,6 +468,7 @@ export class Company {
 
   dispose() {
     for (const g of [...this.guests.values(), ...this.free]) g.dispose();
+    this.mirror.dispose();
     this.box.dispose();
     this.cast.dispose();
   }

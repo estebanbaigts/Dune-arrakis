@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { CALLS, LONGEST, type Call } from '../content/calls';
 import { useWords } from '../content/words';
@@ -16,6 +16,8 @@ interface Props {
   alone: boolean;
   paused: boolean;
   onSay(call: Call | null, text: string): void;
+  /** what stands over the lines */
+  children?: ReactNode;
 }
 
 /** Lines one still sees, and for how long, seconds; for how long one is told the key that opens it, as long as one has not used it. */
@@ -28,7 +30,7 @@ const BREATH = 0.6;
 const CLICKS = 800;
 
 /** What people say to one another: the last lines of it, eight calls, and a line to write on. */
-export const Talk = forwardRef<TalkHandle, Props>(function Talk({ touch, alone, paused, onSay }, ref) {
+export const Talk = forwardRef<TalkHandle, Props>(function Talk({ touch, alone, paused, onSay, children }, ref) {
   const { talk } = useWords();
   const [lines, setLines] = useState<{ id: number; name: string | null; call: Call | null; text: string }[]>([]);
   const [open, setOpen] = useState(false);
@@ -108,6 +110,7 @@ export const Talk = forwardRef<TalkHandle, Props>(function Talk({ touch, alone, 
           </svg>
         </button>
       )}
+      {children}
       <ol className="talk-lines" role="log" aria-live="polite">
         {lines.map((l) => (
           <li key={l.id} className={l.name === null ? 'is-mine' : undefined}>

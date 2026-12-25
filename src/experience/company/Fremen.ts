@@ -1,12 +1,9 @@
 import * as THREE from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { WOVEN, type Who } from '../../content/looks';
 import { model } from '../core/files';
 import { breathe } from '../core/gently';
 import { fremenCastFragment, fremenCastVertex, fremenFragment, fremenVertex } from '../shaders/company.glsl';
-
-/** The three of Blender: what they carry, not who they are. */
-export const ROLES = ['sentinel', 'bearer', 'elder'] as const;
-type Role = (typeof ROLES)[number];
 
 /** From that tall in the picture, pixels, each is drawn: up close, a few steps away, from afar. */
 const SIZES = { near: 240, mid: 62, far: 0 } as const;
@@ -46,18 +43,21 @@ export class Kind {
   readonly sizes: Size[];
   /** the pictures of the largest size are on the graphics card */
   fine = false;
+  /** how much of the light their cloth gives back, 0..1 */
+  readonly gives: number;
   private asked = false;
   private readonly pictures = new Map<Size, Set<THREE.Texture>>();
 
-  static async load(base: string, role: Role, renderer: THREE.WebGLRenderer, phone: boolean) {
-    const { scene, animations } = await model(`${base}/fremen_${role}${phone ? '_light' : ''}.glb`, true);
-    const kind = new Kind(scene.getObjectByName('Fremen')!, animations, renderer, phone);
+  static async load(base: string, who: Who, renderer: THREE.WebGLRenderer, phone: boolean) {
+    const { scene, animations } = await model(`${base}/fremen_${who}${phone ? '_light' : ''}.glb`, true);
+    const kind = new Kind(who, scene.getObjectByName('Fremen')!, animations, renderer, phone);
     // one at a time: the visit goes on
     for (const size of kind.sizes) if (size !== 'near') await kind.send(size);
     return kind;
   }
 
-  private constructor(readonly root: THREE.Object3D, readonly animations: THREE.AnimationClip[], private readonly renderer: THREE.WebGLRenderer, phone: boolean) {
+  private constructor(who: Who, readonly root: THREE.Object3D, readonly animations: THREE.AnimationClip[], private readonly renderer: THREE.WebGLRenderer, phone: boolean) {
+    this.gives = WOVEN[who].gives;
     this.clips = root.userData.clips as Record<string, Clip>;
     this.sizes = (Object.keys(SIZES) as Size[]).filter((s) => root.getObjectByName(`Body_${s}`));
     for (const size of this.sizes) {
@@ -144,15 +144,15 @@ export class Fremen {
   private every = 0;
   private fresh = true;
 
-  constructor(readonly kind: Kind, uniforms: Record<string, THREE.IUniform>, dye: THREE.IUniform<THREE.Vector3>) {
-    const plain = { value: new THREE.Vector3(1, 1, 1) };
+  constructor(readonly kind: Kind, uniforms: Record<string, THREE.IUniform>, dye: THREE.IUniform<THREE.Vector4>) {
+    const plain = { value: new THREE.Vector4(0, 0, 0, 0) };
     this.bones = clone(kind.root);
     for (const size of kind.sizes)
       this.sized.set(size, PARTS.map((part, i) => {
         const mesh = kind.mesh(this.bones, part, size);
         const { map, normalMap, roughnessMap, side } = mesh.material as THREE.MeshStandardMaterial;
         mesh.material = new THREE.ShaderMaterial({
-          uniforms: { ...uniforms, uColour: { value: map }, uRelief: { value: normalMap }, uShine: { value: roughnessMap }, uDye: i < DYED ? plain : dye },
+          uniforms: { ...uniforms, uColour: { value: map }, uRelief: { value: normalMap }, uShine: { value: roughnessMap }, uDye: i < DYED ? plain : dye, uGives: { value: kind.gives } },
           vertexShader: fremenVertex, fragmentShader: fremenFragment, side, defines: i < DYED ? {} : { CLOTH },
         });
         mesh.bindMode = THREE.DetachedBindMode;

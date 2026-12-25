@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Look } from '../../content/looks';
 import type { Craft } from '../craft/Craft';
 import { mixGait, rate } from '../craft/Gait';
 import type { Pose } from '../craft/Rig';
@@ -26,6 +27,8 @@ const SAME = [5, 28] as const;
 const SKIN = 215;
 const HOOKS = { ahead: [0, 9.5], apart: [0.8, 4.4], over: [0.8, 0], hangs: [0.01, 0.03] } as const;
 const HANGS = { behind: 2.1, under: 1.35, off: 0.42 };
+/** What someone is up to: not seen yet, on foot, in a craft that stands, in one that flies, on the worm. */
+export type Doing = 'comes' | 'walks' | 'sits' | 'flies' | 'rides';
 /** What one sees of a craft is no farther than this from its heart, metres. */
 const REACH = 18;
 
@@ -34,6 +37,10 @@ export class Guest {
   /** 0 to 7; the name they gave */
   place = 0;
   name = '';
+  /** what they look like, once they have said it */
+  look: Look | null = null;
+  /** their microphone is open */
+  open = false;
   /** they are here, and heard of */
   here = false;
   /** the others were told that they came */
@@ -53,6 +60,8 @@ export class Guest {
   private readonly p = new THREE.Vector3();
   private readonly q = new THREE.Quaternion();
   private last = '';
+  /** their craft is on the sand */
+  private stands = true;
 
   /** what they hold the worm by, once they do */
   readonly hooks = new THREE.Group();
@@ -80,12 +89,13 @@ export class Guest {
     this.place = place;
     this.name = name;
     this.here = true;
-    this.figure.wear(place);
   }
 
   leave() {
-    this.here = this.known = this.greeted = false;
+    this.here = this.known = this.greeted = this.open = false;
     this.name = '';
+    this.look = null;
+    this.figure.dress(null);
     this.memory.forget();
     this.hide();
   }
@@ -100,6 +110,12 @@ export class Guest {
   /** One may see them. */
   get shown() {
     return this.known;
+  }
+
+  get doing(): Doing {
+    if (!this.known) return 'comes';
+    if (this.onFoot) return this.perched ? 'rides' : 'walks';
+    return this.stands ? 'sits' : 'flies';
   }
 
   /** Where their name is written: over their head, or over their craft. */
@@ -125,6 +141,7 @@ export class Guest {
     } else this.perched = false;
     if (!this.perched) this.irons?.rest();
     this.onFoot = word.foot !== null;
+    this.stands = word.craft.stands;
     const now_ = `${word.foot?.at}|${word.foot?.azimuth}`;
     this.moved ||= this.perched || now_ !== this.last;
     this.last = now_;

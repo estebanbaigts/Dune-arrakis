@@ -1,5 +1,6 @@
 // Two people in one desert, each in a browser of their own: a computer that opens it, a phone that comes by the link.
-// They see one another wait, walk, step aboard and fly; they talk; a line that breaks mends itself; who leaves is gone.
+// Each chooses who they are and the colour of their cloak, and that is what the other sees; they wait, walk, step aboard
+// and fly; Tab shows who is here; they talk; a line that breaks mends itself; who leaves is gone.
 // Then a server that does not answer, and a desert that is full.
 //   npm run build && npx vite preview --port 4173 &   and   npm --prefix server run dev &
 //   then   npm run test:together [http://127.0.0.1:4173/] [meet|line|talk] [online]
@@ -27,8 +28,10 @@ const errors = [];
 const proxy = online && process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1,localhost' } : undefined;
 const browser = await chromium.launch({ proxy, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 
-async function visitor(who, address, device) {
+/** `look`: what they chose the last time, by its numbers (src/content/looks.ts). */
+async function visitor(who, address, device, look = [0, 0]) {
   const context = await browser.newContext(device);
+  await context.addInitScript((look) => location.protocol !== 'about:' && localStorage.setItem('arrakis-look', localStorage.getItem('arrakis-look') ?? JSON.stringify(look)), look);
   const page = await context.newPage();
   page.fremen = [];
   page.on('request', (r) => /fremen_/.test(r.url()) && page.fremen.push(r.url().match(/fremen_(\w+)\.glb/)[1]));
@@ -62,18 +65,37 @@ async function meet() {
   const link = await computer.getByLabel('Link to this desert').inputValue();
   check((online ? /\?salon=[a-z0-9]{10}#play$/ : /\?salon=[a-z0-9]{10}&rooms=#play$/).test(link), `there is a link to send: ${link}`);
   await computer.getByLabel('Your name').fill('Liet');
+  // ---- one stands there oneself, and chooses
+  const wears = ([who, cloak]) => {
+    const { mirror } = window.__ARRAKIS__.company;
+    const { fremen, group } = mirror.figure;
+    return mirror.on && group.visible && fremen?.kind.root.userData.who === who && mirror.figure.cloak === cloak;
+  };
+  check(await until(computer, wears, ['sentinel', 'natural']), `one sees oneself before one goes (${lap()})`);
+  await computer.getByRole('radio', { name: 'Teal' }).check({ force: true });
+  check(await until(computer, wears, ['sentinel', 'teal']), 'the cloak changes at once');
+  await computer.getByRole('radio', { name: 'The elder' }).check({ force: true });
+  check(await until(computer, wears, ['elder', 'teal']), `then whoever wears it (${lap()})`);
+  const turned = () => computer.evaluate(() => window.__ARRAKIS__.company.mirror.asked);
+  await computer.mouse.move(520, 200);
+  await computer.mouse.down();
+  await computer.mouse.move(400, 200, { steps: 4 });
+  await computer.mouse.up();
+  check(Math.abs((await turned()) + (5 * 120) / 640) < 0.02, 'a hand on the picture turns them');
+  check((await computer.evaluate(() => localStorage.getItem('arrakis-look'))) === '[0,0]', 'nothing is kept before one goes');
   await computer.screenshot({ path: join(out, 'together_dialog.png') });
   await computer.getByRole('button', { name: 'Enter together' }).click();
   check(await until(computer, () => window.__ARRAKIS__.playing), `the first one is in the desert (${lap()})`);
   check((await other(computer)) === null, 'and alone there');
-  check(await until(computer, () => window.__ARRAKIS__.company.cast.kinds.get('bearer')?.then(() => true)), `what the next one will look like is brought before they come (${lap()})`);
+  check(await computer.evaluate(() => !window.__ARRAKIS__.company.mirror.on && localStorage.getItem('arrakis-look') === '[2,7]'), 'one no longer sees oneself, and one’s choice is kept');
 
-  const phone = await visitor('phone', link.replace('?', '?lang=en&'), { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
+  const phone = await visitor('phone', link.replace('?', '?lang=en&'), { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true }, [1, 3]);
   await open(phone).waitFor({ timeout: PATIENCE });
   await until(phone, () => !document.querySelector('.ways button:disabled'));
   check((await phone.locator('.chapter:visible .ways button').first().textContent()) === 'Play together', 'who comes by the link is first shown the way to the others');
   await open(phone).tap();
   await phone.getByLabel('Your name').fill('Chani');
+  check(await until(phone, wears, ['bearer', 'rust']), `they look like the last time (${lap()})`);
   await phone.screenshot({ path: join(out, 'together_phone.png') });
   await phone.getByRole('button', { name: 'Enter together' }).tap();
   check(await until(phone, () => window.__ARRAKIS__.playing), `the second one too (${lap()})`);
@@ -81,16 +103,16 @@ async function meet() {
   const seen = () => [...window.__ARRAKIS__.company.guests.values()].some((g) => g.shown && g.onFoot);
   check((await until(computer, seen)) && (await until(phone, seen)), `they see one another (${lap()})`);
 
-  // each looks like someone of Blender, the one of their place, standing on the sand
-  const looks = (role) => {
+  // each looks like what they chose, standing on the sand
+  const looks = ([who, cloak]) => {
     const g = [...window.__ARRAKIS__.company.guests.values()][0];
     const { fremen, group } = g?.figure ?? {};
     const seen = fremen?.meshes.filter((m) => m.visible && m.name.startsWith('Body_')).length;
-    return g?.onFoot && group.visible && seen === 1 && fremen.kind.root.userData.who === role && g.shades.figure.mesh.visible;
+    return g?.onFoot && group.visible && seen === 1 && fremen.kind.root.userData.who === who && g.figure.cloak === cloak && g.shades.figure.mesh.visible;
   };
-  check((await until(computer, looks, 'bearer')) && (await until(phone, looks, 'sentinel')), `each is a Fremen, with a shadow (${lap()})`);
+  check((await until(computer, looks, ['bearer', 'rust'])) && (await until(phone, looks, ['elder', 'teal'])), `each sees what the other chose, with a shadow (${lap()})`);
   // two small windows: the light ones
-  check(computer.fremen.join() === 'bearer_light' && phone.fremen.join() === 'sentinel_light,elder_light', `each brings those it may see, no other: ${computer.fremen} and ${phone.fremen}`);
+  check(computer.fremen.join() === 'sentinel_light,elder_light,bearer_light' && phone.fremen.join() === 'bearer_light,elder_light', `each brings those it has seen, no other: ${computer.fremen} and ${phone.fremen}`);
 
   const [a, b, fromPhone, fromComputer] = [await me(computer), await me(phone), await other(phone), await other(computer)];
   check(fromPhone.name === 'Liet' && fromComputer.name === 'Chani', 'each knows the name of the other');
@@ -114,6 +136,22 @@ async function meet() {
   check(apart(walked.feet, a.feet) > 3 && apart(mid.feet, a.feet) > 1, `one walks ${apart(walked.feet, a.feet).toFixed(1)} m, and the other sees it`);
   check(apart(walked.feet, shown.feet) < 0.3, `to the same place (${apart(walked.feet, shown.feet).toFixed(2)} m apart)`);
   await computer.screenshot({ path: join(out, 'together_computer.png') });
+
+  // ---- who is here
+  const rows = (page) => page.evaluate(() => [...document.querySelectorAll('.roll li')].map((l) => l.innerText.replace(/\s+/g, ' ').trim()));
+  await computer.keyboard.down('Tab');
+  await until(computer, () => /\d m$/.test(document.querySelectorAll('.roll li')[1]?.innerText.trim() ?? ''));
+  const [listed, focus] = [await rows(computer), await computer.evaluate(() => document.activeElement?.tagName)];
+  await computer.screenshot({ path: join(out, 'together_list.png') });
+  await computer.keyboard.up('Tab');
+  check(listed.length === 2 && listed[0] === 'Liet (you) The elder on foot' && /^Chani The water bearer on foot \d+ m$/.test(listed[1]), `Tab shows who is here: ${listed.join(' | ')}`);
+  check(focus === 'BODY' && (await until(computer, () => !document.querySelector('.roll'))), 'as long as it is held');
+  await phone.getByRole('button', { name: 'Who is here' }).tap();
+  await until(phone, () => document.querySelectorAll('.roll li').length === 2);
+  await phone.screenshot({ path: join(out, 'together_list_phone.png') });
+  check((await rows(phone))[1]?.startsWith('Liet The elder on foot'), 'a thumb has a button for it');
+  await phone.getByRole('button', { name: 'Who is here' }).tap();
+  check(await until(phone, () => !document.querySelector('.roll')), 'which closes it too');
 
   // ---- the line breaks
   await computer.evaluate(() => {

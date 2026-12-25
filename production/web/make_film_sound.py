@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SAND = ROOT / "src/audio/sand"
 FILM = ROOT / "src/assets/film"
 # seconds of each shot, as in film/shots.js, up to its last whole picture; a little of the echo follows the last one
-SHOTS = [np.ceil(long * 24 - 1e-6) / 24 for long in (2.9, 1.9, 3.0, 1.72)]
+SHOTS = [np.ceil(long * 24 - 1e-6) / 24 for long in (2.9, 1.9, 1.4, 3.0, 1.72)]
 ECHO = 0.6
 
 
@@ -86,35 +86,40 @@ class Track:
 
 
 def film():
-    two, three, four, dark = np.cumsum(SHOTS)
+    feet, face, bursts, takes, dark = np.cumsum(SHOTS)
     end = dark + ECHO
     a = Track(end, 5)
     t = a.t
-    hush = two + 1.15  # everything stops
-    burst = three + 0.1
+    hush = feet + 1.15  # everything stops
+    burst = bursts + 0.1
     # the wind
     gust = lambda f, p: 0.6 + 0.4 * np.sin(2 * np.pi * f * t + p)
     wind = band(a.noise(), 260, 900) * gust(0.23, 0) + 0.5 * band(a.noise(), 1500, 4200) * gust(0.37, 2)
-    a.put(norm(wind) * a.level((0, -60), (0.8, -15), (hush, -15), (hush + 0.1, -19), (three, -16), (burst, -60)), side=-0.2)
+    a.put(norm(wind) * a.level((0, -60), (0.8, -15), (hush, -15), (hush + 0.1, -21), (face, -19), (bursts, -17), (burst, -60)), side=-0.2)
     # a hill of sand that comes, then nothing at all
     stops = np.where(t < hush, 1.0, np.exp(-np.maximum(t - hush, 0) / 0.05))
     mass = norm(loop("mass", 12, a.n))
-    a.put(band(mass, 0, 260) * a.level((0, -34), (1, -20), (two - 0.01, -9), (two, -5), (hush, -1)) * stops)
-    a.put(band(mass, 0, 5200) * a.level((0, -60), (1, -34), (two - 0.01, -19), (two, -10), (hush, -4)) * stops, side=0.15)
+    a.put(band(mass, 0, 260) * a.level((0, -34), (1, -20), (feet - 0.01, -9), (feet, -5), (hush, -1)) * stops)
+    a.put(band(mass, 0, 5200) * a.level((0, -60), (1, -34), (feet - 0.01, -19), (feet, -10), (hush, -4)) * stops, side=0.15)
     # the sand that jumps at one's feet
     grains = norm(band(loop("pour", 9, a.n), 1800, 11000)) * (0.55 + 0.45 * np.sign(np.sin(2 * np.pi * 11 * t)))
-    a.put(grains * a.level((0, -80), (two - 0.02, -80), (two, -17), (hush, -6)) * stops, side=-0.1)
+    a.put(grains * a.level((0, -80), (feet - 0.02, -80), (feet, -17), (hush, -6)) * stops, side=-0.1)
     # something beats under it, faster and faster
-    for at, level in [(0.55, -13), (1.6, -11), (2.45, -9), (two + 0.03, -6), (two + 0.62, -4), (two + 1.0, -3)]:
+    for at, level in [(0.55, -13), (1.6, -11), (2.45, -9), (feet + 0.03, -6), (feet + 0.62, -4), (feet + 1.0, -3)]:
         a.put(thud(0.9, 31, 1.44, 0.06, 0.22), at, level)
+    # nothing left but a cloak in the wind, and the breath of whoever looks up
+    cloth = band(a.noise(), 180, 1300) * np.clip(np.sin(2 * np.pi * 2.3 * t + 1.1 * np.sin(2 * np.pi * 0.9 * t)), 0, 1) ** 3
+    a.put(norm(cloth) * a.level((0, -80), (face - 0.05, -80), (face + 0.05, -21), (bursts - 0.02, -21), (burst, -80)), side=-0.25)
+    breath = band(a.noise(), 500, 1900) * np.exp(-((t - face - 0.85) / 0.24) ** 2)
+    a.put(norm(breath), level=-23)
     # the desert bursts; its voice; its jaws
     a.put(load("burst"), burst, -1)
     a.put(thud(1.8, 26, 2.6, 0.1, 0.55), burst, -2)
     roar, shut = norm(load("roar")), norm(load("shut"))
-    a.put(speed(roar, 0.8), three + 1.15, -6, -0.15, 0.2)
-    a.put(roar, four - 0.05, -2, 0.1, 0.05)
-    a.put(speed(roar, 0.55), four + 0.3, -7, 0, 0.1)
-    a.put(norm(band(a.noise(), 300, 2600)) * a.level((0, -80), (four + 0.2, -50), (dark - 0.05, -9), (dark, -7), (dark + 0.12, -60)))
+    a.put(speed(roar, 0.8), bursts + 1.15, -6, -0.15, 0.2)
+    a.put(roar, takes - 0.05, -2, 0.1, 0.05)
+    a.put(speed(roar, 0.55), takes + 0.3, -7, 0, 0.1)
+    a.put(norm(band(a.noise(), 300, 2600)) * a.level((0, -80), (takes + 0.2, -50), (dark - 0.05, -9), (dark, -7), (dark + 0.12, -60)))
     # it shuts its mouth on us
     a.put(shut, dark - 0.25, -5)
     a.put(thud(1.6, 34, 0, 1, 0.3), dark - 0.02, -4)

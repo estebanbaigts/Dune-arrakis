@@ -61,30 +61,32 @@
         };
   };
   let shakes = 1;
+  /** how far they have looked up, 0..1 */
+  let lifts = 0;
 
   const shots = {
     // it comes
     1: {
       long: 2.9,
-      begin() {
+      async begin() {
         stage.comes(...SPOT, from, 2650, 150);
-        stage.someone(...SPOT, from);
+        await stage.someone(...SPOT, from);
         wait(4);
       },
       shot(u) {
         const k = u / 2.9;
-        const eye = at(mix(-66, -57, k), mix(3.5, 1.2, k), 0);
-        eye[1] = Math.max(eye[1] + 1.2, crest - 0.9);
-        return { camera: { eye: add(eye, hand(u, 0.03)), at: add(at(0, tall ? 0 : 0.6, tall ? 5.6 : 3.3, crest), hand(u + 9, 0.05)), fov: tall ? 21 : 15.5 }, sun: [5.2, FROM + (tall ? 1.7 : 3.4)], exposure: -0.95, dark: 1 - smooth(u, 0, 0.7) };
+        const eye = at(mix(-14.5, -12.6, k), tall ? 0.5 : 2.5, 0);
+        eye[1] = Math.max(eye[1] + 0.4, crest - 0.25);
+        return { camera: { eye: add(eye, hand(u, 0.012)), at: add(at(300, tall ? 4 : -20, tall ? 42 : 25, crest), hand(u + 9, 0.5)), fov: tall ? 27 : 19.5 }, sun: [6.5, FROM + (tall ? 4 : 7)], exposure: -1.05, dark: 1 - smooth(u, 0, 0.7) };
       },
     },
     // the sand jumps at one's feet, then nothing moves
     2: {
       long: 1.9,
-      begin() {
+      async begin() {
         shakes = 1;
         stage.comes(...SPOT, from, 1750, 150);
-        stage.someone(...SPOT, from);
+        await stage.someone(...SPOT, from);
         wait(4.2);
       },
       after(dt, u) {
@@ -95,22 +97,40 @@
         return { camera: { eye: add(at(mix(-3.3, -3, u / 1.9), 0.62, 0.17), add(hand(u, 0.004), jolt(u, 0.006 * k))), at: add(at(6, tall ? 0.1 : -0.5, tall ? 0.98 : 0.42, crest), jolt(u + 1, 0.02 * k)), fov: tall ? 50 : 30 }, sun: [5.2, FROM + 3.4], exposure: -0.9, quake: (0.35 + 0.65 * smooth(u, 0, 0.8)) * shakes };
       },
     },
-    // the desert bursts open
+    // not a sound: they look up
     3: {
+      long: 1.4,
+      async begin() {
+        lifts = 0;
+        stage.comes(...SPOT, from, 2650, 150);
+        await stage.someone(...SPOT, from, () => ({ pitch: mix(-0.12, 0.42, lifts) }));
+        wait(3);
+      },
+      after(dt, u) {
+        lifts = smooth(u, 0.35, 1.25);
+      },
+      shot(u) {
+        return { camera: { eye: add(at(mix(2.5, 2.35, u / 1.4), tall ? 0.9 : 1.15, 1.42, crest), hand(u, 0.004)), at: add(at(0, tall ? 0 : -0.2, tall ? 1.6 : 1.67, crest), hand(u + 4, 0.004)), fov: tall ? 26 : 14.5 }, sun: [6, FROM + 56], exposure: -1.1, quake: 0 };
+      },
+    },
+    // the desert bursts open
+    4: {
       long: 3,
-      begin() {
-        stage.someone(...SPOT, from);
+      async begin() {
+        await stage.someone(...SPOT, from);
         stage.takes(...SPOT, from, 1000);
         wait(0.45);
       },
       shot(u) {
         const blow = u > 0.1 ? Math.exp(-(u - 0.1) / 0.5) : 0;
         const up = smooth(u, 0.4, 2.9);
-        return { camera: { eye: add(at(mix(-19, -16.5, u / 3), 0.4, 0.55), add(hand(u, 0.02), jolt(u, 0.025 * blow))), at: add(at(1000, tall ? 0 : -14, mix(tall ? 235 : 185, tall ? 470 : 345, up), crest), jolt(u + 2, 9 * blow + 1.5)), fov: tall ? 52 : 36 }, sun: [8.5, FROM + 0.5], exposure: -1.15 };
+        const eye = at(mix(-8.2, -7.3, u / 3), tall ? 0.45 : 1.75, 0);
+        eye[1] = Math.max(eye[1] + 0.35, crest - 0.25);
+        return { camera: { eye: add(eye, add(hand(u, 0.012), jolt(u, 0.02 * blow))), at: add(at(1000, tall ? 0 : -70, mix(tall ? 235 : 190, tall ? 470 : 330, up), crest), jolt(u + 2, 9 * blow + 1.5)), fov: tall ? 56 : 40 }, sun: [11, FROM + 24], exposure: -0.9 };
       },
     },
     // it is for us: it swallows us, and all is dark
-    4: {
+    5: {
       long: 1.72,
       begin() {
         clear(true);
@@ -152,12 +172,30 @@
   };
 
   let now = null;
+  /** One picture of a shot, that many seconds after it begins, without a shutter: to see how it is framed and lit. */
+  window.look = async (name, at, passes) => {
+    const p = shots[name];
+    if (now?.name !== name || now.u > at) {
+      now = { name, u: 0, i: 0 };
+      await p.begin();
+    }
+    for (; now.u < at - 1e-6; now.u += 1 / 60) {
+      step(1 / 60);
+      p.after?.(1 / 60, now.u);
+    }
+    stage.shoot(p.shot(now.u));
+    x.temporal.reset();
+    stage.draw(passes);
+    const sum = new Float32Array(3 * stage.wide * stage.high);
+    stage.add(sum, null);
+    return stage.save(sum, 1);
+  };
   /** The next pictures of a shot: `moments` of each, while the shutter is open, half of the time. */
-  window.roll = (name, rate, moments, count) => {
+  window.roll = async (name, rate, moments, count) => {
     const p = shots[name];
     if (now?.name !== name) {
       now = { name, u: 0, i: 0 };
-      p.begin();
+      await p.begin();
       stage.shoot(p.shot(0));
       x.temporal.reset();
       stage.draw(4);

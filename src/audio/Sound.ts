@@ -2,6 +2,7 @@ import type { Journey } from '../experience/play/Journey';
 import { Calls } from './Calls';
 import { Deep } from './Deep';
 import { Reel } from './Reel';
+import { Speech } from './Speech';
 import { Voice } from './Voice';
 import { Wind } from './Wind';
 
@@ -18,6 +19,8 @@ export class Sound {
   readonly deep = new Deep();
   /** what people call out to one another */
   readonly calls = new Calls();
+  /** their voices, and one's own */
+  readonly speech = new Speech();
   /** the film of the opening */
   readonly reel = new Reel();
   /** the browser lets the sound out at last */
@@ -107,7 +110,9 @@ export class Sound {
     out.connect(c.destination);
     const top = door(out, -2, 2, 20, 0.001, 0.08);
     // the world is held back before that already: the desert that bursts open must be louder than all of it
-    const world = door(top, -7, 6, 14, 0.002, 0.14);
+    const yields = c.createGain();
+    yields.connect(top);
+    const world = door(yields, -7, 6, 14, 0.002, 0.14);
     this.outside = c.createGain();
     this.outside.gain.value = this.there ? 1 : 0;
     this.outside.connect(world);
@@ -116,12 +121,14 @@ export class Sound {
     this.deep.connect(c, top);
     this.reel.connect(c, top);
     this.calls.connect(c, top);
+    this.speech.connect(c, top, yields);
   }
 
   dispose() {
     document.removeEventListener('visibilitychange', this.look);
     this.gestures.forEach((g) => window.removeEventListener(g, this.open));
     this.wind.dispose();
+    this.speech.rest();
     void this.context?.close();
     this.context = null;
   }

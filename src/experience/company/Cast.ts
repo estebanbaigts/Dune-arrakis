@@ -1,13 +1,12 @@
 import * as THREE from 'three';
+import type { Who } from '../../content/looks';
 import { breathe } from '../core/gently';
 import { Figure } from './Figure';
-import { Kind, ROLES } from './Fremen';
-
-type Role = (typeof ROLES)[number];
+import { Kind } from './Fremen';
 
 /** The three of Blender, each brought the first time someone looks like it: whoever is alone never waits for them. */
 export class Cast {
-  private readonly kinds = new Map<Role, Promise<Kind>>();
+  private readonly kinds = new Map<Who, Promise<Kind>>();
   /** never seen: the graphics card has met them all in this one */
   private model: Figure | null = null;
 
@@ -20,19 +19,17 @@ export class Cast {
     readonly phone: boolean,
   ) {}
 
-  /** What the one of that place looks like. */
-  call(place: number) {
-    const role = ROLES[place % ROLES.length];
-    let kind = this.kinds.get(role);
+  call(who: Who) {
+    let kind = this.kinds.get(who);
     if (!kind) {
-      this.kinds.set(role, (kind = this.bring(role)));
-      kind.catch(() => this.kinds.delete(role)); // will be asked for again
+      this.kinds.set(who, (kind = this.bring(who)));
+      kind.catch(() => this.kinds.delete(who)); // will be asked for again
     }
     return kind;
   }
 
-  private async bring(role: Role) {
-    const kind = await Kind.load(this.base, role, this.renderer, this.phone);
+  private async bring(who: Who) {
+    const kind = await Kind.load(this.base, who, this.renderer, this.phone);
     if (this.model) return kind;
     const model = (this.model = new Figure(this.uniforms, true));
     model.dress(kind);

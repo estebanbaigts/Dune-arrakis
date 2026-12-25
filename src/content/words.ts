@@ -1,6 +1,8 @@
 import { createContext, useContext } from 'react';
+import type { Doing } from '../experience/company/Guest';
 import type { Call } from './calls';
 import { flags } from './flags';
+import type { Cloak, Who } from './looks';
 
 /** Everything the site says, in the two languages one chooses from. */
 export type Lang = 'fr' | 'en';
@@ -106,6 +108,19 @@ export interface Words {
     left(name: string): string;
     here(names: readonly string[]): string;
     alone: string;
+    /** what the others will see of one: which of the three, in which cloak */
+    who: string;
+    names: Record<Who, string>;
+    cloak: string;
+    cloaks: Record<Cloak, string>;
+    turn: string;
+    /** the list of who is here: how many, out of how many; oneself; what each does */
+    count(here: number, most: number): string;
+    you: string;
+    doing: Record<Doing, string>;
+    people: string;
+    controls: Rows;
+    controlsTouch: Rows;
   };
   /** what one says to the others */
   talk: {
@@ -120,6 +135,18 @@ export interface Words {
     mine: string;
     you: string;
     /** the keys, for the pause */
+    controls: Rows;
+    controlsTouch: Rows;
+  };
+  /** the voices: what the microphone does, why it does not */
+  voice: {
+    open: string;
+    shut: string;
+    /** what is written beside it as it is open; as the browser asks */
+    on: string;
+    asks: string;
+    refused: string;
+    none: string;
     controls: Rows;
     controlsTouch: Rows;
   };
@@ -240,6 +267,17 @@ export const WORDS: Record<Lang, Words> = {
       left: (name) => `${name} has left`,
       here: (names) => `With you: ${names.join(', ')}`,
       alone: 'Nobody else is here yet. Send the link',
+      who: 'Your Fremen',
+      names: { sentinel: 'The sentinel', bearer: 'The water bearer', elder: 'The elder' },
+      cloak: 'Colour of the cloak',
+      cloaks: { natural: 'Undyed', bone: 'Ivory', ochre: 'Ochre', rust: 'Rust', wine: 'Wine', plum: 'Plum', indigo: 'Indigo', teal: 'Teal', olive: 'Olive', soot: 'Soot' },
+      turn: 'Drag to turn around',
+      count: (here, most) => `In this desert: ${here} of ${most}`,
+      you: 'you',
+      doing: { comes: 'on the way', walks: 'on foot', sits: 'aboard', flies: 'flying', rides: 'on the worm' },
+      people: 'Who is here',
+      controls: [['Tab', 'hold it to see who is here']],
+      controlsTouch: [['The three heads', 'see who is here']],
     },
     talk: {
       open: 'Talk to the others',
@@ -252,6 +290,16 @@ export const WORDS: Record<Lang, Words> = {
       you: 'You',
       controls: [['T', 'talk to the others'], ['1 to 8', 'call them: come here, follow me…']],
       controlsTouch: [['The bubble', 'call the others, or write to them']],
+    },
+    voice: {
+      open: 'Speak into the microphone',
+      shut: 'Close the microphone',
+      on: 'Microphone open',
+      asks: 'Your browser asks: allow the microphone',
+      refused: 'The browser refuses the microphone. Allow it in the settings of this site',
+      none: 'No microphone can be heard',
+      controls: [['B', 'hold it to speak; press it once to leave the microphone open. Those nearby hear you, and so does the worm']],
+      controlsTouch: [['The microphone', 'open it, close it. Those nearby hear you, and so does the worm']],
     },
     aboard: 'Step aboard',
     stepOut: 'Step out',
@@ -384,6 +432,17 @@ export const WORDS: Record<Lang, Words> = {
       left: (name) => `${name} n’est plus là`,
       here: (names) => `Avec vous : ${names.join(', ')}`,
       alone: 'Personne d’autre pour l’instant. Envoyez le lien',
+      who: 'Votre Fremen',
+      names: { sentinel: 'La sentinelle', bearer: 'La porteuse d’eau', elder: 'L’ancien' },
+      cloak: 'Couleur de la cape',
+      cloaks: { natural: 'Naturelle', bone: 'Ivoire', ochre: 'Ocre', rust: 'Rouille', wine: 'Vin', plum: 'Prune', indigo: 'Indigo', teal: 'Turquoise', olive: 'Olive', soot: 'Suie' },
+      turn: 'Faites glisser pour tourner autour',
+      count: (here, most) => `Dans ce désert : ${here} sur ${most}`,
+      you: 'vous',
+      doing: { comes: 'en chemin', walks: 'à pied', sits: 'à bord', flies: 'en vol', rides: 'sur le ver' },
+      people: 'Qui est là',
+      controls: [['Tab', 'maintenir pour voir qui est là']],
+      controlsTouch: [['Les trois têtes', 'voir qui est là']],
     },
     talk: {
       open: 'Parler aux autres',
@@ -396,6 +455,16 @@ export const WORDS: Record<Lang, Words> = {
       you: 'Vous',
       controls: [['T', 'parler aux autres'], ['1 à 8', 'les appeler : viens, suis-moi…']],
       controlsTouch: [['La bulle', 'appeler les autres, ou leur écrire']],
+    },
+    voice: {
+      open: 'Parler au micro',
+      shut: 'Couper le micro',
+      on: 'Micro ouvert',
+      asks: 'Le navigateur demande : autorisez le micro',
+      refused: 'Le navigateur refuse le micro. Autorisez-le dans les réglages de ce site',
+      none: 'Aucun micro ne répond',
+      controls: [['B', 'maintenir pour parler ; un appui laisse le micro ouvert. On vous entend de près, et le ver aussi']],
+      controlsTouch: [['Le micro', 'l’ouvrir, le couper. On vous entend de près, et le ver aussi']],
     },
     aboard: 'Monter à bord',
     stepOut: 'Sortir',
