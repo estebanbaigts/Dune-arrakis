@@ -30,6 +30,8 @@ const browser = await chromium.launch({ proxy, args: ['--use-gl=angle', '--use-a
 async function visitor(who, address, device) {
   const context = await browser.newContext(device);
   const page = await context.newPage();
+  page.fremen = [];
+  page.on('request', (r) => /fremen_/.test(r.url()) && page.fremen.push(r.url().match(/fremen_(\w+)\.glb/)[1]));
   page.on('pageerror', (e) => errors.push(`${who}: ${e}`));
   page.on('console', (m) => m.type() === 'error' && errors.push(`${who}: ${m.text().slice(0, 300)}`));
   await page.goto(address);
@@ -64,6 +66,7 @@ async function meet() {
   await computer.getByRole('button', { name: 'Enter together' }).click();
   check(await until(computer, () => window.__ARRAKIS__.playing), `the first one is in the desert (${lap()})`);
   check((await other(computer)) === null, 'and alone there');
+  check(await until(computer, () => window.__ARRAKIS__.company.cast.kinds.get('bearer')?.then(() => true)), `what the next one will look like is brought before they come (${lap()})`);
 
   const phone = await visitor('phone', link.replace('?', '?lang=en&'), { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
   await open(phone).waitFor({ timeout: PATIENCE });
@@ -77,6 +80,17 @@ async function meet() {
   check(await until(computer, () => document.querySelector('.news')?.textContent === 'Chani is here'), 'the first one is told');
   const seen = () => [...window.__ARRAKIS__.company.guests.values()].some((g) => g.shown && g.onFoot);
   check((await until(computer, seen)) && (await until(phone, seen)), `they see one another (${lap()})`);
+
+  // each looks like someone of Blender, the one of their place, standing on the sand
+  const looks = (role) => {
+    const g = [...window.__ARRAKIS__.company.guests.values()][0];
+    const { fremen, group } = g?.figure ?? {};
+    const seen = fremen?.meshes.filter((m) => m.visible && m.name.startsWith('Body_')).length;
+    return g?.onFoot && group.visible && seen === 1 && fremen.kind.root.userData.who === role && g.shades.figure.mesh.visible;
+  };
+  check((await until(computer, looks, 'bearer')) && (await until(phone, looks, 'sentinel')), `each is a Fremen, with a shadow (${lap()})`);
+  // two small windows: the light ones
+  check(computer.fremen.join() === 'bearer_light' && phone.fremen.join() === 'sentinel_light,elder_light', `each brings those it may see, no other: ${computer.fremen} and ${phone.fremen}`);
 
   const [a, b, fromPhone, fromComputer] = [await me(computer), await me(phone), await other(phone), await other(computer)];
   check(fromPhone.name === 'Liet' && fromComputer.name === 'Chani', 'each knows the name of the other');

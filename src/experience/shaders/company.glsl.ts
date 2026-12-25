@@ -2,51 +2,98 @@ import { behindPars } from './drift.glsl';
 import { skinPars } from './worm.glsl';
 import { lightPars } from './light.glsl';
 
-/** Someone else on foot: cloth, leather, a little skin. Measured from the eye: they may be close. */
-export const figureVertex = /* glsl */ `
-attribute vec4 aLook;          // its colour, how rough it is
+/** Someone of Blender, moved by their own bones. Measured from the eye: they may be close, and kilometres from the middle of the desert. */
+const posed = /* glsl */ `
+  #include <beginnormal_vertex>
+  #include <skinbase_vertex>
+  #include <skinnormal_vertex>
+  #include <begin_vertex>
+  #include <skinning_vertex>`;
+
+export const fremenVertex = /* glsl */ `
+precision highp int;
+#include <skinning_pars_vertex>
 uniform float uLeast;          // how tall they are at least in the picture, share of its height for a metre of them
-uniform vec3 uFeet;            // where they stand
 varying vec3 vWorld;
 varying vec3 vNormalW;
-varying vec4 vLook;
-varying vec3 vCloth;
+varying vec2 vAt;
+#ifdef CLOTH
+varying vec2 vOver;
+#endif
 void main() {
-  vec3 world = (modelMatrix * vec4(position, 1.0)).xyz;
-  world = uFeet + (world - uFeet) * max(1.0, 2.0 * uLeast * distance(cameraPosition, uFeet) / projectionMatrix[1][1]);
-  vWorld = world;
-  vNormalW = normalize(mat3(modelMatrix) * normal);
-  vLook = aLook;
-  vCloth = position;
-  gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
+  ${posed}
+  float away = length((modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz);
+  transformed *= max(1.0, 2.0 * uLeast * away / projectionMatrix[1][1]);
+  vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+  vNormalW = mat3(modelMatrix) * objectNormal;
+  vAt = uv;
+  vec4 seen = modelViewMatrix * vec4(transformed, 1.0);
+  gl_Position = projectionMatrix * seen;
+#ifdef CLOTH
+  vOver = (projectionMatrix * vec4(seen.xyz * max(1.0 - CLOTH / length(seen.xyz), 0.5), 1.0)).zw;
+#endif
 }`;
 
-export const figureFragment = /* glsl */ `
-${skinPars}
-uniform sampler2D uGrain;
-uniform vec3 uDye;             // of their cloak, to tell them from one another
-varying vec4 vLook;
-varying vec3 vCloth;
+export const fremenCastVertex = /* glsl */ `
+precision highp int;
+#include <skinning_pars_vertex>
 void main() {
-  vec3 v = normalize(cameraPosition - vWorld), n = normalize(vNormalW), rho = vLook.rgb;
-  if (!gl_FrontFacing) n = -n;
-  // folds and the weave of the cloth, for as long as a pixel is finer than they are
-  float away = distance(cameraPosition, vWorld), cloth = smoothstep(0.7, 0.8, vLook.a) * (1.0 - smoothstep(6.0, 30.0, away));
-  vec2 at = vec2(atan(vCloth.x, vCloth.z) * 0.6, vCloth.y);
-  float fold = texture2D(uGrain, at * vec2(0.9, 0.13)).r, weave = texture2D(uGrain, at * 5.0).r;
-  rho *= mix(vec3(1.0), uDye, step(0.895, vLook.a));
-  rho *= mix(1.0, 0.62 + 0.5 * fold + 0.28 * weave, cloth);
-  float nv = max(dot(n, v), 0.02), nl = dot(n, uSunDir), sun = duneShadow(vWorld);
-  vec2 ab = lobe(vLook.a, nv);
-  // the sand around sends its light up, less of it under the cloak
-  float open = 0.45 + 0.55 * smoothstep(-1.0, 0.6, n.y);
-  vec3 light = rho / PI * skyIrradiance(n) * open + around(reflect(-v, n), vLook.a) * (0.03 * ab.x + ab.y) * open;
-  // cloth lets a little of the sun through, and catches it at its edge
-  float wrap = max((nl + 0.18) / 1.18, 0.0);
-  if (sun > 0.0) light += uSunE * sun * (rho / PI * wrap + 0.012 * rho * pow(1.0 - nv, 3.0) * step(0.0, nl + 0.4) + glint(n, v, max(nl, 0.0), nv, vLook.a, 0.03, 0.02));
+  ${posed}
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
+}`;
+export const fremenCastFragment = /* glsl */ `void main() { gl_FragColor = vec4(1.0); }`;
+
+/** Cloth, hide, metal and skin, as Blender painted them, in the light of the site: docs/MATERIALS.md of the branch blender, "Fremen". */
+export const fremenFragment = /* glsl */ `
+${skinPars}
+uniform vec4 uWormAt;
+uniform sampler2D uColour;
+uniform sampler2D uRelief;     // normals
+uniform sampler2D uShine;      // open air seen, roughness, metal
+uniform vec3 uDye;             // of their cloak, to tell them from one another
+uniform highp sampler2DShadow uCraftShadow;    // what the sun sees of them
+uniform mat4 uCraftMatrix;
+uniform vec4 uCraftSoft;
+varying vec2 vAt;
+#ifdef CLOTH
+varying vec2 vOver;            // seen from outside, cloth is that much nearer than it is: no shoulder comes through it
+#endif
+// the relief says how the surface turns along the picture painted on it: which way that is, two pixels tell
+vec3 relief(vec3 n, vec3 p, vec2 at) {
+  vec3 px = dFdx(p), py = dFdy(p), t = texture2D(uRelief, at).xyz * 2.0 - 1.0;
+  vec2 ax = dFdx(at), ay = dFdy(at);
+  vec3 a = cross(py, n), b = cross(n, px), along = a * ax.x + b * ay.x, up = a * ax.y + b * ay.y;
+  float size = max(dot(along, along), dot(up, up));
+  if (size <= 0.0) return n;
+  return normalize((along * t.x + up * t.y) * inversesqrt(size) + n * t.z);
+}
+void main() {
+  vec3 away = vWorld - cameraPosition, v = -normalize(away), flat_ = normalize(vNormalW);
+  if (!gl_FrontFacing) flat_ = -flat_;
+  vec3 n = relief(flat_, away, vAt), rho = texture2D(uColour, vAt).rgb * uDye, shine = texture2D(uShine, vAt).rgb;
+  // a relief finer than the pixels makes what shines duller
+  vec3 dx = dFdx(n), dy = dFdy(n);
+  float spread = min(0.35 * (dot(dx, dx) + dot(dy, dy)), 0.18);
+  float open = 0.15 + 0.85 * shine.r, rough = clamp(shine.g, 0.12, 1.0), metal = shine.b, nv = max(dot(n, v), 0.03), nl = max(dot(n, uSunDir), 0.0);
+  float bright = max(rho.r, max(rho.g, rho.b)), f0 = mix(0.04, bright, metal);
+  vec3 body = rho * (1.0 - metal) / PI, tint = mix(vec3(1.0), rho / max(bright, 1e-3), metal);
+  vec2 ab = lobe(rough, nv);
+  vec3 light = body * skyIrradiance(n) * open + around(reflect(-v, n), rough) * tint * (f0 * ab.x + ab.y) * open;
+  float sun = nl > 0.0 && dot(flat_, uSunDir) > -0.05 ? duneShadow(vWorld) : 0.0;
+  if (sun > 0.0) sun *= stoneShadow(vWorld, flat_);
+  if (sun > 0.0 && uWormAt.w > 0.0) sun *= shadowOf(uWormShadow, uWormMatrix, uWormSoft, 0.0, vWorld, flat_);
+  vec3 lit = vWorld;
+#ifdef CLOTH
+  if (gl_FrontFacing) lit += uSunDir * CLOTH;            // nor does its shadow
+#endif
+  if (sun > 0.0) sun *= shadowOf(uCraftShadow, uCraftMatrix, uCraftSoft, 0.0, lit, flat_);
+  if (sun > 0.0) light += uSunE * sun * (body * nl + tint * glint(n, v, nl, nv, rough, f0, spread));
   float d;
   vec3 col = throughAir(light, vWorld, d);
   gl_FragColor = vec4(clamp(col, 0.0, 6e4), -packDistance(d));
+#ifdef CLOTH
+  gl_FragDepth = gl_FrontFacing ? 0.5 + 0.5 * vOver.x / vOver.y : gl_FragCoord.z;
+#endif
 }`;
 
 /** The shadow of someone else on the sand, or of their craft: a box along the way of the light, looked through from outside or inside. */
@@ -62,19 +109,27 @@ ${lightPars}
 ${behindPars}
 uniform sampler2D uFineSlopes;
 varying vec3 vWorld;
-#ifdef CRAFT
 uniform highp sampler2DShadow uCraftShadow;
 uniform mat4 uCraftMatrix;
 uniform vec4 uCraftSoft;
 uniform vec4 uCraftAt;
-uniform vec4 uCraftHull[6];
-// the same as sand.glsl.ts does for one's own
-float sunAt(vec3 p, vec3 n) {
+// the same as sand.glsl.ts does for one's own craft; never sharper than a pixel
+float sunAt(vec3 p, vec3 n, float least) {
   vec3 q = uCraftAt.xyz - p;
-  float along = dot(q, uSunDir), blur = max(along - 1.5, 0.0) * uSunRadius, r = uCraftAt.w + blur;
+  float along = dot(q, uSunDir), blur = max(along - 0.094 * uCraftAt.w, 0.0) * uSunRadius, r = uCraftAt.w + blur;
   if (along < -r || dot(q, q) - along * along > r * r) return 1.0;
-  return shadowOf(uCraftShadow, uCraftMatrix, uCraftSoft, blur, p, n);
+  return shadowOf(uCraftShadow, uCraftMatrix, uCraftSoft, max(blur, least), p, n);
 }
+// seen at a low angle, a pixel is a long strip of sand: the shadow of a staff is thinner than that, and would come and go
+float sunOver(vec3 p, vec3 n, vec3 d, float pixel) {
+  float down = dot(d, n), strip = pixel / max(abs(down), 0.04), s = 0.0;
+  if (strip < 0.015) return sunAt(p, n, 0.5 * pixel);
+  vec3 way = (d - n * down) * strip;
+  for (int i = 0; i < 4; i++) s += sunAt(p + way * (0.25 * float(i) - 0.375), n, 0.5 * pixel);
+  return 0.25 * s;
+}
+#ifdef CRAFT
+uniform vec4 uCraftHull[6];
 float openTo(vec3 p, vec3 n) {
   float hidden = 0.0;
   for (int i = 0; i < 6; i++) {
@@ -85,35 +140,23 @@ float openTo(vec3 p, vec3 n) {
   return exp(-1.15 * hidden);
 }
 #else
-uniform vec4 uLimbs[8];        // four rods, one end after the other, and how thick they are there
-// how much of the sun a rod hides from p
-float hides(vec3 p, vec4 a, vec4 b) {
-  vec3 u = b.xyz - a.xyz, w = a.xyz - p;
-  float uu = dot(u, u), us = dot(u, uSunDir), uw = dot(u, w), sw = dot(uSunDir, w), den = max(uu - us * us, 1e-5);
-  float k = clamp((us * sw - uw) / den, 0.0, 1.0);
-  vec3 q = w + u * k;
-  float t = dot(q, uSunDir), r = mix(a.w, b.w, k), soft = 0.012 + 1.4 * max(t, 0.0) * uSunRadius;
-  return t < -r ? 0.0 : 1.0 - smoothstep(r - soft, r + soft, length(q - uSunDir * t));
-}
-float sunAt(vec3 p, vec3 n) {
-  float s = 1.0;
-  for (int i = 0; i < 8; i += 2) s *= 1.0 - hides(p, uLimbs[i], uLimbs[i + 1]);
-  return s;
-}
+// someone: their cloak nearly touches the sand
 float openTo(vec3 p, vec3 n) {
-  vec3 q = p - uLimbs[0].xyz;
-  return 1.0 - 0.42 * exp(-7.0 * dot(q.xz, q.xz));
+  vec3 q = p - uCraftAt.xyz + vec3(0.0, 0.9, 0.0);
+  return 1.0 - 0.42 * exp(-7.0 * dot(q, q));
 }
 #endif
 void main() {
+  vec3 d = normalize(vWorld - cameraPosition);
+  float wide = length(dFdy(d));                          // of a pixel, radians
   vec4 there = texelFetch(uBehind, min(ivec2(gl_FragCoord.xy * uVeilTexel * vec2(textureSize(uBehind, 0))), textureSize(uBehind, 0) - 1), 0);
   if (there.a < 0.0) discard;                            // what moves keeps its own light
   float dist = -1500.0 * log(max(1.0 - there.a, 1e-5));
   if (dist > 4000.0) discard;
-  vec3 p = cameraPosition + normalize(vWorld - cameraPosition) * dist;
+  vec3 p = cameraPosition + d * dist;
   vec2 slope = texture2D(uFineSlopes, vec2(p.x, -p.z) / uErgExtent + 0.5).rg;
   vec3 n = normalize(vec3(-slope.x, 1.0, slope.y));
-  float s = sunAt(p, n), open = openTo(p, n);
+  float s = sunOver(p, n, d, wide * dist), open = openTo(p, n);
   if (s > 0.996 && open > 0.996) discard;
   vec3 sky = skyIrradiance(n), sun = uSunE * max(dot(n, uSunDir), 0.0) * sandShadow(p);
   vec3 left = mix(vec3(1.0), (sky * open + sun * s) / (sky + sun), exp(-dist / uVisibility));

@@ -65,12 +65,12 @@ export class Guest {
   private readonly u = new THREE.Vector3();
   private readonly s = new THREE.Vector3();
 
-  constructor(private readonly world: { worm: Worm | null }, readonly craft: Craft, private readonly land: Land, uniforms: Record<string, THREE.IUniform>, box: THREE.BoxGeometry) {
+  constructor(private readonly world: { worm: Worm | null }, readonly craft: Craft, private readonly land: Land, uniforms: Record<string, THREE.IUniform>, box: THREE.BoxGeometry, phone: boolean) {
     this.legs = new Legs(craft.rig, land);
-    this.figure = new Figure(uniforms);
+    this.figure = new Figure(uniforms, phone);
     this.shades = {
       craft: new Shade({ ...uniforms, ...craft.shadow }, true, box),
-      figure: new Shade({ ...uniforms, uLimbs: { value: this.figure.limbs } }, false, box),
+      figure: new Shade({ ...uniforms, ...this.figure.shadow }, false, box),
     };
     this.body = { matrix: craft.group.matrixWorld, before: new THREE.Matrix4(), reach: REACH };
     this.hide();
@@ -124,14 +124,15 @@ export class Guest {
       if (!this.perched) this.figure.step(dt, word.foot, this.land);
     } else this.perched = false;
     if (!this.perched) this.irons?.rest();
-    this.onFoot = this.figure.group.visible = word.foot !== null;
+    this.onFoot = word.foot !== null;
     const now_ = `${word.foot?.at}|${word.foot?.azimuth}`;
     this.moved ||= this.perched || now_ !== this.last;
     this.last = now_;
   }
 
   /** On the worm, wherever it is for us: hanging behind the edge of a ring, or on their feet on its back. False: they are not. */
-  private cling(dt: number, { perch }: Walked) {
+  private cling(dt: number, foot: Walked) {
+    const { perch } = foot;
     const { worm } = this.world;
     if (!perch || !worm?.skin || !worm.group.visible) return false;
     const { p, q, f, n, u, s, planted, figure } = this;
@@ -152,7 +153,7 @@ export class Guest {
     f.addScaledVector(n, -0.55 * (1 - k));
     s.crossVectors(u, f).normalize();
     f.crossVectors(s, u);
-    figure.hang(dt, p, q.setFromRotationMatrix(this.m.makeBasis(s, u, f)), k, SKIN * angle);
+    figure.hang(dt, p, q.setFromRotationMatrix(this.m.makeBasis(s, u, f)), k, foot);
     const irons = (this.irons ??= this.take(worm));
     planted.forEach((hook, i) => {
       const side = i ? 1 : -1;

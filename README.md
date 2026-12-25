@@ -2,7 +2,7 @@
 
 Un voyage interactif sur Arrakis : un désert fabriqué dans Blender, dessiné en direct dans le navigateur. Hommage non officiel, avec des créations originales.
 
-**Où on en est :** la visite va de l'arrivée jusqu'à l'ornithoptère. Du haut des dunes, ou au pied de l'appareil, on peut entrer dans le désert : marcher, monter à bord, décoller, voler, se poser, puis revenir à la visite. Qui y fait trop de bruit voit venir le ver des sables ; les plus adroits le chevauchent. On y va seul ou à plusieurs, jusqu'à huit dans le même désert, avec un lien à envoyer, des appels et un petit chat. Les scènes suivantes sont en construction.
+**Où on en est :** la visite va de l'arrivée jusqu'à l'ornithoptère. Du haut des dunes, ou au pied de l'appareil, on peut entrer dans le désert : marcher, monter à bord, décoller, voler, se poser, puis revenir à la visite. Qui y fait trop de bruit voit venir le ver des sables ; les plus adroits le chevauchent. On y va seul ou à plusieurs, jusqu'à huit dans le même désert, avec un lien à envoyer, des appels et un petit chat ; chacun y voit les autres en Fremen. Les scènes suivantes sont en construction.
 
 ## Lancer le site
 

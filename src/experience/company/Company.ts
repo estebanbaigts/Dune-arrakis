@@ -6,10 +6,12 @@ import { GUESTS } from '../core/Temporal';
 import type { Journey } from '../play/Journey';
 import { PLACE } from '../scenes/ornithopter';
 import type { Land } from '../world/Land';
+import type { Cast } from './Cast';
 import { Guest } from './Guest';
 import { Echo, POINTS, tellWay, type Way } from './Echo';
 import type { Bond, Hunt } from '../play/Hunt';
 import { hearken, tell, understand, utter, type Said } from './said';
+import { UNSEEN } from './Shade';
 import type { Worm } from '../worm/Worm';
 
 /** Where each craft waits, one place each: flat sand around the one of the guided visit, away from the stones and from one another; all look the same way. Metres. */
@@ -119,10 +121,10 @@ export class Company {
   /** what is to the right of the picture */
   private readonly right = new THREE.Vector3(1, 0, 0);
 
-  constructor(private readonly craft: Craft, private readonly land: Land, private readonly shared: Record<string, THREE.IUniform>) {}
+  constructor(private readonly craft: Craft, private readonly land: Land, private readonly uniforms: Record<string, THREE.IUniform>, private readonly cast: Cast) {}
 
   private make() {
-    const g = new Guest(this, this.craft.twin(), this.land, { ...this.shared, uMirror: { value: this.craft.around } }, this.box);
+    const g = new Guest(this, this.craft.twin(), this.land, this.uniforms, this.box, this.cast.phone);
     this.solid.add(g.craft.group, g.figure.group, g.hooks);
     this.air.add(g.craft.blur.group, g.shades.craft.mesh, g.shades.figure.mesh);
     return g;
@@ -133,6 +135,14 @@ export class Company {
     const g = this.free.pop() ?? this.make();
     g.come(place, name);
     this.guests.set(id, g);
+    this.cast.call(place).then((kind) => g.here && g.place === place && g.figure.dress(kind), (e: unknown) => console.warn(e));
+  }
+
+  /** What the next one who comes will look like: brought before they are there. */
+  private expect(place: number) {
+    const taken = [place, ...[...this.guests.values()].map((g) => g.place)];
+    const next = PLACES.findIndex((_, i) => !taken.includes(i));
+    if (next >= 0) this.cast.call(next).catch((e: unknown) => console.warn(e));
   }
 
   hear(m: Message) {
@@ -145,6 +155,7 @@ export class Company {
         this.come(id, place, name);
         this.guests.get(id)!.greeted = true;
       }
+      this.expect(m.place);
     } else if (m.t === 'worm') {
       if (m.id !== this.leads) this.echo.await(this.clock());
       this.leads = m.id;
@@ -256,8 +267,8 @@ export class Company {
     }
   }
 
-  /** `focal`: pixels drawn per radian. */
-  draw(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, sun: THREE.Vector3, focal: number) {
+  /** `focal`: pixels drawn per radian; `fine`: those of the finished picture. */
+  draw(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, sun: THREE.Vector3, focal: number, fine = focal) {
     this.bodies.length = 0;
     this.eye.setFromMatrixPosition(camera.matrixWorld);
     this.right.setFromMatrixColumn(camera.matrixWorld, 0);
@@ -274,10 +285,17 @@ export class Company {
       if (away < SHADED) shades.craft.lay(this.v.set(x, y, z), w, sun, this.land, this.eye);
       else shades.craft.mesh.visible = false;
       this.bodies.push(body);
-      if (onFoot) {
+      // nobody is seen through the glass of their craft
+      figure.group.visible = figure.dressed && onFoot;
+      shades.figure.mesh.visible = false;
+      if (!figure.group.visible) continue;
+      const far = figure.waist.distanceTo(this.eye);
+      figure.see(far, fine);
+      if (far < UNSEEN.figure) {
+        figure.shade(renderer, sun);
         shades.figure.lay(figure.waist, 1.5, sun, this.land, this.eye);
-        this.bodies.push(figure);
-      } else shades.figure.mesh.visible = false;
+      }
+      this.bodies.push(figure);
     }
     if (this.bodies.length > GUESTS) {
       const far = (b: Body) => this.v.setFromMatrixPosition(b.matrix).distanceTo(this.eye) / b.reach;
@@ -339,5 +357,6 @@ export class Company {
   dispose() {
     for (const g of [...this.guests.values(), ...this.free]) g.dispose();
     this.box.dispose();
+    this.cast.dispose();
   }
 }

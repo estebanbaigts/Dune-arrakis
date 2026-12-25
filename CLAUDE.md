@@ -42,6 +42,7 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 - **Vitesse** : `Flight.rush`, de 0 à 1, dit à quel point on doit la sentir (rien sur les ailes, tout en piqué). La caméra, les grains de sable qui filent, le flou, le sillage et le vent le suivent. Rien de tout cela, sauf le son, en mouvement réduit.
 
 - **À plusieurs** : « Jouer à plusieurs » donne un lien ; qui l'ouvre arrive dans le même désert (huit au plus). On se voit marcher, voler, et chevaucher **le même ver** (`docs/ARCHITECTURE.md`, « The others »). Le bouton n'apparaît que si `ONLINE`, dans `src/content/rooms.ts`, contient l'adresse du serveur.
+- **Les Fremen** : les autres joueurs ont le corps des trois Fremen de Blender, selon leur place (la sentinelle, la porteuse d'eau, l'ancien, puis les mêmes avec une autre couleur de cape). Ils attendent, marchent, courent, tombent, s'accrochent au ver et s'y tiennent debout ; la tête suit le regard, les pieds se posent sur la pente, l'ombre est la vraie. Seul, on ne les télécharge jamais. Dans un vaisseau, on ne voit pas qui pilote : le verre ambré cache tout. Soi-même, vu de loin sur le ver, on reste la petite silhouette de `Hooks.ts`.
 - **Se parler** : huit appels (touches 1 à 8 ; sur téléphone, la bulle), chacun avec son sifflement, et un petit chat écrit (T). « Va là-bas » montre l'endroit qu'on regarde ; « Viens », « Suis-moi » et « Attends-moi » montrent où est celui qui appelle. Le serveur n'a pas changé : il fait passer sans savoir.
 - **Intro** : plus de choix de langue (celle du navigateur, l'autre reste en haut de la page). Un film part tout seul pendant le chargement, tourné dans le moteur du site avec le ver du jeu : il arrive, il explose, il nous avale, noir complet ; puis d'un coup sa gueule se rouvre et nous projette dehors, et ce qu'on voit entre ses dents est le vrai site en direct (`docs/ARCHITECTURE.md`, « The opening »). Le son suit l'image dès le premier geste, aucun navigateur ne le permet avant. La ligne de progression en bas à droite n'existe plus. Le site a son icône : un soleil dont le cœur est une gueule.
 - **Ver et piège** : il ne tourne plus en rond autour de quelqu'un que sa gueule ne peut plus atteindre, et on peut rappeler le vaisseau dès qu'elle est passée.
@@ -50,6 +51,7 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 |---|---|
 | `server/` (nouveau) | le petit serveur Cloudflare : qui est là, qui mène le ver ; il ne garde rien |
 | `src/experience/company/`, `src/net/Room.ts` (nouveaux) | les autres : ce qu'ils disent, ce qu'on en montre ; le ver mené par quelqu'un d'autre (`Echo.ts`) |
+| `src/experience/company/Fremen.ts`, `Cast.ts` (nouveaux), `Figure.ts` | leur corps : gestes, pieds, regard, matière ; lequel des trois, chargé à la demande ; où il est, et son ombre |
 | `src/interface/Together.tsx`, `Names.ts` (nouveaux) | le lien à envoyer, les noms au-dessus des autres |
 | `src/interface/Talk.tsx`, `src/content/calls.ts`, `src/audio/Calls.ts` (nouveaux) | les appels, le chat, les sifflements |
 | `src/interface/Film.tsx`, `teeth.ts`, `src/styles/film.css`, `src/audio/Reel.ts`, `src/assets/film/` (nouveaux) | l'intro : le film, les dents posées par-dessus le site quand la gueule se rouvre, leur son |
@@ -83,7 +85,7 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 | `src/interface/Cockpit.tsx`, `src/content/words.ts` | phrases et boutons, français et anglais |
 | `src/experience/shaders/craft.glsl.ts`, `core/Post.ts` | flammes plus longues, leur lumière sur la coque, air qui tremble derrière ; trace de ce qui défile (`streak`) |
 
-Tests passés sur cette version : jeu (ordinateur, téléphone, mouvement réduit), arrivée, chargement, rythme. Images regardées aussi dans Firefox et dans WebKit pour Linux, le moteur de Safari, ver compris : justes, aucun programme graphique en erreur. Jamais vérifié : la vitesse sur une vraie carte graphique, le vrai Safari d'un Mac ou d'un iPhone, les touches et le son ailleurs que dans Chromium.
+Tests passés sur cette version : jeu (ordinateur, téléphone, mouvement réduit), arrivée, chargement, rythme. Images regardées aussi dans Firefox et dans WebKit pour Linux, le moteur de Safari, ver et Fremen compris : justes, aucun programme graphique en erreur. Jamais vérifié : la vitesse sur une vraie carte graphique, le vrai Safari d'un Mac ou d'un iPhone, les touches et le son ailleurs que dans Chromium.
 
 ### À valider par le propriétaire
 
@@ -96,6 +98,7 @@ Le ver qui sort du sable (étape 1) est validé, à garder tel quel : c'est celu
 - **Intro de cinéma** (le ver nous avale, noir, la gueule se rouvre sur le site), **icône, ligne de progression enlevée** : à regarder.
 - **Se parler à plusieurs** (appels et chat écrit) : fait et testé avec des joueurs simulés, à essayer à deux.
 - **Le ver ne prend plus personne au piège** : fait et testé, à essayer.
+- **Les Fremen** à la place des silhouettes : faits et testés avec des joueurs simulés, à essayer à deux.
 
 Le jeu à plusieurs (étape 1) est essayé entre deux vraies machines : « le mode multijoueur, il marche bien ». Le serveur est en ligne sur son compte Cloudflare (`dune-arrakis-rooms`).
 
@@ -111,7 +114,7 @@ Le site devient un jeu en ligne léger, à sa demande. Après « Jouer à plusie
 2. Tirer avec le vaisseau, sur ses ennemis ou sur ses alliés.
 3. La moissonneuse : exportée par le compte Blender sur la branche `blender` (`production/blender/exports/harvester`), elle attend le code qui saura la lire.
 4. L'épice : exportée aussi (`production/blender/exports/spice`).
-5. Les personnages : trois Fremen sont exportés (`production/blender/exports/fremen`), à poser à la place de la silhouette provisoire de `Figure.ts`. Puis les factions. Pas de « Paul » jouable, et des noms à nous avant d'ouvrir à tout le monde.
+5. Les factions, avec les personnages qui sont là. Pas de « Paul » jouable, et des noms à nous avant d'ouvrir à tout le monde.
 6. Le sietch : sa forme est validée, le compte Blender n'a pas encore exporté de fichier.
 
 ### Ce que le propriétaire a demandé, toujours valable

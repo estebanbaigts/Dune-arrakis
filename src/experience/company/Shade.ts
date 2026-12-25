@@ -5,7 +5,7 @@ import type { Land } from '../world/Land';
 /** Farther than this a shadow falls out of sight, metres. */
 const FAR = 1600;
 /** Beyond this from the eye nobody misses it, metres. */
-const UNSEEN = { craft: 2500, figure: 260 };
+export const UNSEEN = { craft: 2500, figure: 260 };
 
 /**
  * The shadow of someone else, laid over the finished desert as the flying sand
@@ -15,7 +15,7 @@ export class Shade {
   readonly mesh: THREE.Mesh<THREE.BoxGeometry, THREE.ShaderMaterial>;
   private readonly p = new THREE.Vector3();
 
-  /** `craft`: it reads the map of one; else four rods. */
+  /** `craft`: of one; else of someone. */
   constructor(uniforms: Record<string, THREE.IUniform>, private readonly craft: boolean, box: THREE.BoxGeometry) {
     this.mesh = new THREE.Mesh(
       box,

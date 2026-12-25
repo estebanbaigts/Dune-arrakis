@@ -27,6 +27,7 @@ import { ahead, picture, prepare } from './files';
 import { gently } from './gently';
 import { flags } from '../../content/flags';
 import { Journey } from '../play/Journey';
+import { Cast } from '../company/Cast';
 import { Company, type Mark } from '../company/Company';
 import { Solids } from '../play/Solids';
 import { nothing, type Wish } from '../play/Controls';
@@ -331,7 +332,8 @@ export class Experience {
     this.rush = rush;
     this.shiver = shiver;
     this.journey = journey;
-    this.company = new Company(craft, land, shared);
+    const lit = { ...shared, uMirror: { value: craft.around } };
+    this.company = new Company(craft, land, lit, new Cast(`${base}/models/fremen`, renderer, camera, this.solid, lit, this.phone));
     this.solid.add(craft.group, this.company.solid);
     this.air.add(craft.blur.group, dust.mesh, shiver.mesh, rush.group, this.company.air);
     this.limit = Infinity;
@@ -627,7 +629,8 @@ export class Experience {
     const { company } = this;
     if (company) {
       company.solid.visible = company.air.visible = this.playing && !stage;
-      if (company.solid.visible) company.draw(renderer, camera, sun, this.post.target.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))));
+      const tall = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      if (company.solid.visible) company.draw(renderer, camera, sun, this.post.target.height / tall, this.canvas.height / tall);
     }
     this.worm?.shade(renderer, sun, camera.position);
     this.storm?.update(camera.position, sun);
