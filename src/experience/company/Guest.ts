@@ -49,6 +49,16 @@ export class Guest {
   readonly figure: Figure;
   readonly shades: { craft: Shade; figure: Shade };
   readonly body: Body & { matrix: THREE.Matrix4 };
+  /** what they said of their guns, and of what was done to them: how many shots so far, what of it hit us, how many times they fell; null: nothing yet */
+  readonly fought: { shots: number; craft: number; body: number; falls: number } = { shots: NaN, craft: NaN, body: NaN, falls: NaN };
+  /** 0..1: how much of their craft is broken; they shot their own */
+  hurt = 0;
+  shame = false;
+  /** they hit one: shown until then, our clock, seconds */
+  hostile = 0;
+  /** which way their craft goes, and they, metres per second */
+  readonly going = new THREE.Vector3();
+  readonly walks = new THREE.Vector3();
   /** they walk */
   onFoot = false;
   /** changes whenever something of theirs does */
@@ -78,8 +88,8 @@ export class Guest {
     this.legs = new Legs(craft.rig, land);
     this.figure = new Figure(uniforms, phone);
     this.shades = {
-      craft: new Shade({ ...uniforms, ...craft.shadow }, true, box),
-      figure: new Shade({ ...uniforms, ...this.figure.shadow }, false, box),
+      craft: new Shade({ ...uniforms, ...craft.shadow }, 'craft', box),
+      figure: new Shade({ ...uniforms, ...this.figure.shadow }, 'figure', box),
     };
     this.body = { matrix: craft.group.matrixWorld, before: new THREE.Matrix4(), reach: REACH };
     this.hide();
@@ -95,6 +105,9 @@ export class Guest {
     this.here = this.known = this.greeted = this.open = false;
     this.name = '';
     this.look = null;
+    this.hurt = this.hostile = 0;
+    this.shame = false;
+    this.fought.shots = this.fought.craft = this.fought.body = this.fought.falls = NaN;
     this.figure.dress(null);
     this.memory.forget();
     this.hide();
@@ -141,6 +154,9 @@ export class Guest {
     } else this.perched = false;
     if (!this.perched) this.irons?.rest();
     this.onFoot = word.foot !== null;
+    this.going.set(...word.craft.speed);
+    if (word.craft.stands) this.going.set(0, 0, 0);
+    if (word.foot) this.walks.set(word.foot.speed[0], 0, word.foot.speed[1]);
     this.stands = word.craft.stands;
     const now_ = `${word.foot?.at}|${word.foot?.azimuth}`;
     this.moved ||= this.perched || now_ !== this.last;

@@ -13,6 +13,7 @@ import { Names } from './Names';
 import { Roll } from './Roll';
 import { Invitation } from './Together';
 import { SandLine } from './SandLine';
+import { Sight } from './Sight';
 import { Talk, type TalkHandle } from './Talk';
 
 export interface CockpitHandle {
@@ -56,6 +57,8 @@ interface Line {
 
 /** Once the visitor has locked the wings and let them go by hand, or lit the jets or looked around as many times, nobody tells them any more. */
 const LEARNT = 2;
+/** Once they have shot so many times, nobody tells them how. */
+const SHOT = 10;
 /** The key that shows who is here, as long as it is down. */
 const LIST = 'Tab';
 /** The key of the microphone: in the same place, with the same letter, on a French keyboard and on an English one. */
@@ -72,20 +75,25 @@ const HIGH = 90;
 const LEADS = 9;
 /** Seconds for which a thumb clings to its flank before one is told how to climb. */
 const CLINGS = 0.9;
+/** Farther than this, metres, one is told where the harvester is, once one has flown so many seconds, until so many. */
+const FAR = 700;
+const THERE = [9, 48];
 /** Seconds for which one is told who came, and who left. */
 const NEWS = 5;
 /** The circle that closes on the hook of a phone: seconds before, times the size of the button. */
 const CLOSES = { from: 1.5, size: 1.8 };
 
-/** What the visitor can do now; `kept`: they go on looking around without holding anything; `ahead`: the key one walks with. */
-function lines(r: Report, kept: boolean, ahead: string, touch: boolean, words: Words): Line[] {
-  if (kept && r.looking && r.mode !== 'riding') return [{ key: 'V', text: words.ahead, tap: 'look' }, ...lines(r, false, ahead, touch, words)];
+/** What the visitor can do now; `kept`: they go on looking around without holding anything; `ahead`: the key one walks with, `trigger`: the one that shoots. */
+function lines(r: Report, kept: boolean, ahead: string, trigger: string, touch: boolean, words: Words): Line[] {
+  if (kept && r.looking && r.mode !== 'riding') return [{ key: 'V', text: words.ahead, tap: 'look' }, ...lines(r, false, ahead, trigger, touch, words)];
+  if (r.felled) return [{ text: words.guns.felled }];
+  if (r.down && r.mode === 'flying') return [{ text: words.guns.down }];
   if (r.stirs !== 'nothing' && r.mode !== 'boarding' && r.mode !== 'waking') {
     const { worm } = words;
     const who = r.mode === 'flying' ? 'fly' : r.mode === 'ready' ? 'stand' : 'walk';
     const side = r.whence ? (r.whence > 0 ? 'right' : 'left') : null;
     if (r.stirs === 'comes' || r.stirs === 'led')
-      return [{ text: r.stirs === 'led' ? worm.led(r.led) : worm.comes(side) }, ...lines({ ...r, stirs: 'nothing' }, false, ahead, touch, words)];
+      return [{ text: r.stirs === 'led' ? worm.led(r.led) : worm.comes(side) }, ...lines({ ...r, stirs: 'nothing' }, false, ahead, trigger, touch, words)];
     if (r.stirs === 'knows') return [{ text: worm.knows }];
     if (r.stirs === 'takes') return [{ text: worm.took[who] }];
     if (r.stirs === 'snaps') return [{ text: worm.took.passes }];
@@ -100,7 +108,7 @@ function lines(r: Report, kept: boolean, ahead: string, touch: boolean, words: W
       return [...tells, { key: 'C', text: touch ? worm.tapDown : worm.stepDown }];
     }
     // one may always step aboard, or out, and is told how to take off: on a phone, these words are the only way to do so
-    const can = r.near || r.mode === 'ready' ? lines({ ...r, stirs: 'nothing' }, false, ahead, touch, words) : [];
+    const can = r.near || r.mode === 'ready' ? lines({ ...r, stirs: 'nothing' }, false, ahead, trigger, touch, words) : [];
     if (r.stirs === 'shows') return can; // nothing else to say: one looks
     if (r.stirs === 'nears') return [{ text: worm.nears[who] }, ...can];
     if (r.stirs === 'offers') return [{ text: worm.offers(touch ? side : null) }, ...(touch && !can.length ? [{ text: worm.sprints }] : can)];
@@ -111,21 +119,25 @@ function lines(r: Report, kept: boolean, ahead: string, touch: boolean, words: W
     const away = r.away > 60 ? Math.round(r.away / 10) * 10 : Math.round(r.away);
     const side = Math.abs(r.bearing) > 1.1 ? (r.bearing > 0 ? 'right' : 'left') : null;
     if (r.coming) return [{ text: words.onItsWay(away, side) }];
-    return [{ key: 'R', text: words.call, tap: 'call' }, { text: words.away(away, side) }];
+    return [r.down ? { text: words.guns.mends(Math.ceil(r.mends)) } : { key: 'R', text: words.call, tap: 'call' }, { text: words.away(away, side) }];
   }
   if (r.mode === 'boarding' || r.mode === 'waking') {
     const now = STARTUP.filter((at) => r.score >= at).length - 1;
     return now < 0 ? [] : [{ text: words.startup[now] }];
   }
-  if (r.mode === 'ready') return [{ key: words.space, text: touch ? words.holdUp : words.takeOff }, { key: 'E', text: words.stepOut, tap: 'act' }];
+  if (r.mode === 'ready') return [r.down ? { text: words.guns.mends(Math.ceil(r.mends)) } : { key: words.space, text: touch ? words.holdUp : words.takeOff }, { key: 'E', text: words.stepOut, tap: 'act' }];
   if (r.mode === 'flying') {
+    if (r.blocked > 0) return [{ text: words.guns.blocked(Math.ceil(r.blocked)) }];
+    if (r.hot) return [{ text: words.guns.hot }];
     if (r.landing) return [];
     if (r.pending) return [{ text: words.gathering }];
     if (!r.gliding && r.height < 22 && r.speed < 62) return [{ key: 'C', text: touch ? words.tapDown : words.land }];
     const say: Line[] = [];
+    if (r.works > FAR && !r.found && r.flown > THERE[0] && r.flown < THERE[1]) say.push({ text: words.harvester(Math.round(r.works / 100) * 100, Math.abs(r.whither) > 0.45 ? (r.whither > 0 ? 'right' : 'left') : null) });
     if (r.gliding && (r.fires < LEARNT || (!r.jets && r.height < LOW))) say.push({ key: words.space, text: r.jets ? words.douse : words.ignite, tap: 'jets' });
     if (r.gliding && r.dives < LEARNT && r.height > HIGH) say.push({ text: words.dive });
-    if (r.asks < LEARNT) say.push({ key: words.shift, text: r.gliding ? words.flap : words.glide, tap: 'swap' });
+    if (r.shots < SHOT && say.length < 2) say.push({ key: trigger, text: touch ? words.guns.hold : words.guns.fire });
+    if (r.asks < LEARNT && say.length < 2) say.push({ key: words.shift, text: r.gliding ? words.flap : words.glide, tap: 'swap' });
     if (!r.looking && r.looks < LEARNT && say.length < 2) say.push({ key: 'V', text: touch ? words.slide : words.look });
     return say;
   }
@@ -193,6 +205,8 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const memory = useRef({ key: '', wait: 0, used: { walk: 0, fly: 0 } });
   const names = useRef<HTMLDivElement>(null);
   const over = useRef<Names | null>(null);
+  const aim = useRef<SVGSVGElement>(null);
+  const sight = useRef<Sight | null>(null);
   const [news, setNews] = useState('');
   const talk = useRef<TalkHandle>(null);
   const [alone, setAlone] = useState(true);
@@ -236,6 +250,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
       const m = memory.current;
       if (trace.current) (sand.current ??= new SandLine(trace.current, journey.calm)).update(journey, dt);
       if (salon && names.current) (over.current ??= new Names(names.current)).update(world.marks(), words);
+      if (aim.current) (sight.current ??= new Sight(aim.current)).update(world, journey, dt, !world.company?.guests.size);
       mouth.current?.style.setProperty('--loud', journey.tremor.voice.toFixed(2));
       if (controls.stick && ring.current && knob.current) {
         const { x0, y0, x, y } = controls.stick;
@@ -269,7 +284,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
         const fly = m.used.fly > 16;
         return t.walk === walk && t.fly === fly ? t : { walk, fly };
       });
-      const now = lines(r, controls.kept, keys[0], touch, words);
+      const now = lines(r, controls.kept, keys[0], controls.refused ? 'F' : words.click, touch, words);
       const key = now.map((l) => (l.key ?? '') + l.text).join('|');
       if (key !== m.key) {
         m.key = key;
@@ -351,6 +366,12 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
         {teach && <p className="teach">{(touch ? words.teachTouch : words.teach(keys))[walking ? 'walk' : 'fly']}</p>}
       </div>
       {salon && <div ref={names} className="names" />}
+      <svg ref={aim} className="sight" viewBox="-24 -24 48 48" aria-hidden="true">
+        <path d="M-13 -6.5A14.5 14.5 0 0 0 -13 6.5M13 -6.5A14.5 14.5 0 0 1 13 6.5" />
+        <circle className="dot" r="1.5" />
+        <circle className="heat" r="19.5" pathLength="1" />
+        <path className="hit" d="M-10 -10L-5 -5M10 -10L5 -5M-10 10L-5 5M10 10L5 5" />
+      </svg>
       {salon && <p className="news" role="status">{news}</p>}
       {salon && (
         <Talk
@@ -420,6 +441,23 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
                 <Arrow turn={90} twice />
               </Thumb>
             )}
+            {mode === 'flying' && (
+              <button
+                type="button"
+                aria-label={words.guns.fire}
+                className="fire"
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  controls.touch = true;
+                  controls.trigger(true, e.nativeEvent);
+                }}
+                onPointerUp={(e) => controls.trigger(false, e.nativeEvent)}
+                onPointerCancel={(e) => controls.trigger(false, e.nativeEvent)}
+                onContextMenu={(e) => e.preventDefault()}
+              >
+                <Cross />
+              </button>
+            )}
             {(riding ? leads : !walking) && (
               <button
                 type="button"
@@ -487,6 +525,14 @@ function Eye() {
     <svg viewBox="-12 -12 24 24" aria-hidden="true">
       <path d="M-10.5 0C-6 -7.4 6 -7.4 10.5 0C6 7.4 -6 7.4 -10.5 0Z" />
       <circle r="2.9" />
+    </svg>
+  );
+}
+
+function Cross() {
+  return (
+    <svg viewBox="-12 -12 24 24" aria-hidden="true">
+      <path d="M-6.5 0A6.5 6.5 0 0 0 6.5 0A6.5 6.5 0 0 0 -6.5 0M0 -10.5V-3.6M0 10.5V3.6M-10.5 0H-3.6M10.5 0H3.6" />
     </svg>
   );
 }

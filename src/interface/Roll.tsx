@@ -27,7 +27,12 @@ export function Roll({ name, here }: { name: string; here(): Here[] }) {
               <b>{(i ? one.name : name) || together.unnamed(one.place + 1)}</b>
               {i === 0 && ` (${together.you})`}
               {one.open && <Mouth speaks={one.speaks} name={voice.on} />}
-              {one.look && <small>{together.names[one.look.who]}</small>}
+              {one.look && (
+                <small>
+                  {together.names[one.look.who]}
+                  {(i > 0 || one.shame) && <em className={one.shame ? 'is-traitor' : one.friend ? 'is-friend' : undefined}>{together.sides[one.shame ? 'shame' : one.friend ? 'friend' : 'foe']}</em>}
+                </small>
+              )}
             </span>
             <span>{together.doing[one.doing]}</span>
             <span className="roll-far">

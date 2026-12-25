@@ -1,3 +1,4 @@
+import { dugPars } from './dug.glsl';
 import { heavePars } from './ground.glsl';
 import { lightPars } from './light.glsl';
 
@@ -177,6 +178,7 @@ float heapShadow(vec2 xz, float own) {
   return clamp(least, 0.0, 1.0);
 }
 
+${dugPars}
 const float RIPPLE = 0.085;    // wavelength, metres
 const float MEGA = 38.0;       // the same wind, on ripples a stride long
 
@@ -243,7 +245,6 @@ void main() {
     lean += heap.yz;
     raised = heap.x;
   }
-  float asleep = 1.0 - heap.w;
   vec3 n0 = normalize(vec3(-lean.x, 1.0, lean.y));
   vec3 toEye = cameraPosition - vWorld;
   float dist = length(toEye);
@@ -257,22 +258,26 @@ void main() {
     masks = mix(texture(uLand, vec3(vUv, 0.0)), masks, beyond);
     relief = mix(texture(uLand, vec3(vUv, 1.0)).rgb, relief, beyond);
   }
-  float bare = masks.g;
+  float cast_;
+  vec4 dug = dugAt(vWorld.xz, footprint, cast_);          // what the harvester did there
+  masks.b *= dug.z;
+  float bare = masks.g, asleep = (1.0 - heap.w) * (1.0 - 0.92 * dug.w);
   float steep = 1.0 - smoothstep(0.855, 0.918, n0.y);
 
   // ---- relief finer than the mesh. Every layer melts into its own average
   // before a pixel is too coarse for it
-  vec3 n = n0;
-  float past = 1.0;                                      // sun that gets past the neighbouring crests
+  vec3 n = dug.w > 0.0 ? tilt(n0, dug.xy) : n0;
+  float past = cast_;                                      // sun that gets past the neighbouring crests
   float megaSeen = 1.0 - smoothstep(0.16, 0.5, along / (RIPPLE * MEGA));
   float even = 0.60 * smoothstep(0.950, 0.990, n0.y) * (1.0 - max(relief.r, relief.b)) * asleep, mega = even * vWind.z;
   vec2 swellAt = p / uSwellTile;
   if (even > 0.01 && footprint < 1.0) n = tilt(n, texture(uRipples, vec3(swellAt, 2.0)).rg * 0.072 * even * (1.0 - smoothstep(0.45, 1.0, footprint)));
   // sand that fell back lies in lumps
-  if (heap.w > 0.01 && footprint < 4.0) {
+  float loose = max(heap.w, 0.45 * dug.w);
+  if (loose > 0.01 && footprint < 4.0) {
     vec2 k = 5.3 / uSwellTile;
     vec2 lumps = textureGrad(uRipples, vec3(p * k + 0.37, 2.0), px * k, py * k).rg + 0.7 * textureGrad(uRipples, vec3(vec2(p.y, -p.x) * 3.1 * k, 2.0), px * 3.1 * k, py * 3.1 * k).rg;
-    n = tilt(n, lumps * 0.3 * heap.w * (1.0 - smoothstep(1.5, 4.0, footprint)));
+    n = tilt(n, lumps * 0.3 * loose * (1.0 - smoothstep(1.5, 4.0, footprint)));
   }
   vec2 carried = p + vWind.xy;
   vec2 lost = uRippleSpread * mega * mega * (1.0 - megaSeen);

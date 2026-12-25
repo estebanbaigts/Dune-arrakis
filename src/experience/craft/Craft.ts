@@ -288,6 +288,11 @@ export class Craft {
     return this.mirror.texture;
   }
 
+  /** The noise its metal is made of, for whatever else is made of metal. */
+  get grain() {
+    return this.noise.texture;
+  }
+
   /** Writes in the points of each lit piece the number of its lamp. */
   private number(geometry: THREE.BufferGeometry) {
     const part = geometry.getAttribute('_part');

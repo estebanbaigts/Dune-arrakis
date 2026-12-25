@@ -23,14 +23,16 @@ export interface Wish {
   hold: boolean;
   /** asked for since the last picture: that the craft come by itself */
   call: boolean;
+  /** the guns shoot for as long as one asks */
+  fire: boolean;
   /** they play with two thumbs, on the picture itself */
   thumbs: boolean;
 }
 
 /** Nothing at all. */
-export const nothing = (): Wish => ({ side: 0, ahead: 0, rise: 0, fast: false, swap: false, jets: false, land: false, turn: 0, tilt: 0, look: false, zoom: 0, act: false, hold: false, call: false, thumbs: false });
+export const nothing = (): Wish => ({ side: 0, ahead: 0, rise: 0, fast: false, swap: false, jets: false, land: false, turn: 0, tilt: 0, look: false, zoom: 0, act: false, hold: false, call: false, fire: false, thumbs: false });
 
-export type Hold = 'up' | 'down' | 'fast' | 'hook';
+export type Hold = 'up' | 'down' | 'fast' | 'hook' | 'fire';
 
 /** Keys by their place on the keyboard: the same hand on a French one and on an English one. */
 const KEYS: Record<string, readonly [side: number, ahead: number, rise: number]> = {
@@ -46,7 +48,9 @@ const LAND = 'KeyC';
 const ACT = ['KeyE', 'Enter'];
 const LOOK = 'KeyV';
 const CALL = 'KeyR';
+const FIRE = 'KeyF';
 /** in PointerEvent.buttons */
+const LEFT = 1;
 const RIGHT = 2;
 /** the key or the eye let go sooner than this, milliseconds, with the gaze turned by less than this, radians: one goes on looking around until the next touch */
 const TAP = { time: 280, far: 0.05 };
@@ -93,8 +97,10 @@ export class Controls {
   private thumb: { id: number; x: number; y: number } | null = null;
   private walker = -1;
   private dragging = false;
-  /** the right button of the mouse is down */
+  /** the right button of the mouse is down; the left one, unless it only gave us the mouse */
   private right = false;
+  private left = false;
+  private spent = false;
   /** one looks around: for as long as the key or the eye is held, or kept so by a short touch; since when, how far the gaze went, and whether this touch ends it */
   private readonly around = { held: false, kept: false, since: 0, far: 0, ends: false };
   /** pointer in the window, -1..1; has it been away from the borders? */
@@ -113,7 +119,7 @@ export class Controls {
     };
     on(window, 'keydown', (e) => {
       if (!this.active || e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement) return; // or one is writing
-      if (e.code in KEYS || e.code === LAND || e.code === LOOK || e.code === CALL || FAST.includes(e.code) || ACT.includes(e.code)) {
+      if (e.code in KEYS || e.code === LAND || e.code === LOOK || e.code === CALL || e.code === FIRE || FAST.includes(e.code) || ACT.includes(e.code)) {
         // the button of a panel keeps its keys
         if (e.target instanceof HTMLButtonElement && (e.code === 'Space' || e.code === 'Enter')) return;
         e.preventDefault();
@@ -213,6 +219,12 @@ export class Controls {
     }
   }
 
+  /** The button of the guns, pressed or let go; a finger that lies on it slides from there: one aims with the thumb that shoots. */
+  trigger(on: boolean, e: PointerEvent) {
+    this.hold('fire', on);
+    if (on) this.thumb ??= { id: e.pointerId, x: e.clientX, y: e.clientY };
+  }
+
   /** One goes on looking around without holding anything. */
   get kept() {
     return this.around.kept;
@@ -229,7 +241,7 @@ export class Controls {
     this.seized.clear();
     this.buttons.clear();
     this.stick = this.thumb = null;
-    this.dragging = this.right = false;
+    this.dragging = this.right = this.left = false;
     this.ahead();
     this.turn = this.tilt = this.zoom = 0;
     this.act = this.call = this.swap = this.jets = this.land = false;
@@ -239,9 +251,10 @@ export class Controls {
   down(e: PointerEvent) {
     if (!this.active) return;
     if (e.pointerType !== 'touch') {
+      this.spent = !this.locked;
       if (!this.locked && !this.refused) this.take();
       this.dragging = true;
-      this.right = (e.buttons & RIGHT) !== 0;
+      this.pressed(e);
       return;
     }
     this.touch = true;
@@ -270,7 +283,8 @@ export class Controls {
     this.at.y = (2 * e.clientY) / innerHeight - 1;
     this.at.inside = true;
     this.at.free ||= Math.abs(this.at.x) < EDGE.from && Math.abs(this.at.y) < EDGE.from;
-    this.right = (e.buttons & RIGHT) !== 0; // a second button that goes down or up is a move, not a press
+    // a second button that goes down or up is a move, not a press; any other move, once the mouse is ours, may forget which are down
+    if (e.button !== -1 || !this.locked) this.pressed(e);
     if (!this.locked && !this.dragging) return;
     // some browsers send a wild jump when the mouse is captured
     const jump = this.caught || Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400;
@@ -278,6 +292,11 @@ export class Controls {
     if (jump) return;
     const way = this.locked ? 1 : -1.6; // dragging pulls the picture along
     this.gaze(way * e.movementX * MOUSE, -way * e.movementY * MOUSE);
+  }
+
+  private pressed({ buttons }: PointerEvent) {
+    this.right = (buttons & RIGHT) !== 0;
+    this.left = !this.spent && (buttons & LEFT) !== 0;
   }
 
   /** The gaze turns that much, radians: to the right, up. */
@@ -293,7 +312,7 @@ export class Controls {
       this.walker = -1;
     }
     if (this.thumb?.id === e.pointerId) this.thumb = null;
-    if (e.pointerType !== 'touch') this.dragging = this.right = false;
+    if (e.pointerType !== 'touch') this.dragging = this.right = this.left = false;
   }
 
   /** What was asked during the last `dt` seconds. */
@@ -311,6 +330,7 @@ export class Controls {
     }
     w.fast = FAST.some((c) => this.held.has(c)) || this.buttons.has('fast');
     w.hold = ACT.some((c) => this.held.has(c)) || this.buttons.has('hook');
+    w.fire = this.left || this.held.has(FIRE) || this.buttons.has('fire');
     if (this.buttons.has('up')) w.rise += 1;
     if (this.stick) {
       const [x, y] = [this.stick.x - this.stick.x0, this.stick.y - this.stick.y0];

@@ -142,6 +142,15 @@ float openTo(vec3 p, vec3 n) {
   }
   return exp(-1.15 * hidden);
 }
+#elif defined MACHINE
+// Blender measured how much of the sky the harvester hides from the sand around it, seen from above
+uniform sampler2D uUnder;
+uniform vec2 uUnderHalf;
+uniform mat4 uHome;
+float openTo(vec3 p, vec3 n) {
+  vec2 at = (uHome * vec4(p, 1.0)).xz / uUnderHalf;
+  return all(lessThan(abs(at), vec2(1.0))) ? 1.0 - texture2D(uUnder, 0.5 + 0.5 * at).a : 1.0;
+}
 #else
 // someone: their cloak nearly touches the sand
 float openTo(vec3 p, vec3 n) {

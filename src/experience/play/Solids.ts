@@ -10,28 +10,44 @@ const STEP = 1.3;
 /** a fallen block smaller than this stops nobody, metres */
 const SMALL = 0.45;
 
-interface Letter {
-  holder: THREE.Object3D;
-  inverse: THREE.Matrix4;
-  scale: number;
+/** How far a surface is from each point of a grid, on the axes of what it belongs to. */
+interface Field {
   low: THREE.Vector3;
   size: readonly [number, number, number];
   field: Float32Array;
+}
+
+/** Something of that shape stands there. */
+interface Stands extends Field {
+  inverse: THREE.Matrix4;
+  scale: number;
+}
+
+interface Letter extends Stands {
+  holder: THREE.Object3D;
   /** where it stands, and how far it reaches around that place, metres */
   x: number;
   z: number;
   reach: number;
 }
 
+/** What is large, goes about the desert, and stops whoever bumps into it: its points as it stands now, on its own axes, and the way there from the world. */
+export interface Machine {
+  readonly home: THREE.Matrix4;
+  points(): Generator<void, { points: Float32Array; index: THREE.BufferAttribute }>;
+}
+
 /**
  * The stones, as something one bumps into. Each letter keeps, every two metres,
  * how far its surface is; the fallen blocks are balls. From these distances one
- * is slowed down and led along the rock, never thrown back.
+ * is slowed down and led along the rock, never thrown back. The harvester is
+ * one more letter, that goes about.
  */
 export class Solids {
   /** something else that stands in the way for a while, and how far it is */
   beast: { distance(p: THREE.Vector3): number } | null = null;
   private readonly letters: Letter[] = [];
+  private machine: Stands | null = null;
   private balls: { x: number; y: number; z: number; r: number }[] = [];
   private readonly q = new THREE.Vector3();
   private readonly r = new THREE.Vector3();
@@ -40,9 +56,14 @@ export class Solids {
 
   static async of(stones: Stones) {
     const s = new Solids(stones);
-    for (const { holder, mesh } of stones.solid) s.letters.push(await gently(measure(holder, mesh)));
+    for (const { holder, mesh } of stones.solid) s.letters.push({ ...(await gently(measure(posed(mesh)))), holder, inverse: new THREE.Matrix4(), scale: 1, x: 0, z: 0, reach: 0 });
     s.settle();
     return s;
+  }
+
+  /** From now on that one stands in the way too, wherever it goes. */
+  async meet(machine: Machine) {
+    this.machine = { ...(await gently(measure(machine.points()))), inverse: machine.home, scale: 1 };
   }
 
   /** The word stands elsewhere when the window changes its shape: to call before one goes in. */
@@ -66,15 +87,20 @@ export class Solids {
     return this.beast ? Math.min(d, this.beast.distance(p)) : d;
   }
 
-  /** The same, nothing but the stones. */
+  /** The same, nothing but the harvester. */
+  iron(p: THREE.Vector3) {
+    return this.machine ? this.toSurface(this.machine, p) : Infinity;
+  }
+
+  /** The same, nothing but the stones and the harvester. */
   stone(p: THREE.Vector3) {
-    let d = Infinity;
-    for (const l of this.letters) d = Math.min(d, this.toLetter(l, p));
+    let d = this.iron(p);
+    for (const l of this.letters) d = Math.min(d, this.toSurface(l, p));
     for (const b of this.balls) d = Math.min(d, Math.hypot(p.x - b.x, p.y - b.y, p.z - b.z) - b.r);
     return d;
   }
 
-  private toLetter(l: Letter, p: THREE.Vector3) {
+  private toSurface(l: Stands, p: THREE.Vector3) {
     const q = this.q.copy(p).applyMatrix4(l.inverse).sub(l.low).divideScalar(CELL);
     const [nx, ny, nz] = l.size;
     const x = Math.min(Math.max(q.x, 0), nx - 1.001);
@@ -130,19 +156,24 @@ export class Solids {
   }
 }
 
-/** The field of distances around one letter, in the axes of its Blender stone; done a little at a time. */
-function* measure(holder: THREE.Object3D, mesh: THREE.Mesh): Generator<void, Letter> {
+/** The points of one letter, in the axes of its Blender stone. */
+function* posed(mesh: THREE.Mesh): ReturnType<Machine['points']> {
   const at = mesh.geometry.getAttribute('position');
-  const index = mesh.geometry.getIndex()!;
   const points = new Float32Array(at.count * 3);
   const v = new THREE.Vector3();
-  const box = new THREE.Box3();
   for (let i = 0; i < at.count; i++) {
-    v.fromBufferAttribute(at, i).applyMatrix4(mesh.matrix);
-    box.expandByPoint(v);
-    v.toArray(points, i * 3);
+    v.fromBufferAttribute(at, i).applyMatrix4(mesh.matrix).toArray(points, i * 3);
     if (i % 2048 === 0) yield;
   }
+  return { points, index: mesh.geometry.getIndex()! };
+}
+
+/** The field of distances around these surfaces; done a little at a time. */
+function* measure(surfaces: ReturnType<Machine['points']>): Generator<void, Field> {
+  const { points, index } = yield* surfaces;
+  const v = new THREE.Vector3();
+  const box = new THREE.Box3();
+  for (let i = 0; i < points.length; i += 3) box.expandByPoint(v.fromArray(points, i));
   const low = box.min.clone().subScalar(AROUND);
   const span = box.getSize(v).addScalar(2 * AROUND);
   const size = [Math.ceil(span.x / CELL) + 1, Math.ceil(span.y / CELL) + 1, Math.ceil(span.z / CELL) + 1] as const;
@@ -214,5 +245,5 @@ function* measure(holder: THREE.Object3D, mesh: THREE.Mesh): Generator<void, Let
       }
       field[n] = d;
     }
-  return { holder, inverse: new THREE.Matrix4(), scale: 1, low, size, field, x: 0, z: 0, reach: 0 };
+  return { low, size, field };
 }

@@ -28,6 +28,7 @@ export function Wardrobe({ look, onLook }: { look: Look; onLook(look: Look): voi
             <Cloth of={{ ...look, cloak }} />
           </label>
         ))}
+        <p>{together.side}</p>
       </fieldset>
     </>
   );

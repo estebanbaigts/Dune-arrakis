@@ -5,7 +5,7 @@ import type { Land } from '../world/Land';
 /** Farther than this a shadow falls out of sight, metres. */
 const FAR = 1600;
 /** Beyond this from the eye nobody misses it, metres. */
-export const UNSEEN = { craft: 2500, figure: 260 };
+export const UNSEEN = { craft: 2500, figure: 260, machine: 4000 };
 
 /**
  * The shadow of someone else, laid over the finished desert as the flying sand
@@ -15,13 +15,13 @@ export class Shade {
   readonly mesh: THREE.Mesh<THREE.BoxGeometry, THREE.ShaderMaterial>;
   private readonly p = new THREE.Vector3();
 
-  /** `craft`: of one; else of someone. */
-  constructor(uniforms: Record<string, THREE.IUniform>, private readonly craft: boolean, box: THREE.BoxGeometry) {
+  /** `of` what: a craft, someone, the harvester. */
+  constructor(uniforms: Record<string, THREE.IUniform>, private readonly of: keyof typeof UNSEEN, box: THREE.BoxGeometry) {
     this.mesh = new THREE.Mesh(
       box,
       new THREE.ShaderMaterial({
         uniforms,
-        defines: craft ? { CRAFT: 1 } : {},
+        defines: { [of.toUpperCase()]: 1 },
         vertexShader: shadeVertex,
         fragmentShader: shadeFragment,
         side: THREE.BackSide,
@@ -52,7 +52,7 @@ export class Shade {
       if (over <= 0) break;
       t += Math.max(over * 0.6, 1);
     }
-    if (t >= FAR || p.distanceTo(eye) > (this.craft ? UNSEEN.craft : UNSEEN.figure)) return;
+    if (t >= FAR || p.distanceTo(eye) > UNSEEN[this.of]) return;
     // as far as the lowest sand around may take it
     const long = t + reach * (1 + 1.6 / Math.max(sun.y, 0.12));
     mesh.position.copy(heart).addScaledVector(sun, (reach - long) / 2);

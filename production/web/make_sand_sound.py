@@ -1,4 +1,4 @@
-"""What the sandworm and the sand are heard by, made out of real recordings: steps in sand, an avalanche, thunder, a
+"""What the sandworm, the sand, the guns and the harvester are heard by, made out of real recordings: steps in sand, an avalanche, thunder, a
 cannon, the deepest voices there are, iron on iron. Sand slowed down three times is a mass of sand three times larger:
 that is most of what this does. Needs numpy and ffmpeg. The recordings are fetched once, into a folder of their own:
 
@@ -463,11 +463,115 @@ def shudder():
     return end(hold(x / np.abs(x).max() * db(3)), 0.6)
 
 
+def shot():
+    """One of the two guns of the ornithopter: a cannon the size of an arm, and the iron that slides back in it. Eight of them a second must stay eight."""
+    s = 1.1
+    x = np.zeros((int(s * SR), 2))
+    crack = band(np.concatenate([slow(sources["cannon"], 1.9), np.zeros(SR)]), 160, 11000, 2)
+    put(x, crack / np.abs(crack).max() * path([(0, 0), (0.03, -2), (0.09, -13), (0.3, -40), (1, -70)], len(crack)), 0, 1.5)
+    put(x, blow(0.5, (1.15, 0.8), [(0, 0), (0.05, -3), (0.14, -16), (0.45, -60)], 60, 2200), 0, 1.1)
+    put(x, push(fall(0.3, [(0, 190), (0.05, 88), (0.3, 52)], [(0, -40), (0.003, 0), (0.06, -6), (0.28, -60)]), 2.2), 0, 0.75)
+    iron(x, ("clank", 1.5, 0.028, -17), ("clink", 1.3, 0.05, -23))
+    x += answer(x, 1.0, 140, 2400, 0.02) * db(-15)
+    return end(hold(x / np.abs(x).max() * db(5)), 0.4)
+
+
+def thud():
+    """A bolt goes into the sand: a dull blow, then what it threw up comes down again."""
+    s = 1.7
+    x = np.zeros((int(s * SR), 2))
+    put(x, blow(0.8, (0.7, 0.45), [(0, 0), (0.06, -3), (0.25, -18), (0.75, -60)], 40, 1300), 0, 1.2)
+    put(x, push(fall(0.5, [(0, 120), (0.08, 60), (0.5, 38)], [(0, -40), (0.004, 0), (0.1, -7), (0.48, -60)]), 2), 0, 0.7)
+    torn = band(rain(s, "steps", (0.4, 1.3), 420, (0.02, 0.1), False, 0.6, 8, lambda u: 0.005 + 1.4 * u ** 2.4), 500, 12000)
+    put(x, torn * path([(0, 0), (0.08, -3), (0.35, -11), (0.7, -10), (1.6, -50)], len(torn))[:, None], 0, 0.2)
+    return end(hold(x / np.abs(x).max() * db(3)), 0.3)
+
+
+def clang():
+    """A bolt goes through the hull of an ornithopter."""
+    s = 1.3
+    x = np.zeros((int(s * SR), 2))
+    iron(x, ("clank", 0.5, 0, 0), ("clink", 0.62, 0.003, -3), ("clank", 0.8, 0.014, -6), ("clink", 1.15, 0.09, -14), ("clank", 1.35, 0.17, -19))
+    torn = band(slow(sources["scrape"], 1.0)[: int(0.3 * SR)], 600, 9000)
+    put(x, torn / np.abs(torn).max() * path([(0, -4), (0.05, -8), (0.3, -40)], len(torn)), 0.008, 0.55)
+    put(x, blow(0.6, (1.0, 0.7), [(0, 0), (0.05, -5), (0.2, -20), (0.55, -60)], 70, 2600), 0, 1.0)
+    x += answer(x, 0.8, 250, 3500, 0.01) * db(-17)
+    return end(hold(x / np.abs(x).max() * db(4)), 0.3)
+
+
+def wreck():
+    """An ornithopter that was hit once too often: something bursts in it, tears, and rattles as it comes down."""
+    s = 4.2
+    n = int(s * SR)
+    x = np.zeros((n, 2))
+    put(x, blow(3, (0.6, 0.38), [(0, 0), (0.2, -3), (0.9, -20), (2.9, -60)], 30, 5000), 0, 1.5)
+    put(x, push(fall(2, [(0, 110), (0.1, 56), (2, 28)], [(0, -40), (0.005, 0), (0.4, -6), (1.9, -60)]), 2.4), 0, 0.85)
+    iron(x, ("clank", 0.34, 0.01, -3), ("clink", 0.4, 0.05, -6), ("clank", 0.45, 0.3, -9), ("clink", 0.52, 0.42, -12))
+    torn = band(rain(s, "scrape", (0.35, 0.8), 34, (0.1, 0.4), False, 0.5, 6, lambda u: 0.05 + 3.2 * u ** 1.4), 180, 6000)
+    put(x, torn * path([(0, -8), (0.3, -5), (1.5, -12), (4, -55)], n)[:, None], 0, 0.3)
+    for i in range(16):
+        c = slow(sources["clank" if i % 3 else "clink"], np.exp(rng.uniform(np.log(0.45), np.log(1.0))))
+        put(x, pan(c / np.abs(c).max(), rng.uniform(-0.6, 0.6)), 0.45 + 0.17 * i + rng.uniform(-0.05, 0.05), db(-13 - 0.8 * i + rng.uniform(-3, 2)))
+    x += answer(x, 3, 60, 1600) * db(-11)
+    return end(hold(x / np.abs(x).max() * db(3)), 0.8)
+
+
+def works():
+    """The spice harvester at work: engines the size of a house, six chains of iron shoes that come down one after the
+    other, a bucket chain that bites the sand, and the sand that runs through all of it. A loop."""
+    s = 12
+    n = s * SR
+    # the engines: thunder that never ends, and strokes one feels more than one hears
+    x = band(rain(s, "thunder", (0.4, 0.7), 9, (1.2, 2.6), loud=7), 28, 210) * 0.9
+    strokes = 54
+    for k in range(strokes):
+        stroke = slow(sources["cannon"][: int(0.12 * SR)], rng.uniform(0.3, 0.34) * (1 if k % 3 else 0.84))
+        stroke = band(np.concatenate([stroke * path([(0, 0), (0.1, -5), (0.4, -45)], len(stroke)), np.zeros(4000)]), 32, 260, 2)
+        put(x, both(stroke / np.abs(stroke).max()), k * s / strokes + rng.uniform(-0.008, 0.008), db(rng.uniform(1, 3)), True)
+    x = x / rms(x) * 0.2
+    # the shoes: iron on iron, on sand
+    shoes = np.zeros((n, 2))
+    for k in range(66):
+        c = slow(sources["clank" if k % 4 else "clink"], np.exp(rng.uniform(np.log(0.26), np.log(0.5))))
+        c = band(np.concatenate([c, np.zeros(2000)]), 70, 3600, 2)
+        put(shoes, pan(c / np.abs(c).max(), rng.uniform(-0.8, 0.8)), k * s / 66 + rng.uniform(-0.05, 0.05) + 0.06, db(rng.uniform(-9, 0)), True)
+    x += shoes / rms(shoes) * 0.085
+    x += band(rain(s, "scrape", (0.22, 0.6), 26, (0.3, 1.1), loud=9), 110, 3200) * 0.05
+    # what it bites off and what falls from it
+    x += band(rain(s, "steps", (0.12, 0.34), 22, (0.2, 0.6), loud=12), 90, 2400) * 0.35
+    x += band(rain(s, "steps", (0.6, 1.3), 260, (0.02, 0.1), loud=8), 1500, 13000) * drift(s, 1.4, 3)[:, None] * 0.22
+    # its breath: the dust that is blown out of six pipes
+    x += band(rain(s, "avalanche", (0.8, 1.5), 16, (0.5, 1.5), loud=6), 240, 2600) * drift(s, 2.2, 5)[:, None] * 0.2
+    x = push(x / rms(x) * 0.24, 1.25)
+    return x / np.abs(x).max() * db(-1)
+
+
+def horn():
+    """The harvester calls: the worm comes. Two notes that do not agree, through a horn as long as a man."""
+    s = 4.6
+    n = int(s * SR)
+    t = np.arange(n) / SR
+    x = np.zeros(n)
+    bend = 1 - 0.09 * np.exp(-t / 0.11) - 0.05 * np.clip((t - 2.7) / 0.6, 0, 1) ** 2
+    for f, level in ((61.0, 0), (72.6, -2), (122.3, -8)):
+        turn = 2 * np.pi * np.cumsum(f * bend * (1 + 0.0025 * np.sin(2 * np.pi * 5.1 * t + f))) / SR
+        for k in range(1, 34):
+            x += np.sin(k * turn + k * k * 0.7) * db(level - 2.4 * np.log2(k)) / (1 + (k * f / 1500) ** 2)
+    rasp = band(np.resize(sources["bison"], n), 60, 700)
+    x = push(x / np.abs(x).max() * (1 + 0.5 * rasp / np.abs(rasp).max()), 2.6)
+    x *= path([(0, -40), (0.09, -5), (0.3, 0), (2.7, -1), (3.2, -18), (3.8, -60), (s, -90)], n)
+    x = both(x / np.abs(x).max())
+    x += answer(x, 3, 50, 1100) * db(-8)
+    return end(hold(x / np.abs(x).max() * db(2)), 0.8)
+
+
 # name: what makes it, kbit/s, whether it is a loop
 SOUNDS = {
     "steps": (steps, 96, False), "slide": (slide, 80, False), "song": (song, 64, True), "mass": (mass, 160, True), "burst": (burst, 192, False),
     "roar": (roar, 128, False), "call": (call, 112, False), "shut": (shut, 160, False), "pour": (pour, 144, True),
     "ring": (ring, 128, False), "hook": (hook, 112, False), "slip": (slip, 112, False), "shudder": (shudder, 128, False),
+    "shot": (shot, 112, False), "thud": (thud, 96, False), "clang": (clang, 112, False), "wreck": (wreck, 128, False),
+    "works": (works, 128, True), "horn": (horn, 96, False),
 }
 
 

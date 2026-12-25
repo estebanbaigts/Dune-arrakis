@@ -43,6 +43,12 @@ export interface Said {
   w?: [what: number | string, x?: number, z?: number];
   /** their microphone is open */
   m?: 1;
+  /** how many times they shot, and which way the last time, radians */
+  g?: number[];
+  /** how many times their bolts hit each of us: who, their craft, themselves */
+  h?: number[][];
+  /** 0..1, how much of their craft is broken; how many times they were brought down, by whom the last time; 1: they shot their own */
+  d?: number[];
   /** alone, without the rest: what two of them tell each other to open a line for their voices */
   v?: Note;
 }
@@ -108,4 +114,22 @@ export function understand(m: Partial<Said>): Moment | null {
     },
     foot: f ? { at: [f[0], f[1]], speed: [f[2], f[3]], azimuth: f[4], pitch: f[5], high: f[6], perch: r ? [r[0], r[1], r[2]] : null } : null,
   };
+}
+
+/** What someone says of their guns, and of what the others did to them, if it makes any sense. */
+export interface Fought {
+  shots: number;
+  way: [azimuth: number, pitch: number];
+  hits: readonly (readonly [id: number, craft: number, body: number])[];
+  hurt: number;
+  falls: number;
+  by: number;
+  shame: boolean;
+}
+
+export function fights({ g, h, d }: Partial<Said>): Fought {
+  const [shots, azimuth, pitch] = sound(g, 3) ? g : [0, 0, 0];
+  const [hurt, falls, by, shame] = sound(d, 4) ? d : [0, 0, 0, 0];
+  const hits = Array.isArray(h) && h.length <= 8 ? h.filter((x) => sound(x, 3)).map(([id, craft, body]) => [id, craft, body] as const) : [];
+  return { shots, way: [azimuth, pitch], hits, hurt: Math.min(Math.max(hurt, 0), 1), falls, by, shame: shame === 1 };
 }

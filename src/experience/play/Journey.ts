@@ -3,11 +3,14 @@ import type { Craft } from '../craft/Craft';
 import { FULL } from '../craft/Startup';
 import { wideness } from '../scenes/camera';
 import { PLACE } from '../scenes/ornithopter';
+import type { Harvester } from '../harvester/Harvester';
 import type { Land } from '../world/Land';
 import { nothing, type Wish } from './Controls';
 import type { Storm } from '../particles/Storm';
 import type { Worm } from '../worm/Worm';
 import { Flight, towards } from './Flight';
+import type { Guns } from './Guns';
+import { Harm } from './Harm';
 import { Hunt, type Prey, type Sign } from './Hunt';
 import { Pilot } from './Pilot';
 import type { Ride, Turn } from './Ride';
@@ -47,8 +50,11 @@ const LEAN = 0.14;
  * beyond the first, and when they fold or open.
  */
 const RUSH = { wide: 16, tall: 8, close: 0.32, leap: 0.2, shake: 0.0045, load: 0.35, jolt: 1.6 };
-/** how far the sand that trembles shakes the eye, radians */
+/** how far the sand that trembles shakes the eye, radians; one's own guns; a hit */
 const QUAKE = 0.0035;
+const KICK = { guns: 0.0011, hit: 0.016 } as const;
+/** the craft goes, and its guns point, that much above the middle of the picture, radians: there it hides nothing */
+const RAISED = 0.06;
 /**
  * What draws the eye on foot: how fast it follows, per second; which share of the height it looks up to, so that the desert
  * stays in the picture; closer than this, metres, it is over one's head and has no side; for how long it leaves alone
@@ -122,8 +128,26 @@ export interface Report {
   holds: number;
   /** seconds of the start-up score */
   score: number;
+  /** how many shots so far; the guns are too hot; seconds for which they refuse to shoot */
+  shots: number;
+  hot: boolean;
+  blocked: number;
+  /** 0..1: how much of the craft is broken; it was brought down, and seconds on the sand before it can leave */
+  hurt: number;
+  down: boolean;
+  mends: number;
+  /** someone shot one, on foot: it is dark */
+  felled: boolean;
+  /** how far the harvester is, metres, 0: nowhere; where it is from the gaze, radians; one has been to it; seconds one has flown so far */
+  works: number;
+  whither: number;
+  found: boolean;
+  flown: number;
 }
 
+/** One who came so close to the harvester has found it; so close, the worm makes its beacons turn, metres. */
+const FOUND = 700;
+const ALARM = 3200;
 /** A key pressed this long too early, seconds, counts as soon as it can: stepping out just before the legs touch the sand. */
 const EARLY = 0.5;
 /** Stops the eye opens by when it sees nothing but shade, and closes by in front of sand lit from behind one's back. */
@@ -161,7 +185,11 @@ export class Journey {
   /** the noise one makes in the sand, and what hears it, once it is there */
   readonly tremor = new Tremor();
   hunt: Hunt | null = null;
-  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, near: false, away: 0, bearing: 0, coming: false, landed: true, landing: false, gliding: false, pending: false, asks: 0, jets: false, fires: 0, looking: false, looks: 0, dives: 0, stirs: 'nothing', whence: 0, leads: 0, holds: 0, led: 0, score: 0 };
+  machine: Harvester | null = null;
+  /** what the craft shoots with, once it is there; what the bolts of the others do */
+  guns: Guns | null = null;
+  readonly harm = new Harm();
+  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, near: false, away: 0, bearing: 0, coming: false, landed: true, landing: false, gliding: false, pending: false, asks: 0, jets: false, fires: 0, looking: false, looks: 0, dives: 0, stirs: 'nothing', whence: 0, leads: 0, holds: 0, led: 0, score: 0, shots: 0, hot: false, blocked: 0, hurt: 0, down: false, mends: 0, felled: false, works: 0, whither: 0, found: false, flown: 0 };
   /** direction of the gaze, which leads the craft: azimuth, 0 the north, a quarter turn the east; height; radians */
   azimuth = 0;
   pitch = 0;
@@ -181,7 +209,7 @@ export class Journey {
   /** what happens to whoever climbs on the worm */
   onRide: ((turn: Turn) => void) | null = null;
 
-  private readonly eye = new THREE.Vector3();
+  readonly eye = new THREE.Vector3();
   private readonly turn = new THREE.Quaternion();
   readonly travel: Travel;
   /** the camera on its way from one place around the craft to another; `turn`: how far it looked away from the craft; `swing`: how far it goes round it, radians */
@@ -240,8 +268,42 @@ export class Journey {
     };
   }
 
+  /** What digs the spice is there: one bumps into it, and may be told where it is. */
+  async meet(machine: Harvester) {
+    await this.solids.meet(machine);
+    this.machine = machine;
+  }
+
+  /** The craft has guns from now on. */
+  arm(guns: Guns) {
+    this.guns = guns;
+    guns.onNoise = (at) => this.tremor.shot(at);
+  }
+
+  /** So many bolts of someone else hit the craft, or oneself. */
+  hit(craft: number, body: number, by: number) {
+    const { harm, flight, guns, hunt } = this;
+    if (this.mode === 'arriving' || hunt?.takes) return;
+    const on = harm.hurt;
+    if (harm.hit(craft, this.outside ? body : 0, by)) {
+      // off the worm one falls; on foot it gets dark
+      if (this.mode === 'riding') hunt!.ride.shot();
+      else harm.fall();
+    }
+    if (harm.hurt === on && !harm.down) return;
+    flight.knock(Math.random() < 0.5 ? -1 : 1);
+    guns?.wound(flight.craft.group, flight.velocity);
+  }
+
+  /** One is not in the craft. */
+  private get outside() {
+    return this.mode === 'walking' || this.mode === 'leaving' || this.mode === 'riding';
+  }
+
   /** All as the guided visit shows it. */
   home() {
+    this.harm.rest();
+    this.guns?.rest();
     this.tremor.rest();
     this.hunt?.rest();
     this.late.set(0, 0, 0);
@@ -293,6 +355,7 @@ export class Journey {
 
   /** Whoever was taken opens their eyes in front of the craft, back on its flat. */
   private wake(aspect: number) {
+    this.harm.wake();
     this.park();
     const { position: f, heading } = this.flight;
     const a = heading + STAND.wide.most;
@@ -350,7 +413,7 @@ export class Journey {
   }
 
   step(dt: number, wish: Wish, aspect: number) {
-    const { flight, walker, glide, hunt } = this;
+    const { flight, walker, glide, hunt, harm, guns } = this;
     const ride = hunt?.ride;
     if (ride && wish.thumbs) ride.thumbs = true;
     const aboard = this.mode === 'boarding' || this.mode === 'waking' || this.mode === 'ready' || this.mode === 'flying';
@@ -359,6 +422,8 @@ export class Journey {
       wish = { ...nothing(), turn: wish.turn, tilt: wish.tilt };
       if (aboard) flight.slow(Math.exp(-TAKEN * dt));
     }
+    if (harm.out !== null) wish = { ...nothing(), turn: wish.turn, tilt: wish.tilt };
+    flight.broken = harm.down;
     // ---- the gaze; on the way to the craft it is handed over little by little; on board one may look around without leading
     const around = (aboard || (this.mode === 'riding' && ride?.grip === 'rides')) && wish.look;
     if ((wish.turn || wish.tilt) && !around) this.guided = false;
@@ -372,7 +437,7 @@ export class Journey {
     // ---- who moves
     const free = this.mode === 'flying' || this.mode === 'ready';
     if (aboard) {
-      flight.step(dt, free ? wish : null, { azimuth: this.azimuth, pitch: this.pitch + 0.06 });
+      flight.step(dt, free ? wish : null, { azimuth: this.azimuth, pitch: this.pitch + RAISED });
       this.azimuth = wrap(this.azimuth + flight.led); // where the keys turn the craft, the gaze goes along
     } else flight.step(dt, this.pilot.step(dt, walker.position), this.pilot.gaze);
     if (this.mode === 'walking') {
@@ -399,7 +464,7 @@ export class Journey {
     if (this.mode === 'arriving' && this.travel.over) this.go('walking');
     else if (this.mode === 'leaving' && arrived) this.go('walking');
     else if (this.mode === 'walking' && act && near) this.board();
-    else if (this.mode === 'walking' && wish.call && !near && (hunt?.deed !== 'passes' || ride!.past)) this.pilot.call(walker.position, this.first());
+    else if (this.mode === 'walking' && wish.call && !near && !harm.down && (hunt?.deed !== 'passes' || ride!.past)) this.pilot.call(walker.position, this.first());
     else if (this.mode === 'boarding' && arrived) this.go('waking');
     else if (this.mode === 'waking' && flight.engines === 'running') this.go('ready');
     else if (this.mode === 'ready' && !flight.grounded) this.go('flying');
@@ -417,6 +482,7 @@ export class Journey {
     this.tremor.step(dt, prey.at, this.mode === 'walking' ? walker : null, flight, this.mode === 'riding');
     if (hunt?.step(dt, prey, wish)) this.wake(aspect);
     else if (ride) this.mount(ride);
+    if (harm.step(dt, flight.grounded)) this.wake(aspect);
 
     // ---- where the camera should be
     const riding = this.mode === 'riding';
@@ -447,8 +513,20 @@ export class Journey {
 
     // ---- the sand trembles
     this.clock += dt;
-    const hard = QUAKE * this.quake ** 2;
+    const hard = QUAKE * this.quake ** 2 + (this.calm ? 0 : KICK.guns * (guns?.recoil ?? 0) + KICK.hit * harm.jolt);
     if (hard > 1e-5) this.turn.multiply(this.q.setFromEuler(this.e.set(hard * tremble(this.clock, 0), 0.5 * hard * tremble(this.clock, 1), 0.7 * hard * tremble(this.clock, 2))));
+
+    if (guns) {
+      // where one looks; looking around, where the craft goes all the same
+      const { aside } = this;
+      const turned = Math.hypot(aside.azimuth, aside.pitch) > 0.03;
+      const [a, up] = [this.azimuth, this.pitch + RAISED];
+      if (turned) this.v.set(Math.sin(a) * Math.cos(up), Math.sin(up), -Math.cos(a) * Math.cos(up));
+      else this.v.set(0, Math.sin(RAISED), -Math.cos(RAISED)).applyQuaternion(this.turn);
+      const before = guns.shots;
+      guns.step(dt, this.mode === 'flying' && !harm.down && !hunt?.takes ? flight : null, flight.craft.group, wish.fire, wish.thumbs, turned ? f : this.eye, this.v, this.turn);
+      if (guns.shots > before) this.tremor.shot(f, flight.height);
+    }
 
     // the eye closes when it faces the light and opens in the shade, slowly, as one's own does; where it sees
     // nothing but shade, the side the light comes from matters little
@@ -486,6 +564,22 @@ export class Journey {
     r.led = ride?.led ?? 0;
     r.holds = r.stirs === 'lifts' && wish.hold ? r.holds + dt : 0;
     r.score = flight.clock;
+    r.shots = guns?.shots ?? 0;
+    r.hot = guns?.hot ?? false;
+    r.blocked = guns?.blocked ?? 0;
+    r.hurt = harm.hurt;
+    r.down = harm.down;
+    r.mends = harm.left;
+    r.felled = harm.out !== null;
+    const { machine } = this;
+    if (machine) {
+      const [mx, mz] = [machine.heart.x - prey.at.x, machine.heart.z - prey.at.z];
+      r.works = Math.max(Math.hypot(mx, mz), 1);
+      r.whither = towards(this.azimuth, Math.atan2(mx, -mz));
+      r.found ||= r.works < FOUND;
+      machine.alarm = hunt !== null && hunt.deed !== 'away' && Math.hypot(hunt.at.x - machine.heart.x, hunt.at.z - machine.heart.z) < ALARM;
+    }
+    if (aboard && !flight.grounded) r.flown += dt;
   }
 
   /** Which part of what one looks at lies in the shade of the dunes, 0..1. */
@@ -703,7 +797,7 @@ export class Journey {
 
   /** 0..1: how much of the light is left. */
   get light() {
-    return 1 - (this.hunt?.dark ?? 0);
+    return (1 - (this.hunt?.dark ?? 0)) * (1 - this.harm.dark);
   }
 
   /** 0..1: how much of the sand of the air one sees stream past. */

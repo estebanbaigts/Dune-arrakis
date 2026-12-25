@@ -2,6 +2,9 @@
   --ivory: #fbeedb;
   --umber: #2b170b;
   --amber: #ffb45c;
+  /* whoever wears the same cloak; whoever shoots their own */
+  --ally: #a9e4d6;
+  --traitor: #ff8a70;
   --night: #120a05;
   --edge: clamp(20px, 3.05vw, 56px);
   --display: 'Ibarra Real Nova', 'Iowan Old Style', Palatino, serif;
@@ -332,8 +335,11 @@ kbd {
 .thumbs .eye {
   grid-row: 3;
 }
-.thumbs .eye {
+.thumbs :is(.eye, .fire) {
   grid-column: 1;
+}
+.thumbs .fire {
+  grid-row: 2;
 }
 .thumbs button,
 .halt {
@@ -404,7 +410,7 @@ kbd {
   pointer-events: auto;
 }
 /* its words take the place of the others */
-.is-paused :is(.say, .flight, .sand-line, .names, .news, .talk) {
+.is-paused :is(.say, .flight, .sand-line, .names, .news, .talk, .sight) {
   visibility: hidden;
 }
 .pause h2 {
@@ -605,6 +611,11 @@ kbd {
   gap: 2px 0;
   margin-left: -7px;
 }
+.cloaks p {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  font-size: 13px;
+}
 .cloaks label {
   padding: 7px;
   cursor: pointer;
@@ -709,6 +720,18 @@ kbd {
     text-align: center;
   }
 }
+/* the smallest phones: the name one gives still shows, and so does whom one chooses, feet included */
+@media (max-aspect-ratio: 1/1) and (max-height: 700px) {
+  .together form {
+    padding-top: 28px;
+  }
+  .together h2 {
+    font-size: 28px;
+  }
+  .together-all {
+    gap: 6px;
+  }
+}
 @media (max-height: 520px) {
   .together form {
     gap: 0;
@@ -794,6 +817,67 @@ kbd {
 }
 .names .is-there:not(.is-out) .way {
   transform: rotate(90deg) !important;
+}
+.is-friend {
+  color: var(--ally);
+}
+.is-traitor {
+  color: var(--traitor);
+}
+.names .is-traitor .way {
+  background: var(--traitor);
+}
+/* where the guns point: how hot they are goes round it */
+.sight {
+  position: absolute;
+  left: -30px;
+  top: -30px;
+  width: 60px;
+  height: 60px;
+  fill: none;
+  stroke: var(--ivory);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  opacity: 0;
+  filter: drop-shadow(0 0 1.5px rgb(18 10 5 / 0.9));
+  will-change: transform, opacity;
+}
+.sight .dot {
+  fill: var(--ivory);
+  stroke: none;
+}
+.sight .heat {
+  stroke: var(--amber);
+  stroke-width: 2.4;
+  stroke-linecap: butt;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transform: rotate(-90deg);
+}
+.sight .hit {
+  stroke-width: 2.6;
+  visibility: hidden;
+}
+.sight.is-hit .hit {
+  visibility: visible;
+}
+.sight.is-foe {
+  stroke: var(--amber);
+}
+.sight.is-foe .dot {
+  fill: var(--amber);
+}
+.sight.is-friend {
+  stroke: var(--ally);
+}
+.sight.is-friend .dot {
+  fill: var(--ally);
+}
+.sight.is-hot :is(path:not(.hit), .dot) {
+  opacity: 0.35;
+}
+.sight.is-hot .heat {
+  stroke: var(--traitor);
 }
 .news {
   position: absolute;
@@ -1071,6 +1155,10 @@ kbd {
   font-size: 12px;
   color: rgb(251 238 219 / 0.75);
 }
+.roll-name em {
+  margin-left: 0.6em;
+  font-style: normal;
+}
 .roll-far {
   display: flex;
   align-items: center;
@@ -1094,6 +1182,10 @@ kbd {
     grid-template-columns: 18px minmax(0, 1fr) auto 70px;
     gap: 9px;
     font-size: 13px;
+  }
+  .roll-name em {
+    display: block;
+    margin-left: 0;
   }
 }
 
@@ -1232,10 +1324,14 @@ button:focus-visible {
     margin: 6px 0 0;
   }
   /* the keys of a computer are more than what the fingers do */
+  .cockpit:not(.is-touch) .pause {
+    row-gap: 0;
+  }
   .cockpit:not(.is-touch) .pause dl {
     gap: 0;
     margin-top: 2px;
-    line-height: 1.3;
+    font-size: 13px;
+    line-height: 1.25;
   }
   .signature {
     font-size: 28px;

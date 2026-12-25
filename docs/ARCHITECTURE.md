@@ -35,20 +35,21 @@ The ornithopter is brought after everything else, while one is still in the vall
 | Folder | Role |
 |---|---|
 | `src/app` | React page: loading, scroll (GSAP ScrollTrigger), sunrise, texts, passage to the open desert |
-| `src/interface` | `Film` (the opening: the worm eats us while the desert loads) and `teeth` (its mouth, laid over the site as it opens again), the cockpit, the line of sand that tells who hears one's noise (`SandLine`), the credits of the dunes (their text comes from `ground.json`), the `#stats` panel, `Together` (the link to send, one's name), `Wardrobe` (which Fremen one is, the colour of the cloak), `Roll` (who is here), `Names` (written over the others, with what they just said, and over the places they mean), `Talk` (what people say to one another, the eight calls, the line to write on) |
+| `src/interface` | `Film` (the opening: the worm eats us while the desert loads) and `teeth` (its mouth, laid over the site as it opens again), the cockpit, the line of sand that tells who hears one's noise (`SandLine`), what one aims at (`Sight`), the credits of the dunes (their text comes from `ground.json`), the `#stats` panel, `Together` (the link to send, one's name), `Wardrobe` (which Fremen one is, the colour of the cloak), `Roll` (who is here), `Names` (written over the others, with what they just said, and over the places they mean), `Talk` (what people say to one another, the eight calls, the line to write on) |
 | `src/content` | Words in both languages, list of scenes, test switches, `rooms` (where those who share a desert meet, the link they send), `calls` (what one calls out without writing), `looks` (what one may look like) |
 | `src/net` | `Room`: the line to the others, that mends itself when it breaks; `Lines`: one more to each of them, straight, for the voices |
-| `src/audio` | `Sound` (one output, opened by a gesture), `Wind` (synthesised), `Voice` (the ornithopter, the steps), `Deep` (the sandworm), and in `sand` what these two are heard by, made out of real recordings (`production/web/make_sand_sound.py`); `Reel` (the sound of the film, made by `production/web/make_film_sound.py`), `Calls` (whistles, synthesised), `Speech` (one's own microphone, and the voices of the others where they are) |
+| `src/audio` | `Sound` (one output, opened by a gesture), `Wind` (synthesised), `Voice` (the ornithopter, the steps), `Deep` (the sandworm), and in `sand` what these two are heard by, made out of real recordings (`production/web/make_sand_sound.py`); `Reel` (the sound of the film, made by `production/web/make_film_sound.py`), `Shots` (the guns, and what they strike), `Works` (the harvester), `Calls` (whistles, synthesised), `Speech` (one's own microphone, and the voices of the others where they are) |
 | `src/experience/core` | `Experience` (loop), `files` and `Pack` (loading), `Temporal` (pictures that complete one another), `Pace` (how many pixels this machine can draw), `Post` (glow, hot air, tone curve), `Curtain` (the eyes shut for a moment), `gently` (long work, a little at a time) |
 | `src/experience/scenes` | One file per scene: route, gaze, lens, sun, exposure; `camera` places what one looks at in the picture, whatever the screen |
 | `src/experience/lighting` | `Daylight` (Blender's light), `Sweep` (shadows of the dunes) and `Shades` (three of them, finer and finer around the eye), `Bounce` (light the dunes throw back), `SunMap` (shadows of the stones), `Shelter` (sky they hide) |
-| `src/experience/play` | The open desert: `Travel` (from the visit to the craft), `Journey` (who one is, where the camera stands), `Controls` (keys, mouse, thumbs), `Walker`, `Flight`, `Pilot` (brings the craft back to a visitor who calls it), `Tremor` (the noise one makes in the sand), `Hunt` (what the sandworm makes of it), `Ride` (whoever climbs on it), `Solids` (the stones one bumps into) |
+| `src/experience/play` | The open desert: `Travel` (from the visit to the craft), `Journey` (who one is, where the camera stands), `Controls` (keys, mouse, thumbs), `Walker`, `Flight`, `Pilot` (brings the craft back to a visitor who calls it), `Tremor` (the noise one makes in the sand), `Hunt` (what the sandworm makes of it), `Ride` (whoever climbs on it), `Guns` (what one shoots at, and what a bolt meets), `Harm` (what the bolts of the others do to one), `Solids` (the stones and the harvester one bumps into) |
 | `src/experience/craft` | The ornithopter: skeleton, wing beat, start-up, pieces, metal and reflections, blurred wings |
+| `src/experience/harvester` | `Harvester` (its points, light and shadow), `Skeleton` (its joints), `Links` (the shoes and cutters that go round), `Rows` (where the hour wants it), `Plume` (its dust), `kit` (its materials) |
 | `src/experience/worm` | `Worm` (skeleton, movements, skin, shadow), `Teeth` (every one of them), `Veil` (the sand that runs down it), `Lunge` (the way it falls upon someone), `Swim` (the way it goes over the dunes), `Hide` (where its skin is, and the edges of its rings), `Hooks` (what one holds on to it by, and whoever does, seen from afar) |
 | `src/experience/company` | The others in the same desert: `Company` (who is there), `Guest` (one of them: craft, figure, shadows, hooks), `said` (what one says of oneself, ten times per second), `Memory` (what they said, and what they do between two words), `Echo` (the same for the worm), `Figure` (someone on foot or on the worm, and what the sun sees of them), `Fremen` (their body: what it does, where its feet go, how it is drawn), `Cast` (the three of them, each brought when needed), `Mirror` (oneself, while one chooses), `Shade` (their shadows) |
 | `src/experience/world` | `Desert` (all that is made of sand), `Land` (its heights), `Heave` (the sand that something moves), `spline` (the curve both of them follow between two points), `Ground` (its shape, finer near the eye), `Relief` (a coarse copy for the stones and the camera), `SandDetail` (ripples, grains), `RockDetail` (skin of the stones) |
 | `src/experience/objects` | `Stones`, the letters standing on the ridges, and `Fallen`, the blocks at their feet |
-| `src/experience/particles` | `Drift` (sand snakes), `Crests` (smoking ridges), `Dust` (what the wings blow away, and the wake of a craft that rushes low over the sand), `Rush` (the air one feels the speed by), `Shiver` (the grains that hop when the sand trembles), `Storm` (the dust of the sandworm), `Volutes` (what its clouds are made of) |
+| `src/experience/particles` | `Drift` (sand snakes), `Crests` (smoking ridges), `Dust` (what the wings blow away, and the wake of a craft that rushes low over the sand), `Rush` (the air one feels the speed by), `Shiver` (the grains that hop when the sand trembles), `Bolts` (the light of the guns), `Storm` (the dust of the sandworm), `Volutes` (what its clouds are made of) |
 | `src/experience/shaders` | GLSL shared by all of them |
 
 ## Light: measured, not imitated
@@ -142,6 +143,33 @@ The key that shows the land around shows both of them from 500 metres away; the 
 - **What the last pictures knew of it** moves along with it (`Temporal`). The craft goes as one piece; the worm bends, and each of its rings slides at its own speed: a point of its skin takes its past from where the nearest place of its axis was one picture earlier. Otherwise it would smear, or be drawn as coarse as it is the first time.
 - Those who asked their machine to move less hear it and are told, and nothing trembles, not even on its flank; if it takes them it is simply dark, for three seconds, and so is a fall from its back.
 
+### The guns
+
+The craft has two, under its nose, where Blender put them (`Guns.ts`, `MUZZLE`). The left button of the mouse, F, or on a phone the button with a sight, as long as it is held, and only in flight. The press that gives the mouse to the page does not shoot.
+
+- **Where**: at what one looks at. The sight stands a little above the middle of the picture (`RAISED`), over the craft, where it also flies. The guns turn 31 degrees around the nose, no further: whoever hovers turns to what they shoot at. Someone in the sight is aimed at from the guns themselves, which are lower than the eye, and where they will be by the time a bolt gets there; a thumb is helped more than a mouse (`HELPS`), and nobody is helped to hit their own.
+- **How much**: eight shots per second, one gun after the other, 620 m/s and what the craft adds, 1000 m. After four seconds they are too hot, and wait until they are cold: the arc around the sight.
+- **What a bolt meets** is looked for along the whole way of each picture, never only at its end: the sand, the stones and the worm by the same distances as the craft itself (`Solids`), the hull and the open wings of the others as two eggs in the axes of their craft, someone on foot as a ball. Sand jumps, iron throws sparks. `Bolts.ts` draws all the light at once, `Dust.ts` the sand and the black smoke.
+- **The worm hears it**: the guns near the sand, and each bolt that ends in it, from where it ends (`Tremor.shot`). It can be sent elsewhere that way. Nothing hurts it.
+- **The sound** is a real cannon, real iron and real sand (`Shots.ts`, `make_sand_sound.py`), late and dull with the distance.
+
+`Harm.ts` holds what the bolts of the others do. Fourteen on the craft and it comes down by itself, smoking and turning, whatever one asks; it mends in fifteen seconds on the sand, then leaves. Fewer than that mend alone. Three on someone on foot: dark, and one opens one's eyes beside the craft, where nothing hurts for six seconds. Someone on the worm falls off it. Nobody is hurt while they pause.
+
+## The harvester
+
+One machine digs the spice, on a plain a little more than three kilometres north of where the ornithopter waits. It is the one of Blender (`production/blender/exports/harvester` on the `blender` branch, its light version and its dust, copied as they are), eighty metres long, and the same for everyone: **nothing but the hour says where it is** (`Rows.ts`). It goes up and down two rows of its field at 1.6 metres per second, and has always been at work; the server knows nothing of it.
+
+- **The machine** (`Harvester`, `Skeleton`, `Links`, `kit`): its own points, joints and materials. Each shoe of its tracks and each cutter of its chains goes round where Blender says, by the metres it has gone. Blender measured the light it stands in; what differs here, the place of the sun, is worked out from that (`light`). It sees the sun, casts a shadow, and moves in the picture like any other body (`Temporal`). Phones and computers get the same one: 193 thousand triangles.
+- **Its dust** (`Plume.ts`, `plume.glsl.ts`): six seconds of the simulation of Blender, counted cell by cell, over and over, never cut. The folds are drawn on it here. It is marched through in a coarse picture of its own, lit from a map of what stands between each part and the sun, completed from one picture to the next (`steady`), then laid over the desert with its shade. The wind of the site blows east: on the row that goes north all of it is seen in a mirror.
+- **What it leaves in the sand** (`dug.glsl.ts`): the prints of its twelve belts, shoe by shoe, and between them the pale scar where the crust of spice was taken, with the arcs of its crown. Worked out for each point of the sand from the place that point has on the lap: no picture is read, nothing is kept, and everyone sees the same prints. The wind fills them behind it, the prints in 420 metres, the scar in 900. They are slopes and shade, not relief: the ground itself does not move.
+- **One bumps into it** (`Solids.meet`): it is measured once, as the letters are, a distance every two metres, and that goes along with it. The camera, the pilot, the landing craft and the sandworm keep away from it for the same reason. It stops for nothing: whoever stands in its way is pushed aside, and a craft on its legs steps aside by itself (`Flight.yields`).
+- **Bolts** strike sparks out of it. Nothing hurts it.
+- **The worm**: as soon as it is up and nearer than 3,200 metres, the beacons turn and the horn calls (`ALARM`, in `Journey`). It comes for whoever makes noise, not for the machine, which it leaves alone.
+- **The sound** (`Works.ts`): one loop and a horn. The loop is made of real thunder, cannon, iron and sand, the horn is worked out, both by `make_sand_sound.py`. Late, dull and on its side with the distance; nothing from 2,400 metres on.
+- **Where it is**: said once one has flown for nine seconds, with how far and on which side, for forty seconds at most, and never again to someone who has been within 700 metres of it.
+
+It is brought last of all, after the sandworm, and only shown to whoever plays: the visit does not have it. If it does not come, the desert goes on without it.
+
 ## The others
 
 Up to eight people share one desert. Whoever opens the same link, `?salon=<code>`, is in the same room; the code is drawn at random, ten letters nobody guesses. Alone, no second craft is made and no line is opened.
@@ -173,6 +201,12 @@ then the site with `?rooms` in its address.
   - *What it asks of the network.* To be found from outside, each asks `stun.cloudflare.com` for its own address; whoever shares a desert could then read the address of the others, as with any direct call. A few networks (some companies, some mobile ones) let nothing through directly: there one plays and writes, but hears nobody. A relay (TURN) would mend that; it needs a key kept by the server.
 - **Whoever leaves the line** while they lead it: it goes back under the sand by itself. A line that breaks is tried again after 1, 2, 4, 8, then every 15 seconds; meanwhile one plays on alone.
 - What comes from the others is only believed when it looks like it: right length, sensible numbers, names of 18 letters without signs, 120 letters at once, six things said in five seconds. The server hears nobody more than thirty times per second, and nobody from another site.
+
+### They shoot at one another
+
+Three things more in what each says ten times per second, which the server passes on without knowing: how many shots so far and which way (`g`), how many of them hit whom (`h`), what one took (`d`). They are counts, never events: a word that is lost loses nothing, and whoever comes late starts from what is said then. Whoever shoots says whom they hit, since they see them; whoever is hit believes it only from someone near enough, in flight, and no more often than the guns can shoot (`BELIEVED`). An older page ignores all of it.
+
+The colour of the cloak is the side one is on: the same colour, the same side, until there are factions. Their name, the sight on them and the list say so. Four hits on one's own within twenty seconds, and the guns refuse to shoot for twenty more; everyone is told, and for a minute that name is red and anyone may shoot at it.
 
 ## Shadows
 
@@ -228,7 +262,7 @@ On a tall screen the sun rises one degree higher: the picture shows the sand at 
 
 ## Loading
 
-The world is made of some forty files. A browser that asks for them one by one waits for forty answers, and one lost answer is enough to stop everything. So `npm run build` joins them in a few packs (`production/web/packs.mjs`), compressed, in the order they are needed: those of the first picture, then the rest of the visit, then the craft and its voice, then the sandworm. A phone and a computer do not get the same detail, so each has its own.
+The world is made of some forty files. A browser that asks for them one by one waits for forty answers, and one lost answer is enough to stop everything. So `npm run build` joins them in a few packs (`production/web/packs.mjs`), compressed, in the order they are needed: those of the first picture, then the rest of the visit, then the craft and its voice, then the sandworm, then the harvester. A phone and a computer do not get the same detail, so each has its own.
 
 A pack is unpacked while it arrives (`Pack`), so its first files do not wait for its last. The loading figure counts the bytes received.
 
@@ -276,6 +310,12 @@ npm run test:play
 The whole journey with real clicks, keys and fingers, on a computer and on a phone, without the film: the two languages, the sound that reaches the loudspeakers, the ornithopter below the pass, on with the visit, down to the craft in one movement that never loses it from sight, walking, standing on the steepest sand around and climbing it, the sandworm, which regular steps bring and broken ones do not, that loses the trail of whoever stops, dives without a sound, bursts out, goes back under the sand, and takes whoever goes on walking, twice in a row, the hook that slips, the one that holds, planted with a real key or a real thumb, its flank, its back, where it goes and what one sees of it from afar, the dive one stops, the way down, the fall of whoever does not hold on, the sand it moved, the same for the graphics card as under the feet, the end of whoever walks before its mouth has gone by, the way out of whoever it can no longer reach, on a phone the thumb that runs, the circle that closes on the hook and the worm that turns round for whoever missed it, boarding, taking off, flying, looking around while the craft keeps to its way, gliding with the wings locked, even in the middle of a climb, diving with the wings against the hull, feeling the speed and coming up again, lighting the jets and putting them out, back on the wings, landing with one touch on the steepest sand around, each of its six feet on its own ground, stepping out, calling the craft from afar, a pause, the way back to the same place of the visit, the craft at its own; no shader above sixteen pictures; and, from forty-five places, no hole in the sand through which one would see the sky. Last, for those who asked their machine to move less: no way to travel, one opens one's eyes in front of the craft, nothing that trembles when something comes by under the sand nor when one climbs on it, a fall in the dark, a dive that leaves the picture still; and whoever leaves as its mouth closes on them finds everything as new when they come back.
 
 ```bash
+npm run test:harvester
+```
+
+The machine that digs the spice: it comes by itself, stands where the hour wants it, on the sand, far from the word; one walks into it and no further, one is pushed aside, a craft steps aside; bolts, sound, horn, beacons, the worm that keeps away; what one is told, and when no longer. Then on a phone, with a picture of it at work. `computer` or `phone` runs one part.
+
+```bash
 npm run test:worm
 ```
 
@@ -297,6 +337,12 @@ npm run test:voice
 With the server on this machine. The first asks it for all it promises: places, names, who leads the worm, eight people and no more. The second is two real pages, a computer and a phone that comes by the link: each chooses who they are and the colour of their cloak, and the other sees just that; they see one another walk, step aboard and fly, Tab shows who is here, the line breaks and mends itself, one leaves; two others call one another, write, and show a place; then a server that does not answer, and a desert that is full. `meet`, `talk` or `line` at the end runs one part of it alone. Through the real server: `npm run test:rooms https://dune-arrakis-rooms.desert-partage.workers.dev`, and `npm run test:together http://127.0.0.1:4173/ meet online`.
 
 The third gives two pages a file for a microphone: nothing is asked before one wants to speak; one speaks and the other hears, close by, far away, too far; who speaks is shown; the worm hears; the key, held or pressed, a pause, someone who leaves; then a browser that asks first, and one that refuses. `speak`, `asks` or `refuses` runs one part. Real voices, real microphones and real networks are not in it.
+
+```bash
+npm run test:guns
+```
+
+With the server too. Alone, with a mouse and keys: the press that shoots and those that do not, how often, the heat, the sand, the noise under it, the sound. With thumbs on a phone: the button, and the thumb that aims from it. Then two pages: one shoots the other down, who lands, mends and leaves; on foot, three bolts and one wakes up elsewhere; two of the same colour, and what it costs. `mouse`, `thumb`, `fight`, `foot` or `sides` runs one part.
 
 ```bash
 npm run test:pace

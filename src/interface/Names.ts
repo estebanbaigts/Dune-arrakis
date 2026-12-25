@@ -14,6 +14,7 @@ interface Shown {
   way: HTMLElement;
   text: string;
   speaks: boolean;
+  side: string;
 }
 
 /** How far someone is, in words; nothing when they are closer than `close`, metres. */
@@ -36,7 +37,7 @@ export class Names {
     waves.append(...[0, 1, 2].map(() => document.createElement('i')));
     el.classList.toggle('is-there', there);
     this.page.append(el);
-    return { el, says, who, far: away, way, text: '', speaks: false };
+    return { el, says, who, far: away, way, text: '', speaks: false, side: '' };
   }
 
   update(marks: readonly Mark[], { together, talk }: Words) {
@@ -58,6 +59,11 @@ export class Names {
         s.who.textContent = name;
         s.far.textContent = metres;
         s.el.classList.toggle('is-out', m.turn !== null);
+      }
+      const side = m.there ? '' : m.shame || m.hostile ? 'is-traitor' : m.friend ? 'is-friend' : '';
+      if (side !== s.side) {
+        s.el.classList.remove('is-traitor', 'is-friend');
+        if ((s.side = side)) s.el.classList.add(side);
       }
       if (m.speaks !== s.speaks) s.el.classList.toggle('is-heard', (s.speaks = m.speaks));
       if (m.turn !== null) s.way.style.transform = `rotate(${(-m.turn).toFixed(3)}rad)`;

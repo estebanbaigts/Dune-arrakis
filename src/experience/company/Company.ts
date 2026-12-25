@@ -5,6 +5,7 @@ import type { Note } from '../../net/Lines';
 import type { Craft } from '../craft/Craft';
 import type { Body } from '../core/Temporal';
 import { GUESTS } from '../core/Temporal';
+import { GUNS, type Target } from '../play/Guns';
 import type { Journey } from '../play/Journey';
 import { PLACE } from '../scenes/ornithopter';
 import type { Land } from '../world/Land';
@@ -13,7 +14,7 @@ import { Guest, type Doing } from './Guest';
 import { Echo, POINTS, tellWay, type Way } from './Echo';
 import type { Bond, Hunt } from '../play/Hunt';
 import { Mirror } from './Mirror';
-import { hearken, lookOf, tell, understand, utter, type Said } from './said';
+import { fights, hearken, lookOf, tell, understand, utter, type Fought, type Moment, type Said } from './said';
 import type { Figure } from './Figure';
 import { UNSEEN, type Shade } from './Shade';
 import type { Worm } from '../worm/Worm';
@@ -34,6 +35,10 @@ const SHADED = 900;
 const HEARD = { over: 7, shown: 25 };
 /** Nobody shouts more than that: words in so many seconds. */
 const SHOUTS = { most: 6, within: 5 };
+/** What someone says they hit is only believed from that near, times what a bolt flies, and that many times per second, so many at once. */
+const BELIEVED = { far: 1.4, rate: 11, most: 12 };
+/** Whoever hits one is shown for so many seconds, even out of sight. */
+const HOSTILE = 3;
 /** Shown at the border of the picture, what is out of sight: how far from the middle, 0..1, across and up. */
 const BORDER = [0.9, 0.5] as const;
 /** The place one means is shown that high over the sand, metres. */
@@ -66,6 +71,11 @@ export interface Mark {
   mine: boolean;
   /** one hears them speak */
   speaks: boolean;
+  /** their cloak has the colour of one's own; they shot their own */
+  friend: boolean;
+  shame: boolean;
+  /** they have just hit one */
+  hostile: boolean;
   turn: number | null;
 }
 
@@ -83,6 +93,9 @@ export interface Here {
   /** their microphone is open; one hears them speak */
   open: boolean;
   speaks: boolean;
+  /** their cloak has the colour of one's own; they shot their own */
+  friend: boolean;
+  shame: boolean;
 }
 
 /** Someone whose voice may be heard: how far they are, metres, endless as long as nobody knows; on which side, -1..1; their microphone is open. */
@@ -100,6 +113,9 @@ export interface Heard extends Word {
   side: number;
   away: number;
 }
+
+/** Someone, by their name and their place; none: nobody one knows. */
+export type Named = { name: string; place: number } | null;
 
 /** The others in the same desert. Holds nothing of its own as long as nobody comes. */
 export class Company {
@@ -126,6 +142,17 @@ export class Company {
   worm: Worm | null = null;
   /** says something to the others, now */
   onSay: ((what: object) => void) | null = null;
+  /** someone shoots, so many times more, that way */
+  onShots: ((id: number, count: number, way: Readonly<THREE.Vector3>) => void) | null = null;
+  /** their bolts hit one's craft, or oneself, so many times */
+  onHit: ((craft: number, body: number, by: number) => void) | null = null;
+  /** someone was brought down, by whom; someone shoots their own */
+  onFall: ((who: Named, by: Named | 'me') => void) | null = null;
+  onShame: ((who: Named) => void) | null = null;
+  /** how many times one hit each of them: their craft, themselves */
+  private readonly hits = new Map<number, [craft: number, body: number]>();
+  /** what is still believed of what each says they hit */
+  private readonly believed = new Map<number, { left: number; at: number }>();
   /** what two of them tell each other to open a line for their voices */
   onNote: ((id: number, note: Note) => void) | null = null;
   /** one's own microphone is open; who is heard speaking, 0: oneself */
@@ -233,6 +260,8 @@ export class Company {
       this.guests.delete(m.id);
       this.spoken.delete(m.id);
       this.places.delete(m.id);
+      this.hits.delete(m.id);
+      this.believed.delete(m.id);
       g.leave();
       this.free.push(g);
     } else if (m.t === 's' && m.v) this.onNote?.(m.id, m.v);
@@ -243,10 +272,80 @@ export class Company {
         g.memory.hear(moment, this.clock());
         g.open = m.m === 1;
         this.dress(g, lookOf(m) ?? plainLook(g.place));
+        this.fight(m.id, g, fights(m), moment);
       }
       const word = g && hearken(m);
       if (word) this.heed(m.id, g, word);
     }
+  }
+
+  /** What someone says of their guns: they count what they do, one only takes what is new. */
+  private fight(id: number, g: Guest, said: Fought, { craft }: Moment) {
+    const { fought } = g;
+    const more = (now: number, before: number) => (now > before ? now - before : 0); // the first time: nothing
+    const shots = more(said.shots, fought.shots);
+    const [azimuth, pitch] = said.way;
+    if (shots) this.onShots?.(id, shots, this.v.set(Math.sin(azimuth) * Math.cos(pitch), Math.sin(pitch), -Math.cos(azimuth) * Math.cos(pitch)));
+    const [, on, body] = said.hits.find(([who]) => who === this.me) ?? [0, 0, 0];
+    let [a, b] = [more(on, fought.craft), more(body, fought.body)];
+    if ((a || b) && !craft.stands) {
+      const now = this.clock();
+      const trust = this.believed.get(id) ?? { left: BELIEVED.most, at: now };
+      trust.left = Math.min(BELIEVED.most, trust.left + (now - trust.at) * BELIEVED.rate);
+      trust.at = now;
+      this.believed.set(id, trust);
+      a = Math.min(a, Math.floor(trust.left));
+      b = Math.min(b, Math.floor(trust.left) - a);
+      trust.left -= a + b;
+      const from = this.v.set(...craft.at);
+      if ((a || b) && Math.min(from.distanceTo(this.craft.group.position), from.distanceTo(this.eye)) < BELIEVED.far * GUNS.far) {
+        g.hostile = now + HOSTILE;
+        this.onHit?.(a, b, id);
+      }
+    }
+    if (more(said.falls, fought.falls)) this.onFall?.(g, said.by === this.me ? 'me' : this.named(said.by));
+    if (said.shame && !g.shame) this.onShame?.(g);
+    Object.assign(fought, { shots: said.shots, craft: on, body, falls: said.falls });
+    g.hurt = said.hurt;
+    g.shame = said.shame;
+  }
+
+  /** Who that is, by their number. */
+  named(id: number): Named {
+    return this.guests.get(id) ?? null;
+  }
+
+  /** One's own bolt hit someone. */
+  strike(id: number, what: 'craft' | 'body') {
+    const hits = this.hits.get(id) ?? [0, 0];
+    hits[what === 'craft' ? 0 : 1]++;
+    this.hits.set(id, hits);
+  }
+
+  /** The same colour on both cloaks: they are on the same side; whoever shot their own no longer is. */
+  private friend(g: Guest) {
+    return g.look?.cloak === this.look.cloak && !g.shame;
+  }
+
+  /** Who one may hit. */
+  targets(): readonly Target[] {
+    const all: Target[] = [];
+    for (const [id, g] of this.guests) {
+      if (!g.shown) continue;
+      all.push({ id, craft: g.craft.group, going: g.going, swept: g.craft.power.swept, waist: g.onFoot ? g.figure.waist : null, walks: g.walks, friend: this.friend(g) });
+    }
+    return all;
+  }
+
+  /** What is told of one's own guns, and of what the others did. */
+  private fighting({ guns, harm }: Journey): Partial<Said> {
+    const two = (x: number) => Number(x.toFixed(2));
+    const three = (x: number) => Number(x.toFixed(3));
+    return {
+      ...(guns?.shots && { g: [guns.shots, three(Math.atan2(guns.way.x, -guns.way.z)), three(Math.asin(guns.way.y))] }),
+      ...(this.hits.size && { h: [...this.hits].map(([id, [craft, body]]) => [id, craft, body]) }),
+      ...((harm.hurt > 0 || harm.falls > 0 || harm.shame > 0) && { d: [two(harm.hurt), harm.falls, harm.by, harm.shame > 0 ? 1 : 0] }),
+    };
   }
 
   /** One says something to the others; false: nobody can hear it. */
@@ -336,10 +435,10 @@ export class Company {
     const now = this.clock();
     const word = this.utters.shift();
     if (!word && now - this.told.at < WORDS.moving - 0.004) return null;
-    const said: Said = { ...tell(journey, now, paused), l: tellLook(this.look), ...(this.open && { m: 1 as const }) };
+    const said: Said = { ...tell(journey, now, paused), l: tellLook(this.look), ...(this.open && { m: 1 as const }), ...this.fighting(journey) };
     this.holds = said.on === 1;
     if (word) return { ...said, w: utter(word) };
-    const text = JSON.stringify([said.c, said.f, said.r, said.l, said.m]);
+    const text = JSON.stringify([said.c, said.f, said.r, said.l, said.m, said.g, said.h, said.d]);
     if (text === this.told.text && now - this.told.at < WORDS.still) return null;
     this.told = { at: now, text };
     return said;
@@ -404,11 +503,12 @@ export class Company {
     const from = this.stands(journey);
     const ahead = camera.getWorldDirection(this.v);
     const azimuth = Math.atan2(ahead.x, -ahead.z);
-    const all: Here[] = [{ id: this.me, place: this.mine, name: '', look: this.look, doing, away: null, turn: 0, open: this.open, speaks: this.speaks(0) }];
-    for (const [id, { place, name, look, doing, shown, above, open }] of this.guests) {
+    const all: Here[] = [{ id: this.me, place: this.mine, name: '', look: this.look, doing, away: null, turn: 0, open: this.open, speaks: this.speaks(0), friend: false, shame: journey.harm.shame > 0 }];
+    for (const [id, g] of this.guests) {
+      const { place, name, look, doing, shown, above, open, shame } = g;
       const { x, y, z } = above;
       const turn = Math.atan2(x - from.x, from.z - z) - azimuth;
-      all.push({ id, place, name, look, doing, away: shown ? Math.hypot(x - from.x, y - from.y, z - from.z) : null, turn: Math.atan2(Math.sin(turn), Math.cos(turn)), open, speaks: this.speaks(id) });
+      all.push({ id, place, name, look, doing, away: shown ? Math.hypot(x - from.x, y - from.y, z - from.z) : null, turn: Math.atan2(Math.sin(turn), Math.cos(turn)), open, speaks: this.speaks(id), friend: this.friend(g), shame });
     }
     return all;
   }
@@ -421,16 +521,16 @@ export class Company {
       if (!g.shown) continue;
       const said = this.spoken.get(id);
       const speaks = this.speaks(id);
-      this.mark(marks, camera, g.above, speaks || (said !== undefined && now < said.shown), { id, place: g.place, name: g.name, says: said && now < said.over ? said.word : null, there: false, mine: false, speaks });
+      this.mark(marks, camera, g.above, speaks || now < g.hostile || (said !== undefined && now < said.shown), { id, place: g.place, name: g.name, says: said && now < said.over ? said.word : null, there: false, mine: false, speaks, friend: this.friend(g), shame: g.shame, hostile: now < g.hostile });
     }
     for (const [id, { name, place, at, until }] of this.places) {
       if (now > until) this.places.delete(id);
-      else this.mark(marks, camera, at, true, { id: -id, place, name, says: null, there: true, mine: id === this.me, speaks: false });
+      else this.mark(marks, camera, at, true, { id: -id, place, name, says: null, there: true, mine: id === this.me, speaks: false, friend: false, shame: false, hostile: false });
     }
     return marks;
   }
 
-  private mark(marks: Mark[], camera: THREE.PerspectiveCamera, at: Readonly<THREE.Vector3>, called: boolean, who: Pick<Mark, 'id' | 'place' | 'name' | 'says' | 'there' | 'mine' | 'speaks'>) {
+  private mark(marks: Mark[], camera: THREE.PerspectiveCamera, at: Readonly<THREE.Vector3>, called: boolean, who: Pick<Mark, 'id' | 'place' | 'name' | 'says' | 'there' | 'mine' | 'speaks' | 'friend' | 'shame' | 'hostile'>) {
     const p = this.v.copy(at);
     const away = p.distanceTo(camera.position);
     p.applyMatrix4(camera.matrixWorldInverse);
@@ -457,6 +557,8 @@ export class Company {
     this.guests.clear();
     this.spoken.clear();
     this.places.clear();
+    this.hits.clear();
+    this.believed.clear();
     this.utters.length = 0;
     this.echo.forget();
     this.me = this.leads = 0;

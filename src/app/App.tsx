@@ -8,10 +8,10 @@ import { placeAt, SCREENS, shareAt } from '../content/scenes';
 import type { Call } from '../content/calls';
 import { keepLook, look as worn, type Look } from '../content/looks';
 import { invent, keepName, name as called, ROOMS } from '../content/rooms';
-import { keep, likely, NAMES, Spoken, WORDS } from '../content/words';
+import { keep, likely, NAMES, Spoken, WORDS, type Words } from '../content/words';
 import { Experience } from '../experience/core/Experience';
 import { smooth } from '../experience/animation/track';
-import { PLACES, type Message } from '../experience/company/Company';
+import { PLACES, type Message, type Named } from '../experience/company/Company';
 import { Controls, walkingKeys } from '../experience/play/Controls';
 import type { Journey } from '../experience/play/Journey';
 import { Cockpit, type CockpitHandle } from '../interface/Cockpit';
@@ -337,6 +337,16 @@ export function App() {
       const { together } = WORDS[spoken.current];
       cockpit.current?.tell(together[what === 'in' ? 'came' : 'left'](who || together.unnamed(at + 1)));
     };
+    /** what the guns do to one or the other */
+    const tells = (what: (guns: Words['guns'], name: (who: Named) => string | null) => string) => {
+      const { guns, together } = WORDS[spoken.current];
+      cockpit.current?.tell(what(guns, (who) => who && (who.name || together.unnamed(who.place + 1))));
+    };
+    company.onFall = (who, by) => tells((guns, name) => (by === 'me' ? guns.youHit(name(who)!) : guns.fell(name(who)!, name(by))));
+    company.onShame = (who) => tells((guns, name) => guns.shame(name(who)!));
+    const { harm } = experience.journey;
+    harm.onFall = (by) => tells((guns, name) => guns.youFell(name(company.named(by))));
+    harm.onShame = () => tells((guns) => guns.yours);
     company.onHeard = (heard) => {
       cockpit.current?.hear(heard);
       sound.current?.calls.whistle(heard.call, heard.side, heard.away);
@@ -427,7 +437,8 @@ export function App() {
       if (lore) room.current!.say(lore);
     };
     const { journey } = experience;
-    const { walker, flight, travel } = journey;
+    const { walker, flight, travel, guns } = journey;
+    if (guns) heard?.shots.follow(guns);
     const { power } = flight;
     journey.onMode = (mode) => {
       if (mode === 'arriving' && !calm()) heard?.travel(travel.time);

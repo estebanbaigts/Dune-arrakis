@@ -70,5 +70,13 @@
   "computer": [
    "models/sandworm/sandworm.glb"
   ]
+ },
+ "toil": {
+  "both": [
+   "models/harvester/harvester_light.glb",
+   "models/harvester/plume.bin"
+  ],
+  "phone": [],
+  "computer": []
  }
 }

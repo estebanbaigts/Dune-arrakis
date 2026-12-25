@@ -113,6 +113,9 @@ export interface Words {
     names: Record<Who, string>;
     cloak: string;
     cloaks: Record<Cloak, string>;
+    /** what the colour is for; which side someone is on, what whoever shot their own is */
+    side: string;
+    sides: Record<'friend' | 'foe' | 'shame', string>;
     turn: string;
     /** the list of who is here: how many, out of how many; oneself; what each does */
     count(here: number, most: number): string;
@@ -150,6 +153,27 @@ export interface Words {
     controls: Rows;
     controlsTouch: Rows;
   };
+  /** the button of the mouse that shoots; what one is told of the guns */
+  click: string;
+  guns: {
+    fire: string;
+    /** how a thumb does it */
+    hold: string;
+    hot: string;
+    blocked(seconds: number): string;
+    /** the craft was brought down; on the sand, it mends; one was hit on foot */
+    down: string;
+    mends(seconds: number): string;
+    felled: string;
+    /** what is said to everyone: by whom, null: nobody knows; someone shoots their own, or one does */
+    youFell(by: string | null): string;
+    youHit(who: string): string;
+    fell(who: string, by: string | null): string;
+    shame(who: string): string;
+    yours: string;
+  };
+  /** what digs the spice: so far, on that side; null: ahead */
+  harvester(metres: number, side: 'left' | 'right' | null): string;
   aboard: string;
   stepOut: string;
   space: string;
@@ -271,6 +295,8 @@ export const WORDS: Record<Lang, Words> = {
       names: { sentinel: 'The sentinel', bearer: 'The water bearer', elder: 'The elder' },
       cloak: 'Colour of the cloak',
       cloaks: { natural: 'Undyed', bone: 'Ivory', ochre: 'Ochre', rust: 'Rust', wine: 'Wine', plum: 'Plum', indigo: 'Indigo', teal: 'Teal', olive: 'Olive', soot: 'Soot' },
+      side: 'Same colour, same side: spare them.',
+      sides: { friend: 'your side', foe: 'the other side', shame: 'shoots their own' },
       turn: 'Drag to turn around',
       count: (here, most) => `In this desert: ${here} of ${most}`,
       you: 'you',
@@ -301,6 +327,22 @@ export const WORDS: Record<Lang, Words> = {
       controls: [['B', 'hold it to speak; press it once to leave the microphone open. Those nearby hear you, and so does the worm']],
       controlsTouch: [['The microphone', 'open it, close it. Those nearby hear you, and so does the worm']],
     },
+    click: 'Click',
+    guns: {
+      fire: 'Fire',
+      hold: 'Hold the sight to fire',
+      hot: 'The guns are too hot',
+      blocked: (seconds) => `You shot at your own side. Guns blocked, ${seconds} s`,
+      down: 'It is hit: it comes down by itself',
+      mends: (seconds) => `The ornithopter is being repaired, ${seconds} s`,
+      felled: 'You were hit',
+      youFell: (by) => (by ? `${by} shot you down` : 'You were shot down'),
+      youHit: (who) => `You shot down ${who}`,
+      fell: (who, by) => (by ? `${by} shot down ${who}` : `${who} is down`),
+      shame: (who) => `${who} shoots at their own side`,
+      yours: 'You shoot at your own side: everyone knows',
+    },
+    harvester: (metres, side) => `Dust in the distance: a spice harvester, ${(metres / 1000).toFixed(1)} km ${side ? `to your ${side}` : 'ahead'}`,
     aboard: 'Step aboard',
     stepOut: 'Step out',
     space: 'Space',
@@ -338,6 +380,7 @@ export const WORDS: Record<Lang, Words> = {
     controls: (keys) => [
       [keys, 'Walk, fly'],
       ['Mouse', 'Look, steer; in a glide, down to dive, up to glide again'],
+      ['Click or F', 'Hold to fire, in flight'],
       ['V or right click', 'Hold to look around without steering'],
       ['Shift', 'Run, glide, back to the wings'],
       ['Space', 'Take off, climb; in a glide, light or put out the jets'],
@@ -350,6 +393,7 @@ export const WORDS: Record<Lang, Words> = {
     controlsTouch: [
       ['Left thumb', 'Walk, fly'],
       ['Right thumb', 'Look, steer; in a glide, down to dive'],
+      ['Sight', 'In flight, hold to fire, slide from it to aim'],
       ['Eye', 'Slide from it to look around without steering'],
       ['Arrows', 'Climb, land'],
       ['Double arrow', 'Run, glide, back to the wings'],
@@ -436,6 +480,8 @@ export const WORDS: Record<Lang, Words> = {
       names: { sentinel: 'La sentinelle', bearer: 'La porteuse d’eau', elder: 'L’ancien' },
       cloak: 'Couleur de la cape',
       cloaks: { natural: 'Naturelle', bone: 'Ivoire', ochre: 'Ocre', rust: 'Rouille', wine: 'Vin', plum: 'Prune', indigo: 'Indigo', teal: 'Turquoise', olive: 'Olive', soot: 'Suie' },
+      side: 'Même couleur, même camp : ne tirez pas dessus.',
+      sides: { friend: 'même camp', foe: 'autre camp', shame: 'tire sur les siens' },
       turn: 'Faites glisser pour tourner autour',
       count: (here, most) => `Dans ce désert : ${here} sur ${most}`,
       you: 'vous',
@@ -466,6 +512,22 @@ export const WORDS: Record<Lang, Words> = {
       controls: [['B', 'maintenir pour parler ; un appui laisse le micro ouvert. On vous entend de près, et le ver aussi']],
       controlsTouch: [['Le micro', 'l’ouvrir, le couper. On vous entend de près, et le ver aussi']],
     },
+    click: 'Clic',
+    guns: {
+      fire: 'Tirer',
+      hold: 'Maintenir le viseur pour tirer',
+      hot: 'Les canons sont trop chauds',
+      blocked: (seconds) => `Vous avez tiré sur votre camp. Canons bloqués, ${seconds} s`,
+      down: 'L’ornithoptère est touché : il se pose tout seul',
+      mends: (seconds) => `L’ornithoptère se répare, ${seconds} s`,
+      felled: 'Un tir vous a eu',
+      youFell: (by) => (by ? `Tir de ${by} : vous êtes à terre` : 'Vous êtes à terre'),
+      youHit: (who) => `Vous avez abattu ${who}`,
+      fell: (who, by) => (by ? `${by} a abattu ${who}` : `${who} est à terre`),
+      shame: (who) => `${who} tire sur son camp`,
+      yours: 'Vous tirez sur votre camp : tout le monde le sait',
+    },
+    harvester: (metres, side) => `De la poussière au loin : une moissonneuse d’épice, à ${(metres / 1000).toFixed(1).replace('.', ',')} km ${side ? `sur la ${side === 'left' ? 'gauche' : 'droite'}` : 'devant'}`,
     aboard: 'Monter à bord',
     stepOut: 'Sortir',
     space: 'Espace',
@@ -503,6 +565,7 @@ export const WORDS: Record<Lang, Words> = {
     controls: (keys) => [
       [keys, 'Marcher, voler'],
       ['Souris', 'Regarder, diriger ; en plané, vers le bas pour plonger, vers le haut pour planer'],
+      ['Clic ou F', 'Maintenir pour tirer, en vol'],
       ['V ou clic droit', 'Maintenir pour regarder autour sans tourner'],
       ['Maj', 'Courir, planer, reprendre les ailes'],
       ['Espace', 'Décoller, monter ; en plané, allumer ou éteindre les réacteurs'],
@@ -515,6 +578,7 @@ export const WORDS: Record<Lang, Words> = {
     controlsTouch: [
       ['Pouce gauche', 'Marcher, voler'],
       ['Pouce droit', 'Regarder, diriger ; en plané, vers le bas pour plonger'],
+      ['Viseur', 'En vol, maintenir pour tirer, glisser depuis lui pour viser'],
       ['Œil', 'Glisser depuis lui pour regarder autour sans tourner'],
       ['Flèches', 'Monter, se poser'],
       ['Double flèche', 'Courir, planer, reprendre les ailes'],

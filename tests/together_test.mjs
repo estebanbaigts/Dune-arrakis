@@ -144,12 +144,12 @@ async function meet() {
   const [listed, focus] = [await rows(computer), await computer.evaluate(() => document.activeElement?.tagName)];
   await computer.screenshot({ path: join(out, 'together_list.png') });
   await computer.keyboard.up('Tab');
-  check(listed.length === 2 && listed[0] === 'Liet (you) The elder on foot' && /^Chani The water bearer on foot \d+ m$/.test(listed[1]), `Tab shows who is here: ${listed.join(' | ')}`);
+  check(listed.length === 2 && listed[0] === 'Liet (you) The elder on foot' && /^Chani The water bearer ?the other side on foot \d+ m$/.test(listed[1]), `Tab shows who is here: ${listed.join(' | ')}`);
   check(focus === 'BODY' && (await until(computer, () => !document.querySelector('.roll'))), 'as long as it is held');
   await phone.getByRole('button', { name: 'Who is here' }).tap();
   await until(phone, () => document.querySelectorAll('.roll li').length === 2);
   await phone.screenshot({ path: join(out, 'together_list_phone.png') });
-  check((await rows(phone))[1]?.startsWith('Liet The elder on foot'), 'a thumb has a button for it');
+  check((await rows(phone))[1]?.match(/^Liet The elder ?the other side on foot/) != null, 'a thumb has a button for it');
   await phone.getByRole('button', { name: 'Who is here' }).tap();
   check(await until(phone, () => !document.querySelector('.roll')), 'which closes it too');
 

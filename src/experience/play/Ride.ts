@@ -770,6 +770,11 @@ export class Ride {
 
   // ---- off it
 
+  /** Someone shot one off it. */
+  shot() {
+    if (this.grip === 'climbs' || this.grip === 'rides') this.throw();
+  }
+
   /** It has shaken one off, or gone back under the sand with one on it. */
   private throw() {
     const { swim, going } = this;

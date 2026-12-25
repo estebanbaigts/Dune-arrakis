@@ -1,0 +1,438 @@
+import * as THREE from 'three';
+import type { Bolt, Bolts } from '../particles/Bolts';
+import type { Dust } from '../particles/Dust';
+import type { Land } from '../world/Land';
+import type { Flight } from './Flight';
+import type { Solids } from './Solids';
+
+/** Where its two guns end, in the axes of the craft: aside, up, ahead, metres. Measured on the model of Blender. */
+const MUZZLE = { out: 0.87, up: -1.22, ahead: 9.66 } as const;
+/** Shots per second, one gun after the other; metres per second; how far a bolt goes, metres. */
+export const GUNS = { rate: 8, fast: 620, far: 1000 } as const;
+/** How far from where the nose points they can turn, radians; how far from there a bolt may stray. */
+const TURNS = { most: 0.55, stray: 0.0016 } as const;
+/** What each shot heats them by, 0..1; how fast they cool, per second, so many seconds after the last one; too hot, they stop until they are down to that. */
+const HEAT = { shot: 1 / 32, cools: 0.4, waits: 0.3, again: 0.04 } as const;
+/** Whoever is that close to where one looks is aimed at: metres around the middle of their craft, around themselves; and radians, with a mouse, with a thumb. */
+const HELPS = { craft: 2.4, body: 0.6, mouse: 0.01, thumbs: 0.05 } as const;
+/** What a bolt must meet to hit. The hull, then the wings once they are out: half their width, height, length, metres. Someone on foot: metres around their waist. */
+const HULL = new THREE.Vector3(3.2, 2.8, 8.4);
+const WINGS = new THREE.Vector3(11.5, 1.4, 3.2);
+const BODY = { mouse: 1.1, thumbs: 1.7 } as const;
+/** What one aims at is no closer than this, metres: the craft itself is in between. */
+const LEAST = 48;
+/** Sand is looked for every so many metres along the way of a bolt. */
+const STRIDE = 9;
+/** Another craft that shoots: no more than this waits to be shown. */
+const LATE = 4;
+/** A craft smokes from that much harm on, 0..1; puffs per second, then and at the end; where, in its axes, metres. */
+const SMOKES = { from: 0.28, rate: [5, 17], at: new THREE.Vector3(0, 0.9, -2.6) } as const;
+
+/** What a bolt meets; the last: a craft has had enough. */
+export type Struck = 'sand' | 'stone' | 'iron' | 'worm' | 'craft' | 'body' | 'wreck';
+
+/** Someone else one may hit. */
+export interface Target {
+  id: number;
+  /** their craft, which way it goes, metres per second; its wings lie along the hull */
+  craft: THREE.Object3D;
+  going: Readonly<THREE.Vector3>;
+  swept: boolean;
+  /** themselves, once they are out of it, and which way they go */
+  waist: Readonly<THREE.Vector3> | null;
+  walks: Readonly<THREE.Vector3>;
+  friend: boolean;
+}
+
+/** What is heard of it: how far from the eye, metres, on which side, -1..1; it is one's own. */
+export interface Sounded {
+  away: number;
+  side: number;
+  mine: boolean;
+}
+
+/** The two guns under the nose of the craft: where they aim, how hot they are, what their bolts meet. Those of the others too, which only show. */
+export class Guns {
+  /** 0..1; too hot to shoot; seconds for which they refuse to */
+  heat = 0;
+  hot = false;
+  blocked = 0;
+  /** how many shots so far, and which way the last one went */
+  shots = 0;
+  readonly way = new THREE.Vector3(0, 0, -1);
+  /** what they aim at: where, who, 0: nobody; whether that is a friend */
+  readonly sight = { at: new THREE.Vector3(), on: 0, friend: false };
+  /** seconds since the last shot, since the last one that hit someone */
+  since = Infinity;
+  struck = Infinity;
+  /** 0..1: how hard the last shots shake the hull */
+  recoil = 0;
+  /** who else is there */
+  targets: () => readonly Target[] = () => [];
+  onShot: ((heard: Sounded) => void) | null = null;
+  onStrike: ((what: Struck, heard: Sounded) => void) | null = null;
+  /** one's own bolt has hit someone */
+  onHit: ((target: Target, what: 'craft' | 'body') => void) | null = null;
+  /** one's own bolt has met the sand, or a stone: it is heard under it */
+  onNoise: ((at: Readonly<THREE.Vector3>) => void) | null = null;
+  /** too hot */
+  onHot: (() => void) | null = null;
+
+  private wait = 0;
+  private thumbs = false;
+  /** one's own craft, that the bolts of the others may meet */
+  private own: THREE.Object3D | null = null;
+  private readonly volleys = new Map<number, { left: number; wait: number; way: THREE.Vector3 }>();
+  private turns = 0;
+  /** how much smoke each craft still owes; it burns */
+  private readonly smokes = new Map<number, { due: number; burns: boolean }>();
+  /** where one is, what is to the right */
+  private readonly eye = new THREE.Vector3();
+  private readonly right = new THREE.Vector3(1, 0, 0);
+  private readonly nose = new THREE.Vector3();
+  private readonly from = new THREE.Vector3();
+  private readonly aim = new THREE.Vector3();
+  private readonly p = new THREE.Vector3();
+  private readonly n = new THREE.Vector3();
+  private readonly v = new THREE.Vector3();
+  private readonly a = new THREE.Vector3();
+  private readonly b = new THREE.Vector3();
+  private readonly m = new THREE.Matrix4();
+
+  constructor(private readonly bolts: Bolts, private readonly smoke: Dust, private readonly land: Land, private readonly solids: Solids, private readonly phone: boolean) {}
+
+  /** Cold, and nothing in the air. */
+  rest() {
+    this.heat = this.blocked = this.recoil = this.wait = 0;
+    this.hot = false;
+    this.since = this.struck = Infinity;
+    this.volleys.clear();
+    this.smokes.clear();
+    this.bolts.clear();
+    this.smoke.clear();
+  }
+
+  /** `flight`: null as long as one does not fly. `eye`, `gaze`: from where one looks, which way; `turn`: how the picture is turned. */
+  step(dt: number, flight: Flight | null, craft: THREE.Object3D, fires: boolean, thumbs: boolean, eye: Readonly<THREE.Vector3>, gaze: Readonly<THREE.Vector3>, turn: THREE.Quaternion) {
+    this.thumbs = thumbs;
+    this.own = craft;
+    this.eye.copy(eye);
+    this.right.set(1, 0, 0).applyQuaternion(turn);
+    this.since += dt;
+    this.struck += dt;
+    this.recoil *= Math.exp(-9 * dt);
+    this.blocked = Math.max(0, this.blocked - dt);
+    if (this.since > HEAT.waits) this.heat = Math.max(0, this.heat - HEAT.cools * dt);
+    if (this.hot && this.heat < HEAT.again) this.hot = false;
+    this.wait = Math.max(this.wait - dt, -dt);
+    if (!flight) {
+      this.sight.on = 0;
+      return;
+    }
+    this.point(craft, eye, gaze);
+    if (!fires || this.hot || this.blocked > 0) return void (this.wait = Math.max(this.wait, 0));
+    while (this.wait <= 0 && !this.hot) {
+      this.wait += 1 / GUNS.rate;
+      this.shots++;
+      this.since = 0;
+      this.recoil = Math.min(1, this.recoil + 0.35);
+      this.heat += HEAT.shot;
+      if (this.heat >= 1) {
+        this.heat = 1;
+        this.hot = true;
+        this.onHot?.();
+      }
+      this.way.copy(this.aim).add(this.v.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(2 * TURNS.stray)).normalize();
+      this.fire(0, craft, flight.velocity, this.way);
+    }
+  }
+
+  /** What one looks at, and which way the guns must turn for it, as far as they can. */
+  private point(craft: THREE.Object3D, eye: Readonly<THREE.Vector3>, gaze: Readonly<THREE.Vector3>) {
+    const { sight, aim, from, nose, v } = this;
+    const e = craft.matrixWorld.elements;
+    nose.set(e[8], e[9], e[10]).normalize();
+    from.set(0, MUZZLE.up, MUZZLE.ahead).applyMatrix4(craft.matrixWorld);
+    const far = Math.max(this.meetsSand(eye, gaze, this.solids.free(eye as THREE.Vector3, gaze as THREE.Vector3, 0.4, GUNS.far)), LEAST);
+    sight.at.copy(eye).addScaledVector(gaze, far);
+    aim.subVectors(sight.at, from);
+    const away = aim.length();
+    aim.normalize();
+    sight.on = 0;
+    sight.friend = false;
+    let least = 1;
+    for (const t of this.targets()) {
+      const [at, goes, wide] = t.waist ? [t.waist, t.walks, HELPS.body] : [v.setFromMatrixPosition(t.craft.matrixWorld), t.going, HELPS.craft];
+      const d = at.distanceTo(from);
+      if (d > GUNS.far) continue;
+      // one looks at them, or at where they will be by the time a bolt gets there
+      const soon = this.a.copy(at).addScaledVector(goes, d / GUNS.fast);
+      const here = at.distanceTo(eye);
+      const [to, then] = [this.p.subVectors(at, eye), this.n.subVectors(soon, eye)];
+      const off = Math.min(to.angleTo(gaze as THREE.Vector3), then.angleTo(gaze as THREE.Vector3)) / (wide / here + (this.thumbs ? HELPS.thumbs : HELPS.mouse));
+      if (off >= least) continue;
+      least = off;
+      sight.on = t.id;
+      sight.friend = t.friend;
+      // the guns are lower than the eye: what one looks at is that far. Nobody is helped to hit their own
+      if (t.friend) sight.at.copy(eye).addScaledVector(gaze, here);
+      else sight.at.copy(soon);
+    }
+    if (sight.on) aim.subVectors(sight.at, from).normalize();
+    const off = aim.angleTo(nose);
+    if (off <= TURNS.most) return;
+    v.copy(aim).addScaledVector(nose, -aim.dot(nose)).normalize();
+    aim.copy(nose).multiplyScalar(Math.cos(TURNS.most)).addScaledVector(v, Math.sin(TURNS.most));
+    sight.at.copy(from).addScaledVector(aim, away);
+    sight.on = 0;
+  }
+
+  /** How far one sees before the sand, that way, metres; `most` at the farthest. */
+  private meetsSand(eye: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>, most: number) {
+    const { land } = this;
+    const under = (d: number) => land.height(eye.x + way.x * d, eye.z + way.z * d) > eye.y + way.y * d;
+    for (let [d, was] = [6, 0]; d < most; was = d, d *= 1.08) {
+      if (!under(d)) continue;
+      let [a, b] = [was, d];
+      for (let i = 0; i < 5; i++) under((a + b) / 2) ? (b = (a + b) / 2) : (a = (a + b) / 2);
+      return b;
+    }
+    return most;
+  }
+
+  /** One bolt leaves the gun whose turn it is. */
+  private fire(who: number, craft: THREE.Object3D, going: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>) {
+    const from = this.p.set(this.turns++ % 2 ? MUZZLE.out : -MUZZLE.out, MUZZLE.up, MUZZLE.ahead).applyMatrix4(craft.matrixWorld);
+    const fast = GUNS.fast + Math.max(going.dot(way), 0);
+    this.bolts.shoot(from, way, fast, GUNS.far / fast, who);
+    this.bolts.flash(from, 1.5, 0.9, 0.075, going);
+    this.onShot?.(this.heard(from, who));
+  }
+
+  /** Someone else shoots, that way: their count of it says how many times. */
+  volley(id: number, count: number, way: Readonly<THREE.Vector3>) {
+    const v = this.volleys.get(id) ?? { left: 0, wait: 0, way: new THREE.Vector3() };
+    v.left = Math.min(v.left + count, LATE);
+    v.way.copy(way);
+    this.volleys.set(id, v);
+  }
+
+  private heard(at: Readonly<THREE.Vector3>, who: number): Sounded {
+    const v = this.v.subVectors(at, this.eye);
+    const away = v.length();
+    return { away, side: away > 1 ? v.dot(this.right) / away : 0, mine: who === 0 };
+  }
+
+  /** Everything in the air, a moment further. */
+  advance(dt: number) {
+    const { volleys } = this;
+    const all = volleys.size || this.bolts.bolts.length ? this.targets() : [];
+    for (const [id, v] of volleys) {
+      const t = all.find((one) => one.id === id);
+      v.wait = Math.max(v.wait - dt, -dt);
+      if (!t || (v.left === 0 && v.wait <= 0)) volleys.delete(id);
+      else
+        while (v.left > 0 && v.wait <= 0) {
+          v.left--;
+          v.wait += 0.8 / GUNS.rate;
+          this.fire(id, t.craft, t.going, v.way);
+        }
+    }
+    this.bolts.step(dt, (bolt, from, to) => this.meets(dt, bolt, from, to, all));
+    this.smoke.step(dt, this.eye, 0, 0, 0);
+  }
+
+  /** Does it meet something on that part of its way? */
+  private meets(dt: number, bolt: Bolt, from: Readonly<THREE.Vector3>, to: Readonly<THREE.Vector3>, targets: readonly Target[]) {
+    const { land, solids, a, n } = this;
+    const p = this.p.copy(from);
+    const way = this.nose.subVectors(to, from);
+    const long = way.length();
+    if (long < 1e-3) return false;
+    way.divideScalar(long);
+
+    // ---- who is close to it, and how far along its way it meets them
+    let [hit, what, at] = [null as Target | null, 'craft' as Exclude<Struck, 'wreck'>, Infinity];
+    for (const t of targets) {
+      if (t.id === bolt.who) continue;
+      if (t.waist) {
+        const s = ball(from, way, long, t.waist, this.thumbs && !bolt.who ? BODY.thumbs : BODY.mouse);
+        if (s < at) [hit, what, at] = [t, 'body', s];
+      }
+      const s = this.hull(dt, from, to, t.craft, t.going, t.swept) * long;
+      if (s < at) [hit, what, at] = [t, 'craft', s];
+    }
+    // the others shoot at one too; what it does they say themselves
+    const own = bolt.who && this.own ? this.hull(dt, from, to, this.own, NOWHERE, false) * long : Infinity;
+    if (own < at) [hit, at] = [null, own];
+
+    // ---- the sand, the stones, the worm
+    const end = Math.min(long, at);
+    for (let [s, i] = [0, 0]; s < end && i < 60; i++) {
+      if (bolt.clear <= 0) {
+        const d = solids.distance(p);
+        if (d < 0.4) {
+          solids.outward(p, n, 0.8);
+          this.strike(solids.beast && solids.stone(p) > d + 0.2 ? 'worm' : solids.iron(p) < d + 0.05 ? 'iron' : 'stone', p, n, bolt.who);
+          return true;
+        }
+        bolt.clear = 0.85 * d;
+      }
+      const stride = Math.min(end - s, STRIDE, Math.max(bolt.clear, 0.4));
+      a.copy(p).addScaledVector(way, stride);
+      if (land.height(a.x, a.z) > a.y) {
+        let [x, y] = [0, stride];
+        for (let k = 0; k < 5; k++) {
+          const m = (x + y) / 2;
+          if (land.height(p.x + way.x * m, p.z + way.z * m) > p.y + way.y * m) y = m;
+          else x = m;
+        }
+        p.addScaledVector(way, x);
+        this.strike('sand', p, land.normal(p.x, p.z, n, 1.5), bolt.who);
+        return true;
+      }
+      p.copy(a);
+      bolt.clear -= stride;
+      s += stride;
+    }
+    if (at > long) return false;
+    p.copy(from).addScaledVector(way, at);
+    n.copy(way).negate();
+    if (!hit) {
+      // whoever shot says when it really hit one
+      this.bolts.strike(p, n, 5, 22);
+      return true;
+    }
+    this.strike(what, p, n, bolt.who, hit.going);
+    if (!bolt.who) {
+      this.struck = 0;
+      this.onHit?.(hit, what as 'craft' | 'body');
+    }
+    return true;
+  }
+
+  /** Where on its way, 0..1, it meets that craft, which goes that fast; endless: nowhere. */
+  private hull(dt: number, from: Readonly<THREE.Vector3>, to: Readonly<THREE.Vector3>, craft: THREE.Object3D, going: Readonly<THREE.Vector3>, swept: boolean) {
+    const e = craft.matrixWorld.elements;
+    if (Math.hypot(e[12] - from.x, e[13] - from.y, e[14] - from.z) > from.distanceTo(to) + 30) return Infinity;
+    this.m.copy(craft.matrixWorld).invert();
+    // seen from the craft, which was a little behind when the bolt was there
+    const a = this.a.copy(from).addScaledVector(going, dt).applyMatrix4(this.m);
+    const b = this.b.copy(to).applyMatrix4(this.m);
+    const s = egg(a, b, HULL);
+    return swept ? s : Math.min(s, egg(a, b, WINGS));
+  }
+
+  /** What one sees of it, and who hears it. */
+  private strike(what: Exclude<Struck, 'wreck'>, at: Readonly<THREE.Vector3>, out: Readonly<THREE.Vector3>, who: number, going: Readonly<THREE.Vector3> = NOWHERE) {
+    const { bolts, smoke, phone } = this;
+    const r = Math.random;
+    const sand = what === 'sand';
+    const iron = what === 'craft' || what === 'iron';
+    const puffs = sand ? (phone ? 2 : 4) : iron ? 1 : 2;
+    for (let i = 0; i < puffs; i++) {
+      const soot = iron;
+      // the first one goes straight up, the others around it
+      const up = sand ? (i ? 5 + 6 * r() : 13 + 7 * r()) : 1.5 + 2 * r();
+      const side = sand ? (i ? 5 : 1) : 2;
+      smoke.toss({
+        x: at.x + 0.4 * out.x, y: at.y + 0.3, z: at.z + 0.4 * out.z,
+        vx: up * out.x + side * (r() - 0.5) * 2 + going.x * 0.7, vy: up * Math.max(out.y, 0.35), vz: up * out.z + side * (r() - 0.5) * 2 + going.z * 0.7,
+        size: (sand ? 0.9 : 0.45) + 0.4 * r(), grow: (sand ? 3.8 : 1.7) + 1.8 * r(), thick: (soot ? 0.55 : 0.62) * (phone ? 1.2 : 1), life: (sand ? 1.4 : 0.9) + 1.1 * r(), soot, rises: soot ? 1.2 : 0.2,
+      });
+    }
+    if (sand) bolts.flash(at, 0.9, 0.35, 0.09);
+    else if (what !== 'body') {
+      bolts.strike(at, out, (iron ? 9 : 5) * (phone ? 0.6 : 1), iron ? 26 : 19);
+      bolts.flash(at, iron ? 2.1 : 1.2, iron ? 0.9 : 0.5, 0.1, going);
+    }
+    this.onStrike?.(what, this.heard(at, who));
+    if (!who && (sand || what === 'stone' || what === 'iron')) this.onNoise?.(at);
+  }
+
+  /** Sparks fly off one's own hull: someone hit it. */
+  wound(craft: THREE.Object3D, going: Readonly<THREE.Vector3>) {
+    const r = () => 2 * Math.random() - 1;
+    const at = this.p.set(1.3 * r(), 0.9 * Math.random(), 5 * r()).applyMatrix4(craft.matrixWorld);
+    this.bolts.strike(at, this.n.set(r(), 1, r()).normalize(), 8, 22);
+    this.bolts.flash(at, 1.9, 0.8, 0.1, going);
+    this.onStrike?.('craft', this.heard(at, 1));
+  }
+
+  /** A craft that was hit smokes, the more so as it was hit more; it burns as it comes down. `id`: 0 one's own. */
+  smoulder(dt: number, id: number, craft: THREE.Object3D, going: Readonly<THREE.Vector3>, hurt: number) {
+    if (hurt < SMOKES.from) return void this.smokes.delete(id);
+    const k = (hurt - SMOKES.from) / (1 - SMOKES.from);
+    const owes = this.smokes.get(id) ?? { due: 0, burns: false };
+    this.smokes.set(id, owes);
+    const burns = hurt > 0.99;
+    if (burns && !owes.burns) this.bursts(craft, going);
+    owes.burns = burns;
+    let due = owes.due + dt * (this.phone ? 0.75 : 1) * THREE.MathUtils.lerp(SMOKES.rate[0], SMOKES.rate[1], k);
+    due = Math.min(due, 5);
+    const r = () => 2 * Math.random() - 1;
+    for (; due >= 1; due--) {
+      const at = this.p.copy(SMOKES.at);
+      at.x += 0.5 * r();
+      at.z += 1.2 * r();
+      at.applyMatrix4(craft.matrixWorld).addScaledVector(going, -Math.random() * dt);
+      const size = 0.7 + 0.5 * Math.random();
+      this.smoke.toss({
+        x: at.x, y: at.y, z: at.z, vx: 0.35 * going.x + r(), vy: 0.35 * going.y + 1.5, vz: 0.35 * going.z + r(),
+        size, grow: 2.4 + 2 * k * Math.random(), thick: (0.3 + 0.42 * k) * (this.phone ? 1.25 : 1), life: 1.8 + 1.8 * Math.random(), rises: 2.2, soot: true,
+      });
+      if (burns && Math.random() < 0.7) this.bolts.flash(at, 0.9 + 0.7 * Math.random(), 0.22 + 0.2 * Math.random(), 0.13, going);
+    }
+    owes.due = due;
+  }
+
+  /** It has had enough: something in it blows up. */
+  private bursts(craft: THREE.Object3D, going: Readonly<THREE.Vector3>) {
+    const { bolts, smoke, phone } = this;
+    const at = this.p.copy(SMOKES.at).applyMatrix4(craft.matrixWorld);
+    const r = () => 2 * Math.random() - 1;
+    bolts.flash(at, 11, 1, 0.24, going);
+    bolts.flash(at, 5, 0.8, 0.55, going);
+    bolts.strike(at, UP, phone ? 14 : 34, 40);
+    for (let i = phone ? 5 : 10; i > 0; i--)
+      smoke.toss({
+        x: at.x + r(), y: at.y + 0.6 * r(), z: at.z + r(), vx: 0.5 * going.x + 7 * r(), vy: 0.5 * going.y + 3 + 4 * r(), vz: 0.5 * going.z + 7 * r(),
+        size: 1.2, grow: 4 + 2 * Math.random(), thick: 0.75, life: 1.6 + 1.6 * Math.random(), rises: 2.5, soot: true,
+      });
+    this.onStrike?.('wreck', this.heard(at, 1));
+  }
+
+  /** How open the eye is; before the picture. */
+  draw(exposure: number) {
+    this.bolts.update(exposure);
+  }
+
+  dispose() {
+    this.bolts.dispose();
+    this.smoke.dispose();
+  }
+}
+
+const NOWHERE: Readonly<THREE.Vector3> = new THREE.Vector3();
+const UP: Readonly<THREE.Vector3> = new THREE.Vector3(0, 1, 0);
+
+/** How far along that way, metres, a ball is met; endless: it is not. */
+function ball(from: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>, long: number, at: Readonly<THREE.Vector3>, r: number) {
+  const [x, y, z] = [at.x - from.x, at.y - from.y, at.z - from.z];
+  const s = Math.min(Math.max(x * way.x + y * way.y + z * way.z, 0), long);
+  return Math.hypot(x - s * way.x, y - s * way.y, z - s * way.z) < r ? s : Infinity;
+}
+
+/** Where between `a` and `b`, 0..1, an egg around nothing, of that size, is met; endless: it is not. */
+function egg(a: Readonly<THREE.Vector3>, b: Readonly<THREE.Vector3>, size: Readonly<THREE.Vector3>) {
+  const [ax, ay, az] = [a.x / size.x, a.y / size.y, a.z / size.z];
+  const [dx, dy, dz] = [b.x / size.x - ax, b.y / size.y - ay, b.z / size.z - az];
+  const c = ax * ax + ay * ay + az * az - 1;
+  if (c < 0) return 0;
+  const [k, h] = [dx * dx + dy * dy + dz * dz, ax * dx + ay * dy + az * dz];
+  const d = h * h - k * c;
+  if (d < 0 || h >= 0) return Infinity;
+  const s = (-h - Math.sqrt(d)) / k;
+  return s <= 1 ? s : Infinity;
+}
+

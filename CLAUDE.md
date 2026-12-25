@@ -41,6 +41,8 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 - **Chevauchée** : une fois qu'il s'est montré, il repasse au ras du sable à côté de qui est à pied. Ne pas bouger tant que sa gueule n'est pas passée ; courir à son flanc ; E (sur téléphone, le bouton au crochet) au moment où passe le bord d'un grand anneau ; avancer pour grimper, tenir E quand il se secoue ; là-haut il va où l'on regarde, V le montre de loin, tenir E quand il veut replonger, C pour descendre. Chaque étape peut se rater. Au doigt, ses propres réglages : le regard suit le ver tant qu'on ne touche pas la vue, le pouce gauche à fond court, un cercle se ferme sur le bouton au crochet, qui ne s'allume que tant que le crochet tiendrait, et le ver fait demi-tour, deux fois au plus, pour qui a couru jusqu'à lui et l'a raté (`docs/ARCHITECTURE.md`, « On its back »).
 - **Vitesse** : `Flight.rush`, de 0 à 1, dit à quel point on doit la sentir (rien sur les ailes, tout en piqué). La caméra, les grains de sable qui filent, le flou, le sillage et le vent le suivent. Rien de tout cela, sauf le son, en mouvement réduit.
 
+- **Tirer** : en vol, clic gauche tenu ou F (sur téléphone, le bouton au viseur : le même pouce tire et vise). Deux canons sous le nez, huit coups par seconde ; trop chauds au bout de quatre secondes. Quatorze balles et un vaisseau fume, tourne et se pose tout seul ; il se répare en 15 secondes sur le sable. À pied, trois balles : noir, réveil près du vaisseau. **Même couleur de cape, même camp** : quatre touches sur un allié bloquent les canons 20 secondes et tout le monde le voit. Les tirs s'entendent sous le sable, là où ils tombent (`docs/ARCHITECTURE.md`, « The guns » et « They shoot at one another »).
+- **La moissonneuse** : à trois kilomètres au nord de l’ornithoptère, elle creuse l'épice et lève un grand panache qu'on voit de loin ; une phrase dit où elle est au premier vol. Seule l'heure dit où elle se trouve : la même pour tous, sans rien demander au serveur. On s'y cogne, elle pousse qui se tient devant, un vaisseau posé sur sa route s'écarte tout seul, les balles y font des étincelles sans l'abîmer. Quand le ver approche, ses gyrophares tournent et sa corne sonne ; il la laisse tranquille (`docs/ARCHITECTURE.md`, « The harvester »).
 - **À plusieurs** : « Jouer à plusieurs » donne un lien ; qui l'ouvre arrive dans le même désert (huit au plus). On se voit marcher, voler, et chevaucher **le même ver** (`docs/ARCHITECTURE.md`, « The others »). Le bouton n'apparaît que si `ONLINE`, dans `src/content/rooms.ts`, contient l'adresse du serveur.
 - **Les Fremen** : chacun choisit le sien derrière « Jouer à plusieurs », avant d'entrer : la sentinelle, la porteuse d'eau ou l'ancien, et une couleur de cape parmi dix. On se voit debout dans le vrai désert devant son vaisseau, et on se fait tourner du doigt ou à la souris ; le choix est gardé pour la fois suivante. Les autres joueurs ont le corps des trois Fremen de Blender. Ils attendent, marchent, courent, tombent, s'accrochent au ver et s'y tiennent debout ; la tête suit le regard, les pieds se posent sur la pente, l'ombre est la vraie. Seul, on ne les télécharge jamais. Dans un vaisseau, on ne voit pas qui pilote : le verre ambré cache tout. Soi-même, vu de loin sur le ver, on reste la petite silhouette de `Hooks.ts`.
 - **Qui est là** : Tab tenu (sur téléphone, un bouton) montre la liste : nom, personnage, couleur de cape, ce que chacun fait, à quelle distance et de quel côté.
@@ -51,6 +53,11 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 
 | Fichier | Rôle |
 |---|---|
+| `src/experience/play/Guns.ts`, `Harm.ts` (nouveaux) | les canons : viser, tirer, chauffer, ce que chaque balle rencontre ; ce que les tirs des autres nous font, et ce que coûte un tir sur son camp. Tous les réglages en haut des fichiers |
+| `src/experience/particles/Bolts.ts`, `shaders/bolt.glsl.ts` (nouveaux) | les traînées, les étincelles, les éclairs |
+| `src/audio/Shots.ts`, `src/interface/Sight.ts` (nouveaux) | leurs sons ; le viseur |
+| `src/experience/harvester/`, `shaders/harvester.glsl.ts`, `plume.glsl.ts`, `dug.glsl.ts` (nouveaux) | la moissonneuse : son chemin (`Rows.ts`), ses pièces, sa lumière, sa poussière, ses traces dans le sable |
+| `src/audio/Works.ts` (nouveau) | ses moteurs, sa ferraille, sa corne |
 | `server/` (nouveau) | le petit serveur Cloudflare : qui est là, qui mène le ver ; il ne garde rien |
 | `src/experience/company/`, `src/net/Room.ts` (nouveaux) | les autres : ce qu'ils disent, ce qu'on en montre ; le ver mené par quelqu'un d'autre (`Echo.ts`) |
 | `src/experience/company/Fremen.ts`, `Cast.ts` (nouveaux), `Figure.ts` | leur corps : gestes, pieds, regard, matière ; lequel des trois, chargé à la demande ; où il est, et son ombre |
@@ -90,6 +97,8 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 | `src/interface/Cockpit.tsx`, `src/content/words.ts` | phrases et boutons, français et anglais |
 | `src/experience/shaders/craft.glsl.ts`, `core/Post.ts` | flammes plus longues, leur lumière sur la coque, air qui tremble derrière ; trace de ce qui défile (`streak`) |
 
+Le choix du Fremen, la couleur de la cape, la liste sur Tab et la voix sont validés à deux (« Tout marche »).
+
 Tests passés sur cette version : jeu (ordinateur, téléphone, mouvement réduit), arrivée, chargement, rythme. Images regardées aussi dans Firefox et dans WebKit pour Linux, le moteur de Safari, ver et Fremen compris : justes, aucun programme graphique en erreur. Jamais vérifié : la vitesse sur une vraie carte graphique, le vrai Safari d'un Mac ou d'un iPhone, les touches et le son ailleurs que dans Chromium.
 
 ### À valider par le propriétaire
@@ -102,10 +111,9 @@ Le ver qui sort du sable (étape 1) est validé, à garder tel quel : c'est celu
 
 - **Icône, ligne de progression enlevée** : à regarder.
 - **Se parler à plusieurs** (appels et chat écrit) : fait et testé avec des joueurs simulés, à essayer à deux.
-- **La voix** : faite et testée avec de faux micros sur une seule machine, à essayer à deux avec de vrais micros, surtout sur iPhone et en 4G.
 - **Le ver ne prend plus personne au piège** : fait et testé, à essayer.
-- **Les Fremen** à la place des silhouettes : faits et testés avec des joueurs simulés, à essayer à deux.
-- **Choisir son Fremen et la couleur de sa cape**, **la liste des joueurs sur Tab** : à regarder et à essayer.
+- **Tirer depuis le vaisseau** : fait et testé avec des joueurs simulés, à essayer à deux.
+- **La moissonneuse** : faite et testée, à regarder. Sa vitesse sur une vraie carte graphique n'a jamais été mesurée.
 
 L'intro est validée (« Intro validée ») : la sentinelle devant le ver, avalé une seule fois, noir, la gueule se rouvre sur le site. À garder telle quelle.
 
@@ -119,11 +127,9 @@ Le reste du vol est validé (ailes, plané, réacteurs, atterrissage, piqué ail
 
 Le site devient un jeu en ligne léger, à sa demande. Après « Jouer à plusieurs », le chat écrit et la voix :
 
-1. Tirer avec le vaisseau, sur ses ennemis ou sur ses alliés.
-2. La moissonneuse : exportée par le compte Blender sur la branche `blender` (`production/blender/exports/harvester`), elle attend le code qui saura la lire.
-3. L'épice : exportée aussi (`production/blender/exports/spice`).
-4. Les factions, avec les personnages qui sont là. Pas de « Paul » jouable, et des noms à nous avant d'ouvrir à tout le monde.
-5. Le sietch : sa forme est validée, le compte Blender n'a pas encore exporté de fichier.
+1. L'épice : exportée par le compte Blender sur la branche `blender` (`production/blender/exports/spice`), elle attend le code qui saura la lire.
+2. Les factions, avec les personnages qui sont là. Pas de « Paul » jouable, et des noms à nous avant d'ouvrir à tout le monde.
+3. Le sietch : sa forme est validée, le compte Blender n'a pas encore exporté de fichier.
 
 ### Ce que le propriétaire a demandé, toujours valable
 
@@ -138,7 +144,7 @@ Le site devient un jeu en ligne léger, à sa demande. Après « Jouer à plusie
 
 ### Vérifier
 
-`npm run build`, puis `npx vite preview --port 4173`, puis `npm run test:play`, `test:arrival`, `test:loading`, `test:pace`, `test:worm`, `test:film`, et avec le serveur en marche `test:rooms`, `test:together` et `test:voice` (détails dans `docs/ARCHITECTURE.md`, « Tests »). Trois navigateurs au plus en même temps sans carte graphique. Si un fichier de `public/assets/` apparaît, disparaît ou change de nom : `npm run assets:packs`. Si un nouveau ver arrive de Blender : `npm run assets:teeth`.
+`npm run build`, puis `npx vite preview --port 4173`, puis `npm run test:play`, `test:arrival`, `test:loading`, `test:pace`, `test:worm`, `test:harvester`, `test:film`, et avec le serveur en marche `test:rooms`, `test:together`, `test:voice` et `test:guns` (détails dans `docs/ARCHITECTURE.md`, « Tests »). Trois navigateurs au plus en même temps sans carte graphique. Si un fichier de `public/assets/` apparaît, disparaît ou change de nom : `npm run assets:packs`. Si un nouveau ver arrive de Blender : `npm run assets:teeth`.
 
 ## Pour comprendre le projet
 

@@ -4,13 +4,16 @@ import type { Land } from '../world/Land';
 
 /** the wind of the erg carries what flies: metres per second, east */
 const WIND = 3.4;
+/** sand that hangs in the air still goes up that fast, metres per second */
+const RISES = 0.35;
 /**
  * A craft that rushes low over the sand leaves a wake, all of it between these two speeds, metres per second: seconds
  * behind it where it rises, how much narrower it starts, how many times larger, higher and thicker than what the wings blow away.
  */
 const WAKE = { from: 48, to: 100, behind: 0.1, narrow: 0.35, size: 2.2, grow: 2.6, up: 3.2, thick: 0.9 };
 
-interface Puff {
+/** One of them; metres, metres per second, seconds. */
+export interface Puff {
   x: number;
   y: number;
   z: number;
@@ -22,6 +25,9 @@ interface Puff {
   turn: number;
   spin: number;
   thick: number;
+  /** how fast it goes up in the end; it is smoke, not sand */
+  rises: number;
+  soot: boolean;
   age: number;
   life: number;
 }
@@ -42,9 +48,8 @@ export class Dust {
   private due = 0;
   private alive = 0;
 
-  constructor(shared: Record<string, THREE.IUniform>, private readonly land: Land, private readonly phone: boolean) {
-    const n = phone ? 64 : 150;
-    this.puffs = Array.from({ length: n }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 0, grow: 0, turn: 0, spin: 0, thick: 0, age: 1, life: 1 }));
+  constructor(shared: Record<string, THREE.IUniform>, private readonly land: Land, private readonly phone: boolean, n = phone ? 64 : 150) {
+    this.puffs = Array.from({ length: n }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 0, grow: 0, turn: 0, spin: 0, thick: 0, rises: RISES, soot: false, age: 1, life: 1 }));
     this.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
     this.geometry.setIndex([0, 1, 2, 0, 2, 3]);
     this.place = new THREE.InstancedBufferAttribute(new Float32Array(4 * n), 4).setUsage(THREE.DynamicDrawUsage);
@@ -98,7 +103,7 @@ export class Dust {
       this.alive++;
       p.vx = WIND + (p.vx - WIND) * slow;
       p.vz *= slow;
-      p.vy = 0.35 + (p.vy - 0.35) * slow;
+      p.vy = p.rises + (p.vy - p.rises) * slow;
       p.x += p.vx * dt;
       p.z += p.vz * dt;
       p.y += p.vy * dt;
@@ -116,6 +121,17 @@ export class Dust {
     });
     this.mesh.visible = this.alive > 0;
     this.place.needsUpdate = this.look.needsUpdate = true;
+  }
+
+  /** One of them, wherever something else than the wings throws it up. */
+  toss(puff: Omit<Puff, 'age' | 'turn' | 'spin' | 'rises' | 'soot'> & Partial<Puff>) {
+    const i = this.next;
+    this.next = (i + 1) % this.puffs.length;
+    const { soot = false, rises = RISES } = puff;
+    Object.assign(this.puffs[i], { turn: Math.random() * 6.3, spin: (Math.random() - 0.5) * 0.7, ...puff, soot, rises, age: 0 });
+    // below zero, it is soot (shaders/dust.glsl.ts)
+    (this.look.array as Float32Array)[4 * i + 2] = (soot ? -1 : 1) * (1 + i + 40 * Math.random());
+    this.alive++;
   }
 
   /** The air is clear again. */

@@ -79,6 +79,8 @@ const LOW = 4.6;
 const TIPS = { out: 12.5, over: 1.5 };
 /** room between its heart and a stone: the hull, and most of the wings; and someone who stands where it lands */
 const BODY = 6.2;
+/** How close the harvester comes before a craft that stands there steps aside, metres; how fast it does, metres per second. */
+const ASIDE_OF = { near: 5, pace: 3.4 } as const;
 const ASIDE = 11;
 /**
  * Down to the sand, metres and seconds: how hard the wings stop it; how hard they pull it down, how fast it sinks at
@@ -86,6 +88,8 @@ const ASIDE = 11;
  * which its legs touch. `keen`: how quickly it settles on them.
  */
 const DOWN = { stop: 20, still: 2.6, pull: 13, sink: 34, beside: 11, hold: 13, last: 2.9, touch: 0.35, keen: 5.5 };
+/** Brought down: how fast it turns on itself, radians per second, how far it rolls and tips, radians, from that high over the sand on, metres. */
+const WRECK = { spin: 1.5, roll: 0.3, tips: 0.2, from: [9, 45] } as const;
 /** height at which it brings its legs out, and from which it lies down along the slope under it, metres */
 const OUT = 26;
 const LIE = 7;
@@ -188,6 +192,8 @@ export class Flight {
   height = 0;
   /** on its way down to the sand, by itself */
   landing = false;
+  /** it was brought down: it lands by itself, whatever one asks, and does not leave the sand */
+  broken = false;
   /** 0..1: how hard the landing or the take-off blows on the sand */
   wash = 0;
   /** 0..1: how much of its speed one feels: a little on the jets, all of it in a dive */
@@ -270,7 +276,7 @@ export class Flight {
   private crowded = false;
   private look = 0;
 
-  constructor(private readonly craft: Craft, private readonly land: Land, private readonly solids: Solids) {
+  constructor(readonly craft: Craft, private readonly land: Land, private readonly solids: Solids) {
     this.feet = soles(craft.rig);
     this.stance = new Legs(craft.rig, land);
   }
@@ -332,7 +338,7 @@ export class Flight {
     this.leaning = this.tipping = this.bank = 0;
     this.stretch = this.load = 1;
     this.wanted = null;
-    this.eager = this.landing = this.kept = this.crowded = false;
+    this.eager = this.landing = this.kept = this.crowded = this.broken = false;
     this.legs = [0, 0, 0];
     this.from = [0, 0, 0];
     this.gear = 0;
@@ -356,11 +362,28 @@ export class Flight {
     this.stance.plant(p, this.turn);
   }
 
+  /** On its legs, it steps aside for the harvester, which stops for nothing. */
+  private yields(dt: number) {
+    const { position: p, restAt, solids } = this;
+    const near = solids.iron(p) - BODY;
+    const out = near < ASIDE_OF.near ? solids.outward(p, this.n, 3).setY(0) : null;
+    if (!out || out.length() < 0.05) return this.ride();
+    p.addScaledVector(out.normalize(), ASIDE_OF.pace * (1 - step(near, 0, ASIDE_OF.near)) * dt);
+    const before = restAt.y;
+    this.settle(p.x, p.z);
+    p.y += restAt.y - before;
+  }
+
   /** Something holds it back: this share of its speed is left. */
   slow(share: number) {
     this.ahead *= share;
     this.side *= share;
     this.up *= share;
+  }
+
+  /** Something hit it, on that side: -1 the left, 1 the right. */
+  knock(side: number) {
+    if (!this.grounded) this.leaning += 0.35 * side;
   }
 
   /** Height at which it stands: wings that beat carry part of it. */
@@ -436,7 +459,12 @@ export class Flight {
         this.engines = 'asleep';
       }
     }
-    const w = this.engines === 'running' ? wish : null;
+    const w = this.engines === 'running' && !this.broken ? wish : null;
+    if (this.broken && !this.grounded) {
+      if (this.power.jets) this.power.fire(false);
+      if (!this.landing) this.crowded = false;
+      this.landing = true;
+    }
 
     // ---- on the ground
     if (this.grounded) {
@@ -449,7 +477,7 @@ export class Flight {
         this.sway.set(0, 0, 0);
       } else this.ahead = this.side = this.up = this.spin = 0;
     }
-    if (this.grounded) this.ride();
+    if (this.grounded) this.yields(dt);
     else this.fly(dt, w, gaze);
     this.power.step(dt, this.thrust);
 
@@ -573,7 +601,7 @@ export class Flight {
     // ---- which way: towards the gaze; at speed the keys do not push it aside any more, they turn it
     const keys = sideways * step(this.ahead, 12, 26);
     const most = TURN.slow + (TURN.fast - TURN.slow) * Math.sqrt(clamp(this.ahead / SPEED.ahead));
-    const steering = Math.max(Math.abs(ahead), step(Math.abs(this.ahead), 4, 16), 0);
+    const steering = Math.max(Math.abs(ahead), step(Math.abs(this.ahead), 4, 16), w?.fire ? 1 : 0); // one who shoots turns to what they shoot at
     const spin = steering * clamp(this.off(gaze) * 1.9, -most, most) * (1 - Math.abs(keys)) + 0.85 * most * keys;
     this.spin += (spin - this.spin) * ease(dt, 3.2);
     this.veer(dt, Math.abs(keys));
@@ -611,8 +639,9 @@ export class Flight {
   /** Down to the sand, where it is: the wings stop it, it sinks, lies along the slope under it, and touches softly. */
   private descend(dt: number): Course {
     const p = this.position;
+    const lost = this.broken ? step(p.y - this.stands, ...WRECK.from) : 0;
     this.thrust += (0 - this.thrust) * ease(dt, 6);
-    this.spin += (0 - this.spin) * ease(dt, 3.2);
+    this.spin += (lost * WRECK.spin * (Math.sign(this.spin) || 1) - this.spin) * ease(dt, 3.2 - 1.7 * lost);
     this.veer(dt, 0);
     const [s, c] = [Math.sin(this.heading), Math.cos(this.heading)];
     const go = Math.hypot(this.ahead, this.side);
@@ -656,8 +685,8 @@ export class Flight {
     return {
       up,
       quickly,
-      nose: THREE.MathUtils.degToRad(this.gait().nose + this.craft.rig.file.modes.Hover.nose) + 0.4 * rear * step(h, 1, 12),
-      roll: clamp((this.side / SPEED.side) * 0.17, -0.4, 0.4),
+      nose: THREE.MathUtils.degToRad(this.gait().nose + this.craft.rig.file.modes.Hover.nose) + 0.4 * rear * step(h, 1, 12) - WRECK.tips * lost,
+      roll: clamp((this.side / SPEED.side) * 0.17, -0.4, 0.4) + WRECK.roll * lost * Math.sin(2.7 * this.breath),
       low: Math.min(STANDING, this.restAt.y - this.land.height(p.x, p.z)) - 0.3,
     };
   }

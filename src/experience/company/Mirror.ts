@@ -38,7 +38,7 @@ export class Mirror {
 
   constructor(private readonly land: Land, uniforms: Record<string, THREE.IUniform>, box: THREE.BoxGeometry, private readonly cast: Cast) {
     this.figure = new Figure(uniforms, cast.phone);
-    this.shade = new Shade({ ...uniforms, ...this.figure.shadow }, false, box);
+    this.shade = new Shade({ ...uniforms, ...this.figure.shadow }, 'figure', box);
     const place = (from: { x: number; z: number }, around: number, away: number, target: THREE.Vector3) => target.set(from.x + Math.sin(around * DEG) * away, 0, from.z - Math.cos(around * DEG) * away);
     place(PLACE, SPOT.around, SPOT.away, this.at);
     this.at.y = land.height(this.at.x, this.at.z);

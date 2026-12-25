@@ -2,9 +2,11 @@ import type { Journey } from '../experience/play/Journey';
 import { Calls } from './Calls';
 import { Deep } from './Deep';
 import { Reel } from './Reel';
+import { Shots } from './Shots';
 import { Speech } from './Speech';
 import { Voice } from './Voice';
 import { Wind } from './Wind';
+import { Works } from './Works';
 
 /**
  * Everything one hears, through one door: the wind of the erg from the first
@@ -17,6 +19,10 @@ export class Sound {
   readonly wind = new Wind();
   readonly voice = new Voice();
   readonly deep = new Deep();
+  /** the guns, and what they hit */
+  readonly shots = new Shots();
+  /** the harvester */
+  readonly works = new Works();
   /** what people call out to one another */
   readonly calls = new Calls();
   /** their voices, and one's own */
@@ -58,13 +64,16 @@ export class Sound {
     const hush = journey.hunt?.hush ?? 0;
     this.voice.update(journey, hush);
     this.deep.update(journey);
-    this.wind.surround(journey.report.height, Math.max(this.voice.cover, this.deep.cover), hush);
+    this.works.update(journey, hush);
+    this.wind.surround(journey.report.height, Math.max(this.voice.cover, this.deep.cover, this.works.cover), hush);
   }
 
   /** The visitor goes into the open desert; pauses, or goes back to the guided visit. */
   hear(on: boolean) {
     this.voice.hear(on);
     this.deep.hear(on);
+    this.shots.hear(on);
+    this.works.hear(on);
   }
 
   /** On the way to the craft, for that many seconds. */
@@ -82,6 +91,8 @@ export class Sound {
   leave() {
     this.voice.rest();
     this.deep.hear(false);
+    this.shots.hear(false);
+    this.works.hear(false);
     this.wind.surround(0, 0);
   }
 
@@ -119,6 +130,8 @@ export class Sound {
     this.wind.connect(c, this.outside);
     this.voice.connect(c, world);
     this.deep.connect(c, top);
+    this.shots.connect(c, world);
+    this.works.connect(c, world);
     this.reel.connect(c, top);
     this.calls.connect(c, top);
     this.speech.connect(c, top, yields);

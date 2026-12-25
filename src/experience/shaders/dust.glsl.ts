@@ -8,7 +8,7 @@ export const dustVertex = /* glsl */ `
 ${lightPars}
 #undef gl_FragCoord
 attribute vec4 puff;           // where it is, how wide, metres
-attribute vec4 look;           // opacity, turn, which one, age 0..1
+attribute vec4 look;           // opacity, turn, which one (below zero: smoke, not sand), age 0..1
 uniform float uStretch;
 varying vec2 vQ;
 varying vec2 vAt;
@@ -28,7 +28,7 @@ void main() {
   vThick = look.x * smoothstep(1.2, 5.0, dist);
   vMelt = max(1.1, 0.9 * puff.w);
   vSide = vec3(dot(uSunDir, right), dot(uSunDir, up), dot(uSunDir, v));
-  vec3 rho = vec3(0.52, 0.36, 0.215);
+  vec3 rho = look.z < 0.0 ? vec3(0.052, 0.047, 0.044) : vec3(0.52, 0.36, 0.215);
   float mu = max(dot(-v, uSunDir), 0.0);
   vec3 sky = rho / PI * skyIrradiance(vec3(0.0, 1.0, 0.0)) * 0.95;
   vec3 sun = rho / PI * uSunE * duneShadow(c + vec3(0.0, 0.4 * puff.w, 0.0));
