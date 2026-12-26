@@ -127,6 +127,21 @@ Every model is original: built or simulated by the scripts of this repository. N
 | Triangles, browser | the rock 776 000 up close, 270 000 from afar, in 175 blocks of which only what is seen is drawn (the hall alone: 96 000); 63 000 for the whole mesa from the other side of the desert; metal 90 000. On phones 503 000, 235 000, 43 000 and 37 000 |
 | State | shape validated on 25 December 2026, pictures the same day; light version made, waiting for the site |
 
+## The planet
+
+| | |
+|---|---|
+| Source | `production/blender/scripts/simulate_planet.py` (relief of the whole planet), `fetch_real_deserts.py` and `simulate_region.py` (the seven regions), `build_planet.py` (pictures); `lib/planet.py`, `planet_paint.py`, `planet_air.py`, `planet_storm.py` |
+| What it is | Arrakis from space, and seven regions seen from about a hundred kilometres up: the great erg, the worm's arena, the spice fields, the cliffs of the sietch, the northern wall, the gorges, the pole |
+| Size | radius 6000 km; relief from -4.5 to 16.2 km, 61 % of the ground under sand; regions 340 to 620 km wide |
+| Relief | invented plates, basins, craters, rivers and wind for the planet; in the regions, real dunes and canyons measured from space (Rub al-Khali, Grand Erg Oriental, Yemen, Tassili), enlarged 1.3 to 1.9 times |
+| How high it is drawn | 8 times too high from space, 1.9 times in the regions |
+| Triangles, browser | 442 000 for the planet, 522 000 for a region; on phones 111 000 and 130 000 |
+| For the browser | `production/blender/exports/planet/`, made by `export_planet.py`: the planet 7.7 MB (2.2 MB on phones), about 1 to 2 MB for a region, fetched when it is chosen; example `planet.js` |
+| Animation | the great storm turns; the camera goes down to a region (`Voyage`) |
+| Licence | original work of this project, except the measured relief: Copernicus WorldDEM-90, whose credit must be shown (`planet.json`, `credits`) |
+| State | shape validated on 26 December 2026, dunes the same day; light version made, waiting for the site |
+
 ## The erg
 
 | | |

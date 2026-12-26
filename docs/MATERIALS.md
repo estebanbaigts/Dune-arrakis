@@ -171,6 +171,14 @@ The stone is the sandstone of the title with the beds of this rock. Where the ha
 - **Shadows** are drawn once, when the light changes or the door has moved: four maps (near, far, court, wells).
 - **The hall shows itself** in the water, the wet stone and the metal: a cube drawn once from its middle.
 
+## Planet (`lib/planet_paint.py`, `lib/planet_air.py`, `lib/planet_storm.py`)
+
+- **Ground**: one colour for each point, no texture that repeats. Sand from ivory to ochre by its age, darker gravel and pale crusts between the dunes, rust where the spice lies, rock in layers, ice at the pole. Rough diffuse 0.6, no reflection.
+- **Air**: a thin gas and the dust that the wind holds up, 6 times too high like the ground; it gives the planet its pale edge. In GLSL: `air()` in `planet.js`, 12 steps on the ground and 18 beyond the edge (8 and 10 on phones).
+- **Storms**: a great spiral 1050 km wide, five fronts, a veil round the pole. They hide the ground, have their own relief in the light and throw a shadow.
+- **Rough sand**: `rough()` in `planet.js` is the rough diffuse of Cycles. Without it, the sand is too grey with the sun behind the camera and too bright against it.
+- **Against Blender**: on the great erg and the gorges, the colours of the browser are within 4 levels out of 255 of the pictures of Blender.
+
 ## Sand at rest and in the wind (`lib/sand_rest.py`, `lib/thopter_wind.py`)
 
 - **Lying sand** (`MAT_Sand_At_Rest`): the sand of the desert. Where it gets thinner than a few grains, single grains are left on the metal.

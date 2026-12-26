@@ -1,0 +1,320 @@
+{
+ "radius": 6000,
+ "step": 4.0,
+ "low": -6.0,
+ "tall": 8.0,
+ "dust": 5.0,
+ "storm": {
+  "at": [
+   -21,
+   15
+  ],
+  "reach": 1050.0
+ },
+ "credits": [
+  "Produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved."
+ ],
+ "regions": {
+  "erg": {
+   "fr": "Le grand erg",
+   "en": "The great erg",
+   "about": "Dunes géantes en croissants, sol sombre entre elles",
+   "holds": "arrivée, ornithoptère",
+   "lat": 5,
+   "lon": 12,
+   "wide": 420,
+   "tall": 1.9,
+   "thin": 0.4,
+   "stops": 1.55,
+   "lens": 34,
+   "middle": [
+    0.207121,
+    0.087156,
+    0.974425
+   ],
+   "east": [
+    0.978148,
+    0.0,
+    -0.207912
+   ],
+   "north": [
+    -0.018121,
+    0.996195,
+    -0.085251
+   ],
+   "eye": [
+    0.214779,
+    0.070203,
+    0.991555
+   ],
+   "to": [
+    0.20743,
+    0.085792,
+    0.974482
+   ],
+   "sun": [
+    0.931362,
+    -0.324475,
+    0.165168
+   ]
+  },
+  "arena": {
+   "fr": "L'arène du ver",
+   "en": "The worm's arena",
+   "about": "Plaine d'épice de forme irrégulière, bordée de dunes",
+   "holds": "ver des sables",
+   "lat": -2.5,
+   "lon": 6,
+   "wide": 340,
+   "tall": 1.9,
+   "thin": 0.4,
+   "stops": 1.55,
+   "lens": 34,
+   "middle": [
+    0.104429,
+    -0.043619,
+    0.993575
+   ],
+   "east": [
+    0.994522,
+    0.0,
+    -0.104528
+   ],
+   "north": [
+    0.004559,
+    0.999048,
+    0.04338
+   ],
+   "eye": [
+    0.107778,
+    -0.061354,
+    1.011266
+   ],
+   "to": [
+    0.104522,
+    -0.044747,
+    0.993516
+   ],
+   "sun": [
+    -0.82679,
+    -0.41503,
+    0.379694
+   ]
+  },
+  "spice": {
+   "fr": "Les champs d'épice",
+   "en": "The spice fields",
+   "about": "Longs cordons de sable, épice retenue dans les couloirs",
+   "holds": "moissonneuse, épice",
+   "lat": 12.5,
+   "lon": -3,
+   "wide": 400,
+   "tall": 1.9,
+   "thin": 0.4,
+   "stops": 1.55,
+   "lens": 34,
+   "middle": [
+    -0.051095,
+    0.21644,
+    0.974958
+   ],
+   "east": [
+    0.99863,
+    -0.0,
+    0.052336
+   ],
+   "north": [
+    0.011328,
+    0.976296,
+    -0.216143
+   ],
+   "eye": [
+    -0.057696,
+    0.203334,
+    0.994616
+   ],
+   "to": [
+    -0.051521,
+    0.215202,
+    0.975211
+   ],
+   "sun": [
+    -0.846449,
+    -0.350335,
+    0.400986
+   ]
+  },
+  "mesa": {
+   "fr": "La falaise du Sietch",
+   "en": "The cliffs of the sietch",
+   "about": "Plateaux de roche, vallées remplies de sable",
+   "holds": "Sietch, Fremen",
+   "lat": 6.2,
+   "lon": 1.6,
+   "wide": 400,
+   "tall": 1.9,
+   "thin": 0.4,
+   "stops": 1.55,
+   "lens": 34,
+   "middle": [
+    0.027758,
+    0.107999,
+    0.993763
+   ],
+   "east": [
+    0.99961,
+    0.0,
+    -0.027922
+   ],
+   "north": [
+    -0.003016,
+    0.994151,
+    -0.107957
+   ],
+   "eye": [
+    0.035856,
+    0.093509,
+    1.011212
+   ],
+   "to": [
+    0.028325,
+    0.106798,
+    0.993878
+   ],
+   "sun": [
+    0.760911,
+    -0.476996,
+    0.439874
+   ]
+  },
+  "wall": {
+   "fr": "Le rempart du nord",
+   "en": "The northern wall",
+   "about": "Barrière de roche creusée de canyons",
+   "holds": "",
+   "lat": 59,
+   "lon": -9,
+   "wide": 560,
+   "tall": 1.9,
+   "thin": 0.4,
+   "stops": 1.55,
+   "lens": 34,
+   "middle": [
+    -0.08057,
+    0.857167,
+    0.508697
+   ],
+   "east": [
+    0.987688,
+    -0.0,
+    0.156434
+   ],
+   "north": [
+    0.134091,
+    0.515038,
+    -0.846614
+   ],
+   "eye": [
+    -0.098673,
+    0.863635,
+    0.538966
+   ],
+   "to": [
+    -0.081656,
+    0.856318,
+    0.509955
+   ],
+   "sun": [
+    0.850085,
+    0.238177,
+    0.469709
+   ]
+  },
+  "gorges": {
+   "fr": "Les gorges",
+   "en": "The gorges",
+   "about": "Deux parois face à face, le fond rempli de sable",
+   "holds": "",
+   "lat": -8,
+   "lon": 71,
+   "wide": 560,
+   "tall": 1.9,
+   "thin": 0.4,
+   "stops": 1.55,
+   "lens": 34,
+   "middle": [
+    0.936317,
+    -0.139173,
+    0.3224
+   ],
+   "east": [
+    0.325568,
+    0.0,
+    -0.945519
+   ],
+   "north": [
+    0.131591,
+    0.990268,
+    0.04531
+   ],
+   "eye": [
+    0.948164,
+    -0.15444,
+    0.350883
+   ],
+   "to": [
+    0.935665,
+    -0.140041,
+    0.323918
+   ],
+   "sun": [
+    0.723006,
+    0.384014,
+    -0.574278
+   ]
+  },
+  "pole": {
+   "fr": "Le pôle",
+   "en": "The pole",
+   "about": "Glace, dunes posées dessus",
+   "holds": "",
+   "lat": 82,
+   "lon": 24,
+   "wide": 620,
+   "tall": 1.9,
+   "thin": 0.4,
+   "stops": 1.55,
+   "lens": 34,
+   "middle": [
+    0.056607,
+    0.990268,
+    0.127141
+   ],
+   "east": [
+    0.913545,
+    0.0,
+    -0.406737
+   ],
+   "north": [
+    -0.402778,
+    0.139173,
+    -0.904655
+   ],
+   "eye": [
+    0.077754,
+    1.014104,
+    0.159639
+   ],
+   "to": [
+    0.057754,
+    0.989985,
+    0.128836
+   ],
+   "sun": [
+    0.920211,
+    0.348554,
+    -0.17811
+   ]
+  }
+ }
+}

@@ -405,6 +405,24 @@ node production/blender/scripts/pack_sietch.mjs pack <folder> production/blender
 - **The light is computed once**, by rays, for every point that is kept: the open sky, the sun that comes back from the walls, the lamps. It goes three times from wall to wall. Only the sun itself, the reflections and the water are drawn live.
 - **The court keeps the sun of its pictures**, high, from the south, as the hall keeps the sun of its wells: the sun of the game is too low for any of it to come down there. From the air, the court takes the light of everything else.
 
+### The planet
+
+```bash
+python production/blender/scripts/simulate_planet.py                                     # plates, craters, rivers, wind, sand (seven minutes, kept in cache/planet)
+python production/blender/scripts/fetch_real_deserts.py                                  # four real deserts, measured from space
+python production/blender/scripts/simulate_region.py erg                                 # a region: erg spice arena mesa wall gorges pole (one minute each)
+python production/blender/scripts/build_planet.py --shot space --res 1600x900            # a picture: space limb crescent back other, or the name of a region; --map for the lines of height
+python production/blender/scripts/export_planet.py                                       # everything the browser needs, to exports/planet (two minutes)
+python production/blender/scripts/film_planet.py --shot space                            # the film, shot after shot: space wall gorges spice arena atlas
+python production/blender/scripts/film_planet.py --edit film.mp4                         # puts them together with their sound
+```
+
+- **Six faces of a cube at equal angles** rather than a flat map: no place is stretched and the poles do not pinch. `lib/planet.py` holds the cells and their neighbours.
+- **The dunes are not invented.** A first version drew them from formulas and looked it. They are now heights measured every 90 m by the satellites of Copernicus, turned, enlarged and laid at the level that the planet gives to its sand; the edge of a region melts into the planet.
+- **Blender draws the ground**, from the triangles that the camera sees; the air, the dust of the storms, the stars and the lines of height are worked out afterwards for each pixel, from its depth. The same sums are written in GLSL in `planet.js`.
+- **In the browser** the light of a region (sun, shadows, open sky) is already in its picture, and its sun cannot move. The planet itself is lit live.
+- **Credit**: produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-90.
+
 ## Rendering
 
 ```bash
