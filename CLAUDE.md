@@ -21,20 +21,6 @@ Deux comptes Claude travaillent sur ce projet en même temps : un « compte Blen
 - Récupérer le travail de l'autre (`git fetch`), au début d'une tâche et avant de pousser. Ne jamais forcer un envoi.
 - `main` est mis en ligne automatiquement (GitHub Pages) : n'y envoyer que du travail vérifié, au minimum `npm run build`.
 
-## Reprise des modèles 3D : commencer ici (26 décembre 2026)
-
-Le compte Blender a changé. Tout est sur la branche `blender` ; **sa page de reprise est le `CLAUDE.md` de cette branche-là** : où je me suis arrêté, le plan détaillé, ce que le propriétaire a demandé, comment travailler avec lui.
-
-- **Arrêté sur** : les tenues des nomades (les Voiles, les Spires, les Muets). Les trois sont dessinées, il les veut toutes les trois dans le jeu. Prochaine étape : un squelette humain complet, doigts séparés, le même pour les trois, puis les habiller une par une, les Spires d'abord.
-- **Ensuite** : les vraies armes tenues en main et leurs gestes, puis le martinet, puis la scène finale.
-- **À moitié fait** : le film du Gouffre (`production/blender/scripts/film_maw.sh`).
-
-Pour le compte code :
-
-- **Le Gouffre est prêt à remplacer le ver** : fichiers légers et exemple dans `production/blender/exports/gouffre/` de la branche `blender`, mode d'emploi dans `docs/ETAT_3D.md` de la même branche, « Le Gouffre, pour le code ».
-- **Les armes en main** : dire au propriétaire lesquelles sont prévues (nom, une main ou deux, comment elles tirent et se rechargent) et envoyer ce qui existe déjà, pour que les modèles et les gestes tombent juste.
-- **Le geste de ramassage de la braise** sera une vraie animation de Blender, doigt par doigt, à brancher à la place de celui de `Fremen.ts` (`rake`, `scoop`).
-
 ## Reprise du code : commencer ici (24 décembre 2026)
 
 Le compte Blender a codé le vol jusqu'ici, puis le propriétaire a demandé d'arrêter et de passer le code au compte code. Tout est sur `main`. Retirer chaque point de cette section une fois qu'il est fait et validé.
@@ -131,7 +117,7 @@ Tests passés sur cette version : jeu (ordinateur, téléphone, mouvement rédui
 
 Le propriétaire a demandé des noms à nous. Partout où un joueur lit : la planète et le jeu s'appellent **Ocrane** (« Le sable écoute »), le ver **le Gouffre**, l'épice **la braise**, l'ornithoptère **le martinet**, le Sietch **le Creux**, un Fremen **un nomade**. Dans le code, les fichiers et cette page, les anciens noms restent (`docs/ARCHITECTURE.md`, « Names »). Ne plus écrire les anciens dans `src/content/words.ts`.
 
-Les pierres du titre écrivent OCRANE : celles de la branche `blender` (`production/blender/exports/letters`), posées avec leur code. Le compte Blender a refait la créature (le Gouffre, prêt pour le code) et dessiné les tenues ; restent leurs modèles, puis le vaisseau.
+Les pierres du titre écrivent OCRANE : celles de la branche `blender` (`production/blender/exports/letters`), posées avec leur code. À faire ensuite par le compte Blender : des formes et des couleurs à nous pour le ver, les tenues, le vaisseau.
 
 ### À valider par le propriétaire
 
