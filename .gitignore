@@ -12,3 +12,10 @@ production/blender/package/
 *.fx.exr
 __pycache__/
 .wrangler/
+# keys and passwords: never in the repository
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
