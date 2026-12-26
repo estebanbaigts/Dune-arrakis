@@ -67,19 +67,21 @@ def pose(m, t):
     down = ramp(t, 0.0, 1.2) * (1 - ramp(t, 5.9, 6.9))
     look = ramp(t, 2.9, 3.8) * (1 - ramp(t, 4.7, 5.4))
     mix = lambda a, c, k=down: tuple(np.add(a, np.multiply(np.subtract(c, a), k)))
-    root = (np.eye(3), np.array([0.0, hy - 0.02 * down, m.up - 0.60 * down]))       # down on the right knee
+    root = (np.eye(3), np.array([0.0, hy - 0.02 * down, m.up - 0.60 * down]))       # down on the left knee: nothing stands in the way of the left arm
     c = root[1]
     aims, twists = {}, {}
-    for s, stand_at, knelt_at, out, pitch, knee in (("L", (0.115, -0.16), (0.21, -0.22), 24, 0, (0.45, -1.0, 0.1)), ("R", (-0.145, 0.0), (-0.16, 0.42), 14, 68, (0.0, -0.4, -1.0))):
+    for s, stand_at, knelt_at, out, pitch, knee in (("L", (0.115, -0.16), (0.15, 0.40), 12, 68, (0.0, -0.4, -1.0)), ("R", (-0.145, 0.0), (-0.20, -0.22), 24, 0, (-0.45, -1.0, 0.1))):
         ball = np.array([*mix(stand_at, knelt_at), m.sole[s]])
         ball[1] += hy
-        ball[2] += 0.10 * np.sin(np.pi * down) * (s == "R")                          # the foot that goes back lifts
+        ball[2] += 0.10 * np.sin(np.pi * down) * (s == "L")                          # the foot that goes back lifts
         m._leg(aims, s, c, root[0], ball, pitch * down, out, knee=mix((0.10, -1.0, 0.1), knee))
-    side = 0.20 * down * (1 - 0.7 * look)                   # the back turns a little to the hand that reaches
-    up = 1.0 * look                                                                  # the back straightens to look at the handful
+    side = 0.20 * down * (1 - 0.7 * ramp(t, 2.9, 3.8))                   # the back turns a little to the hand that reaches
+    up = ramp(t, 2.9, 3.8)                                                           # the back straightens with the handful, and stays up to put it away
     aims.update({"spine1": mix((0, 0, 1), (0.04, -0.85 + 0.55 * up, 1)), "spine2": mix((0.02, -0.03, 1), (side, -1.0 + 0.60 * up, 0.55 + 0.45 * up)),
                  "chest": mix((0.01, -0.03, 1), (side, -1.0 + 0.55 * up, 0.30 + 0.60 * up)), "neck": mix((0, -0.16, 1), (0.05, -0.75 + 0.35 * up, 0.75)),
                  "head": mix((0.02, -0.07, 1), (0.14, -0.55 + 0.05 * up, 0.8))})
+    stow = ramp(t, 4.7, 5.4) * (1 - ramp(t, 6.0, 6.5))                              # the eyes go to the pouch
+    aims["head"] = tuple(np.add(aims["head"], (0.30 * stow, -0.15 * stow, 0)))
     spins = {}
 
     # ---- the right hand keeps the staff where it stood, or rests on its knee
@@ -111,7 +113,7 @@ def pose(m, t):
     hips = mv["hips"]
     pouch = hips[0] @ pouch_at(m) + hips[1]
     wrist = _keys(t, [(0.0, home), (1.0, spot + (0.02, 0.07, 0.24)), (1.6, spot + (0.0, 0.06, 0.110)), (1.9, spot + (0.0, 0.06, 0.108)),
-                      (2.8, spot + (-0.02, 0.11, 0.100)), (3.7, V(0.14, hy - 0.52, 0.70)), (4.7, V(0.13, hy - 0.53, 0.72)),
+                      (2.8, spot + (-0.02, 0.11, 0.100)), (3.25, V(0.27, hy - 0.50, 0.40)), (3.7, V(0.14, hy - 0.52, 0.70)), (4.7, V(0.13, hy - 0.53, 0.72)),
                       (5.4, pouch + (0.05, -0.07, 0.11)), (5.75, pouch + (0.02, -0.035, 0.075)), (6.1, pouch + (0.07, -0.09, 0.10)), (6.9, home)])
     h0 = stand["hand.L"][0]
     along0, palm0 = unit(h0 @ (b["hand.L"][2] - b["hand.L"][1])), h0 @ R.frame(b, "L")[2]
