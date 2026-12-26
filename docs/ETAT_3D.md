@@ -1,21 +1,23 @@
 # Où en sont les modèles 3D
 
-Tenu par le compte Blender. Dernière mise à jour : 26 décembre 2026, Gouffre compris.
+Tenu par le compte Blender. Dernière mise à jour : 26 décembre 2026, dessins des tenues compris. **Pour reprendre le travail : `CLAUDE.md`, à la racine de cette branche.**
 
-Cette copie, sur la branche `blender`, est la plus récente. Celle de `main` ne parle pas encore de la planète.
+Cette copie, sur la branche `blender`, est la plus récente. Celle de `main` est en retard.
 
 | Modèle | Fichier Blender (branche `blender`, `production/blender/scenes/`) | Sur le site (`public/assets/`) | État |
 |---|---|---|---|
 | Dunes | `arrakis_environment.blend` | `models/erg/erg_horizon.glb`, `light/ground*`, `textures/` | validé le 23 décembre : dunes refaites à partir de vrais déserts, arène et épice |
-| Pierres du titre (OCRANE) et blocs tombés | `ocrane_letters.blend` | `models/letters/` porte encore ARRAKIS ; les nouvelles pierres attendent sur la branche `blender`, dans `production/blender/exports/letters/` | refaites et validées le 26 décembre ; à poser avec le code (voir plus bas) |
-| Ornithoptère | `ornithopter.blend` | `models/ornithopter/` | en place : on peut y monter et voler ; la suite du vol est dans `CLAUDE.md`, « Reprise du code » |
+| Pierres du titre (OCRANE) et blocs tombés | `ocrane_letters.blend` | `models/letters/` | en place : posées par le compte code le 26 décembre |
+| Ornithoptère | `ornithopter.blend` | `models/ornithopter/` | en place : on peut y monter et voler ; la suite du vol est dans le `CLAUDE.md` de `main`, « Reprise du code » |
 | Épice | `spice.blend` | `models/spice/` | en place : on la voit grain par grain et on la ramasse |
 | Ver des sables | `sandworm.blend` | `models/sandworm/` | en place : il sort du sable et on le chevauche |
 | **Le Gouffre** (remplace le ver) | fait par `build_maw.py` (pas de `.blend` pour l'instant) | rien pour l'instant ; ses fichiers légers attendent sur la branche `blender`, dans `production/blender/exports/gouffre/` | forme choisie par le propriétaire et version légère faite le 26 décembre ; à poser dans le jeu à la place du ver (voir plus bas) |
 | Moissonneuse d'épice | `harvester.blend` | `models/harvester/` | en place, validée dans le jeu ; ses exemples allégés le 26 décembre, à reprendre dans le site (voir plus bas) |
 | Fremen | faits par `build_fremen.py` | `models/fremen/` | en place dans le jeu à plusieurs |
-| Sietch | fait par `build_sietch.py` | rien pour l'instant ; ses fichiers légers attendent sur la branche `blender`, dans `production/blender/exports/sietch/` | forme et images validées le 25 décembre, version légère faite le même jour ; à poser dans le site (voir plus bas) |
-| Planète Arrakis et ses sept biomes | faits par `build_planet.py` (pas de `.blend`) | rien pour l'instant ; ses fichiers légers attendent sur la branche `blender`, dans `production/blender/exports/planet/` | forme et dunes validées le 26 décembre, version légère faite le même jour ; à poser dans le site (voir plus bas) |
+| **Tenues des nomades** (remplacent les Fremen) : les Voiles, les Spires, les Muets | faites par `design_nomads.py` (pas de `.blend`) | rien pour l'instant | dessinées le 26 décembre, le propriétaire veut les trois ; reste à les monter sur un squelette complet et à faire leur version légère (plan dans `CLAUDE.md`) |
+| Armes tenues en main | aucun | rien | demandées le 26 décembre, pas commencées |
+| Sietch (le Creux) | fait par `build_sietch.py` | `models/sietch/` | en place : on y entre à pied, on se pose sur sa plateforme |
+| Planète (Ocrane) et ses sept biomes | faits par `build_planet.py` (pas de `.blend`) | `models/planet/` | en place : on la voit de l'espace, on descend dans quatre de ses régions |
 | Scène finale | aucun | rien | scène annoncée dans `src/content/scenes.ts`, pas commencée |
 
 ## Le nouveau désert, pour le code

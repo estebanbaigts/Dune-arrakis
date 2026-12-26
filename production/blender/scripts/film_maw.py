@@ -2,7 +2,9 @@
 
     python film_maw.py maw --shot brink --frames ::3 --res 1280x720 --folder out         the Gouffre and the desert (Cycles), one frame out of three, shot by shot
     python film_maw.py sand --folder out                                                  the sand in the air, computed grain by grain, over every frame
-    python film_maw.py film --folder out --out film.mp4                                   tone, hot air, grain, sound, one file
+    python film_maw.py sound --folder out --out film.wav                                  what is heard, from what the sand has written down
+    python film_maw.py film --folder out --sound film.wav --out film.mp4                  tone, hot air, grain, sound, one file
+    (film_maw.sh starts all of it)
 
 The shots: lib/maw_shots. How it moves: lib/maw_motion. The plain that opens: lib/maw_ground, lib/maw_film. The sand in the air: lib/maw_sand. The frames that Blender
 has not made: lib/maw_between. What is heard: lib/maw_sound.
@@ -304,9 +306,17 @@ def film(args):
         print("film", args.out, "%d frames, code" % n, reel.close(args.sound or None), flush=True)
 
 
+def sound(args):
+    import maw_sound
+    files = {n: Path(args.folder) / n / "heard.json" for n in S.SHOTS}
+    y = maw_sound.track({n: json.loads(f.read_text()) for n, f in files.items() if f.exists()})
+    maw_sound.write(args.out, y)
+    print("sound %.2f s, loudest %.2f; the shots begin at" % (len(y) / 48000, np.abs(y).max()), [round(S.film_second(n), 2) for n in S.SHOTS], flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=("maw", "sand", "film"))
+    ap.add_argument("stage", choices=("maw", "sand", "sound", "film"))
     ap.add_argument("--shot", default="")
     ap.add_argument("--frames", default="")
     ap.add_argument("--folder", required=True)
@@ -324,7 +334,7 @@ def main():
     ap.add_argument("--sound", default="")
     ap.add_argument("--out", default="")
     args = ap.parse_args()
-    {"maw": maw, "sand": sand, "film": film}[args.stage](args)
+    {"maw": maw, "sand": sand, "sound": sound, "film": film}[args.stage](args)
 
 
 if __name__ == "__main__":
