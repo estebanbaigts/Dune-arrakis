@@ -144,8 +144,8 @@ def turns(bones, aims, twists=None, root=None, spins=None):
         else:
             Rp, tp = out[parent]
             R, p = Rp, Rp @ head + tp
-        if n in spins:
-            R = R @ about(spins[n][0], np.radians(spins[n][1]))
+        if n in spins:                                                                 # (axis, degrees), or the turn itself
+            R = R @ (spins[n] if isinstance(spins[n], np.ndarray) else about(spins[n][0], np.radians(spins[n][1])))
         if n in aims:
             d = tail - head
             want = R0 @ np.asarray(aims[n], float)
