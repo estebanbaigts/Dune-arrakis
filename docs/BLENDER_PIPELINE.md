@@ -440,6 +440,20 @@ python production/blender/scripts/film_planet.py --edit film.mp4                
 - **In the browser** the light of a region (sun, shadows, open sky) is already in its picture, and its sun cannot move. The planet itself is lit live.
 - **Credit**: produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-90.
 
+### The nomads, for the website
+
+After `lib/nomad_mount.py` (the outfits on their skeleton), three steps in Python, then one in Node, for each of `spires`, `voiles`, `muets`:
+
+```
+python production/blender/scripts/export_nomads.py parts --who spires     # light meshes in three sizes, unwrapped, with their weights
+python production/blender/scripts/export_nomads.py bake  --who spires     # their pictures, from the full outfit (about 5 minutes)
+python production/blender/scripts/export_nomads.py pack  --who spires     # moves and meshes, in cache/nomads/light/pack
+node production/blender/scripts/pack_nomads.mjs production/blender/cache/nomads/light/pack production/blender/exports/nomads sentinel
+python production/blender/scripts/scene_nomads.py --out nomades.blend     # all three in one .blend, rigged, one action per move
+```
+
+`pack_nomads.mjs` needs `@gltf-transform/core` and `extensions` 4, `meshoptimizer` 1 and `sharp`. The tongues of felt are too fine to be baked: they are flat strips whose pictures are painted (`painted` in `export_nomads.py`).
+
 ## Rendering
 
 ```bash

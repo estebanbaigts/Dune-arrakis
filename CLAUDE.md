@@ -29,6 +29,8 @@ Ce que je lui ai promis :
 - des tenues fines de près, allégées seulement de loin, contrôlées sous tous les angles et dans chaque geste, avec les images du navigateur à côté de celles de Blender ;
 - pour chaque arme, un vrai modèle à nous et ses gestes : dégainer, viser, tirer, recharger, ranger, l'index séparé sur la détente.
 
+**Depuis (26 décembre, soir)** : le squelette complet, les trois tenues montées, le ramassage de la braise et les fichiers pour le jeu sont faits (`production/blender/exports/nomads/`, mode d'emploi dans `docs/ETAT_3D.md`, « Les nomades, pour le code »). Le reste de cette page sur les nomades est l'histoire du plan.
+
 ## La suite, dans l'ordre
 
 1. Le squelette complet et les mains, puis les tenues **une par une** : les Spires d'abord, puis les Voiles, puis les Muets. Images et courts films à chaque fois.

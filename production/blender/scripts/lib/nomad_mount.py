@@ -57,6 +57,16 @@ class mounted:
             self.pieces = [q for q in self.pieces if q[0].split("_")[0] not in ("Trousers", "Sleeve")]
             self.pieces = [self._smooth(q) if q[0].split("_")[0] in ("Under", "Boot") else q for q in self.pieces]
         self.bones = {n: (q, a - d["at"], b - d["at"]) for n, (q, a, b) in d["bones"].items()}
+        self.hangers = {}
+        if who == "muets":                                                         # what hangs from an arm goes with a bone that stays upright
+            for s in "LR":
+                for q in ("upperarm", "forearm"):
+                    _, a, b = self.bones[f"{q}.{s}"]
+                    c = (a + b) / 2
+                    self.hangers[f"hang_{q}.{s}"] = f"{q}.{s}"
+                    self.bones[f"hang_{q}.{s}"] = (f"{q}.{s}", c, c - (0, 0, 0.2))
+                _, a, b = self.bones[f"thigh.{s}"]                                  # the coat on a leg: with the thigh, but not when one sits
+                self.bones[f"skirt.{s}"] = (f"thigh.{s}", a, b)
         self.names = list(self.bones)
         self.k = d["size"] / 1.80
         self.tree = cKDTree(d["p"])
@@ -70,7 +80,6 @@ class mounted:
             self.pieces = [self._slim(q) if q[0].split("_")[0] == "Robe" else q for q in self.pieces]
         self._bare()
         self.pieces.append(self._pouch())
-        self.roots = {i: self._roots(q) for i, q in enumerate(self.pieces) if q[0] in ("Fringe", "Coat")}
         self.bind = [self._bind(p) for p in self.pieces]
 
     def _pouch(self):
@@ -175,8 +184,15 @@ class mounted:
         base, who, c = name.split("_")[0], self.who, p.mean(0)
         s = "L" if c[0] > 0 else "R"
         arm = ("upperarm", "forearm", "hand", "wristtwist", "elbow", "finger", "thumb", "clavicle")
-        if name == "Fringe":                                                      # (the coat follows the legs, except seated)
-            p = p[self._roots(piece)]                                               # the whole strip goes with the root
+        if name == "Fringe":                                                      # the whole strip hangs from where its root is
+            top = p[self._roots(piece)]
+            c = np.stack([self.bones[h][1] for h in self.hangers])
+            near = np.linalg.norm(top[:, None] - c[None], axis=2).argmin(1)
+            W = np.zeros((len(p), len(self.names)), np.float32)
+            W[np.arange(len(p)), np.array([self._col(h) for h in self.hangers])[near]] = 1
+            i = np.argpartition(-W, 4, 1)[:, :4]
+            w = np.take_along_axis(W, i, 1)
+            return i.astype(np.int16), (w / w.sum(1, keepdims=True)).astype(np.float32)
         W = None
         if name == "Pouch":
             W = self._one(p, "hips")
@@ -218,6 +234,10 @@ class mounted:
                 W = self._one(p, f"foot.{s}")
             elif base in ("Coat", "Robe"):
                 W = self._skirt(p, self._skin(p, arm), 0.75 if base == "Coat" else 0.45)
+                if base == "Coat":
+                    for s_ in "LR":
+                        W[:, self._col(f"skirt.{s_}")] += W[:, self._col(f"thigh.{s_}")]
+                        W[:, self._col(f"thigh.{s_}")] = 0
         if W is None:
             W = self._skin(p)
         i = np.argpartition(-W, 4, 1)[:, :4]
@@ -237,15 +257,23 @@ class mounted:
             return (p - self.sock) @ (np.eye(3) if upright is None else upright).T + at
         T = np.stack([np.concatenate([mv[n][0], mv[n][1][:, None]], 1) for n in self.names]).astype(np.float32)
         A = np.einsum("nk,nkij->nij", w, T[idx])
-        if i in self.roots and (self.pieces[i][0] == "Fringe" or seated):          # it hangs straight down, turned as the hips are
-            r = self.roots[i]
-            h = mv["hips"][0]
-            yaw = H.about((0, 0, 1), np.arctan2(h[1, 0], h[0, 0]))
-            q = np.einsum("nij,nj->ni", A[r, :, :3], p[r]) + A[r, :, 3] + (p - p[r]) @ yaw.T
-            if seated:
-                q[:, 2] = np.maximum(q[:, 2], 0.012)
-            return q
-        return np.einsum("nij,nj->ni", A[..., :3], p) + A[..., 3]
+        q = np.einsum("nij,nj->ni", A[..., :3], p) + A[..., 3]
+        return q
+
+    def hang(self, mv, seated):
+        """The helpers of what hangs: moved by the arm, turned only as the hips are."""
+        if not self.hangers:
+            return mv
+        h = mv["hips"][0]
+        yaw = H.about((0, 0, 1), np.arctan2(h[1, 0], h[0, 0]))
+        for n, of in self.hangers.items():
+            c = self.bones[n][1]
+            mv[n] = (yaw, mv[of][0] @ c + mv[of][1] - yaw @ c)
+        if seated:
+            for s in "LR":
+                c = self.bones[f"skirt.{s}"][1]
+                mv[f"skirt.{s}"] = (yaw, mv[f"thigh.{s}"][0] @ c + mv[f"thigh.{s}"][1] - yaw @ c)
+        return mv
 
 
 class _Rig:
@@ -292,6 +320,5 @@ class Moves(M.Play):
         return self.act in ("hang", "ride", "fall", "pilot")
 
     def at(self, time):
-        if self.act != "gather":
-            return super().at(time)
-        return G.pose(self, time)
+        mv = super().at(time) if self.act != "gather" else G.pose(self, time)
+        return self.n.hang(mv, self.act == "pilot")

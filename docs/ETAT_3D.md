@@ -118,6 +118,20 @@ Les fichiers entrent dans `public/assets/models/fremen/` en même temps que le c
 - **Noms** : « sentinel », « bearer », « elder » sont des rôles, pas des noms de personnages.
 - **Crédit** : le corps de base vient de MakeHuman, sous licence CC0 ; rien d'obligatoire à afficher.
 
+## Les nomades, pour le code
+
+Les trois nouvelles tenues (les Spires, les Voiles, les Muets), dans `production/blender/exports/nomads/`. Elles portent les noms que le jeu connaît : `fremen_sentinel` = les Spires, `fremen_bearer` = les Voiles, `fremen_elder` = les Muets, avec `_light` pour téléphone. Mêmes cinq maillages (`Body_`, `Gear_`, `Cloak_`, `Front_`, `Back_`) en `near`, `mid`, `far`, mêmes os principaux, mêmes mouvements. Elles n'iront sur `main` qu'avec le code qui les lit.
+
+**Ce qui doit changer dans le code :**
+
+- **Les doigts** : le squelette a déjà chaque doigt. `finger()` de `Hands.ts` ajoute ses propres os `finger…` et repeint la peau : il ne doit pas tourner sur ces fichiers (le tester : l'os `index1L` existe, après le nettoyage des noms par Three.js).
+- **La teinte** : `WOVEN` de `looks.ts` doit prendre ces valeurs, mesurées sur les tissus colorés : sentinel `#6b5946` / 0.108, bearer `#a17b60` / 0.227, elder `#603024` / 0.048.
+- **Le ramassage** : un neuvième mouvement, `gather` (7 s, genou gauche à terre, commence et finit debout, à jouer une fois), peut remplacer le geste calculé. La braise se prend à 0,20 m devant et 0,48 m vers sa gauche (repère du site : x = 0,20, z = 0,48). Les grains qui coulent de la main sont à dessiner par le code.
+- **Aides du squelette** : épaules, coudes, genoux et poignets ont des os d'aide (`extras.follow`), déjà animés dans les mouvements. Si le code bouge un membre lui-même, les recalculer.
+- **Prises** : `socket.L` et `socket.R` au creux des paumes, pour un bâton ou une arme.
+
+**Exemple** : `nomads.js`, à côté des fichiers (`loadNomad`). Essayé avec three dans Chromium sans carte graphique ; ni dans le jeu, ni sur téléphone.
+
 ## Le Sietch, pour le code
 
 Les fichiers entrent dans `public/assets/models/sietch/` en même temps que le code qui les lit.
