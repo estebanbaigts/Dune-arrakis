@@ -94,7 +94,7 @@ export class SandLine {
       this.since = 0;
     }
     // on foot the noise comes step by step, a voice all along
-    const noise = Math.min(Math.max(tremor.noise * (mode === 'walking' ? 1.4 * Math.exp(-this.since / WAVE.step) : 0.75), 0.9 * tremor.speech), 1) ** WAVE.small;
+    const noise = Math.min(Math.max(tremor.noise * (mode === 'walking' ? 1.4 * Math.exp(-this.since / WAVE.step) : mode === 'kneeling' ? 1 : 0.75), 0.9 * tremor.speech), 1) ** WAVE.small;
     for (this.owed += dt * MEMORY.rate; this.owed >= 1; this.owed--) {
       this.heard.copyWithin(1, 0);
       this.heard[0] = noise;

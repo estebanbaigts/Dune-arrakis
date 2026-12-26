@@ -121,6 +121,18 @@ uniform mat4 uCraftMatrix;
 uniform vec4 uCraftSoft;
 uniform vec4 uCraftAt;                        // its heart, and how far its shadow reaches around it
 uniform vec4 uCraftHull[6];                   // balls that stand for its hull: what they hide of the sky
+uniform vec4 uPocket;                         // a pocket of spice that burst open: where, how far it goes, how much of it there is, 0..1
+// which part of the sand is spice there: the same edge as in spice/Pocket.ts, and the tongues the wind draws
+float pocketAt(vec2 p, float footprint) {
+  vec2 d = p - uPocket.xy;
+  float r = length(d) / uPocket.z;
+  if (uPocket.w <= 0.0 || r > 1.6) return 0.0;
+  float a = atan(d.y, d.x);
+  r *= 1.0 + 0.10 * sin(3.0 * a + uPocket.x) + 0.07 * sin(5.0 * a + uPocket.y);
+  float tongues = textureLod(uNoise, vec2(p.x / 61.0, p.y / 17.0), max(log2(footprint * 4.0), 0.0)).r - 0.5;
+  float veins = textureLod(uNoise, vec2(p.x / 23.0, p.y / 9.0) + 0.37, max(log2(footprint * 11.0), 0.0)).g - 0.5;
+  return uPocket.w * (1.0 - smoothstep(0.6, 1.0, r + 0.9 * tongues * smoothstep(0.3, 0.8, r))) * clamp(0.92 + 0.9 * veins * r, 0.0, 1.0);
+}
 float craftShadow(vec3 p, vec3 n) {
   vec3 q = uCraftAt.xyz - p;
   float along = dot(q, uSunDir), blur = max(along - 1.5, 0.0) * uSunRadius, r = uCraftAt.w + blur;
@@ -260,7 +272,7 @@ void main() {
   }
   float cast_;
   vec4 dug = dugAt(vWorld.xz, footprint, cast_);          // what the harvester did there
-  masks.b *= dug.z;
+  masks.b = max(masks.b * dug.z, pocketAt(vWorld.xz, footprint));
   float bare = masks.g, asleep = (1.0 - heap.w) * (1.0 - 0.92 * dug.w);
   float steep = 1.0 - smoothstep(0.855, 0.918, n0.y);
 

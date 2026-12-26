@@ -1,4 +1,4 @@
-"""What the sandworm, the sand, the guns and the harvester are heard by, made out of real recordings: steps in sand, an avalanche, thunder, a
+"""What the sandworm, the sand, the spice and its pockets, the guns and the harvester are heard by, made out of real recordings: steps in sand, an avalanche, thunder, a
 cannon, the deepest voices there are, iron on iron. Sand slowed down three times is a mass of sand three times larger:
 that is most of what this does. Needs numpy and ffmpeg. The recordings are fetched once, into a folder of their own:
 
@@ -565,13 +565,60 @@ def horn():
     return end(hold(x / np.abs(x).max() * db(2)), 0.8)
 
 
+def rake():
+    """Four fingers through the sand, from very close: every grain that rolls against another. A loop."""
+    s = 5
+    x = band(rain(s, "steps", (0.8, 1.5), 620, (0.012, 0.06), loud=10, wide=0.6), 700, 14000)
+    x += band(rain(s, "steps", (0.4, 0.8), 130, (0.03, 0.12), loud=9, wide=0.4), 260, 5000) * 0.7
+    x *= (drift(s, 7, 2.5) * drift(s, 1.4, 1.5))[:, None]
+    x = push(x / rms(x) * 0.25, 1.0)
+    return x / np.abs(x).max() * db(-1)
+
+
+def amber():
+    """The scales of the spice, thin as leaves, that touch one another: iron on iron, played so fast that it is as light as they are. A loop."""
+    s = 5
+    x = np.zeros((s * SR, 2))
+    for _ in range(int(s * 34)):
+        rate = np.exp(rng.uniform(np.log(2.6), np.log(5.2)))
+        c = slow(sources[("clink", "clank")[rng.integers(2)]][: int(0.5 * SR)], rate)
+        c = band(np.concatenate([c, np.zeros(2400)]), 3200, 15000, 2)
+        n = int(rng.uniform(0.02, 0.07) * SR)
+        c = c[:n] * np.linspace(1, 0, min(n, len(c))) ** 2.2
+        put(x, pan(c / np.abs(c).max(), rng.uniform(-0.8, 0.8)), rng.uniform(0, s), db(rng.uniform(-22, 0)), True)
+    return x / np.abs(x).max() * db(-1)
+
+
 # name: what makes it, kbit/s, whether it is a loop
+def spout():
+    """A pocket of spice bursts out of the sand: a breath held under the ground, the blow, a long jet, and grains that rain down."""
+    s = 9
+    n = s * SR
+    x = np.zeros((n, 2))
+    # ---- the sand swells first
+    x += band(rain(s, "avalanche", (0.35, 0.7), 14, (0.4, 1.0), False, loud=5, when=lambda u: 0.9 * u), 40, 700) * path([(0, -22), (0.45, -9), (0.6, -14), (1.6, -60)], n)[:, None] * 0.6
+    # ---- the blow, as from a mortar: rounder than the one of the worm
+    put(x, push(fall(2.4, [(0, 78), (0.12, 52), (0.6, 36), (2.4, 28)], [(0, -50), (0.012, 0), (0.35, -5), (1.0, -18), (2.3, -60)]), 2.2), 0.5, 0.95)
+    put(x, blow(2.6, (0.42, 0.28), [(0, 0), (0.2, -3), (0.8, -18), (2.5, -60)], 30, 1500), 0.5, 1.0)
+    # ---- the jet: air and sand through a narrow throat
+    when = lambda u: 0.5 + 6.2 * u ** 1.7
+    jet = band(rain(s, "avalanche", (0.9, 1.8), 170, (0.12, 0.4), False, 0.7, 6, when), 260, 5200)
+    jet += 0.6 * band(rain(s, "scrape", (0.14, 0.3), 160, (0.1, 0.3), False, 0.5, 5, when), 500, 9000)
+    x += jet * path([(0, -60), (0.49, -60), (0.56, 0), (1.3, -1), (2.6, -7), (4.5, -17), (7, -34), (9, -60)], n)[:, None] * 0.34
+    # ---- and what it threw up comes down, light
+    drops = band(rain(s, "steps", (0.9, 1.9), 420, (0.012, 0.06), False, 1.0, 9, lambda u: 1.3 + 7.2 * u ** 1.3), 1500, 15000)
+    x += drops * path([(0, -60), (1.3, -14), (2.8, -4), (4.6, -5), (8.9, -50)], n)[:, None] * 0.17
+    x += answer(x, 3.5, 60, 1800) * db(-14)
+    return end(hold(x / np.abs(x).max() * db(4)), 1.2)
+
+
 SOUNDS = {
     "steps": (steps, 96, False), "slide": (slide, 80, False), "song": (song, 64, True), "mass": (mass, 160, True), "burst": (burst, 192, False),
     "roar": (roar, 128, False), "call": (call, 112, False), "shut": (shut, 160, False), "pour": (pour, 144, True),
     "ring": (ring, 128, False), "hook": (hook, 112, False), "slip": (slip, 112, False), "shudder": (shudder, 128, False),
     "shot": (shot, 112, False), "thud": (thud, 96, False), "clang": (clang, 112, False), "wreck": (wreck, 128, False),
-    "works": (works, 128, True), "horn": (horn, 96, False),
+    "works": (works, 128, True), "horn": (horn, 96, False), "rake": (rake, 112, True), "amber": (amber, 96, True),
+    "spout": (spout, 128, False),
 }
 
 

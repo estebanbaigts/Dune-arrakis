@@ -17,7 +17,7 @@ export class Desert {
   readonly ground: Ground;
   readonly drift: Drift;
 
-  private constructor(readonly land: Land, readonly shades: Shades, ground: Ground, private readonly far: THREE.ShaderMaterial, shared: Record<string, THREE.IUniform>, phone: boolean) {
+  private constructor(readonly land: Land, readonly shades: Shades, readonly masks: HTMLImageElement, ground: Ground, private readonly far: THREE.ShaderMaterial, shared: Record<string, THREE.IUniform>, phone: boolean) {
     this.ground = ground;
     this.drift = new Drift(shared, phone ? 2 : 3);
     this.solid.add(ground.mesh);
@@ -26,7 +26,7 @@ export class Desert {
   /** `shared`: the light, the land, its shades, and all that casts a shadow on it. */
   static async load(base: string, renderer: THREE.WebGLRenderer, land: Land, shades: Shades, shared: Record<string, THREE.IUniform>, phone: boolean) {
     const sand = await sandOf(`${base}/textures/erg`, renderer, shared);
-    return new Desert(land, shades, new Ground(land, sand.ground, phone ? 16 : 32), sand.horizon, shared, phone);
+    return new Desert(land, shades, sand.masks, new Ground(land, sand.ground, phone ? 16 : 32), sand.horizon, shared, phone);
   }
 
   /** Mountains and dunes seventeen kilometres away and beyond: hidden from the point of arrival, they come after it. */

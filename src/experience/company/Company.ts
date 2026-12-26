@@ -14,7 +14,8 @@ import { Guest, type Doing } from './Guest';
 import { Echo, POINTS, tellWay, type Way } from './Echo';
 import type { Bond, Hunt } from '../play/Hunt';
 import { Mirror } from './Mirror';
-import { fights, hearken, lookOf, tell, understand, utter, type Fought, type Moment, type Said } from './said';
+import type { Pocket } from '../spice/Pocket';
+import { fights, hearken, lookOf, owned, owns, tell, understand, utter, type Fought, type Moment, type Riches, type Said } from './said';
 import type { Figure } from './Figure';
 import { UNSEEN, type Shade } from './Shade';
 import type { Worm } from '../worm/Worm';
@@ -39,6 +40,8 @@ const SHOUTS = { most: 6, within: 5 };
 const BELIEVED = { far: 1.4, rate: 11, most: 12 };
 /** Whoever hits one is shown for so many seconds, even out of sight. */
 const HOSTILE = 3;
+/** Nobody loses more spice than that at once, grams, whatever they say. */
+const MOST = 2000;
 /** Shown at the border of the picture, what is out of sight: how far from the middle, 0..1, across and up. */
 const BORDER = [0.9, 0.5] as const;
 /** The place one means is shown that high over the sand, metres. */
@@ -87,6 +90,9 @@ export interface Here {
   /** none: they have not said it yet */
   look: Look | null;
   doing: Doing;
+  /** grams of spice they carry, and have aboard */
+  held: number;
+  stored: number;
   /** none: oneself, or nobody knows yet */
   away: number | null;
   turn: number;
@@ -140,6 +146,8 @@ export class Company {
   look: Look = plainLook(0);
   /** the worm, once it is there */
   worm: Worm | null = null;
+  /** the spice one shares with them, once it is there */
+  pocket: Pocket | null = null;
   /** says something to the others, now */
   onSay: ((what: object) => void) | null = null;
   /** someone shoots, so many times more, that way */
@@ -149,6 +157,8 @@ export class Company {
   /** someone was brought down, by whom; someone shoots their own */
   onFall: ((who: Named, by: Named | 'me') => void) | null = null;
   onShame: ((who: Named) => void) | null = null;
+  /** one shot someone who carried spice: so many grams */
+  onSpoils: ((who: Named, grams: number) => void) | null = null;
   /** how many times one hit each of them: their craft, themselves */
   private readonly hits = new Map<number, [craft: number, body: number]>();
   /** what is still believed of what each says they hit */
@@ -272,7 +282,10 @@ export class Company {
         g.memory.hear(moment, this.clock());
         g.open = m.m === 1;
         this.dress(g, lookOf(m) ?? plainLook(g.place));
-        this.fight(m.id, g, fights(m), moment);
+        const owns_ = owns(m);
+        this.pocket?.hear(m.id, owns_.turn, owns_.mine, owns_.known);
+        this.fight(m.id, g, fights(m), moment, owns_);
+        Object.assign(g.riches, { held: owns_.held, stored: owns_.stored });
       }
       const word = g && hearken(m);
       if (word) this.heed(m.id, g, word);
@@ -280,7 +293,7 @@ export class Company {
   }
 
   /** What someone says of their guns: they count what they do, one only takes what is new. */
-  private fight(id: number, g: Guest, said: Fought, { craft }: Moment) {
+  private fight(id: number, g: Guest, said: Fought, { craft }: Moment, { dropped }: Riches) {
     const { fought } = g;
     const more = (now: number, before: number) => (now > before ? now - before : 0); // the first time: nothing
     const shots = more(said.shots, fought.shots);
@@ -303,7 +316,12 @@ export class Company {
         this.onHit?.(a, b, id);
       }
     }
-    if (more(said.falls, fought.falls)) this.onFall?.(g, said.by === this.me ? 'me' : this.named(said.by));
+    if (more(said.falls, fought.falls)) {
+      const mine = said.by === this.me;
+      this.onFall?.(g, mine ? 'me' : this.named(said.by));
+      // nobody grows rich on their own side
+      if (mine && dropped > 0 && !this.friend(g)) this.onSpoils?.(g, Math.min(dropped, MOST));
+    }
     if (said.shame && !g.shame) this.onShame?.(g);
     Object.assign(fought, { shots: said.shots, craft: on, body, falls: said.falls });
     g.hurt = said.hurt;
@@ -435,10 +453,10 @@ export class Company {
     const now = this.clock();
     const word = this.utters.shift();
     if (!word && now - this.told.at < WORDS.moving - 0.004) return null;
-    const said: Said = { ...tell(journey, now, paused), l: tellLook(this.look), ...(this.open && { m: 1 as const }), ...this.fighting(journey) };
+    const said: Said = { ...tell(journey, now, paused), l: tellLook(this.look), ...(this.open && { m: 1 as const }), ...this.fighting(journey), e: owned(journey) };
     this.holds = said.on === 1;
     if (word) return { ...said, w: utter(word) };
-    const text = JSON.stringify([said.c, said.f, said.r, said.l, said.m, said.g, said.h, said.d]);
+    const text = JSON.stringify([said.c, said.f, said.r, said.l, said.m, said.g, said.h, said.d, said.k, said.e]);
     if (text === this.told.text && now - this.told.at < WORDS.still) return null;
     this.told = { at: now, text };
     return said;
@@ -499,16 +517,16 @@ export class Company {
   /** Everyone who is here, oneself first, then as they came; oneself alone as long as the line is cut. */
   roll(journey: Journey, camera: THREE.PerspectiveCamera): Here[] {
     const { mode } = journey;
-    const doing: Doing = mode === 'riding' ? 'rides' : mode === 'flying' ? 'flies' : mode === 'boarding' || mode === 'waking' || mode === 'ready' ? 'sits' : 'walks';
+    const doing: Doing = mode === 'riding' ? 'rides' : mode === 'flying' ? 'flies' : mode === 'boarding' || mode === 'waking' || mode === 'ready' ? 'sits' : mode === 'kneeling' ? 'gathers' : 'walks';
     const from = this.stands(journey);
     const ahead = camera.getWorldDirection(this.v);
     const azimuth = Math.atan2(ahead.x, -ahead.z);
-    const all: Here[] = [{ id: this.me, place: this.mine, name: '', look: this.look, doing, away: null, turn: 0, open: this.open, speaks: this.speaks(0), friend: false, shame: journey.harm.shame > 0 }];
+    const all: Here[] = [{ id: this.me, place: this.mine, name: '', look: this.look, doing, held: journey.gather.held, stored: journey.gather.stored, away: null, turn: 0, open: this.open, speaks: this.speaks(0), friend: false, shame: journey.harm.shame > 0 }];
     for (const [id, g] of this.guests) {
-      const { place, name, look, doing, shown, above, open, shame } = g;
+      const { place, name, look, doing, riches, shown, above, open, shame } = g;
       const { x, y, z } = above;
       const turn = Math.atan2(x - from.x, from.z - z) - azimuth;
-      all.push({ id, place, name, look, doing, away: shown ? Math.hypot(x - from.x, y - from.y, z - from.z) : null, turn: Math.atan2(Math.sin(turn), Math.cos(turn)), open, speaks: this.speaks(id), friend: this.friend(g), shame });
+      all.push({ id, place, name, look, doing, ...riches, away: shown ? Math.hypot(x - from.x, y - from.y, z - from.z) : null, turn: Math.atan2(Math.sin(turn), Math.cos(turn)), open, speaks: this.speaks(id), friend: this.friend(g), shame });
     }
     return all;
   }

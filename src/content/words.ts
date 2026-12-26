@@ -171,6 +171,27 @@ export interface Words {
     fell(who: string, by: string | null): string;
     shame(who: string): string;
     yours: string;
+    /** what the one one shot was carrying */
+    spoils(who: string, grams: number): string;
+  };
+  /** the spice at one's feet */
+  spice: {
+    kneel: string;
+    /** what the hand does then: with a mouse, with a finger */
+    rake: string;
+    slide: string;
+    rise: string;
+    /** nothing is left of it there */
+    spent: string;
+    /** what one carries */
+    carried(grams: number): string;
+    /** a pocket of it bursts open, or did: so far, metres, on that side; what is left in it; what one has just put aboard, and has there */
+    bursts(metres: number, side: 'left' | 'right' | null, now: boolean): string;
+    left(grams: number): string;
+    stowed(grams: number): string;
+    stored(grams: number): string;
+    /** in the list of who is here: what someone has aboard, and carries */
+    owns(stored: number, held: number): string;
   };
   /** what digs the spice: so far, on that side; null: ahead */
   harvester(metres: number, side: 'left' | 'right' | null): string;
@@ -300,7 +321,7 @@ export const WORDS: Record<Lang, Words> = {
       turn: 'Drag to turn around',
       count: (here, most) => `In this desert: ${here} of ${most}`,
       you: 'you',
-      doing: { comes: 'on the way', walks: 'on foot', sits: 'aboard', flies: 'flying', rides: 'on the worm' },
+      doing: { comes: 'on the way', walks: 'on foot', gathers: 'gathering spice', sits: 'aboard', flies: 'flying', rides: 'on the worm' },
       people: 'Who is here',
       controls: [['Tab', 'hold it to see who is here']],
       controlsTouch: [['The three heads', 'see who is here']],
@@ -341,6 +362,20 @@ export const WORDS: Record<Lang, Words> = {
       fell: (who, by) => (by ? `${by} shot down ${who}` : `${who} is down`),
       shame: (who) => `${who} shoots at their own side`,
       yours: 'You shoot at your own side: everyone knows',
+      spoils: (who, grams) => `You shot down ${who}: ${Math.round(grams)} g of spice for you`,
+    },
+    spice: {
+      kneel: 'Kneel on the spice',
+      rake: 'Rake the sand to gather the spice',
+      slide: 'Slide a finger through the sand to gather the spice',
+      rise: 'Get up',
+      spent: 'Nothing is left here. Look a little farther',
+      carried: (grams) => `${grams < 9.95 ? grams.toFixed(1) : Math.round(grams)} g of spice`,
+      bursts: (metres, side, now) => `${now ? 'Spice bursts out of the sand' : 'Spice lies open on the sand'}, ${metres < 1000 ? `${metres} m` : `${(metres / 1000).toFixed(1)} km`} ${side ? `to your ${side}` : 'ahead'}`,
+      left: (grams) => `${Math.ceil(grams)} g left here, for everyone`,
+      stowed: (grams) => `${Math.round(grams)} g of spice safe aboard`,
+      stored: (grams) => `${Math.round(grams)} g aboard`,
+      owns: (stored, held) => `${Math.round(stored)} g of spice${held >= 0.5 ? `, ${Math.round(held)} g in hand` : ''}`,
     },
     harvester: (metres, side) => `Dust in the distance: a spice harvester, ${(metres / 1000).toFixed(1)} km ${side ? `to your ${side}` : 'ahead'}`,
     aboard: 'Step aboard',
@@ -385,7 +420,7 @@ export const WORDS: Record<Lang, Words> = {
       ['Shift', 'Run, glide, back to the wings'],
       ['Space', 'Take off, climb; in a glide, light or put out the jets'],
       ['C', 'Land where you are; step down from the worm'],
-      ['E', 'Step aboard, step out; plant the hook, hold to hold on'],
+      ['E', 'Step aboard, step out; kneel; plant the hook, hold to hold on'],
       ['R', 'Call the ornithopter'],
       ['Wheel', 'Closer, farther'],
       ['Esc', 'Pause'],
@@ -485,7 +520,7 @@ export const WORDS: Record<Lang, Words> = {
       turn: 'Faites glisser pour tourner autour',
       count: (here, most) => `Dans ce désert : ${here} sur ${most}`,
       you: 'vous',
-      doing: { comes: 'en chemin', walks: 'à pied', sits: 'à bord', flies: 'en vol', rides: 'sur le ver' },
+      doing: { comes: 'en chemin', walks: 'à pied', gathers: 'ramasse l’épice', sits: 'à bord', flies: 'en vol', rides: 'sur le ver' },
       people: 'Qui est là',
       controls: [['Tab', 'maintenir pour voir qui est là']],
       controlsTouch: [['Les trois têtes', 'voir qui est là']],
@@ -526,6 +561,20 @@ export const WORDS: Record<Lang, Words> = {
       fell: (who, by) => (by ? `${by} a abattu ${who}` : `${who} est à terre`),
       shame: (who) => `${who} tire sur son camp`,
       yours: 'Vous tirez sur votre camp : tout le monde le sait',
+      spoils: (who, grams) => `Vous avez abattu ${who} : ${Math.round(grams)} g d’épice pour vous`,
+    },
+    spice: {
+      kneel: 'S’agenouiller sur l’épice',
+      rake: 'Passer la main dans le sable pour ramasser l’épice',
+      slide: 'Glisser le doigt dans le sable pour ramasser l’épice',
+      rise: 'Se relever',
+      spent: 'Il n’y en a plus ici. Cherchez un peu plus loin',
+      carried: (grams) => `${grams < 9.95 ? grams.toFixed(1).replace('.', ',') : Math.round(grams)} g d’épice`,
+      bursts: (metres, side, now) => `${now ? 'L’épice jaillit du sable' : 'Une poche d’épice est ouverte'}, à ${metres < 1000 ? `${metres} m` : `${(metres / 1000).toFixed(1).replace('.', ',')} km`} ${side ? `sur la ${side === 'left' ? 'gauche' : 'droite'}` : 'devant'}`,
+      left: (grams) => `Il reste ${Math.ceil(grams)} g ici, pour tout le monde`,
+      stowed: (grams) => `${Math.round(grams)} g d’épice à bord, à l’abri`,
+      stored: (grams) => `${Math.round(grams)} g à bord`,
+      owns: (stored, held) => `${Math.round(stored)} g d’épice${held >= 0.5 ? `, ${Math.round(held)} g sur soi` : ''}`,
     },
     harvester: (metres, side) => `De la poussière au loin : une moissonneuse d’épice, à ${(metres / 1000).toFixed(1).replace('.', ',')} km ${side ? `sur la ${side === 'left' ? 'gauche' : 'droite'}` : 'devant'}`,
     aboard: 'Monter à bord',
@@ -570,7 +619,7 @@ export const WORDS: Record<Lang, Words> = {
       ['Maj', 'Courir, planer, reprendre les ailes'],
       ['Espace', 'Décoller, monter ; en plané, allumer ou éteindre les réacteurs'],
       ['C', 'Se poser là où l’on est ; descendre du ver'],
-      ['E', 'Monter à bord, sortir ; planter le crochet, maintenir pour tenir'],
+      ['E', 'Monter à bord, sortir ; s’agenouiller ; crochet, maintenir pour tenir'],
       ['R', 'Rappeler l’ornithoptère'],
       ['Molette', 'Plus près, plus loin'],
       ['Échap', 'Pause'],

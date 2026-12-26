@@ -235,7 +235,7 @@ export class Voice {
 
     // ---- from where one stands
     const rides = r.mode === 'riding';
-    const aboard = r.mode !== 'walking' && r.mode !== 'arriving' && !rides;
+    const aboard = r.mode !== 'walking' && r.mode !== 'kneeling' && r.mode !== 'arriving' && !rides;
     const { position: p, velocity: v } = f;
     const here = journey.walker.position;
     const [x, y, z] = [p.x - here.x, p.y - here.y, p.z - here.z];

@@ -21,6 +21,7 @@
     "test:pace": "node tests/pace_test.mjs",
     "test:play": "node tests/play_test.mjs",
     "test:rooms": "node tests/rooms_test.mjs",
+    "test:spice": "node tests/spice_test.mjs",
     "test:together": "node tests/together_test.mjs",
     "test:voice": "node tests/voice_test.mjs",
     "test:worm": "node tests/worm_together_test.mjs"

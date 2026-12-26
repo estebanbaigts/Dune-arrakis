@@ -12,6 +12,10 @@ import { Harvester } from '../harvester/Harvester';
 import { Plume } from '../harvester/Plume';
 import { harvesterOnSand } from '../harvester/Rows';
 import { Stones } from '../objects/Stones';
+import { Close } from '../spice/Close';
+import { Geyser } from '../spice/Geyser';
+import { Pocket } from '../spice/Pocket';
+import { Soil } from '../spice/Soil';
 import { Bolts } from '../particles/Bolts';
 import { Crests } from '../particles/Crests';
 import { Dust } from '../particles/Dust';
@@ -32,6 +36,7 @@ import { gently } from './gently';
 import { flags } from '../../content/flags';
 import { Guns } from '../play/Guns';
 import { Harm } from '../play/Harm';
+import type { Gather } from '../play/Gather';
 import { Journey } from '../play/Journey';
 import { Cast } from '../company/Cast';
 import { Company, type Mark } from '../company/Company';
@@ -171,12 +176,21 @@ export class Experience {
   /** what lives under the sand, and what the sand knows of it */
   private readonly trace = wormOnSand();
   private readonly dug = harvesterOnSand();
+  private readonly spilt = Pocket.onSand();
   worm: Worm | null = null;
   storm: Storm | null = null;
   /** what digs the spice; and the hour it works by, seconds since the first day: the same for everyone */
   harvester: Harvester | null = null;
   /** the sand it throws in the air */
   plume: Plume | null = null;
+  /** what one sees on one's knees */
+  close: Close | null = null;
+  /** the spice that bursts out of the sand, and where */
+  pocket: Pocket | null = null;
+  geyser: Geyser | null = null;
+  /** nothing but that was drawn last */
+  private knelt = false;
+  private sifted = 0;
   hour = () => Date.now() / 1000;
   private readonly bodies: Body[] = [];
   private toiled = -1;
@@ -291,7 +305,7 @@ export class Experience {
     Object.assign(shared, this.detail.uniforms, this.rock.uniforms);
     step(0.6);
     this.stones = await Stones.load(`${base}/models/letters`, shared, phone ? 1024 : 2048);
-    Object.assign(shared, this.stones.shadowUniforms, this.print, this.trace, this.dug);
+    Object.assign(shared, this.stones.shadowUniforms, this.print, this.trace, this.dug, this.spilt);
     this.desert = await Desert.load(base, renderer, land, shades, shared, phone);
     step(0.8);
     this.post.uniforms.uLut.value = light.lut;
@@ -378,10 +392,10 @@ export class Experience {
     this.populate(); // will be asked for again
   }
 
-  /** The worm, then the harvester. */
+  /** The worm, then the harvester, then the spice from very near. */
   private populate() {
     const lost = (e: unknown) => console.warn(e);
-    void this.haunt().catch(lost).then(this.toil).catch(lost);
+    void this.haunt().catch(lost).then(this.toil).catch(lost).then(this.sift).catch(lost);
   }
 
   /** One shoots, and is shot at. */
@@ -439,6 +453,29 @@ export class Experience {
     await this.rehearse(camera.clone(), () => plume.bake(renderer));
     this.air.add(plume.mesh);
     this.plume = plume;
+  });
+
+  /** The spice, grain by grain, and where there is some: until then nobody kneels. */
+  private readonly sift = once(async () => {
+    const { renderer, journey, desert } = this;
+    ahead('grains', () => {});
+    const close = await Close.load(`${import.meta.env.BASE_URL}assets/models/spice`, this.detail.height, this.craft!.around, this.phone);
+    await close.compile(renderer);
+    await this.rehearse(this.camera, () => close.rehearse(renderer, this.light));
+    const soil = new Soil(desert.masks, desert.land.uniforms.uErgExtent.value);
+    this.close = close;
+    const pocket = new Pocket(desert.land);
+    pocket.step(this.hour());
+    const { gather } = journey!;
+    gather.soil = (x, z) => Math.max(soil.at(x, z, this.harvester ? this.harvester.post.along : null), pocket.shareAt(x, z));
+    // what is in a pocket is shared; the plain of the harvester has more than anyone can take
+    gather.onTake = (grams, x, z) => (pocket.holds(x, z) ? pocket.take(grams) : soil.at(x, z) > 0 ? grams : 0);
+    this.pocket = journey!.pocket = this.company!.pocket = pocket;
+    if (!this.storm) return;
+    const geyser = new Geyser(renderer, this.shared, desert.land, this.phone, this.storm.volutes);
+    await renderer.compileAsync(geyser.storm.mesh, this.camera, this.air);
+    this.air.add(geyser.storm.mesh);
+    this.geyser = geyser;
   });
 
   /**
@@ -660,9 +697,11 @@ export class Experience {
 
   private go(dt: number, wish: Wish) {
     const { flight } = this.journey!;
+    this.pocket?.step(this.hour());
     this.journey!.step(dt, wish, this.camera.aspect);
     const [sin, cos] = [Math.sin(flight.heading), Math.cos(flight.heading)];
     this.dust!.step(dt, flight.position, flight.wash, sin * flight.ahead + cos * flight.side, sin * flight.side - cos * flight.ahead);
+    if (this.pocket) this.geyser?.step(dt, this.pocket, this.journey!.eye);
     this.burn(dt);
   }
 
@@ -735,6 +774,10 @@ export class Experience {
       else if (s.progress > PASS) this.second.pose(s.progress - PASS, camera);
       else this.arrival!.pose(s.progress, camera);
     }
+    const gather = this.playing && !stage ? this.journey!.gather : null;
+    if (gather?.near && this.close) return this.kneel(gather, time);
+    if (this.knelt) this.temporal.reset(); // one had lost sight of the desert
+    this.knelt = false;
     const sun = this.light.uniforms.uSunDir.value;
     this.detail.aim(this.light.azimuth);
     desert.land.heave.update(renderer);
@@ -759,6 +802,10 @@ export class Experience {
     this.worm?.shade(renderer, sun, camera.position);
     this.work(sun);
     this.storm?.update(camera.position, sun);
+    if (this.pocket) this.spilt.uPocket.value.copy(this.pocket.stain);
+    if (!this.playing) this.spilt.uPocket.value.w = 0;
+    this.geyser?.storm.update(camera.position, sun);
+    if (this.geyser && !this.playing) this.geyser.storm.mesh.visible = false;
     this.stones.group.visible = !this.bare;
     this.stones.updateShadow(renderer, sun);
     this.stones.detail(camera, this.canvas.height);
@@ -769,10 +816,8 @@ export class Experience {
     if (craft) for (const side of [0, 1]) craft.exhaust(side, camera, u.uJets.value[side], u.uHeats.value[side]);
     u.uTime.value = moving;
     this.hasten(moving);
-    const iris = this.playing ? this.journey!.iris : seen ? LIGHT.exposure : this.iris(s.progress);
-    u.uExposure.value = 2 ** (stage ? stage.exposure ?? this.light.exposure : this.light.exposure + iris);
+    this.expose(this.playing ? this.journey!.iris : seen ? LIGHT.exposure : this.iris(s.progress));
     if (this.playing) this.journey!.guns!.draw(u.uExposure.value);
-    u.uVeil.value = Math.min(1, s.dawn * 3.2) * this.curtain.light * (this.playing ? this.journey!.light : 1);
     u.uHeat.value = this.still ? 0 : 0.35 + 0.5 * Math.min(1, s.progress);
     renderer.info.reset();
     this.drawn = false;
@@ -782,13 +827,54 @@ export class Experience {
     if (this.plume && this.harvester && this.working) this.plume.draw(renderer, camera, this.post.veils, this.shared, Math.min(passes, 8));
     renderer.setRenderTarget(this.post.veils);
     renderer.render(this.air, camera);
-    this.post.render(renderer, this.temporal.target);
+    u.uVeils.value = this.post.veils.texture;
+    if (gather && gather.share > 0) this.over(gather);
+    else this.post.render(renderer, this.temporal.target);
     const d = this.diagnostics;
-    d.frames++;
     if (this.drawn) d.drawCalls = Math.round(renderer.info.render.calls / passes);
     if (this.drawn) d.triangles = Math.round(renderer.info.render.triangles / passes);
-    this.onFrame?.(s);
+    this.drew();
+  }
+
+  private drew() {
+    this.diagnostics.frames++;
+    this.onFrame?.(this.state);
     if (this.onTone && !this.reading && performance.now() - this.read > 130) void this.readTone();
+  }
+
+  /** How open the eye is, stops; how much of the light is left. */
+  private expose(iris: number) {
+    const { stage, light } = this;
+    const u = this.post.uniforms;
+    u.uExposure.value = 2 ** (stage ? stage.exposure ?? light.exposure : light.exposure + iris);
+    u.uVeil.value = Math.min(1, this.state.dawn * 3.2) * this.curtain.light * (this.playing ? this.journey!.light : 1);
+  }
+
+  /** On one's knees nothing is left of the desert but what one saw last, and it fades: the grains take all the work there is. */
+  private kneel(gather: Gather, time: number) {
+    const { renderer, journey, canvas, diagnostics: d } = this;
+    renderer.info.reset();
+    const dt = this.knelt ? Math.min(Math.max(time - this.sifted, 0), 0.1) : 0;
+    this.sifted = time;
+    this.knelt = true;
+    this.close!.draw(renderer, dt, gather, this.light, { quake: Math.min(journey!.quake, 1), width: canvas.width, height: canvas.height, scale: this.pace.scale });
+    this.post.uniforms.uTime.value = this.still ? 0 : time;
+    this.expose(journey!.iris);
+    this.over(gather);
+    this.drawn = true;
+    d.drawCalls = renderer.info.render.calls;
+    d.triangles = renderer.info.render.triangles;
+    this.drew();
+  }
+
+  /** The grains over the desert, the desert over the grains. */
+  private over(gather: Gather) {
+    const { renderer, close, post } = this;
+    const u = post.uniforms;
+    const both = close!.over(renderer, gather, this.temporal.texture, post.veils.texture);
+    u.uVeils.value = close!.nothing; // it is in the picture already
+    u.uFlow.value.w = 0;
+    post.render(renderer, both);
   }
 
   /** The harvester, where the hour wants it. */
@@ -947,6 +1033,8 @@ export class Experience {
     this.storm?.dispose();
     this.harvester?.dispose();
     this.plume?.dispose();
+    this.close?.dispose();
+    this.geyser?.dispose();
     this.stones?.dispose();
     this.crests?.dispose();
     this.desert?.dispose();

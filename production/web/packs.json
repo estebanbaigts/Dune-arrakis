@@ -78,5 +78,13 @@
   ],
   "phone": [],
   "computer": []
+ },
+ "grains": {
+  "both": [
+   "models/spice/spice.glb",
+   "models/spice/grains.bin"
+  ],
+  "phone": [],
+  "computer": []
  }
 }

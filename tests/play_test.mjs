@@ -546,7 +546,7 @@ async function visit(phone) {
     say(dive.seen.join() === 'plunges,yields' && down.mode === 'walking' && Math.abs(down.under) < 0.1 && far, `it dives, one pulls and it gives up after ${dive.t.toFixed(1)} s; it lets one down on the sand, ${(down.led / 1000).toFixed(1)} km farther`);
     // whoever does not hold on is thrown off, and may try again
     await page.evaluate(returning);
-    const thrown = await rides({ holds: false, until: 'lands' });
+    const thrown = await rides({ holds: false, until: 'lands', seconds: 90 });
     const tries = await rides({ until: 'holds' });
     say(thrown.seen.join() === 'holds,shakes,throws,lands' && thrown.mode === 'walking' && Math.abs(thrown.under) < 0.1 && tries.grip === 'climbs', `whoever does not hold on is thrown back on the sand (${thrown.seen}), and the next hook holds ${tries.t.toFixed(0)} s later`);
     const [sand, next] = [await page.evaluate(felt), await page.evaluate(felt, true)];

@@ -43,6 +43,7 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 
 - **Tirer** : en vol, clic gauche tenu ou F (sur téléphone, le bouton au viseur : le même pouce tire et vise). Deux canons sous le nez, huit coups par seconde ; trop chauds au bout de quatre secondes. Quatorze balles et un vaisseau fume, tourne et se pose tout seul ; il se répare en 15 secondes sur le sable. À pied, trois balles : noir, réveil près du vaisseau. **Même couleur de cape, même camp** : quatre touches sur un allié bloquent les canons 20 secondes et tout le monde le voit. Les tirs s'entendent sous le sable, là où ils tombent (`docs/ARCHITECTURE.md`, « The guns » et « They shoot at one another »).
 - **La moissonneuse** : à trois kilomètres au nord de l’ornithoptère, elle creuse l'épice et lève un grand panache qu'on voit de loin ; une phrase dit où elle est au premier vol. Seule l'heure dit où elle se trouve : la même pour tous, sans rien demander au serveur. On s'y cogne, elle pousse qui se tient devant, un vaisseau posé sur sa route s'écarte tout seul, les balles y font des étincelles sans l'abîmer. Quand le ver approche, ses gyrophares tournent et sa corne sonne ; il la laisse tranquille (`docs/ARCHITECTURE.md`, « The harvester »).
+- **L'épice** : sur la plaine de la moissonneuse, et dans des **poches** qui jaillissent ailleurs. À pied dessus, E (sur téléphone, la phrase elle-même) : on s'agenouille et on la voit grain par grain ; la souris ou le doigt passe la main dedans et en ramasse, une quarantaine de grammes par endroit. Le ver l'entend. Toutes les huit minutes, une poche de 600 g jaillit au même endroit pour tout le monde : gerbe, nuage, bruit, tache dans le sable, puis un filet de poussière qu'on voit de loin ; chacun y puise jusqu'à la dernière poignée. Ce qu'on porte est à l'abri une fois à bord ; touché à pied, il passe à qui a tiré (sauf même camp) ; pris par le ver, il est perdu. La liste sur Tab dit qui a combien (`docs/ARCHITECTURE.md`, « The spice »).
 - **À plusieurs** : « Jouer à plusieurs » donne un lien ; qui l'ouvre arrive dans le même désert (huit au plus). On se voit marcher, voler, et chevaucher **le même ver** (`docs/ARCHITECTURE.md`, « The others »). Le bouton n'apparaît que si `ONLINE`, dans `src/content/rooms.ts`, contient l'adresse du serveur.
 - **Les Fremen** : chacun choisit le sien derrière « Jouer à plusieurs », avant d'entrer : la sentinelle, la porteuse d'eau ou l'ancien, et une couleur de cape parmi dix. On se voit debout dans le vrai désert devant son vaisseau, et on se fait tourner du doigt ou à la souris ; le choix est gardé pour la fois suivante. Les autres joueurs ont le corps des trois Fremen de Blender. Ils attendent, marchent, courent, tombent, s'accrochent au ver et s'y tiennent debout ; la tête suit le regard, les pieds se posent sur la pente, l'ombre est la vraie. Seul, on ne les télécharge jamais. Dans un vaisseau, on ne voit pas qui pilote : le verre ambré cache tout. Soi-même, vu de loin sur le ver, on reste la petite silhouette de `Hooks.ts`.
 - **Qui est là** : Tab tenu (sur téléphone, un bouton) montre la liste : nom, personnage, couleur de cape, ce que chacun fait, à quelle distance et de quel côté.
@@ -58,6 +59,9 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 | `src/audio/Shots.ts`, `src/interface/Sight.ts` (nouveaux) | leurs sons ; le viseur |
 | `src/experience/harvester/`, `shaders/harvester.glsl.ts`, `plume.glsl.ts`, `dug.glsl.ts` (nouveaux) | la moissonneuse : son chemin (`Rows.ts`), ses pièces, sa lumière, sa poussière, ses traces dans le sable |
 | `src/audio/Works.ts` (nouveau) | ses moteurs, sa ferraille, sa corne |
+| `src/experience/spice/`, `shaders/spice.glsl.ts`, `lens.glsl.ts` (nouveaux) | l'épice : les grains et leur lumière, le flou de photo, ce qu'il en reste sous la main ; les poches (`Pocket.ts` : où, quand, combien) et leur nuage (`Geyser.ts`) |
+| `src/experience/play/Gather.ts` (nouveau) | s'agenouiller, ratisser, porter, mettre à bord ; tous les réglages en haut du fichier |
+| `src/audio/Hand.ts`, `Spout.ts` (nouveaux) | la main dans le sable ; le jaillissement |
 | `server/` (nouveau) | le petit serveur Cloudflare : qui est là, qui mène le ver ; il ne garde rien |
 | `src/experience/company/`, `src/net/Room.ts` (nouveaux) | les autres : ce qu'ils disent, ce qu'on en montre ; le ver mené par quelqu'un d'autre (`Echo.ts`) |
 | `src/experience/company/Fremen.ts`, `Cast.ts` (nouveaux), `Figure.ts` | leur corps : gestes, pieds, regard, matière ; lequel des trois, chargé à la demande ; où il est, et son ombre |
@@ -112,8 +116,9 @@ Le ver qui sort du sable (étape 1) est validé, à garder tel quel : c'est celu
 - **Icône, ligne de progression enlevée** : à regarder.
 - **Se parler à plusieurs** (appels et chat écrit) : fait et testé avec des joueurs simulés, à essayer à deux.
 - **Le ver ne prend plus personne au piège** : fait et testé, à essayer.
-- **Tirer depuis le vaisseau** : fait et testé avec des joueurs simulés, à essayer à deux.
-- **La moissonneuse** : faite et testée, à regarder. Sa vitesse sur une vraie carte graphique n'a jamais été mesurée.
+- **L'épice et ses poches** : faites et testées avec des joueurs simulés, à essayer, seul puis à deux. Sa vitesse sur une vraie carte graphique n'a jamais été mesurée, celle de la moissonneuse non plus.
+
+Le tir et la moissonneuse sont validés (« Tir et moissonneuse validés »).
 
 L'intro est validée (« Intro validée ») : la sentinelle devant le ver, avalé une seule fois, noir, la gueule se rouvre sur le site. À garder telle quelle.
 
@@ -127,9 +132,8 @@ Le reste du vol est validé (ailes, plané, réacteurs, atterrissage, piqué ail
 
 Le site devient un jeu en ligne léger, à sa demande. Après « Jouer à plusieurs », le chat écrit et la voix :
 
-1. L'épice : exportée par le compte Blender sur la branche `blender` (`production/blender/exports/spice`), elle attend le code qui saura la lire.
-2. Les factions, avec les personnages qui sont là. Pas de « Paul » jouable, et des noms à nous avant d'ouvrir à tout le monde.
-3. Le sietch : sa forme est validée, le compte Blender n'a pas encore exporté de fichier.
+1. Les factions, avec les personnages qui sont là : deux camps qui se disputent l'épice. Pas de « Paul » jouable, et des noms à nous avant d'ouvrir à tout le monde.
+2. Le sietch : exporté par le compte Blender sur la branche `blender` (`production/blender/exports/sietch`), il attend le code qui saura le lire (`docs/ETAT_3D.md`, « Le Sietch, pour le code »).
 
 ### Ce que le propriétaire a demandé, toujours valable
 
@@ -144,7 +148,7 @@ Le site devient un jeu en ligne léger, à sa demande. Après « Jouer à plusie
 
 ### Vérifier
 
-`npm run build`, puis `npx vite preview --port 4173`, puis `npm run test:play`, `test:arrival`, `test:loading`, `test:pace`, `test:worm`, `test:harvester`, `test:film`, et avec le serveur en marche `test:rooms`, `test:together`, `test:voice` et `test:guns` (détails dans `docs/ARCHITECTURE.md`, « Tests »). Trois navigateurs au plus en même temps sans carte graphique. Si un fichier de `public/assets/` apparaît, disparaît ou change de nom : `npm run assets:packs`. Si un nouveau ver arrive de Blender : `npm run assets:teeth`.
+`npm run build`, puis `npx vite preview --port 4173`, puis `npm run test:play`, `test:arrival`, `test:loading`, `test:pace`, `test:worm`, `test:harvester`, `test:spice`, `test:film`, et avec le serveur en marche `test:rooms`, `test:together`, `test:voice`, `test:guns` et la fin de `test:spice` (détails dans `docs/ARCHITECTURE.md`, « Tests »). Trois navigateurs au plus en même temps sans carte graphique. Si un fichier de `public/assets/` apparaît, disparaît ou change de nom : `npm run assets:packs`. Si un nouveau ver arrive de Blender : `npm run assets:teeth`.
 
 ## Pour comprendre le projet
 

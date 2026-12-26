@@ -10,7 +10,7 @@ const SOON = 0.2;
 
 /** Who is in this desert: what they look like, what they do, how far they are and which way. */
 export function Roll({ name, here }: { name: string; here(): Here[] }) {
-  const { together, voice } = useWords();
+  const { together, voice, spice } = useWords();
   const [all, setAll] = useState(here);
   useEffect(() => {
     const id = window.setInterval(() => setAll(here()), 1000 * SOON);
@@ -33,6 +33,7 @@ export function Roll({ name, here }: { name: string; here(): Here[] }) {
                   {(i > 0 || one.shame) && <em className={one.shame ? 'is-traitor' : one.friend ? 'is-friend' : undefined}>{together.sides[one.shame ? 'shame' : one.friend ? 'friend' : 'foe']}</em>}
                 </small>
               )}
+              {one.stored + one.held >= 0.5 && <small className="roll-spice">{spice.owns(one.stored, one.held)}</small>}
             </span>
             <span>{together.doing[one.doing]}</span>
             <span className="roll-far">

@@ -74,7 +74,7 @@ export class Mirror {
     this.turned += (this.asked - this.turned) * (1 - Math.exp(-dt * SOON));
     const { x, z } = this.at;
     const gaze = EYE.around * DEG;
-    this.figure.step(dt, { at: [x, z], speed: [0, 0], azimuth: gaze + ASIDE + this.turned, pitch: 0, high: 0, perch: null }, this.land, gaze);
+    this.figure.step(dt, { at: [x, z], speed: [0, 0], azimuth: gaze + ASIDE + this.turned, pitch: 0, high: 0, kneels: false, perch: null }, this.land, gaze);
   }
 
   /** The eye that looks at them. */

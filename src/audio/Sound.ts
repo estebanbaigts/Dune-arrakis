@@ -1,9 +1,11 @@
 import type { Journey } from '../experience/play/Journey';
 import { Calls } from './Calls';
 import { Deep } from './Deep';
+import { Hand } from './Hand';
 import { Reel } from './Reel';
 import { Shots } from './Shots';
 import { Speech } from './Speech';
+import { Spout } from './Spout';
 import { Voice } from './Voice';
 import { Wind } from './Wind';
 import { Works } from './Works';
@@ -23,6 +25,10 @@ export class Sound {
   readonly shots = new Shots();
   /** the harvester */
   readonly works = new Works();
+  /** the hand in the spice */
+  readonly hand = new Hand();
+  /** the pockets of spice that burst open */
+  readonly spout = new Spout();
   /** what people call out to one another */
   readonly calls = new Calls();
   /** their voices, and one's own */
@@ -65,6 +71,8 @@ export class Sound {
     this.voice.update(journey, hush);
     this.deep.update(journey);
     this.works.update(journey, hush);
+    this.hand.update(journey);
+    this.spout.update(journey);
     this.wind.surround(journey.report.height, Math.max(this.voice.cover, this.deep.cover, this.works.cover), hush);
   }
 
@@ -74,6 +82,8 @@ export class Sound {
     this.deep.hear(on);
     this.shots.hear(on);
     this.works.hear(on);
+    this.hand.hear(on);
+    this.spout.hear(on);
   }
 
   /** On the way to the craft, for that many seconds. */
@@ -93,6 +103,8 @@ export class Sound {
     this.deep.hear(false);
     this.shots.hear(false);
     this.works.hear(false);
+    this.hand.hear(false);
+    this.spout.hear(false);
     this.wind.surround(0, 0);
   }
 
@@ -132,6 +144,8 @@ export class Sound {
     this.deep.connect(c, top);
     this.shots.connect(c, world);
     this.works.connect(c, world);
+    this.hand.connect(c, world);
+    this.spout.connect(c, world);
     this.reel.connect(c, top);
     this.calls.connect(c, top);
     this.speech.connect(c, top, yields);

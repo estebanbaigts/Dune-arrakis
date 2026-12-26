@@ -38,13 +38,14 @@ The ornithopter is brought after everything else, while one is still in the vall
 | `src/interface` | `Film` (the opening: the worm eats us while the desert loads) and `teeth` (its mouth, laid over the site as it opens again), the cockpit, the line of sand that tells who hears one's noise (`SandLine`), what one aims at (`Sight`), the credits of the dunes (their text comes from `ground.json`), the `#stats` panel, `Together` (the link to send, one's name), `Wardrobe` (which Fremen one is, the colour of the cloak), `Roll` (who is here), `Names` (written over the others, with what they just said, and over the places they mean), `Talk` (what people say to one another, the eight calls, the line to write on) |
 | `src/content` | Words in both languages, list of scenes, test switches, `rooms` (where those who share a desert meet, the link they send), `calls` (what one calls out without writing), `looks` (what one may look like) |
 | `src/net` | `Room`: the line to the others, that mends itself when it breaks; `Lines`: one more to each of them, straight, for the voices |
-| `src/audio` | `Sound` (one output, opened by a gesture), `Wind` (synthesised), `Voice` (the ornithopter, the steps), `Deep` (the sandworm), and in `sand` what these two are heard by, made out of real recordings (`production/web/make_sand_sound.py`); `Reel` (the sound of the film, made by `production/web/make_film_sound.py`), `Shots` (the guns, and what they strike), `Works` (the harvester), `Calls` (whistles, synthesised), `Speech` (one's own microphone, and the voices of the others where they are) |
+| `src/audio` | `Sound` (one output, opened by a gesture), `Wind` (synthesised), `Voice` (the ornithopter, the steps), `Deep` (the sandworm), and in `sand` what these two are heard by, made out of real recordings (`production/web/make_sand_sound.py`); `Reel` (the sound of the film, made by `production/web/make_film_sound.py`), `Shots` (the guns, and what they strike), `Works` (the harvester), `Hand` (the fingers in the spice), `Spout` (a pocket that bursts), `Calls` (whistles, synthesised), `Speech` (one's own microphone, and the voices of the others where they are) |
 | `src/experience/core` | `Experience` (loop), `files` and `Pack` (loading), `Temporal` (pictures that complete one another), `Pace` (how many pixels this machine can draw), `Post` (glow, hot air, tone curve), `Curtain` (the eyes shut for a moment), `gently` (long work, a little at a time) |
 | `src/experience/scenes` | One file per scene: route, gaze, lens, sun, exposure; `camera` places what one looks at in the picture, whatever the screen |
 | `src/experience/lighting` | `Daylight` (Blender's light), `Sweep` (shadows of the dunes) and `Shades` (three of them, finer and finer around the eye), `Bounce` (light the dunes throw back), `SunMap` (shadows of the stones), `Shelter` (sky they hide) |
-| `src/experience/play` | The open desert: `Travel` (from the visit to the craft), `Journey` (who one is, where the camera stands), `Controls` (keys, mouse, thumbs), `Walker`, `Flight`, `Pilot` (brings the craft back to a visitor who calls it), `Tremor` (the noise one makes in the sand), `Hunt` (what the sandworm makes of it), `Ride` (whoever climbs on it), `Guns` (what one shoots at, and what a bolt meets), `Harm` (what the bolts of the others do to one), `Solids` (the stones and the harvester one bumps into) |
+| `src/experience/play` | The open desert: `Travel` (from the visit to the craft), `Journey` (who one is, where the camera stands), `Controls` (keys, mouse, thumbs), `Walker`, `Flight`, `Pilot` (brings the craft back to a visitor who calls it), `Tremor` (the noise one makes in the sand), `Hunt` (what the sandworm makes of it), `Ride` (whoever climbs on it), `Guns` (what one shoots at, and what a bolt meets), `Harm` (what the bolts of the others do to one), `Gather` (one kneels on the spice and takes it), `Solids` (the stones and the harvester one bumps into) |
 | `src/experience/craft` | The ornithopter: skeleton, wing beat, start-up, pieces, metal and reflections, blurred wings |
 | `src/experience/harvester` | `Harvester` (its points, light and shadow), `Skeleton` (its joints), `Links` (the shoes and cutters that go round), `Rows` (where the hour wants it), `Plume` (its dust), `kit` (its materials) |
+| `src/experience/spice` | `Close` (what one sees on one's knees), `Spice` (the grains, their light, the sand under the fingers), `Lens` (the blur of a picture taken from so near), `grains` and `hops` (their shapes, those that fly), `Vein` (how much there is, and what is left), `Soil` (where the plain has some), `Pocket` (what bursts out of the sand, where and when), `Geyser` (its cloud) |
 | `src/experience/worm` | `Worm` (skeleton, movements, skin, shadow), `Teeth` (every one of them), `Veil` (the sand that runs down it), `Lunge` (the way it falls upon someone), `Swim` (the way it goes over the dunes), `Hide` (where its skin is, and the edges of its rings), `Hooks` (what one holds on to it by, and whoever does, seen from afar) |
 | `src/experience/company` | The others in the same desert: `Company` (who is there), `Guest` (one of them: craft, figure, shadows, hooks), `said` (what one says of oneself, ten times per second), `Memory` (what they said, and what they do between two words), `Echo` (the same for the worm), `Figure` (someone on foot or on the worm, and what the sun sees of them), `Fremen` (their body: what it does, where its feet go, how it is drawn), `Cast` (the three of them, each brought when needed), `Mirror` (oneself, while one chooses), `Shade` (their shadows) |
 | `src/experience/world` | `Desert` (all that is made of sand), `Land` (its heights), `Heave` (the sand that something moves), `spline` (the curve both of them follow between two points), `Ground` (its shape, finer near the eye), `Relief` (a coarse copy for the stones and the camera), `SandDetail` (ripples, grains), `RockDetail` (skin of the stones) |
@@ -170,6 +171,21 @@ One machine digs the spice, on a plain a little more than three kilometres north
 
 It is brought last of all, after the sandworm, and only shown to whoever plays: the visit does not have it. If it does not come, the desert goes on without it.
 
+## The spice
+
+It is on the plain of the harvester, where the map of Blender has it (the third colour of `erg_masks.webp`, read by `Soil` as the sand reads it), and in **pockets** that burst open somewhere else. One steps on it, presses E, or on a phone the words themselves, and kneels.
+
+- **The grains** (`Close`, `Spice`, `Lens`): those of Blender (`production/blender/exports/spice` on the `blender` branch, copied as they are): quartz, scales of spice, dust between them, in real size, lit by the sun of the site through one another. The picture is eleven centimetres wide and sharp at one distance only, as a photograph is. While one is down there nothing else is drawn: the last picture of the desert melts into the grains, and the other way round. In the shade of a dune they are lit by the sky alone.
+- **The hand** (`Gather`, `Vein`): the mouse moves it, or the finger that lies on the picture. Four fingers leave four furrows, push the grains aside, and take some of the spice they cross; a place holds some forty grams, one needs several strokes, and it does not grow back for five minutes. One gets up with E, by walking away, or when something comes. No hand is drawn: Blender made none.
+- **Noise**: raking is heard under the sand, less than steps are. Whoever stays too long is found.
+- **A pocket** (`Pocket`): **nothing but the hour says where and when**, as for the harvester: every eight minutes, in one of twenty-four places chosen by hand, half a kilometre to two from where one arrives. It bursts, stains the sand (`pocketAt` in `sand.glsl.ts`, the same edge as `Pocket.shareAt`), and leaves a thread of dust one sees from far away. It holds 600 grams for everyone. The stain shrinks with what is left; after seven and a half minutes the wind takes the rest.
+- **It is shared** without the server: each says which pocket, what they took of it, and how much they know was taken in all (`e`, with what they carry and have aboard). What is left is worked out from the larger of the two sums, so whoever comes late knows too. They are counts: a word that is lost loses nothing.
+- **What one carries** is at risk until one steps aboard. Shot on foot, it goes to whoever did it, unless they are on the same side; eaten by the worm, it is lost. What is aboard is safe. The list on Tab says who has what.
+- **Its cloud** (`Geyser`): a second, smaller `Storm`, with the pictures of the first. **Its sound** (`Spout`): real sand, a real cannon, an avalanche; late and dull with the distance.
+- **The others** see whoever gathers go down on their heels, a hand in the sand, the other one on their staff or their knee (`Fremen`, `SQUAT`): worked out from the pose of rest, Blender has not made that one.
+
+It is brought last, after the harvester. If it does not come, nobody kneels and nothing bursts.
+
 ## The others
 
 Up to eight people share one desert. Whoever opens the same link, `?salon=<code>`, is in the same room; the code is drawn at random, ten letters nobody guesses. Alone, no second craft is made and no line is opened.
@@ -262,7 +278,7 @@ On a tall screen the sun rises one degree higher: the picture shows the sand at 
 
 ## Loading
 
-The world is made of some forty files. A browser that asks for them one by one waits for forty answers, and one lost answer is enough to stop everything. So `npm run build` joins them in a few packs (`production/web/packs.mjs`), compressed, in the order they are needed: those of the first picture, then the rest of the visit, then the craft and its voice, then the sandworm, then the harvester. A phone and a computer do not get the same detail, so each has its own.
+The world is made of some forty files. A browser that asks for them one by one waits for forty answers, and one lost answer is enough to stop everything. So `npm run build` joins them in a few packs (`production/web/packs.mjs`), compressed, in the order they are needed: those of the first picture, then the rest of the visit, then the craft and its voice, then the sandworm, then the harvester, then the grains of spice. A phone and a computer do not get the same detail, so each has its own.
 
 A pack is unpacked while it arrives (`Pack`), so its first files do not wait for its last. The loading figure counts the bytes received.
 
@@ -314,6 +330,12 @@ npm run test:harvester
 ```
 
 The machine that digs the spice: it comes by itself, stands where the hour wants it, on the sand, far from the word; one walks into it and no further, one is pushed aside, a craft steps aside; bolts, sound, horn, beacons, the worm that keeps away; what one is told, and when no longer. Then on a phone, with a picture of it at work. `computer` or `phone` runs one part.
+
+```bash
+npm run test:spice
+```
+
+The spice: one kneels, sees it, rakes it with a mouse or a finger until nothing is left, gets up; how loud that is; the pocket that bursts at its hour, its cloud, its stain, its sound, what one is told of it; what one takes is gone, and once it is empty nobody takes more; safe aboard, lost when one is taken; less movement. Then two people at one pocket, with the server running: what is left is the same for both, each sees the other gather, and whoever is shot loses what they carried to the other. `mouse`, `thumb`, `calm` or `share` runs one part.
 
 ```bash
 npm run test:worm

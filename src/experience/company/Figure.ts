@@ -95,7 +95,7 @@ export class Figure implements Body {
   }
 
   /** On the sand, or falling down to it. `gaze`: what they look at, when they do not face it. */
-  step(dt: number, { at: [x, z], speed: [vx, vz], azimuth, pitch, high }: Walked, land: Land, gaze = azimuth) {
+  step(dt: number, { at: [x, z], speed: [vx, vz], azimuth, pitch, high, kneels }: Walked, land: Land, gaze = azimuth) {
     const { clamp } = THREE.MathUtils;
     const pace = Math.hypot(vx, vz);
     const fresh = Number.isNaN(this.facing);
@@ -118,6 +118,7 @@ export class Figure implements Body {
       look: this.look(gaze, pitch),
       bend: this.lean,
       under: falls ? null : under,
+      gathers: kneels,
     });
     this.group.position.set(x, h + high, z);
     this.group.rotation.set(0, Math.PI - this.facing, 0);

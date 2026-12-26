@@ -343,6 +343,10 @@ export function App() {
       cockpit.current?.tell(what(guns, (who) => who && (who.name || together.unnamed(who.place + 1))));
     };
     company.onFall = (who, by) => tells((guns, name) => (by === 'me' ? guns.youHit(name(who)!) : guns.fell(name(who)!, name(by))));
+    company.onSpoils = (who, grams) => {
+      experience.journey!.gather.stored += grams;
+      tells((guns, name) => guns.spoils(name(who)!, grams));
+    };
     company.onShame = (who) => tells((guns, name) => guns.shame(name(who)!));
     const { harm } = experience.journey;
     harm.onFall = (by) => tells((guns, name) => guns.youFell(name(company.named(by))));

@@ -14,6 +14,8 @@ export interface Walked {
   pitch: number;
   /** how high over the sand, as they fall */
   high: number;
+  /** on their knees, a hand in the spice */
+  kneels: boolean;
   /** on the worm: how far behind its first joint, metres, how far round it, radians; 0..1, on their feet */
   perch: [number, number, number] | null;
 }
@@ -49,6 +51,10 @@ export interface Said {
   h?: number[][];
   /** 0..1, how much of their craft is broken; how many times they were brought down, by whom the last time; 1: they shot their own */
   d?: number[];
+  /** they are on their knees */
+  k?: 1;
+  /** grams of spice they carry, and have aboard; which pocket, what they took of it, what they know was taken in all; what they lost the last time they were shot */
+  e?: number[];
   /** alone, without the rest: what two of them tell each other to open a line for their voices */
   v?: Note;
 }
@@ -67,12 +73,13 @@ export function tell(journey: Journey, now: number, paused = false): Said {
   const perch = ride && (ride.grip === 'climbs' || ride.grip === 'rides') ? ride.perch : null;
   const falls = ride?.grip === 'falls' ? journey.report.height : 0;
   const [vx, vz] = ride ? [ride.going.x, ride.going.z] : [walker.speed.x, walker.speed.y];
-  const on = mode === 'walking' || mode === 'leaving' || mode === 'riding';
+  const on = mode === 'walking' || mode === 'kneeling' || mode === 'leaving' || mode === 'riding';
   return {
     t: 's',
     T: Math.round(now * 1000),
     c: [...c.at, c.ground, ...c.speed.map((v) => v * go)].map(fine).concat([...c.turn, c.clock, ...c.gait, ...c.legs, c.load, c.lift, c.spin, c.nose, c.thrust, c.hold].map(sharp), flags),
     ...(on ? { f: [walker.position.x, walker.position.z, vx * go, vz * go, journey.azimuth, journey.pitch, falls].map(fine) } : {}),
+    ...(mode === 'kneeling' && journey.gather.grip !== 'rises' ? { k: 1 as const } : {}),
     ...(perch ? { r: [fine(perch[0]), sharp(perch[1]), fine(perch[2])], on: 1 as const } : {}),
   };
 }
@@ -101,7 +108,7 @@ export const lookOf = ({ l }: Partial<Said>) => readLook(l);
 
 /** What came from the others is only believed when it looks like it. */
 export function understand(m: Partial<Said>): Moment | null {
-  const { T, c, f, r } = m;
+  const { T, c, f, r, k } = m;
   if (typeof T !== 'number' || !Number.isFinite(T) || !sound(c, LONG) || (f !== undefined && !sound(f, 7)) || (r !== undefined && !sound(r, 3))) return null;
   if (Math.abs(Math.hypot(c[7], c[8], c[9], c[10]) - 1) > 0.05) return null;
   const has = (i: number) => (c[23] & (1 << i)) !== 0;
@@ -112,8 +119,28 @@ export function understand(m: Partial<Said>): Moment | null {
       clock: c[11], gait: [c[12], c[13]], legs: [c[14], c[15], c[16]], load: c[17], lift: c[18], spin: c[19], nose: c[20], thrust: c[21], hold: c[22],
       stands: has(0), lands: has(1), locked: has(2), jets: has(3), swept: has(4),
     },
-    foot: f ? { at: [f[0], f[1]], speed: [f[2], f[3]], azimuth: f[4], pitch: f[5], high: f[6], perch: r ? [r[0], r[1], r[2]] : null } : null,
+    foot: f ? { at: [f[0], f[1]], speed: [f[2], f[3]], azimuth: f[4], pitch: f[5], high: f[6], kneels: k === 1, perch: r ? [r[0], r[1], r[2]] : null } : null,
   };
+}
+
+/** What someone says of their spice, grams, if it makes any sense. */
+export interface Riches {
+  held: number;
+  stored: number;
+  turn: number;
+  mine: number;
+  known: number;
+  dropped: number;
+}
+
+export function owns({ e }: Partial<Said>): Riches {
+  const [held, stored, turn, mine, known, dropped] = sound(e, 6) && e.every((x) => x >= 0) ? e : [0, 0, -1, 0, 0, 0];
+  return { held, stored, turn, mine, known, dropped };
+}
+
+export function owned({ gather, pocket }: Journey): Said['e'] {
+  const some = [gather.held, gather.stored, pocket?.told ?? 0, pocket?.mine ?? 0, pocket?.taken ?? 0, gather.dropped].map(short(1));
+  return some.some((x, i) => i !== 2 && x > 0) ? some : undefined;
 }
 
 /** What someone says of their guns, and of what the others did to them, if it makes any sense. */

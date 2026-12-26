@@ -28,7 +28,7 @@ const SKIN = 215;
 const HOOKS = { ahead: [0, 9.5], apart: [0.8, 4.4], over: [0.8, 0], hangs: [0.01, 0.03] } as const;
 const HANGS = { behind: 2.1, under: 1.35, off: 0.42 };
 /** What someone is up to: not seen yet, on foot, in a craft that stands, in one that flies, on the worm. */
-export type Doing = 'comes' | 'walks' | 'sits' | 'flies' | 'rides';
+export type Doing = 'comes' | 'walks' | 'gathers' | 'sits' | 'flies' | 'rides';
 /** What one sees of a craft is no farther than this from its heart, metres. */
 const REACH = 18;
 
@@ -54,6 +54,8 @@ export class Guest {
   /** 0..1: how much of their craft is broken; they shot their own */
   hurt = 0;
   shame = false;
+  /** grams of spice they carry; those they have aboard */
+  readonly riches = { held: 0, stored: 0 };
   /** they hit one: shown until then, our clock, seconds */
   hostile = 0;
   /** which way their craft goes, and they, metres per second */
@@ -76,8 +78,9 @@ export class Guest {
   /** what they hold the worm by, once they do */
   readonly hooks = new THREE.Group();
   private irons: Hooks | null = null;
-  /** they are on the worm */
+  /** they are on the worm; on their knees */
   private perched = false;
+  private kneels = false;
   private readonly planted: Planted[] = [0, 1].map(() => ({ at: new THREE.Vector3(), up: new THREE.Vector3(), hand: new THREE.Vector3(), hangs: 0 }));
   private readonly f = new THREE.Vector3();
   private readonly n = new THREE.Vector3();
@@ -105,7 +108,7 @@ export class Guest {
     this.here = this.known = this.greeted = this.open = false;
     this.name = '';
     this.look = null;
-    this.hurt = this.hostile = 0;
+    this.hurt = this.hostile = this.riches.held = this.riches.stored = 0;
     this.shame = false;
     this.fought.shots = this.fought.craft = this.fought.body = this.fought.falls = NaN;
     this.figure.dress(null);
@@ -127,7 +130,7 @@ export class Guest {
 
   get doing(): Doing {
     if (!this.known) return 'comes';
-    if (this.onFoot) return this.perched ? 'rides' : 'walks';
+    if (this.onFoot) return this.perched ? 'rides' : this.kneels ? 'gathers' : 'walks';
     return this.stands ? 'sits' : 'flies';
   }
 
@@ -154,12 +157,13 @@ export class Guest {
     } else this.perched = false;
     if (!this.perched) this.irons?.rest();
     this.onFoot = word.foot !== null;
+    this.kneels = word.foot?.kneels ?? false;
     this.going.set(...word.craft.speed);
     if (word.craft.stands) this.going.set(0, 0, 0);
     if (word.foot) this.walks.set(word.foot.speed[0], 0, word.foot.speed[1]);
     this.stands = word.craft.stands;
     const now_ = `${word.foot?.at}|${word.foot?.azimuth}`;
-    this.moved ||= this.perched || now_ !== this.last;
+    this.moved ||= this.perched || this.kneels || now_ !== this.last;
     this.last = now_;
   }
 
