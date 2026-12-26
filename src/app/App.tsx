@@ -328,6 +328,8 @@ export function App() {
     const voices = (lines.current = new Lines());
     window.__VOICES__ = { lines: voices, speech };
     voices.onSay = (note) => company.note(note);
+    company.joined = false; // in each desert, nobody hears nor is reached before opening their microphone
+    voices.welcome = (id) => company.agrees(id);
     voices.onVoice = (id, voice) => speech.hear(id, voice);
     voices.onEnd = (id) => speech.lose(id);
     company.onNote = (id, note) => voices.hear(id, note);
@@ -386,8 +388,9 @@ export function App() {
     const [company, speech, voices] = [world.current!.company!, sound.current!.speech, lines.current!];
     const there = company.voiced(journey);
     company.open = speech.mic === 'open';
+    company.joined ||= company.open;
     voices.voice = speech.voice;
-    voices.follow(company.self, there.map(({ id, away, open }) => ({ id, near: (open || company.open) && away < HEARING.near, hears: away < HEARING.lost })));
+    voices.follow(company.self, there.filter(({ id }) => company.agrees(id)).map(({ id, away, open }) => ({ id, near: (open || company.open) && away < HEARING.near, hears: away < HEARING.lost })));
     for (const { id, away, side } of there) speech.place(id, away, side);
     speech.step(dt);
     journey.tremor.voice = speech.level;

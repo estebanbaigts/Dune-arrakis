@@ -157,6 +157,8 @@ export class Company {
   onNote: ((id: number, note: Note) => void) | null = null;
   /** one's own microphone is open; who is heard speaking, 0: oneself */
   open = false;
+  /** one has opened it once, in this desert */
+  joined = false;
   speaks: (id: number) => boolean = () => false;
   /** nobody takes the worm from us: whatever one says must repeat it */
   private holds = false;
@@ -271,6 +273,7 @@ export class Company {
       if (g && moment) {
         g.memory.hear(moment, this.clock());
         g.open = m.m === 1;
+        g.joined = m.j === 1;
         this.dress(g, lookOf(m) ?? plainLook(g.place));
         this.fight(m.id, g, fights(m), moment);
       }
@@ -383,6 +386,11 @@ export class Company {
     return this.me;
   }
 
+  /** Both have opened their microphone, now or before: a line for their voices may be made. */
+  agrees(id: number) {
+    return this.joined && this.guests.get(id)?.joined === true;
+  }
+
   /** Everyone else, for their voices, and where they are: from where one stands, not from the eye. Who is silent for a while is still there: their line is kept. */
   voiced(journey: Journey): Voiced[] {
     const from = this.stands(journey);
@@ -435,10 +443,10 @@ export class Company {
     const now = this.clock();
     const word = this.utters.shift();
     if (!word && now - this.told.at < WORDS.moving - 0.004) return null;
-    const said: Said = { ...tell(journey, now, paused), l: tellLook(this.look), ...(this.open && { m: 1 as const }), ...this.fighting(journey) };
+    const said: Said = { ...tell(journey, now, paused), l: tellLook(this.look), ...(this.open && { m: 1 as const }), ...(this.joined && { j: 1 as const }), ...this.fighting(journey) };
     this.holds = said.on === 1;
     if (word) return { ...said, w: utter(word) };
-    const text = JSON.stringify([said.c, said.f, said.r, said.l, said.m, said.g, said.h, said.d]);
+    const text = JSON.stringify([said.c, said.f, said.r, said.l, said.m, said.j, said.g, said.h, said.d]);
     if (text === this.told.text && now - this.told.at < WORDS.still) return null;
     this.told = { at: now, text };
     return said;

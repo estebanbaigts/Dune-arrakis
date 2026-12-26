@@ -124,9 +124,19 @@ async function speak() {
 
   // ---- a short touch: it stays open
   await touch(computer, 'KeyB');
-  check((await mic(computer, 'open')) && (await hears(phone)), `one speaks, and the other hears it (${lap()})`);
+  await mic(computer, 'open');
+  await computer.waitForTimeout(3000);
   [a, b] = [await mine(computer), await mine(phone)];
-  check(a.open === 1 && b.open === 1 && b.mic === 'off' && b.asked === 0, 'on one line, and whoever listens is not asked for a microphone');
+  check(a.lines + b.lines === 0 && b.asked === 0, 'no line with whoever has not opened their own microphone: neither learns the other’s address');
+  // the other opens theirs once, and closes it: from then on they hear
+  const bubble = () => phone.getByRole('button', { name: /(Speak into|Close) the microphone/ });
+  await bubble().tap();
+  await mic(phone, 'open');
+  await bubble().tap();
+  await mic(phone, 'off');
+  check(await hears(phone), `one speaks, and the other hears it (${lap()})`);
+  [a, b] = [await mine(computer), await mine(phone)];
+  check(a.open === 1 && b.open === 1 && b.mic === 'off', 'on one line, and whoever listens has their microphone closed');
   check(b.gain > 1.3, `well heard, 8 m away (${b.gain.toFixed(2)})`);
   await phone.evaluate(() => {
     const { journey, company } = window.__ARRAKIS__;

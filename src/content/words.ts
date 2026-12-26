@@ -324,8 +324,8 @@ export const WORDS: Record<Lang, Words> = {
       asks: 'Your browser asks: allow the microphone',
       refused: 'The browser refuses the microphone. Allow it in the settings of this site',
       none: 'No microphone can be heard',
-      controls: [['B', 'hold it to speak; press it once to leave the microphone open. Those nearby hear you, and so does the worm']],
-      controlsTouch: [['The microphone', 'open it, close it. Those nearby hear you, and so does the worm']],
+      controls: [['B', 'hold it to speak; press it once to leave the microphone open. Those nearby hear you, and so does the worm. You only hear those who speak once you have opened yours too; you then see each other’s internet address']],
+      controlsTouch: [['The microphone', 'open it, close it. Those nearby hear you, and so does the worm. You only hear those who speak once you have opened yours too; you then see each other’s internet address']],
     },
     click: 'Click',
     guns: {
@@ -509,8 +509,8 @@ export const WORDS: Record<Lang, Words> = {
       asks: 'Le navigateur demande : autorisez le micro',
       refused: 'Le navigateur refuse le micro. Autorisez-le dans les réglages de ce site',
       none: 'Aucun micro ne répond',
-      controls: [['B', 'maintenir pour parler ; un appui laisse le micro ouvert. On vous entend de près, et le ver aussi']],
-      controlsTouch: [['Le micro', 'l’ouvrir, le couper. On vous entend de près, et le ver aussi']],
+      controls: [['B', 'maintenir pour parler ; un appui laisse le micro ouvert. On vous entend de près, et le ver aussi. Vous n’entendez les autres qu’après avoir ouvert le vôtre ; vous voyez alors l’adresse internet l’un de l’autre']],
+      controlsTouch: [['Le micro', 'l’ouvrir, le couper. On vous entend de près, et le ver aussi. Vous n’entendez les autres qu’après avoir ouvert le vôtre ; vous voyez alors l’adresse internet l’un de l’autre']],
     },
     click: 'Clic',
     guns: {

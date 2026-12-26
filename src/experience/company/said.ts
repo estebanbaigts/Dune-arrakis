@@ -43,6 +43,8 @@ export interface Said {
   w?: [what: number | string, x?: number, z?: number];
   /** their microphone is open */
   m?: 1;
+  /** they have opened it once: a line for voices may be made with them */
+  j?: 1;
   /** how many times they shot, and which way the last time, radians */
   g?: number[];
   /** how many times their bolts hit each of us: who, their craft, themselves */

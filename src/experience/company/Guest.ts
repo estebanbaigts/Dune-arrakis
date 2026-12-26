@@ -41,6 +41,8 @@ export class Guest {
   look: Look | null = null;
   /** their microphone is open */
   open = false;
+  /** they have opened it once, in this desert */
+  joined = false;
   /** they are here, and heard of */
   here = false;
   /** the others were told that they came */
@@ -102,7 +104,7 @@ export class Guest {
   }
 
   leave() {
-    this.here = this.known = this.greeted = this.open = false;
+    this.here = this.known = this.greeted = this.open = this.joined = false;
     this.name = '';
     this.look = null;
     this.hurt = this.hostile = 0;
