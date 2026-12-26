@@ -84,12 +84,20 @@ python production/blender/scripts/design_nomads.py desert --who spires --res 160
 
 **Idées d'armes, pas encore montrées au propriétaire** : un souffleur, qui fond le sable en aiguilles de verre et se recharge en plongeant son réservoir dans le sable ; une lame de fulgurite, le verre que la foudre laisse dans le sable. Pas de couteau fait dans une dent de la créature : c'est du Dune.
 
+## Les armes (26 décembre 2026)
+
+Demandé par le propriétaire : « bosse sur les armes en premier, c'est le plus rapide, avec les animations et les bruitages, puis après le martinet, il faudrait faire plusieurs types de véhicules, aérien genre 2-3, deux véhicules terrestres type moto ou quad des dunes ». Et : « avoir une météo dynamique et un temps dynamique accéléré serait bien ».
+
+Le propriétaire a refusé les formes du code (« des armes roblox », il les veut agressives, discrètes, belles et méchantes), a choisi des modèles de référence sur Sketchfab (rails ouverts, réservoirs et tuyaux, plaques), puis demandé les nôtres inspirées d'eux : niveau validé (« ok cool »). Fait : les trois armes dans Blender (`build_arms.py`), les gestes avec les mains (`lib/arms_play.py`, `lib/arms_hands.py`), les bruitages (`lib/arms_sound.py`). Ensuite, après son OK : `.glb` légers pour le site (matières cuites), puis **le martinet**, puis **2 ou 3 véhicules volants et 2 au sol** (moto ou quad des dunes), formes en images d'abord.
+
 ## Pour le compte code
+
+- **Météo dynamique et temps accéléré** : demandé par le propriétaire, c'est dans `src/` : à faire côté code (soleil et ciel qui tournent, vent, tempête de sable). Le compte Blender peut fournir des textures ou des sons si besoin.
+- **Armes** : sons (et plus tard les `.glb`), voir `docs/ETAT_3D.md`, « Les armes à pied, pour le code ».
 
 À transmettre par le propriétaire : cette page n'est que sur la branche `blender`.
 
 - **Le Gouffre est prêt à remplacer le ver** : fichiers légers et exemple dans `production/blender/exports/gouffre/`, mode d'emploi dans `docs/ETAT_3D.md`, « Le Gouffre, pour le code ».
-- **Les armes en main** : dire lesquelles sont prévues (nom, une main ou deux, comment elles tirent et se rechargent) et envoyer ce qui existe déjà, pour que les modèles et les gestes tombent juste.
 - **Le geste de ramassage de la braise** sera une vraie animation de Blender, doigt par doigt, à brancher à la place de celui de `src/experience/company/Fremen.ts` (`rake`, `scoop`).
 
 ## Travailler avec le propriétaire

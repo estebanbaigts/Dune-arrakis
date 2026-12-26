@@ -170,6 +170,15 @@ Ils entrent dans `public/assets/models/planet/` en même temps que le code qui l
 - **Vitesse** : pas encore mesurée sur une vraie carte graphique.
 - **Crédit à afficher sur le site** (obligatoire) : les dunes et les canyons viennent de relevés européens par satellite. Le texte exact est dans `planet.json`, champ `credits`.
 
+## Les armes à pied, pour le code
+
+Le Ressac, l'Aiguille et la Crécelle ont de nouvelles formes, dessinées dans Blender : métal sombre, plaques vissées, braise à nu, bandes rouges (`lib/arms_breaker.py`, `arms_needle.py`, `arms_rattle.py`). Les mains, le viseur, la bouche, le chargeur, le levier et le couvercle restent aux places du jeu ; les gestes viennent de `Loading.ts` et `kinds.ts` (`pull_arms.mjs` les lit sur `main`).
+
+**Pas encore fait** : aucun fichier `.glb` pour le site (les matières sont à cuire en images). Rien à changer dans le jeu pour l'instant, sauf pour les sons.
+
+- **Sons** : `production/blender/exports/arms/sounds/`, WAV mono 48 kHz, tous calculés (aucun enregistrement) : `shot_breaker`, `shot_needle`, `shot_rattle`, les gestes aux noms de `Handled` (`draw away cloth free slide home back snap wakes whirl empty`), plus `latch rack shell thud`.
+- Refaire : `node production/blender/scripts/pull_arms.mjs <copie de main après npm ci>`, puis `python build_arms.py look|studio|board|film|sound --help`.
+
 ## Détails
 
 La fiche complète de chaque modèle (tailles, triangles, matériaux, animations) :
