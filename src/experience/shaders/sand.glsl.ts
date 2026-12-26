@@ -1,5 +1,5 @@
 import { dugPars } from './dug.glsl';
-import { heavePars } from './ground.glsl';
+import { heavePars, whirlTint } from './ground.glsl';
 import { lightPars } from './light.glsl';
 import { pitLight } from './pit.glsl';
 import { printLight } from './print.glsl';
@@ -102,9 +102,6 @@ ${lightPars}
 #endif
 ${sandPars}
 uniform sampler2DArray uLand;  // first G bare reg, B spice, A share of the sky seen; then R crest, G trough, B slip face
-uniform sampler2DArray uRipples;   // first the ripples: slope east, slope north, skyline towards the sun, height; then the
-                                   // sand that ran down: slope across, slope downhill, open sky, height; then the
-                                   // broad undulations: slope east, slope north
 uniform sampler2D uGrain;      // tone, slope east, slope north, number of the grain
 uniform float uRippleTile;     // metres
 uniform float uRippleRange;    // metres
@@ -182,14 +179,17 @@ float cloudShadow(vec3 p) {
 }
 
 ${heavePars}
+${whirlTint}
 uniform vec3 uHole;            // the hole it left: east, south, how far from it something was thrown; none: 0
 // what has been lifted throws its shade too: the sun is low. own: metres added here
 float heapShadow(vec2 xz, float own) {
   float near_ = uSwellAs.x != 0.0 ? distance(xz, uSwell.xy) - max(max(uSwellAs.y, uSwellAs.z), uSwellAs.w) : 1e4;
   if (uHole.z > 0.0) near_ = min(near_, distance(xz, uHole.xy) - 0.6 * uHole.z);
+  if (uWhirlAs.y > 0.0) near_ = min(near_, distance(xz, uWhirlAt.xy) - 1000.0);
   if (near_ > 450.0) return 1.0;
   float flat_ = length(uSunDir.xz), climb = uSunDir.y / flat_, least = 1.0;
   float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + uTurn);
+  coarse_ = true;
   for (int i = 0; i < 6; i++) {
     float d = 24.0 * exp2(0.8 * (float(i) + turn));
     vec2 q = xz + uSunDir.xz / flat_ * d;
@@ -278,10 +278,20 @@ void main() {
   px *= uSharp;
   py *= uSharp;
   vec4 heap = vec4(0.0);                                 // what something has just moved: ground.glsl.ts
+  float gone = 0.0, turns = 0.0;
   if (heaving()) {
+    grade = vec4(px.x, -px.y, py.x, -py.y);
     heap = heaved(vWorld.xz, textureGrad(uTracks, tracksAt(vWorld.xz), px * uTracksAt.z, py * uTracksAt.z));
-    lean += heap.yz;
     raised = heap.x;
+    if (whirling(vWorld.xz)) {                           // there the dunes are gone: how far from what they were
+      vec3 flat_ = evenAt(vWorld.xz);
+      gone = flat_.x;
+      turns = min(2.5 * turned_(vWorld.xz), 1.0);
+      float k = min(gone, 0.97), down = clamp((uWhirlAs.z - vWorld.y + heap.x) / (1.0 - k), -90.0, 90.0);
+      lean = lean * (1.0 - gone) + down * vec2(flat_.y, -flat_.z);
+      raised += gone * down;
+    }
+    lean += heap.yz;
   }
   vec3 n0 = normalize(vec3(-lean.x, 1.0, lean.y));
   vec3 toEye = cameraPosition - vWorld;
@@ -296,10 +306,13 @@ void main() {
     masks = mix(texture(uLand, vec3(vUv, 0.0)), masks, beyond);
     relief = mix(texture(uLand, vec3(vUv, 1.0)).rgb, relief, beyond);
   }
+  masks.g *= 1.0 - max(turns, heap.w);
+  masks.b *= 1.0 - turns;
+  relief = mix(relief, PLAIN, gone);
   float cast_;
   vec4 dug = dugAt(vWorld.xz, footprint, cast_);          // what the harvester did there
   masks.b = max(masks.b * dug.z, pocketAt(vWorld.xz, footprint));
-  float bare = masks.g, asleep = (1.0 - heap.w) * (1.0 - 0.92 * dug.w);
+  float bare = masks.g, asleep = (1.0 - heap.w) * (1.0 - turns) * (1.0 - 0.92 * dug.w);
 #ifdef PIT
   Pit pit = pitOf(vWorld.xz);                            // what a hand did there
   masks.b *= 1.0 - 0.72 * pit.taken;
@@ -411,6 +424,7 @@ void main() {
   // ---- colour
   float meso;
   vec3 sand = sandColour(p, masks.g, masks.b, relief, meso);
+  if (whirling(vWorld.xz)) sand = whirlTint(vWorld.xz, sand);
   // the wind leaves the coarse, darker grains on the crests
   sand *= 1.0 - 0.16 * (crest - 0.5);
   sand *= 0.5 + grain.r;
@@ -419,7 +433,7 @@ void main() {
   // ---- light
   float nv = max(dot(n, v), 0.02);
   // a slope that turns its back to the sun has no need to look for what hides it
-  float sun = dot(n0, uSunDir) < -0.32 ? 0.0 : past * sandShadow(vWorld);
+  float sun = dot(n0, uSunDir) < -0.32 ? 0.0 : past * mix(sandShadow(vWorld), 1.0, gone);
 #ifdef SIETCH
   vec2 suns = sietchSuns(vWorld, n0);
   sun *= suns.x;

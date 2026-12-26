@@ -323,13 +323,13 @@ export class Ride {
 
   /** Is the eye far enough from whoever stands there to see them? */
   seen(afar: boolean) {
-    this.worm.hooks.someone.visible = afar;
+    if (this.worm) this.worm.hooks.someone.visible = afar;
   }
 
   /** Nobody is on it any more, and it is not there. */
   rest() {
     this.grip = 'none';
-    this.worm.hooks.rest();
+    this.worm?.hooks.rest();
     this.dazed = this.shakes = this.warns = this.tells = 0;
     this.lets = this.plunges = false;
     this.edges.length = 0;
@@ -734,7 +734,7 @@ export class Ride {
   private letGo(turn: Turn) {
     this.grip = 'none';
     if (turn === 'lands' && this.led > 0) this.tells = TELLS.led;
-    this.worm.hooks.rest();
+    this.worm?.hooks.rest();
     this.shakes = this.warns = 0;
     this.plunges = this.known = false;
     this.edges.length = 0;

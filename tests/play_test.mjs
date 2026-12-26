@@ -124,17 +124,6 @@ function letGo() {
   return surface.classList.contains('hands');
 }
 
-/** In the page: somewhere on the plain, it comes back from the north-east to pass beside whoever stands there. */
-function returning() {
-  const { hunt, walker, tremor } = window.__ARRAKIS__.journey;
-  hunt.rest();
-  tremor.rest();
-  walker.place(-1500, -2000);
-  hunt.met = true;
-  hunt.at.set(400, 0, -3300);
-  hunt.surface({ at: walker.position });
-}
-
 /**
  * In the page: the sand it moved, as the graphics card has it and as the walker feels it: how many points differ, how many
  * were moved, by how much they differ at most, metres. `anew`: all is flat again, and before the next picture another one
@@ -168,106 +157,6 @@ function felt(anew) {
     most = Math.max(most, off);
   }
   return { wrong, most, moved, error };
-}
-
-/**
- * In the page: someone who knows how to climb on the worm, for so many seconds, or until `until` happens to them. `early`:
- * seconds before the edge of a ring goes by at which they plant the hook; `waits`: everything stops there, for a real key or
- * a real finger to do it; `holds`: they hold on to it when it shakes itself, and pull on it when it dives; `wish`: what else
- * they do up there.
- */
-function rider({ early = 0.05, waits = false, holds = true, seconds = 60, until, wish = {} }) {
-  const x = window.__ARRAKIS__;
-  const { journey: j } = x;
-  const { hunt } = j;
-  const { ride } = hunt;
-  const seen = [];
-  const hear = j.onRide;
-  j.onRide = (turn) => {
-    seen.push(turn);
-    hear?.(turn);
-  };
-  delete hunt.step;
-  const from = j.walker.position.clone();
-  const looked = j.azimuth;
-  let [t, least, shaken] = [0, Infinity, 0];
-  for (; t < seconds && !seen.includes(until) && hunt.sign !== until; t += 1 / 30) {
-    const does = {};
-    shaken = Math.max(shaken, j.quake, Math.abs(ride.swim.roll - ride.turned));
-    if (ride.grip === 'climbs') {
-      if (ride.warns > 0.4 || ride.shakes > 0.15) does.hold = holds;
-      else does.ahead = 1;
-    } else if (ride.grip === 'rides') Object.assign(does, wish, { hold: ride.plunges && holds });
-    else if (j.mode === 'walking' && hunt.deed === 'passes' && ride.ahead < 0 && ride.dazed <= 0) {
-      const out = ride.outward(j.flat.clone());
-      j.azimuth = Math.atan2(-out.x, out.y);
-      if (ride.away > 1.6) does.ahead = does.fast = 1;
-      if (ride.away < 5 && ride.edges.some((e) => e > early - 1 / 30 && e <= early)) {
-        if (waits) break;
-        does.act = does.hold = true;
-      }
-    }
-    x.run(1 / 30 - 1e-7, does, 1 / 30, 0);
-    if (hunt.deed === 'passes' && ride.grip === 'none') least = Math.min(least, ride.away);
-  }
-  j.onRide = hear;
-  if (!waits) {
-    hunt.step = () => false;
-    x.start();
-  }
-  const p = j.walker.position;
-  const [out, apart] = [ride.outward(j.flat.clone()), (a, b) => 57.3 * Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))];
-  return { turned: apart(j.azimuth, looked), off: apart(j.azimuth, Math.atan2(-out.x, out.y)), t, seen, least, shaken, moved: Math.hypot(p.x - from.x, p.z - from.z), mode: j.mode, grip: ride.grip, deed: hunt.deed, sign: hunt.sign, high: j.report.height, speed: j.report.speed, way: ride.way, led: ride.led, eye: j.eye.distanceTo(p), dark: hunt.dark, catches: hunt.catches, under: x.desert.land.height(p.x, p.z) - p.y };
-}
-
-/**
- * In the page: someone who runs away from it as it comes back, once its mouth is that many metres from them. For how long it
- * goes for them, how many times it goes round them; whether they could call their craft before its mouth had gone by, and after.
- */
-function runs(at) {
-  const x = window.__ARRAKIS__;
-  const { journey: j } = x;
-  const { hunt, pilot } = j;
-  const { ride } = hunt;
-  delete hunt.step;
-  let calls = 0;
-  pilot.call = () => calls++;
-  let [t, chased, round, last, early, late] = [0, 0, 0, null, 0, 0];
-  for (; t < 60 && hunt.deed === 'passes'; t += 1 / 30) {
-    const does = { call: true };
-    if (ride.ahead < at) {
-      const out = ride.outward(j.flat.clone());
-      j.azimuth = Math.atan2(out.x, -out.y);
-      does.ahead = does.fast = 1;
-    }
-    const ahead = ride.ahead > 0;
-    const before = calls;
-    x.run(1 / 30 - 1e-7, does, 1 / 30, 0);
-    if (hunt.deed !== 'passes') break;
-    if (ahead) early += calls - before;
-    else late += calls - before;
-    const p = j.walker.position;
-    const way = Math.atan2(hunt.at.x - p.x, p.z - hunt.at.z);
-    if (ride.chases) {
-      chased += 1 / 30;
-      if (last !== null) round += Math.atan2(Math.sin(way - last), Math.cos(way - last)) / (2 * Math.PI);
-    }
-    last = way;
-  }
-  delete pilot.call;
-  hunt.step = () => false;
-  x.start();
-  return { t, chased, round: Math.abs(round), early, late, deed: hunt.deed, away: ride.away };
-}
-
-/** In the page of a phone: whether the button of the hook is lit, how many times its size the circle around it is (0: nobody sees it). */
-function lights() {
-  const x = window.__ARRAKIS__;
-  x.onJourney(x.journey, 1 / 30);
-  const button = document.querySelector('.thumbs [aria-label="Crochet"]');
-  const circle = button.querySelector('i');
-  const seen = Number(getComputedStyle(circle).opacity) > 0.05;
-  return { lit: button.classList.contains('is-lit'), circle: seen ? circle.getBoundingClientRect().width / button.getBoundingClientRect().width : 0, wide: document.documentElement.scrollWidth - innerWidth };
 }
 
 async function visit(phone) {
@@ -408,9 +297,10 @@ async function visit(phone) {
         if (forget) hunt.rest();
         let t = 0;
         for (; t < seconds && hunt.deed !== until; t += 1 / 30) x.run(1 / 30 - 1e-7, { ahead: broken && t % 1.7 > 1.1 ? 0 : ahead }, 1 / 30, 0);
-        const e = x.worm.joints[1].matrixWorld.elements; // level with its lips
-        const facing = Math.hypot(e[12] - walker.position.x, e[14] - walker.position.z);
-        said.push({ t, deed: hunt.deed, away: hunt.away, facing, teeth: x.worm.teeth.count, out: x.worm.group.visible, head: e[13] - x.desert.land.height(e[12], e[14]), heed: tremor.heed, shows: hunt.shows, catches: hunt.catches, kept: x.desert.land.heave.kept, dark: hunt.dark, at: [walker.position.x, walker.position.z] });
+        const { gouffre } = x;
+        const point = gouffre.point(walker.position.clone());
+        const near = gouffre.group.visible ? gouffre.distance(walker.position.clone()) : Infinity;
+        said.push({ t, deed: hunt.deed, away: hunt.away, near, out: gouffre.group.visible, act: gouffre.act, head: point.y - x.desert.land.still(point.x, point.z), heed: tremor.heed, shows: hunt.shows, catches: hunt.catches, kept: x.desert.land.heave.kept, dark: hunt.dark, at: [walker.position.x, walker.position.z] });
       }
       if (!free) hunt.step = () => false;
       x.start();
@@ -424,7 +314,7 @@ async function visit(phone) {
     const reads = (text) => page.getByText(text).first().waitFor({ timeout: PATIENCE }).then(() => true, () => false);
     // it never hears those who break the rhythm of their steps; steps as regular as a heart beat bring it from far away; one who stops in time is lost for it
     const [broken, comes, near, lost, over] = await hunted([{ forget: true, ahead: 1, broken: true, seconds: 60 }, { ahead: 1, until: 'comes' }, { ahead: 1, seconds: 8 }, { until: 'strays' }, { until: 'away' }]);
-    say(lives && broken.deed === 'away' && comes.deed === 'comes' && comes.t > 20 && comes.away > 4000 && near.away < comes.away - 300 && lost.deed === 'strays' && over.deed === 'away', `a sandworm: broken steps never bring it, regular ones do after ${comes.t.toFixed(0)} s (from ${comes.away.toFixed(0)} m away), and it loses the trail of who stands still`);
+    say(lives && broken.deed === 'away' && comes.deed === 'comes' && comes.t > 20 && comes.away > 4000 && near.away < comes.away - 300 && lost.deed === 'strays' && over.deed === 'away', `what lives under the sand: broken steps never bring it, regular ones do after ${comes.t.toFixed(0)} s (from ${comes.away.toFixed(0)} m away), and it loses the trail of who stands still`);
     // it comes again: one is told so, sees the line of sand, and hears it
     await hunted([{ forget: true, ahead: 1, until: 'comes' }, { ahead: 1, seconds: 12 }]);
     const told = await reads('Quelque chose vient sous le sable');
@@ -438,142 +328,37 @@ async function visit(phone) {
     const [listens] = await hunted([{ until: 'listens' }, { seconds: 1.5 }]);
     const still = await reads('Plus un bruit');
     const hush = await sounds('tap', -1, -50);
-    const [stands] = await hunted([{ until: 'stands' }, { seconds: 0.4 }]);
+    const [stands] = await hunted([{ until: 'stands' }, { seconds: 1.6 }]);
     const burst = await sounds('under', 1, -20);
-    const [rises] = await hunted([{ seconds: 9 }]);
+    const [rises] = await hunted([{ seconds: 24 }]);
     const bare = await page.waitForFunction(() => !document.querySelector('.say-line'), null, { timeout: PATIENCE }).then(() => true, () => false);
     await page.waitForTimeout(2500);
-    await shot('worm');
+    await shot('maw');
     say(told && line && dives.away < 1600 && rumble.reached, `one is told that it comes, sees it on the line of sand and hears it (${rumble.level} dB), until it goes under ${dives.away.toFixed(0)} m away`);
     say(listens.deed === 'listens' && still && hush.reached && stands.deed === 'stands' && burst.reached, `then everything falls silent (${hush.level} dB), and the desert bursts (${burst.level} dB)`);
-    say(rises.out && rises.head > 800 && rises.away > 2400 && rises.shows === 1 && !rises.catches && rises.teeth === 1699 && bare, `it rises ${rises.head.toFixed(0)} m over the sand with its ${rises.teeth} teeth, ${rises.away.toFixed(0)} m away from who kept still, and nothing is written over it`);
+    say(rises.out && rises.head > 1000 && rises.away > 1700 && rises.shows === 1 && !rises.catches && bare, `it rises ${rises.head.toFixed(0)} m over the sand, ${rises.away.toFixed(0)} m away from who kept still, and nothing is written over it`);
     const [back] = await hunted([{ until: 'away' }]);
     say(back.deed === 'away' && !back.out && back.kept === 1, 'it goes back under the sand, which keeps the trace of it');
-    // whoever goes on walking then is taken: it bursts out before their eyes, falls upon them, and they wake up close to the craft
-    const [, step, leaps, taken] = await hunted([{ forget: true, ahead: 1, until: 'listens' }, { ahead: 1, until: 'takes' }, { ahead: 1, seconds: 2.4 }, { ahead: 1, seconds: 2.6 }]);
+    const [sand, next] = [await page.evaluate(felt), await page.evaluate(felt, true)];
+    say(next.moved > 100 && sand.moved > 10 * next.moved && !sand.wrong && !next.wrong && !sand.error && !next.error, `one sees the sand it moved exactly where one feels it (${sand.wrong} of ${sand.moved} points off), and none of it is left when another one comes at once (${next.wrong} off)`);
+    // whoever makes noise while it stands there: an arm comes down in front of them, and it goes back
+    const [, , strikes, goes] = await hunted([{ forget: true, ahead: 1, until: 'listens' }, { until: 'stands' }, { ahead: 1, seconds: 33 }, { until: 'leaves' }]);
+    say(strikes.out && strikes.act === 'Strike' && !strikes.catches && goes.deed === 'leaves', `whoever walks on while it stands there makes it strike (${strikes.act}), then it goes back`);
+    // whoever goes on walking in the silence is taken: it comes out before their eyes, its arm takes them, and they wake up close to the craft
+    const [, step, rose, taken] = await hunted([{ forget: true, ahead: 1, until: 'listens' }, { ahead: 1, until: 'takes' }, { ahead: 1, seconds: 8.6 }, { ahead: 1, seconds: 3.4 }]);
     const knows = await reads('Il vous a entendu');
     await shot('taken');
     // what to remember is told in the dark, once nothing helps any more
-    await hunted([{ seconds: 1.8 }]);
+    await hunted([{ seconds: 3.8 }]);
     const why = await reads('Il vient aux pas réguliers');
     await shot('dark');
     const [wakes] = await hunted([{ until: 'away' }]);
     const home = await read();
-    say(step.t < 3 && leaps.out && leaps.facing > 900 && taken.facing < 600 && taken.head > 100 && taken.catches === 1 && knows && why && wakes.deed === 'away' && !wakes.out && home.mode === 'walking' && home.away < 40, `whoever makes one more noise is taken ${step.t.toFixed(1)} s later: its mouth is ${leaps.facing.toFixed(0)} m away, then ${taken.facing.toFixed(0)}; one wakes up ${home.away.toFixed(0)} m from the craft`);
+    say(step.t < 3 && rose.out && rose.near > 100 && taken.near < 40 && taken.catches === 1 && knows && why && wakes.deed === 'away' && !wakes.out && home.mode === 'walking' && home.away < 40, `whoever makes one more noise is taken ${step.t.toFixed(1)} s later: it is ${rose.near.toFixed(0)} m away, then ${taken.near.toFixed(0)}; one wakes up ${home.away.toFixed(0)} m from the craft`);
     // twice in a row: it had not gone back by itself in between
-    const [, , again] = await hunted([{ forget: true, ahead: 1, until: 'listens' }, { ahead: 1, until: 'takes' }, { ahead: 1, seconds: 2.4 }]);
+    const [, , again] = await hunted([{ forget: true, ahead: 1, until: 'listens' }, { ahead: 1, until: 'takes' }, { ahead: 1, seconds: 8.6 }]);
     const [gone] = await hunted([{ until: 'away' }], true);
-    say(again.out && again.facing > 900 && gone.catches === 2 && !gone.out, `the second time one sees it as well as the first (${again.facing.toFixed(0)} m away)`);
-
-    // ---- one has seen it: it comes back to pass beside whoever is on foot, and they may climb on it
-    const rides = (does) => page.evaluate(rider, does);
-    await page.evaluate(returning);
-    const returns = await rides({ until: 'offers' });
-    const run = await reads('Courez jusqu’à son flanc');
-    await shot('passes');
-    say(returns.sign === 'offers' && returns.moved < 0.01 && !returns.dark && run, `it comes back, its back out of the sand, and its mouth goes by whoever keeps still after ${returns.t.toFixed(0)} s`);
-    // the picture of a phone is narrow: the eye goes along with it, and ends on the flank to run to; a mouse is left alone
-    say(phone ? returns.off < 25 : returns.turned < 0.1, phone ? `the eye went along with it: its side is ${returns.off.toFixed(0)}° from the middle of the picture` : 'nothing but the mouse turns the head');
-    if (phone) {
-      // the left thumb is enough to run there: the other one is for the hook
-      const told = await reads('Pouce gauche à fond');
-      const goes = async (up) => {
-        await touch('touchStart', [[90, 600, 1]]);
-        await touch('touchMove', [[90, 600 - up, 1]]);
-        const went = await page.evaluate(() => {
-          const x = window.__ARRAKIS__;
-          const { hunt: { ride }, walker: { position: p }, flat } = x.journey;
-          const [out, from] = [ride.outward(flat.clone()), p.clone()];
-          x.run(1.2, x.hands(1 / 30), 1 / 30, 0);
-          return { speed: x.journey.report.speed / 3.6, nearer: (from.x - p.x) * out.x + (from.z - p.z) * out.y };
-        });
-        await touch('touchEnd');
-        return went;
-      };
-      const [walks, runs] = [await goes(30), await goes(80)];
-      say(told && walks.speed > 0.7 && walks.speed < 2.2 && runs.speed > 4.5 && runs.nearer > 3, `one thumb is enough to run to it: ${walks.speed.toFixed(1)} m/s halfway up, ${runs.speed.toFixed(1)} all the way (${(walks.nearer + runs.nearer).toFixed(1)} m nearer)`);
-      // a circle closes on the hook as the edge of a ring comes, and the button is only lit for as long as the hook would hold
-      const shows = [];
-      for (const early of [1.1, 0.7, 0.35, 0.28, 0, -0.45, -0.56]) {
-        await rides({ waits: true, early });
-        shows.push(await page.evaluate(lights));
-      }
-      const circles = shows.map(({ circle }) => circle.toFixed(2));
-      say(shows.map(({ lit }) => Number(lit)).join('') === '0001110' && circles.slice(0, 5).every((c, i) => !i || c < circles[i - 1]) && circles[4] < 1.1 && shows.every(({ wide }) => wide <= 0), `a circle closes on the hook (${circles.join(', ')} times its size), which is only lit while it would hold`);
-    }
-    // too soon, the hook slips, and one is told why
-    const slips = await rides({ early: 0.6, until: 'slips' });
-    const soon = await reads('Trop tôt');
-    await shot('slips');
-    const thrownBack = await page.evaluate(() => {
-      const x = window.__ARRAKIS__;
-      delete x.journey.hunt.step;
-      const { ride } = x.journey.hunt;
-      const near = ride.away;
-      x.run(1, {}, 1 / 30, 0);
-      return { near, away: ride.away };
-    });
-    say(slips.seen.includes('slips') && soon && slips.least > 0.5 && thrownBack.away > thrownBack.near + (phone ? 1.2 : 2), `a hook planted too soon slips, one is told so, and its side throws one ${(thrownBack.away - thrownBack.near).toFixed(1)} m back`);
-    // as the edge of a ring goes by, it holds, by the key or the thumb: one climbs, and holds on when it shakes itself
-    await rides({ waits: true, early: phone ? 0.28 : 0.05 }); // a thumb: as soon as the button lights up
-    if (phone) {
-      const { x, y, width, height } = await page.locator('.thumbs').getByLabel('Crochet').boundingBox();
-      await touch('touchStart', [[x + width / 2, y + height / 2, 9]]);
-    } else await page.keyboard.down('KeyE');
-    await page.evaluate(() => window.__ARRAKIS__.start());
-    const planted = await page.waitForFunction(() => window.__ARRAKIS__.journey.hunt.ride.grip === 'climbs', null, { timeout: PATIENCE }).then(() => true, () => false);
-    const clings = !phone || (await reads('Lâcher le crochet pour grimper')); // a thumb that stays there keeps one from climbing
-    if (phone) await touch('touchEnd');
-    else await page.keyboard.up('KeyE');
-    const holds = await rides({ until: 'shakes' });
-    const tight = await reads('Tenir le crochet');
-    await shot('hangs');
-    const climbs = await rides({ until: 'stands' });
-    say(planted && clings && tight && climbs.grip === 'rides' && climbs.mode === 'riding' && climbs.high > 90, `planted as the edge of a ring goes by it holds: one is up there ${(holds.t + climbs.t).toFixed(0)} s later, ${climbs.high.toFixed(0)} m over the sand, after ${1 + climbs.seen.filter((turn) => turn === 'shakes').length} shakes`);
-    // it goes where one looks
-    await page.evaluate(() => { const { journey } = window.__ARRAKIS__; journey.azimuth = journey.hunt.ride.way + 1.4; });
-    const leads = await rides({ seconds: 14, wish: { ahead: 1 } });
-    const turned = Math.abs(Math.atan2(Math.sin(leads.way - climbs.way), Math.cos(leads.way - climbs.way))) * 57.3;
-    await shot('rides');
-    const afar = await rides({ seconds: 4, wish: { look: true } });
-    await shot('rides_afar');
-    say(leads.grip === 'rides' && turned > 50 && leads.speed > 180 && afar.eye > 300, `it goes where one looks (${turned.toFixed(0)}° in ${leads.t.toFixed(0)} s, at ${leads.speed.toFixed(0)} km/h), and one may see it from ${afar.eye.toFixed(0)} m away`);
-    // it wants to dive: one pulls on the hook; then it lets one down
-    await page.evaluate(() => { window.__ARRAKIS__.journey.hunt.ride.until = 0.5; });
-    const dive = await rides({ until: 'yields', seconds: 20 });
-    const down = await rides({ until: 'lands', seconds: 40, wish: { land: true } });
-    const far = await reads('Vous l’avez mené sur');
-    say(dive.seen.join() === 'plunges,yields' && down.mode === 'walking' && Math.abs(down.under) < 0.1 && far, `it dives, one pulls and it gives up after ${dive.t.toFixed(1)} s; it lets one down on the sand, ${(down.led / 1000).toFixed(1)} km farther`);
-    // whoever does not hold on is thrown off, and may try again
-    await page.evaluate(returning);
-    const thrown = await rides({ holds: false, until: 'lands', seconds: 90 });
-    const tries = await rides({ until: 'holds' });
-    say(thrown.seen.join() === 'holds,shakes,throws,lands' && thrown.mode === 'walking' && Math.abs(thrown.under) < 0.1 && tries.grip === 'climbs', `whoever does not hold on is thrown back on the sand (${thrown.seen}), and the next hook holds ${tries.t.toFixed(0)} s later`);
-    const [sand, next] = [await page.evaluate(felt), await page.evaluate(felt, true)];
-    say(next.moved > 100 && sand.moved > 10 * next.moved && !sand.wrong && !next.wrong && !sand.error && !next.error, `one sees the sand it moved exactly where one feels it (${sand.wrong} of ${sand.moved} points off), and none of it is left when another one comes at once (${next.wrong} off)`);
-    if (phone) {
-      // whoever ran to it and missed it need not call it again: it turns round, and leaves them the time to stop
-      await page.evaluate(returning);
-      const misses = await rides({ early: -5, until: 'turns', seconds: 120 });
-      const told = await reads('Il fait demi-tour');
-      const turns = await rides({ early: -5, until: 'returns' });
-      const again = await rides({ early: -5, until: 'offers' });
-      say(told && misses.least < 3 && turns.sign === 'returns' && again.sign === 'offers' && again.catches === misses.catches, `whoever ran to it and missed it sees it turn round: it goes by again ${(turns.t + again.t).toFixed(0)} s later`);
-    }
-    // whoever it hears too late for its mouth to reach them is not held there: it goes by, and they may call their craft
-    const free = [];
-    for (const at of [300, 600]) {
-      await page.evaluate(returning);
-      free.push(await page.evaluate(runs, at));
-    }
-    say(free.every((r) => r.deed !== 'takes' && r.chased < 3 && r.round < 0.3 && !r.early && r.late > 0), `it hears someone it can no longer reach: it does not go round them (${free.map((r) => `${r.chased.toFixed(1)} s, ${r.round.toFixed(2)} of a turn`).join('; ')}), and they may call their craft once its mouth has gone by`);
-    // whoever makes noise while its mouth is still to come is taken, and told what to remember
-    await page.evaluate(returning);
-    const [noisy] = await hunted([{ ahead: 1, until: 'takes' }, { seconds: 1.2 }]);
-    const passed = await reads('Pas un pas avant que sa gueule soit passée');
-    await shot('snaps');
-    const [night] = await hunted([{ until: 'away' }], true);
-    say(noisy.deed === 'takes' && noisy.away < 400 && passed && night.catches === gone.catches + 1 && !night.out && (await read()).away < 40, `whoever makes noise as it comes back is taken after ${noisy.t.toFixed(0)} s, and told what to remember`);
+    say(again.out && again.near > 100 && gone.catches === 2 && !gone.out, `the second time one sees it as well as the first (${again.near.toFixed(0)} m away)`);
   }
   // the rest of the way is the same: straight to the hull
   await page.evaluate(() => { const { walker, flight } = window.__ARRAKIS__.journey; walker.place(flight.position.x - 5.2, flight.position.z + 7); });
@@ -911,7 +696,7 @@ async function calm() {
   await page.waitForFunction(() => window.__SEEN__.pictures > 8, null, { timeout: PATIENCE }).catch(() => {});
   const { pictures, apart, aside } = await page.evaluate(() => window.__SEEN__);
   check(pictures > 8 && apart < 2 && aside < 12, `less movement: one opens one's eyes in front of the craft, and nothing moves (${pictures} pictures, eyes at most ${apart.toFixed(1)} m from one's feet, gaze at most ${aside.toFixed(0)}° from the craft)`);
-  // the sandworm comes: they are told so, and nothing trembles; when it takes them it is simply dark, and not for long
+  // it comes: they are told so, and nothing trembles; when it takes them it is simply dark, and not for long
   await page.waitForFunction(() => window.__ARRAKIS__.journey.hunt, null, { timeout: 240000 }).catch(() => {});
   const under = await page.evaluate(() => {
     const x = window.__ARRAKIS__;
@@ -932,37 +717,30 @@ async function calm() {
       let t = 0;
       for (; t < 20 && hunt.deed === 'takes'; t += 1 / 30) {
         x.run(1 / 30 - 1e-7, {}, 1 / 30, 0);
-        out ||= x.worm.group.visible;
+        out ||= x.gouffre.group.visible;
       }
       return t;
     })();
     return { ...seen, out, night, mode: journey.mode };
   });
-  check(under.felt > 0.1 && under.shown === 0 && !under.grains && under.told === 'listens', `less movement: a sandworm comes: one is told so, and neither the sand nor the picture trembles (${under.felt.toFixed(2)} for the others)`);
+  check(under.felt > 0.1 && under.shown === 0 && !under.grains && under.told === 'listens', `less movement: it comes: one is told so, and neither the sand nor the picture trembles (${under.felt.toFixed(2)} for the others)`);
   check(!under.out && under.night < 5 && under.mode === 'walking', `less movement: whoever it takes sees nothing of it, and opens their eyes ${under.night.toFixed(1)} s later`);
-  // it comes back and they climb on it: nothing shakes; whoever it throws off falls with their eyes shut
-  await page.evaluate(returning);
-  const thrown = await page.evaluate(rider, { holds: false, until: 'throws' });
-  const falls = await page.evaluate(rider, { seconds: 0.3 });
-  const lands = await page.evaluate(rider, { until: 'lands' });
-  check(thrown.seen.join() === 'holds,shakes,throws' && thrown.shaken === 0 && falls.grip === 'falls' && falls.dark === 1 && lands.mode === 'walking' && Math.abs(lands.under) < 0.1, `less movement: one climbs on it and nothing shakes; whoever it throws off falls in the dark, and stands on the sand ${(falls.t + lands.t).toFixed(1)} s later`);
-  // whoever leaves as its mouth closes on them finds everything as new when they come back
-  await page.evaluate(returning);
+  // whoever leaves as it takes them finds everything as new when they come back
   const anew = await page.evaluate(() => {
     const x = window.__ARRAKIS__;
     const { journey } = x;
     const { hunt, walker, flight } = journey;
-    delete hunt.step;
-    for (let t = 0; t < 60 && hunt.deed !== 'takes'; t += 1 / 30) x.run(1 / 30 - 1e-7, { ahead: 1 }, 1 / 30, 0);
-    const taken = hunt.snapped;
+    hunt.rest();
+    for (let t = 0; t < 200 && hunt.deed !== 'takes'; t += 1 / 30) x.run(1 / 30 - 1e-7, { ahead: 1 }, 1 / 30, 0);
+    const taken = hunt.deed === 'takes';
     x.leave();
     x.play();
     x.run(0.2, {}, 1 / 30, 0);
-    const left = hunt.snapped || hunt.deed !== 'away' || x.worm.group.visible || journey.solids.beast !== null;
+    const left = hunt.deed !== 'away' || hunt.dark > 0 || x.gouffre.group.visible || journey.solids.beast !== null;
     walker.place(flight.position.x - 5.2, flight.position.z + 7);
     return { taken, left, mode: journey.mode };
   });
-  check(anew.taken && !anew.left && anew.mode === 'walking', 'less movement: whoever leaves as its mouth closes on them finds everything as new when they come back');
+  check(anew.taken && !anew.left && anew.mode === 'walking', 'less movement: whoever leaves as it takes them finds everything as new when they come back');
   // a dive neither shakes nor stretches the picture for them, and nothing streams past: the same picture as a craft no faster than its wings
   const dive = await page.evaluate(() => {
     const x = window.__ARRAKIS__;

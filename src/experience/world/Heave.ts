@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { KEPT, RINGS } from '../shaders/ground.glsl';
 import { hills } from './noise';
 import { spline } from './spline';
+import { Whirl } from './Whirl';
 
 /**
  * The picture of the sand it moved: metres along its side, and points along it on a computer and on a phone, powers of two.
@@ -78,7 +79,10 @@ interface Mould {
  * asks the desert how high it is gets it with the rest.
  */
 export class Heave {
+  /** the sand that turns, and opens */
+  readonly whirl = new Whirl();
   readonly uniforms = {
+    ...this.whirl.uniforms,
     uTracks: { value: null as THREE.Texture | null },
     /** middle of that picture (east, south), one over its side, how much of it the wind has left */
     uTracksAt: { value: new THREE.Vector4(0, 0, 1 / SIDE, 0) },
@@ -134,7 +138,7 @@ export class Heave {
 
   /** Is the sand anywhere other than where the wind left it? */
   get moved() {
-    return this.kept > 0 || this.swelling.high !== 0;
+    return this.kept > 0 || this.swelling.high !== 0 || this.whirl.on;
   }
 
   /** All is as the wind left it; what comes will be kept around this place. */
@@ -181,6 +185,7 @@ export class Heave {
   /** The wind has filled everything in. */
   end() {
     if (this.kept > 0) this.stale = this.size;
+    this.whirl.end();
     this.kept = this.swelling.high = this.swelling.rings = this.swelling.veiled = 0;
     this.mould = null;
   }
@@ -207,14 +212,14 @@ export class Heave {
 
   // ---- how high
 
-  /** Metres added there to the relief. */
-  at(x: number, z: number) {
+  /** Metres added there to the relief. `still`: how high the wind left it, metres. */
+  at(x: number, z: number, still = 0) {
     if (!this.moved) return 0;
     const s = this.swelling;
     const [dx, dz] = [x - s.x, z - s.z];
     const [sin, cos] = [Math.sin(s.way), Math.cos(s.way)];
     const along = dx * sin - dz * cos;
-    let h = 0;
+    let h = this.whirl.at(x, z, still);
     if (s.high !== 0) {
       const f = Math.min(Math.max(1 - (along > 0 ? along / s.ahead : -along / s.behind), 0), 1);
       const across = (dx * cos + dz * sin) / s.aside;
@@ -243,8 +248,9 @@ export class Heave {
     const s = this.swelling;
     const tracks = this.kept > 0 && Math.max(Math.abs(x - this.middle.x), Math.abs(z - this.middle.y)) - half < SIDE / 2;
     const swells = s.high !== 0 && Math.hypot(x - s.x, z - s.z) - 1.42 * half < Math.hypot(Math.max(s.behind, s.ahead), s.aside);
-    if (!tracks && !swells) return FLAT;
-    return [(tracks ? -PIT.deep - 8 : 0) + (swells ? Math.min(s.high, 0) : 0), (tracks ? RIM.high * 1.3 + 14 : 0) + (swells ? Math.max(s.high, 0) + s.rings : 0)];
+    const [low, top] = this.whirl.room(x, z, half) ?? FLAT;
+    if (!tracks && !swells && !low) return FLAT;
+    return [low + (tracks ? -PIT.deep - 8 : 0) + (swells ? Math.min(s.high, 0) : 0), top + (tracks ? RIM.high * 1.3 + 14 : 0) + (swells ? Math.max(s.high, 0) + s.rings : 0)];
   }
 
   /** How far that place is from the border of the picture, metres; below zero, nothing is kept there. */

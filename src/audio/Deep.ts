@@ -47,23 +47,34 @@ interface Cue {
   rate: number;
   from?: number;
 }
+const fall = (at: number, loud: number, rate: number): Cue => ({ at, what: 'shut', loud, rate, from: 0.85 });
 const CUES: Partial<Record<Deed, readonly Cue[]>> = {
   stands: [
-    { at: 0, what: 'burst', loud: 1, rate: 1 },
-    { at: 4.2, what: 'call', loud: 1, rate: 1 },
-    { at: 12, what: 'roar', loud: 1.3, rate: 0.8 },
-    { at: 26, what: 'call', loud: 0.6, rate: 0.86 },
+    { at: 1.3, what: 'burst', loud: 1.1, rate: 0.9 },
+    { at: 5.2, what: 'call', loud: 0.6, rate: 0.8 },
+    { at: 14.2, what: 'roar', loud: 0.6, rate: 0.62 },
+    // its arms, one after the other
+    fall(18.85, 0.5, 0.8), fall(19.27, 0.42, 0.9), fall(19.7, 0.5, 0.74), fall(20.95, 0.55, 0.82), fall(21.4, 0.45, 0.92), fall(21.8, 0.55, 0.72), fall(22.2, 0.6, 0.78),
+    { at: 27.8, what: 'roar', loud: 1.5, rate: 0.78 },
+    { at: 28.4, what: 'call', loud: 0.9, rate: 0.72 },
+    { at: 40, what: 'call', loud: 0.5, rate: 0.86 },
   ],
   leaves: [
-    { at: 0.2, what: 'call', loud: 0.65, rate: 0.8 },
-    { at: 11.5, what: 'burst', loud: 0.4, rate: 0.75 },
+    { at: 0.6, what: 'call', loud: 0.65, rate: 0.75 },
+    { at: 13.3, what: 'burst', loud: 0.45, rate: 0.72 },
   ],
   takes: [
-    { at: 0.55, what: 'burst', loud: 1, rate: 1 },
-    { at: 2, what: 'roar', loud: 1, rate: 1 },
-    { at: 4.15, what: 'shut', loud: 1, rate: 1 },
+    { at: 0.62, what: 'slip', loud: 1.3, rate: 0.5 },
+    { at: 2.75, what: 'burst', loud: 1.1, rate: 1 },
+    { at: 6.2, what: 'roar', loud: 0.7, rate: 0.7 },
+    fall(8.05, 0.8, 0.84), fall(8.4, 0.7, 0.92), fall(8.85, 0.85, 0.78), fall(9.2, 0.9, 0.86),
+    fall(9.95, 1, 1.1),
+    { at: 11, what: 'roar', loud: 1.1, rate: 0.9 },
+    { at: 14.7, what: 'shut', loud: 1.1, rate: 0.96, from: 0.7 },
   ],
 };
+/** One of its arms strikes: seconds since it does. */
+const STRIKES: readonly Cue[] = [{ at: 0.3, what: 'roar', loud: 0.9, rate: 0.86 }, fall(4.35, 1.3, 0.72), { at: 4.45, what: 'burst', loud: 0.5, rate: 1.15 }];
 /** What whoever climbs on it hears, as it happens: how loud, how much faster than it was made. */
 const TURNS: Partial<Record<Turn, readonly { what: OnceName; loud: number; rate: number }[]>> = {
   holds: [{ what: 'hook', loud: 1, rate: 1 }, { what: 'roar', loud: 0.42, rate: 0.74 }],
@@ -117,6 +128,7 @@ export class Deep {
   /** what it was doing, and which of the cues of that have been given */
   private deed: Deed = 'away';
   private given = 0;
+  private struck = 0;
   /** seconds of sound already heard at the last picture; one feels it is about to shake itself */
   private before = 0;
   private warned = false;
@@ -196,6 +208,15 @@ export class Deep {
     };
   }
 
+  /** Gives those cues, from that one on, as far as that second; returns how many have been given. */
+  private play(cues: readonly Cue[], given: number, second: number, near: number) {
+    for (; given < cues.length && second >= cues[given].at; given++) {
+      const { at, what, loud, rate, from } = cues[given];
+      if (second - at < LATE) this.once(what, loud * near, rate, from);
+    }
+    return given;
+  }
+
   /** What just happened to whoever climbs on it. */
   turn(turn: Turn) {
     if (!this.context || !this.wanted) return;
@@ -221,15 +242,13 @@ export class Deep {
     const { deed, clock, away } = hunt;
     if (deed !== this.deed) {
       this.deed = deed;
-      this.given = 0;
+      this.given = this.struck = 0;
     }
     // ---- what is heard once
     const near = clamp(WAY.made / Math.max(away, 1), 0.25, 1.4);
     const cues = deed !== 'takes' ? (CUES[deed] ?? []) : hunt.calm ? GENTLY : hunt.snapped ? SNAPS : CUES.takes!;
-    for (; this.given < cues.length && clock >= cues[this.given].at; this.given++) {
-      const { at, what, loud, rate, from } = cues[this.given];
-      if (clock - at < LATE) this.once(what, hunt.takes ? loud : loud * near, rate, from);
-    }
+    this.given = this.play(cues, this.given, clock, hunt.takes ? 1 : near);
+    if (deed === 'stands' && hunt.strikes) this.struck = this.play(STRIKES, this.struck, clock - hunt.strikes, near);
     if (deed === 'passes') this.rides(hunt.ride, Math.min(c.currentTime - this.before, 0.2));
     this.before = c.currentTime;
     // ---- what lasts

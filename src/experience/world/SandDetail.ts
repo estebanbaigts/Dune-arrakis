@@ -210,6 +210,19 @@ void main() {
   gl_FragColor = vec4(clamp((a + 0.75 * b + 0.5 * c) * fray, 0.0, 1.0), smoothstep(0.36, 0.72, haze), 0.0, 1.0);
 }`;
 
+// as they are: height, how it leans away from the middle and around it
+const whirlFragment = /* glsl */ `
+uniform sampler2D uFrom;
+void main() { gl_FragColor = vec4(texelFetch(uFrom, ivec2(gl_FragCoord.xy), 0).rgb, 1.0); }`;
+// three pictures one above the other, laid in three quarters of one
+const banksFragment = /* glsl */ `
+uniform sampler2D uFrom;
+void main() {
+  ivec2 at = ivec2(gl_FragCoord.xy);
+  int n = textureSize(uFrom, 0).x, k = at.x / n + 2 * (at.y / n);
+  gl_FragColor = k > 2 ? vec4(0.0) : vec4(texelFetch(uFrom, at % n + ivec2(0, k * n), 0).rgb, 1.0);
+}`;
+
 /**
  * The sand below the size of a mesh triangle, prepared once on the graphics
  * card: ripples and sand that ran down the steep sides (both simulated in
@@ -235,6 +248,8 @@ export class SandDetail {
   private azimuth = 0;
   /** the simulated ripples, as they came */
   height!: THREE.Texture;
+  /** What the sand looks like where something turns it (world/Whirl.ts), once there is: two pictures of the branch blender. */
+  whirl!: (whirl: THREE.Texture, banks: THREE.Texture) => void;
   /** paints the ripples again, for a sun that stands elsewhere */
   private ripples!: (azimuth: number) => void;
 
@@ -250,7 +265,12 @@ export class SandDetail {
     detail.uniforms.uRippleRange.value = meta.range_m;
     detail.uniforms.uRippleSpread.value.set(meta.slope[0] ** 2, meta.slope[1] ** 2);
     detail.uniforms.uFlowTile.value.set(run.across_m, run.down_m);
-    const tiles = layers(renderer, SIZE, 3, THREE.HalfFloatType, anisotropy);
+    const tiles = layers(renderer, SIZE, 5, THREE.HalfFloatType, anisotropy); // the last two wait for what turns the sand
+    detail.whirl = (whirl, banks) => {
+      for (const t of [whirl, banks]) t.minFilter = t.magFilter = THREE.NearestFilter;
+      tiles.draw(3, whirlFragment, { uFrom: { value: whirl } });
+      tiles.draw(4, banksFragment, { uFrom: { value: banks } });
+    };
     detail.ripples = (azimuth) => {
       const az = THREE.MathUtils.degToRad(azimuth);
       detail.azimuth = azimuth;

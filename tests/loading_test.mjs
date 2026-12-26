@@ -55,9 +55,9 @@ async function together(page) {
   const early = asked.filter((f) => f.startsWith('packs/opening')).length;
   const whole = (await complete(page)) && (await open(page)) && (await haunted(page)) && (await busy(page)) && (await sifted(page)) && (await carved(page));
   const alone = asked.filter((f) => !f.startsWith('packs/'));
-  const { device, teeth } = await page.evaluate(() => ({ device: innerWidth < 600 ? 'phone' : 'computer', teeth: window.__ARRAKIS__.worm?.teeth.count }));
+  const { device, shell } = await page.evaluate(() => ({ device: innerWidth < 600 ? 'phone' : 'computer', shell: window.__ARRAKIS__.gouffre?.group.getObjectByName('Gouffre_Shell') !== undefined }));
   check(whole && early > 0 && !alone.length, `${device}: ${early} downloads before the first picture, ${asked.length} in all${alone.length ? `, OUTSIDE OF THE PACKS (npm run assets:packs): ${alone.join(' ')}` : ''}`);
-  check(teeth === 1699, `${device}: a sandworm with all its teeth (${teeth})`);
+  check(shell, `${device}: what lives under the sand is there`);
 }
 
 /** The built site, served badly: `way` says what becomes of the nth request for a file. */
@@ -178,13 +178,13 @@ const scenarios = {
   },
 
   // the desert, the ornithopter, all the rest is there: nothing answers the noise one makes. It is asked for again and again
-  async 'a sandworm that never arrives'(page) {
+  async 'a beast that never arrives'(page) {
     let gone = true;
-    await page.route(/packs\/deep-phone|sandworm_light\.glb/, (route) => (gone ? route.fulfill({ status: 503, body: '' }) : route.continue()));
+    await page.route(/packs\/deep-phone|gouffre_light\.glb/, (route) => (gone ? route.fulfill({ status: 503, body: '' }) : route.continue()));
     await page.goto(url);
     await ready(page);
     await rest(page);
-    const said = page.waitForEvent('console', { predicate: (m) => m.type() === 'warning' && /sandworm/.test(m.text()), timeout: 90000 }).then(() => true, () => false);
+    const said = page.waitForEvent('console', { predicate: (m) => m.type() === 'warning' && /gouffre/.test(m.text()), timeout: 90000 }).then(() => true, () => false);
     const there = await open(page);
     const lost = await said;
     const quiet = await page.evaluate(() => {
@@ -194,9 +194,9 @@ const scenarios = {
       x.run(60, { ahead: 1 }, 1 / 30, 0);
       return { stirs: x.journey.report.stirs, alert: !!document.querySelector('[role=alert]') };
     });
-    check(there && lost && quiet.stirs === 'nothing' && !quiet.alert, 'a sandworm that never arrives: one walks and flies all the same, and nothing comes');
+    check(there && lost && quiet.stirs === 'nothing' && !quiet.alert, 'a beast that never arrives: one walks and flies all the same, and nothing comes');
     gone = false;
-    check(await haunted(page), 'a sandworm that never arrives: once it can be had, it comes by itself');
+    check(await haunted(page), 'a beast that never arrives: once it can be had, it comes by itself');
   },
 
   // the visit waits for it at the gate; without it, it stops on the pass, where one may call it again

@@ -28,7 +28,9 @@ import { Dust } from '../particles/Dust';
 import { Rush } from '../particles/Rush';
 import { Shiver } from '../particles/Shiver';
 import { Storm } from '../particles/Storm';
-import { Worm, wormOnSand } from '../worm/Worm';
+import { Gouffre, type Link } from '../gouffre/Gouffre';
+import { loadHeight, pixels } from '../world/paint';
+import { wormOnSand } from '../worm/Worm';
 import { skyFragment, skyVertex } from '../shaders/sky.glsl';
 import { ArrivalScene, BLENDER_SUN, SUN_AZIMUTH } from '../scenes/arrival';
 import { heart, OrnithopterScene } from '../scenes/ornithopter';
@@ -126,7 +128,7 @@ export interface Aimed {
 
 /** Draws something in a picture nobody sees; `flies`: over the desert, not in it. */
 type Show = (part: THREE.Object3D, flies?: boolean) => void;
-const NOBODY: THREE.Object3D[] = [];
+const NOBODY: Link[] = [];
 
 /** Something to do once: asked for again it gives the same answer, unless it failed. */
 function once<T>(work: () => Promise<T>) {
@@ -192,7 +194,7 @@ export class Experience {
   private readonly spilt = Pocket.onSand();
   /** where one digs in the sand: how far the ground makes room for it */
   private readonly dent = { uPit: { value: new THREE.Vector4(0, 0, 0, 0) } };
-  worm: Worm | null = null;
+  gouffre: Gouffre | null = null;
   storm: Storm | null = null;
   /** what digs the spice; and the hour it works by, seconds since the first day: the same for everyone */
   harvester: Harvester | null = null;
@@ -442,19 +444,27 @@ export class Experience {
     const { land } = this.desert;
     const { craft, journey } = this;
     ahead('deep', () => {});
-    const worm = await Worm.load(`${import.meta.env.BASE_URL}assets/models/sandworm`, shared, trace, craft!.around, phone);
+    const base = `${import.meta.env.BASE_URL}assets/models/gouffre`;
+    const [gouffre, whirl, banks] = await Promise.all([
+      Gouffre.load(base, shared, trace, craft!.around, (x, z) => land.height(x, z), phone),
+      loadHeight(`${base}/whirl.webp`),
+      loadHeight(`${base}/banks.webp`),
+    ]);
+    this.detail.whirl(whirl, banks);
+    land.heave.whirl.learn(gouffre.sand, pixels(banks), (banks.image as { width: number }).width);
+    whirl.dispose();
+    banks.dispose();
     const storm = new Storm(renderer, shared, land, phone);
     await gently(storm.volutes.bake());
-    await Promise.all([worm.compile(renderer, camera, this.solid, this.air), renderer.compileAsync(storm.mesh, camera, this.air)]);
-    await this.rehearse(camera.clone(), (show) => this.raise(worm, storm, show));
-    this.worm = worm;
+    await Promise.all([gouffre.compile(renderer, camera, this.solid), renderer.compileAsync(storm.mesh, camera, this.air)]);
+    await this.rehearse(camera.clone(), (show) => this.raise(gouffre, storm, show));
+    this.gouffre = gouffre;
     this.storm = storm;
-    this.solid.add(worm.group);
-    this.air.add(worm.veil.mesh, storm.mesh);
+    this.solid.add(gouffre.group);
+    this.air.add(storm.mesh);
     trace.uCloud.value = storm.cloud;
     trace.uCloudMore.value = storm.veil;
-    journey!.haunt(worm, storm);
-    this.company!.worm = worm;
+    journey!.haunt(gouffre, storm);
     journey!.hunt!.bond = this.company!.bond;
   });
 
@@ -612,10 +622,10 @@ export class Experience {
     }
   }
 
-  private *raise(worm: Worm, storm: Storm, show: Show): Generator<void> {
+  private *raise(gouffre: Gouffre, storm: Storm, show: Show): Generator<void> {
     this.desert.land.heave.prepare(this.renderer, this.phone);
     yield;
-    yield* worm.rehearse(this.renderer, this.light.uniforms.uSunDir.value, show);
+    yield* gouffre.rehearse(this.renderer, this.light.uniforms.uSunDir.value, show);
     storm.blast(0, 0);
     storm.step(0.5);
     storm.update(this.camera.position, this.light.uniforms.uSunDir.value);
@@ -976,7 +986,7 @@ export class Experience {
       const tall = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
       if (company.solid.visible) company.draw(renderer, camera, sun, this.post.target.height / tall, this.canvas.height / tall);
     }
-    this.worm?.shade(renderer, sun, camera.position);
+    this.gouffre?.shade(renderer, sun);
     this.work(sun);
     this.storm?.update(camera.position, sun);
     if (this.pocket) this.spilt.uPocket.value.copy(this.pocket.stain);
@@ -1083,7 +1093,7 @@ export class Experience {
     const rush = this.playing && !this.stage ? journey!.rush : 0;
     if (rush > 0) flow.copy(journey!.velocity).multiplyScalar(SHUTTER);
     this.rush?.update(rush && journey!.stream, flow, time);
-    this.shiver?.update(this.playing && !this.stage ? Math.min(journey!.quake, 1) : 0, time);
+    this.shiver?.update(this.playing && !this.stage ? Math.min(journey!.quake, 1) : 0, time, 1 - (this.gouffre?.hides(camera.position, this.light.uniforms.uSunDir.value) ?? 0));
     uFlow.value.w = THREE.MathUtils.smoothstep(rush, 0.02, 0.4);
     if (!uFlow.value.w) return;
     const { x, y, z } = flow.applyQuaternion(this.q.copy(camera.quaternion).invert());
@@ -1096,7 +1106,7 @@ export class Experience {
   private gather(sun: THREE.Vector3, exposure: number) {
     const { renderer, camera, temporal } = this;
     const craft = this.craft?.group.visible ? this.craft : null;
-    const worm = this.worm?.group.visible ? this.worm : null;
+    const gouffre = this.gouffre?.group.visible ? this.gouffre : null;
     const harvester = this.harvester?.group.visible ? this.harvester : null;
     const stirs = (harvester !== null && harvester.stirred !== this.toiled) || (craft !== null && craft.stirred !== this.stirred) || (this.journey?.hunt?.stirs ?? false) || (this.company?.stirs ?? false) || (this.site?.stirs ?? false);
     this.toiled = harvester?.stirred ?? -1;
@@ -1110,7 +1120,7 @@ export class Experience {
       strays = ((craft.moved - this.moved) * this.canvas.height) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * away);
       [this.stirred, this.moved] = [craft.stirred, craft.moved];
     }
-    if (!temporal.begin(camera, sun, exposure, this.desert.shades.settled, craft?.group.matrixWorld ?? null, stirs, strays, worm?.joints ?? NOBODY, this.bodies)) return;
+    if (!temporal.begin(camera, sun, exposure, this.desert.shades.settled, craft?.group.matrixWorld ?? null, stirs, strays, gouffre?.links ?? NOBODY, this.bodies)) return;
     const { target } = this.post;
     const e = camera.projectionMatrix.elements;
     const [x, y] = [e[8], e[9]];
@@ -1213,7 +1223,7 @@ export class Experience {
     this.rush?.dispose();
     this.shiver?.dispose();
     this.journey?.guns?.dispose();
-    this.worm?.dispose();
+    this.gouffre?.dispose();
     this.storm?.dispose();
     this.harvester?.dispose();
     this.plume?.dispose();

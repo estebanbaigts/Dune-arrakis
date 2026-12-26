@@ -10,7 +10,7 @@ import type { Harvester } from '../harvester/Harvester';
 import type { Land } from '../world/Land';
 import { nothing, type Wish } from './Controls';
 import type { Storm } from '../particles/Storm';
-import type { Worm } from '../worm/Worm';
+import type { Gouffre } from '../gouffre/Gouffre';
 import { Flight, towards } from './Flight';
 import { Gather } from './Gather';
 import type { Offer } from '../sietch/Hoist';
@@ -214,6 +214,9 @@ export interface Report {
   volley: number;
 }
 
+/** The sand that turns takes one along no faster than that, metres per second. The arm holds one so high over one's feet, metres. */
+const DRAGS = 11;
+const HELD = 1.1;
 /** One who came so close to the harvester has found it; so close, the worm makes its beacons turn, metres. */
 const FOUND = 700;
 const ALARM = 3200;
@@ -306,6 +309,10 @@ export class Journey {
   /** where the craft waits for one: with others in the desert, each has a place of their own */
   place: Readonly<{ x: number; z: number; heading: number }> = PLACE;
   onMode: ((mode: Mode) => void) | null = null;
+  /** its arm holds one; where one was when it did */
+  private held = false;
+  private readonly snatched = new THREE.Vector3();
+  private readonly u = new THREE.Vector2();
   /** what happens to whoever climbs on the worm */
   onRide: ((turn: Turn) => void) | null = null;
   /** one has pushed the great door of the sietch: it opens, or shuts */
@@ -383,8 +390,8 @@ export class Journey {
   }
 
   /** Something lives under the sand from now on. */
-  haunt(worm: Worm, storm: Storm) {
-    this.hunt = new Hunt(this.tremor, worm, storm, this.land, this.solids, this.flight.position, this.sun, this.calm);
+  haunt(gouffre: Gouffre, storm: Storm) {
+    this.hunt = new Hunt(this.tremor, gouffre, storm, this.land, this.solids, this.flight.position, this.sun, this.calm);
     const { ride } = this.hunt;
     ride.onTurn = (turn) => {
       if (turn === 'slips') {
@@ -606,6 +613,7 @@ export class Journey {
       if (runs) this.soft = false;
       walker.step(dt, dazed ? nothing() : runs ? { ...wish, fast: true } : wish, this.azimuth, this.calm, dazed, this.soft);
     } else if (this.mode === 'kneeling') walker.step(dt, nothing(), this.azimuth, true, false, this.soft);
+    if (hunt) this.swept(dt, hunt, aboard);
     this.lift(dt);
     const f = flight.position;
     const over = 1 - THREE.MathUtils.smoothstep(flight.height, ...OVERHEAD); // it may come down over one's head: it pushes one aside, gently
@@ -1001,6 +1009,31 @@ export class Journey {
     this.fov += (sight(aspect) - this.fov) * ease(dt, 4);
     gather.sight(eye, this.turn, this.fov, aspect);
     if (gather.grip === 'none') this.go('walking');
+  }
+
+  /** The sand that turns takes along whoever stands on it; and one goes where the arm that holds one goes. */
+  private swept(dt: number, hunt: Hunt, aboard: boolean) {
+    const { walker: { position: p }, land, snatched, flight } = this;
+    const { much, at } = hunt.grip;
+    if (hunt.takes && much > 0) {
+      const one = aboard ? flight.position : p;
+      if (!this.held) snatched.copy(one);
+      this.held = true;
+      const low = aboard ? 0 : HELD;
+      one.lerpVectors(snatched, this.w.copy(at).setY(at.y - low), much);
+      one.y += low;
+      hunt.outside(one).y -= low;
+      return;
+    }
+    this.held = false;
+    const { whirl } = land.heave;
+    if (!whirl.on || aboard || (this.mode !== 'walking' && this.mode !== 'kneeling')) return;
+    const { x, y: z } = whirl.runs(p.x, p.z, this.u);
+    const k = dt * Math.min(1, DRAGS / Math.max(Math.hypot(x, z), 1e-3));
+    if (k * Math.hypot(x, z) < 1e-5) return;
+    p.x += x * k;
+    p.z += z * k;
+    p.y = land.height(p.x, p.z, p.y);
   }
 
   /** In the lift of the court one goes where it goes; through the door of the cave one is suddenly somewhere else. */

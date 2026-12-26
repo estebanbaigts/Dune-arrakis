@@ -218,7 +218,7 @@ export class Storm {
   }
 
   /** A sheet of sand that runs off a ring for so many seconds, from there (metres, in the axes of its joint). */
-  private sheet(tie: THREE.Object3D, ox: number, oy: number, oz: number, flow: number, wide: number) {
+  sheet(tie: THREE.Object3D, ox: number, oy: number, oz: number, flow: number, wide: number) {
     const p = this.take();
     if (!p) return;
     const { x, y, z } = AXIS.set(ox, oy, oz).applyMatrix4(tie.matrixWorld);

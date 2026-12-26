@@ -271,7 +271,10 @@ export class Land {
 
   /** Height of what one stands on, metres: the sand, or a floor; the one under `from`, where there are several. */
   height(x: number, z: number, from?: number) {
-    return this.floor?.(x, z, from) ?? this.still(x, z) + this.heave.at(x, z);
+    const floor = this.floor?.(x, z, from);
+    if (floor != null) return floor;
+    const still = this.still(x, z);
+    return still + this.heave.at(x, z, still);
   }
 
   /** What keeps the steps of those who walk (world/Prints.ts). */

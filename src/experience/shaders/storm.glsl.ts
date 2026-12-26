@@ -69,8 +69,12 @@ void main() {
   vec3 v = cameraPosition - c, right, up;
   float dist = length(v);
   v /= dist;
+  float room = dist / max(one.w, 1.0);
   if (jet) {
-    vec3 axis = two.xyz - one.xyz;
+    vec3 axis = two.xyz - one.xyz, from = cameraPosition - one.xyz;
+    // the nearest place of it; one that comes straight at the eye would show that it is flat
+    float by = clamp(dot(from, axis) / dot(axis, axis), 0.0, 1.0);
+    room = 0.55 * length(from - by * axis) / max(mix(one.w, two.w, by), 1.0) * smoothstep(0.1, 0.4, length(cross(normalize(axis), v)));
     float k = position.y * 0.5 + 0.5, wide = mix(one.w, two.w, k);
     up = normalize(axis);
     right = normalize(cross(up, v));
@@ -98,7 +102,7 @@ void main() {
   vQ = position.xy;
   vFine = more.w;
   // nothing right in front of the eye
-  vLook = vec4(look.x * smoothstep(0.25, 1.1, dist / max(one.w, 1.0)), more.y, more.x, look.w);
+  vLook = vec4(look.x * smoothstep(0.25, 1.1, room), more.y, more.x, look.w);
   vec3 rho = clod ? vec3(0.34, 0.20, 0.105) : mix(vec3(0.64, 0.475, 0.285), vec3(0.52, 0.25, 0.10), look.z);
   // a jet stands clear of the cloud: the desert in the sun lights it from everywhere
   litAt(c, one.w, v, rho, jet ? 0.3 + 0.7 * look.y : look.y);

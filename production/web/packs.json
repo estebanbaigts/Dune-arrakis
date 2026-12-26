@@ -63,12 +63,16 @@
   ]
  },
  "deep": {
-  "both": [],
+  "both": [
+   "models/gouffre/grain.webp",
+   "models/gouffre/whirl.webp",
+   "models/gouffre/banks.webp"
+  ],
   "phone": [
-   "models/sandworm/sandworm_light.glb"
+   "models/gouffre/gouffre_light.glb"
   ],
   "computer": [
-   "models/sandworm/sandworm.glb"
+   "models/gouffre/gouffre.glb"
   ]
  },
  "toil": {

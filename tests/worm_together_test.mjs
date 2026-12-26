@@ -1,4 +1,4 @@
-// One worm for two people: two games of their own, played step by step without a picture, and what they say to one another
+// One Gouffre for two people: two games of their own, played step by step without a picture, and what they say to one another
 // carried over with the delays of a network, by the rules of server/src/index.js.
 //   npm run build && npx vite preview --port 4173 &   then   npm run test:worm [http://127.0.0.1:4173/]
 import { createRequire } from 'node:module';
@@ -31,28 +31,14 @@ function inside(DT) {
   const random = () => ((seed = (seed * 48271) % 2147483647) - 1) / 2147483646;
   company.clock = () => now;
   company.onSay = (what) => out.push([now, what]);
-  const near = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
   /** The orders of a hand, for what one is up to. */
   const wish = () => {
-    const { ride } = hunt;
     if (does === 'walks') return { ahead: 1 };
-    if (does === 'runs') return { ahead: 1, fast: true };
-    if (does === 'jumps') return { land: true };
-    if (does !== 'rides') return {};
-    if (journey.mode === 'walking') {
-      if (ride.ahead > 0 || ride.dazed > 0) return {};
-      const o = ride.outward(journey.flat.clone());
-      journey.azimuth += near(journey.azimuth, Math.atan2(-o.x, o.y)) * (1 - Math.exp(-2.4 * DT));
-      const bites = ride.away < 4.5 && ride.edges.some((e) => e > 0.03 - DT && e <= 0.03);
-      return { ...(ride.away > 1.6 ? { ahead: 1, fast: true } : {}), ...(bites ? { act: true, hold: true } : {}) };
-    }
-    if (ride.grip === 'climbs') return ride.warns > 0.45 || ride.shakes > 0.15 ? { hold: true } : { ahead: 1 };
-    return ride.plunges ? { hold: true } : {};
+    return {};
   };
-  const place = (i) => company.worm.joints[i].matrixWorld.elements.slice(12, 15);
+  const point = () => X.gouffre.point(journey.eye.clone()).toArray();
   window.pair = {
-    /** `under`: it is there already, under the sand, and comes to pass beside them. */
-    begin({ start, at, azimuth, under, plays }) {
+    begin({ start, at, azimuth, plays }) {
       Math.random = random;
       seed = 7;
       company.rest();
@@ -66,36 +52,20 @@ function inside(DT) {
       journey.azimuth = azimuth;
       journey.pitch = 0;
       hunt.rest();
-      if (under) {
-        hunt.at.set(under[0], 0, under[1]);
-        hunt.met = true;
-        X.run(DT - 1e-7, {}, DT, 0);
-        hunt.surface(journey.prey);
-      }
       [now, out, box, does] = [start, [], [], plays];
     },
     does: (what) => (does = what),
-    /** The sand under them is so much higher than it is, metres: their feet touch it first. */
-    dune(more) {
-      const { land } = hunt.ride;
-      hunt.ride.land = Object.create(land, { height: { value: (x, z) => land.height(x, z) + more } });
-    },
     play(heard, steps) {
       box.push(...heard);
       const seen = [];
       for (let k = 0; k < steps; k++) {
         while (box.length && box[0][0] <= now) company.hear(box.shift()[1]);
         X.run(DT - 1e-7, wish(), DT, 0);
-        if (does === 'jumps') does = 'waits';
         now += DT;
         company.step(DT);
         for (const word of [company.tell(journey), company.lore(hunt)]) if (word) out.push([now, word]);
-        const other = [...company.guests.values()][0];
-        const { ride } = hunt;
-        seen.push({
-          now, deed: hunt.deed, clock: hunt.clock, follows: hunt.follows, grip: ride.grip, passenger: ride.passenger, mode: journey.mode, dark: hunt.dark, ahead: ride.ahead,
-          places: hunt.deed === 'passes' || hunt.deed === 'stands' ? [place(0), place(12)] : [[hunt.at.x, 0, hunt.at.z]], other: other?.perched ?? false,
-        });
+        const stands = hunt.deed === 'stands';
+        seen.push({ now, deed: hunt.deed, clock: hunt.clock, follows: hunt.follows, mode: journey.mode, dark: hunt.dark, places: [stands ? point() : [hunt.at.x, 0, hunt.at.z]] });
       }
       const said = JSON.parse(JSON.stringify(out));
       out = [];
@@ -113,7 +83,7 @@ const pages = await Promise.all(
     await page.goto(`${url}?lang=en#play`);
     await page.waitForFunction(() => window.__ARRAKIS__?.running, null, { timeout: 120000 });
     await page.evaluate(() => window.__ARRAKIS__.stop());
-    await page.waitForFunction(() => window.__ARRAKIS__.journey?.hunt?.ride.worm.skin, null, { timeout: 120000 });
+    await page.waitForFunction(() => window.__ARRAKIS__.gouffre, null, { timeout: 120000 });
     await page.evaluate(inside, DT);
     return page;
   }),
@@ -153,7 +123,6 @@ async function play(seconds, both, each = () => false) {
   const saw = [[], []];
   const hand = {
     does: (i, what) => pages[i].evaluate((w) => window.pair.does(w), what),
-    dune: (i, more) => pages[i].evaluate((m) => window.pair.dune(m), more),
     leaves(i) {
       people[i].here = false;
       tell(now, { t: 'out', id: people[i].id });
@@ -192,43 +161,23 @@ function apart(leads, follows, deed) {
 }
 const order = (saw) => saw.map((s) => s.deed).filter((d, i, all) => d !== all[i - 1]).join(' ');
 const WALK = [{ at: [-1118, 1255], azimuth: 1.03, plays: 'walks' }, { at: [-1095, 1275], azimuth: 1.03, plays: 'waits' }];
-const PASS = [{ at: [-1500, -2000], azimuth: 1.05, under: [838, -3350], plays: 'rides' }, { at: [-1518, -1990], azimuth: 1.05, plays: 'rides' }];
 
 // ---- one wakes it, the other sees all of it
 {
   let still = false;
-  const [a, b] = await play(145, WALK, async (hand, [one]) => {
+  const [a, b] = await play(230, WALK, async (hand, [one]) => {
     if (!still && one.deed === 'dives') still = !!(await hand.does(0, 'waits'));
   });
-  const all = 'away comes dives listens stands leaves passes';
+  const all = 'away comes dives listens stands leaves away';
   check(order(a) === all && order(b) === all, `one wakes it, both see the same: ${order(b)}`);
-  const far = Object.fromEntries(['comes', 'stands', 'passes'].map((d) => [d, apart(a, b, d)]));
-  check(far.comes < 3 && far.stands < 20 && far.passes < 4, `at the same place: ${Object.entries(far).map(([d, m]) => `${d} ${m.toFixed(1)} m`).join(', ')} apart`);
-}
-// ---- both climb on it; whoever leads it jumps, a moment after the sand is at the feet of the other one
-{
-  let [jumped, landed] = [false, Infinity];
-  const [a, b] = await play(110, PASS, async (hand, [one, two], t) => {
-    if (!jumped && one.grip === 'rides' && two.grip === 'rides') {
-      jumped = true;
-      await hand.dune(1, 1.5);
-      await hand.does(0, 'jumps');
-    } else if (jumped && one.mode === 'walking') landed = Math.min(landed, t);
-    return t > landed + 3;
-  });
-  check(b.some((s) => s.other), 'the other one is seen on its hide');
-  check(b.some((s) => s.grip === 'rides' && s.passenger), 'a second one climbs on it, and goes along');
-  const last = b.at(-1);
-  await pages[1].evaluate(() => window.pair.dune(-1.5));
-  check(jumped && a.at(-1).mode === 'walking' && last.grip === 'rides' && !last.passenger && a.at(-1).follows, 'the first one jumps: the second one leads it');
-  const jump = Math.max(...b.slice(1).map((s, i) => (s.deed === 'passes' && b[i].deed === 'passes' && s.now - b[0].now > 5 ? Math.hypot(...s.places[0].map((x, k) => x - b[i].places[0][k])) : 0)));
-  check(jump < 12, `it never leaps: ${jump.toFixed(1)} m at most from one picture to the next`);
+  const far = Object.fromEntries(['comes', 'stands'].map((d) => [d, apart(a, b, d)]));
+  check(far.comes < 3 && far.stands < 20, `at the same place: ${Object.entries(far).map(([d, m]) => `${d} ${m.toFixed(1)} m`).join(', ')} apart`);
 }
 // ---- one still makes noise in the silence
 {
-  const [a, b] = await play(90, [WALK[0], { ...WALK[1], at: [-1450, 1500] }]);
+  const [a, b] = await play(150, [WALK[0], { ...WALK[1], at: [-1450, 1500] }]);
   check(a.some((s) => s.deed === 'takes' && s.dark === 1), 'whoever walks on is taken');
-  check(order(b).endsWith('takes away') && b.every((s) => s.dark === 0), 'the other one sees it, and is not');
+  check(order(b).endsWith('takes leaves away') && b.every((s) => s.dark === 0), `the other one sees it, and is not: ${order(b)}`);
 }
 // ---- the one who leads it leaves
 {

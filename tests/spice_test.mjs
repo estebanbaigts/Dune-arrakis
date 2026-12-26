@@ -317,7 +317,8 @@ async function mouse() {
     const { x, z } = J.flight.position;
     const take = () => {
       J.hunt.seize(J.prey);
-      for (let t = 0; J.hunt.takes && t < 20; t += 0.5) window.live(0.5);
+      let seen = false; // it first has to come out
+      for (let t = 0; (!seen || J.hunt.takes) && t < 40; t += 0.5, seen ||= J.hunt.takes) window.live(0.5);
       window.live(0.5);
       return { held: J.gather.held, stored: J.gather.stored, mode: J.mode, told: J.report.eaten };
     };

@@ -76,3 +76,11 @@ export async function loadHeight(url: string) {
   height.flipY = false;
   return height;
 }
+
+/** The numbers of a picture, four per point, row after row. */
+export function pixels({ image }: THREE.Texture) {
+  const { width, height } = image as HTMLImageElement;
+  const pen = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d', { willReadFrequently: true })!;
+  pen.drawImage(image as HTMLImageElement, 0, 0);
+  return pen.getImageData(0, 0, width, height).data;
+}
