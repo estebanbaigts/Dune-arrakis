@@ -41,7 +41,7 @@ SHOTS = {
     "arms": dict(clip="Rise", start=17.2, end=22.2, lens=16, eye=(113, -7, 1.7), at=[(17.2, (20, -18, 46)), (20.2, (24, -16, 42)), (22.2, (30, -12, 34))]),
     "roar": dict(clip="Roar", start=1.5, end=5.4, air=True, lens=32, sun=(26, 32), eye=[(1.5, facing(-16, -11, 116)), (3.2, facing(-9, -7, 98)), (5.4, facing(-6, -7, 88))],
                  at=[(1.5, facing(1, 3, 0)), (3.2, facing(1, 0.8, 0)), (5.4, facing(0.5, -0.5, 0))]),
-    "swallow": dict(clip="Swallow", start=2.4, end=7.5, air=True, lens=15, sun=(26, 32), eye="held", at=[(2.4, facing(0, 6, 0)), (4.2, facing(0, -2, 4)), (5.6, facing(0, -6.5, 0)), (7.5, facing(0, -6.5, -40))]),
+    "swallow": dict(clip="Swallow", start=2.4, end=7.36, air=True, lens=15, sun=(26, 32), eye="held", at=[(2.4, facing(0, 6, 0)), (4.2, facing(0, -2, 4)), (5.6, facing(0, -6.5, 0)), (7.5, facing(0, -6.5, -40))]),
 }
 
 

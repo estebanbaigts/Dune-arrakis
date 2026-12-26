@@ -14,7 +14,7 @@ mkdir -p "$OUT" && cd "$HERE" || exit 1
 case "${1:-}" in
   frames)
     # one frame out of so many: lib/maw_between makes the others; in the first shot it leaves a ghost between two silhouettes, so Blender makes them all
-    for q in "arms ::2" "crest ::4" "roar ::3" "swallow ::3" "whirl ::5" "brink ::1"; do
+    for q in "arms ::2" "crest ::4" "roar ::3" "swallow $(seq -s, 0 3 48),$(seq -s, 50 118)" "whirl ::5" "brink ::1"; do
       read -r shot frames <<< "$q"
       "$PY" film_maw.py maw --shot "$shot" --frames "$frames" --folder "$OUT" --res 1280x720 --samples 8 --fine 1 2>&1 | grep --line-buffered "to move\|ready\|DONE\|rror\|File\|line"
     done ;;
