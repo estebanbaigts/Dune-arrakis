@@ -39,8 +39,8 @@ Ce que je lui ai promis :
 
 En attente, à côté :
 
-- **Le film du Gouffre** (33 s, avec son) est à moitié calculé. Ses images (2 Go) ne sont pas sur GitHub : elles n'existent que sur la machine de l'ancienne conversation. Demander au propriétaire s'il préfère le finir là-bas. Pour le refaire ailleurs : `production/blender/scripts/film_maw.sh`, `frames` et `sand` en même temps, puis `film` ; environ dix heures de calcul sur quatre cœurs. À regarder ensuite de près : crête vers l'image 160, rugissement vers 50, avalée vers 64 et 110, tourbillon.
-- **La scène du Gouffre pour le Mac** : pas faite, prévue avec le film.
+- **Le film du Gouffre** (33 s, avec son) est fini, envoyé au propriétaire le 26 décembre. Pour le refaire : `production/blender/scripts/film_maw.sh`, `frames` et `sand` en même temps, puis `film` ; environ dix heures de calcul sur quatre cœurs. L'éclosion (`brink`) et la fin de l'avalée ont besoin de toutes leurs images de Blender : ce qui y bouge va trop vite pour être deviné entre deux images.
+- **La scène du Gouffre pour le Mac** : pas faite.
 - **Images par seconde du Gouffre** sur son Mac (M3) et son téléphone : à lui demander. Sous 40, alléger d'abord la poussière (`much`), puis l'ombre.
 
 ## Le plan pour les tenues
