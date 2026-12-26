@@ -20,6 +20,7 @@ from scipy.spatial import cKDTree
 
 import fremen_moves as M
 import human as H
+import nomad_gather as G
 import nomad_body as NB
 import nomad_rig as R
 import nomad_shapes as S
@@ -66,8 +67,27 @@ class mounted:
         sock = {e: self.bones[f"socket.{e}"][1] for e in "LR"}
         self.sock = sock[CARRY[who] or "R"]
         self._bare()
+        self.pieces.append(self._pouch())
         self.roots = {i: self._roots(q) for i, q in enumerate(self.pieces) if q[0] == "Fringe"}
         self.bind = [self._bind(p) for p in self.pieces]
+
+    def _pouch(self):
+        """The pouch for the ember, on the left of the belt, over whatever is worn there."""
+        hip = self.bones["thigh.L"][1][2]
+        x, z = 0.14, hip - 0.02
+        front = [q[2] for q in self.pieces if q[0].split("_")[0] not in ("Staff", "Line", "Lace", "Sail", "Rib", "Glove", "Hand", "Finger", "Gauntlet")]
+        p = np.concatenate(front)
+        near = p[(np.abs(p[:, 0] - x) < 0.05) & (np.abs(p[:, 2] - z) < 0.07)]
+        y = float(near[:, 1].min()) - 0.024
+        self.pouch = np.array([x, y, z + 0.035])                                   # its mouth
+        n, m = 40, 24
+        a, v = np.meshgrid(np.linspace(0, 2 * np.pi, n, endpoint=False), np.linspace(0, 1, m))
+        r = np.sin(np.pi * np.clip(v * 0.80, 0, 1)) ** 0.6 * (1 - 0.30 * ramp(v, 0.6, 0.85)) + 0.18 * ramp(v, 0.88, 1.0)
+        r = r * (1 + 0.06 * np.sin(9 * a) * ramp(v, 0.55, 1.0))
+        P = np.stack([x + 0.052 * r * np.cos(a), y + 0.030 * r * np.sin(a), z - 0.085 + 0.12 * v], -1).reshape(-1, 3)
+        i = np.arange(n * m).reshape(m, n)
+        f = np.stack([i[:-1], np.roll(i[:-1], -1, 1), np.roll(i[1:], -1, 1), i[1:]], -1).reshape(-1, 4)
+        return ("Pouch", "hide", P, f, P.copy(), dict(edge=np.zeros(len(P)), tone=np.full(len(P), 0.45)))
 
     @staticmethod
     def _smooth(q, inside=0.008):
@@ -148,7 +168,9 @@ class mounted:
         if name == "Fringe":
             p = p[self._roots(piece)]                                               # the whole strip goes with the root
         W = None
-        if who in HELD and (base in HELD[who] or name.startswith("Ear")):
+        if name == "Pouch":
+            W = self._one(p, "hips")
+        elif who in HELD and (base in HELD[who] or name.startswith("Ear")):
             W = self._one(p, "held")
         elif who == "spires":
             rule = dict(Helm=["head"], Glass=["head"], Crest=["head"], Ammonite=[f"pauldron.{s}"], Lance=[f"pauldron.{s}"], Trunk=["spine1", "spine2", "chest"], Vambrace=[f"forearm.{s}", f"wristtwist.{s}"],
@@ -193,13 +215,16 @@ class mounted:
         return i.astype(np.int16), (w / w.sum(1, keepdims=True)).astype(np.float32)
 
     # ------------------------------------------------------------- moving ---
-    def posed(self, i, mv, upright=None):
+    def posed(self, i, mv, upright=None, planted=False):
         p = self.pieces[i][2]
         (idx, w) = self.bind[i]
         if self.names[idx[0, np.argmax(w[0])]] == "held":
             e = CARRY[self.who]
             M_, t = mv[f"socket.{e}"]
-            return (p - self.sock) @ (np.eye(3) if upright is None else upright).T + (M_ @ self.sock + t)
+            at = M_ @ self.sock + t
+            if planted:
+                at = np.array([at[0], at[1], self.sock[2]])                        # it stays in the sand: the hand slides on it
+            return (p - self.sock) @ (np.eye(3) if upright is None else upright).T + at
         T = np.stack([np.concatenate([mv[n][0], mv[n][1][:, None]], 1) for n in self.names]).astype(np.float32)
         A = np.einsum("nk,nkij->nij", w, T[idx])
         if i in self.roots:                                                        # it hangs straight down, turned as the hips are
@@ -222,16 +247,13 @@ class Moves(M.Play):
         self.n = n
         super().__init__(_Rig(n.bones), "sentinel", "idle" if act == "gather" else act)
         self.carry = CARRY[n.who] or ""
-        self.hands = None
         if act == "gather":
-            self.act, self.long = "gather", 4.0
+            self.act, self.long = "gather", G.LONG
 
     def turns(self, aims, twists, root, grip):
         spins = {}
         for e, m in grip.items():
-            pose = (self.hands or {}).get(e)
-            if pose is None:
-                pose = R.hand(self.b, e, "staff") if e == self.carry else R.between(self.b, e, "open", "rope" if m > 0.9 else "rest" if m < 0.6 else "handful", 1.0)
+            pose = R.hand(self.b, e, "staff") if e == self.carry else R.between(self.b, e, "open", "rope" if m > 0.9 else "rest" if m < 0.6 else "handful", 1.0)
             spins.update(pose)
         twists = dict(twists)
         e = self.carry
@@ -248,23 +270,4 @@ class Moves(M.Play):
     def at(self, time):
         if self.act != "gather":
             return super().at(time)
-        t = time % self.long
-        down = float(M.ease(t / 1.1) * (1 - M.ease((t - 2.9) / 1.0)))
-        take = float(np.clip((t - 1.3) / 1.0, 0, 1))
-        mix = lambda a, b, k=down: tuple(np.add(a, np.multiply(np.subtract(b, a), k)))
-        R0, c = np.eye(3), np.array([0.0, self.b["hips"][1][1], self.up])
-        c = c + (0.0, 0.13 * down, -0.50 * down)
-        aims, twists = {}, {}
-        for s, ball, out in (("L", (0.14, -0.20), 14), ("R", (-0.16, 0.04), 24)):
-            self._leg(aims, s, c, R0, np.array([ball[0], ball[1] + self.b["hips"][1][1], self.sole[s] + (0.03 * down if s == "R" else 0)]), 30 * down if s == "R" else 0, out, knee=(0.35, -1.0, 0.1))
-        aims.update({"spine1": mix((0, 0, 1), (0, -0.45, 1)), "spine2": mix((0.02, -0.03, 1), (0.05, -0.75, 1)), "chest": mix((0.01, -0.03, 1), (0.08, -0.85, 0.8)), "neck": mix((0, -0.16, 1), (0, -0.7, 1)), "head": mix((0.02, -0.07, 1), (0.08, -0.65, 0.8))})
-        aims["upperarm.L"], aims["forearm.L"], aims["hand.L"] = mix((0.24, 0.02, -1), (0.12, -0.55, -0.9)), mix((0.04, -0.34, -1), (-0.06, -0.55, -0.85)), mix((0, -0.30, -1), (-0.04, -0.9, -0.45))
-        if self.carry == "R":
-            aims["upperarm.R"], aims["forearm.R"], aims["hand.R"] = mix((-0.46, -0.34, -0.90), (-0.60, -0.45, -0.60)), mix((-0.08, -0.92, 0.30), (-0.05, -1.0, 0.15)), (0.10, -0.85, 0.40)
-        else:
-            aims["upperarm.R"], aims["forearm.R"], aims["hand.R"] = mix((-0.24, 0.02, -1), (-0.30, -0.55, -0.8)), mix((-0.04, -0.34, -1), (0.15, -0.75, -0.55)), mix((0, -0.3, -1), (0.2, -0.8, -0.5))
-        left = R.between(self.b, "L", "rest", "open", down) if t < 1.3 else R.between(self.b, "L", "open", "handful", take)
-        self.hands = dict(L=left)
-        mv = self.turns(aims, twists, (R0, c), dict(L=0.5, R=0.4))
-        self.hands = None
-        return mv
+        return G.pose(self, time)
