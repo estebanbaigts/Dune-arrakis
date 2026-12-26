@@ -187,7 +187,7 @@ The stone is the sandstone of the title with the beds of this rock. Where the ha
 
 ## Sandstone (`MAT_Sandstone`, `build_letters.py`)
 
-The stone of ARRAKIS and of the fallen blocks. Its shape comes from the weathering simulation (`lib/rock.py`), its colour from the bedding.
+The stone of the title and of the fallen blocks. Its shape comes from the weathering simulation (`lib/rock.py`), its colour from the bedding.
 
 | Name | Linear albedo |
 |---|---|
@@ -197,7 +197,7 @@ The stone of ARRAKIS and of the fallen blocks. Its shape comes from the weatheri
 | iron-rich partings | 0.105, 0.052, 0.030 |
 | desert varnish | 0.052, 0.030, 0.021 |
 
-- **Beds** (`textures/rock/strata.png`): one colour per bed, 0.7 to 9.5 m thick, the same through the seven stones, as if they had been cut from one cliff.
+- **Beds** (`textures/rock/strata.png`): one colour per bed, 0.7 to 9.5 m thick, the same through the six stones, as if they had been cut from one cliff.
 - **Skin** (`textures/rock/sandstone_height.png`): 6 m of laminae and hollows, 25 cm deep at most, laid with a different shift and depth on each bed (`beds.png`), then once more 4.3 times larger.
 - **Varnish** runs down some of the beds, in broad stains.
 - **Sand** on the ledges and at the foot, **dust** on the first metres.

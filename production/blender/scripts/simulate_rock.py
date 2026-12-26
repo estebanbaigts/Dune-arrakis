@@ -1,4 +1,4 @@
-"""The seven stones of ARRAKIS, worn by the wind (see lib/rock.py).
+"""The six stones of OCRANE, worn by the wind (see lib/rock.py).
 
     python production/blender/scripts/simulate_rock.py [--only 3] [--voxel 0.25]
 
@@ -25,16 +25,24 @@ import rock  # noqa: E402
 ROOT = HERE.parent
 FONT = ROOT / "assets" / "fonts" / "IbarraRealNova-Bold-latin.ttf"
 CACHE = ROOT / "cache" / "rock"
-WORD = "ARRAKIS"
+WORD = "OCRANE"
 CAP = 110.0             # metres from foot to top
 DEPTH = 26.0            # thickness of the slabs
 SWELL = 1.7             # metres added around the thick strokes: what the wind will take back
 SAND = 9.7              # mean level of the sand on the stones, metres
 ROOTS = 13.5            # metres of rock under the foot: the dunes fall away under some of them
+DEEP = 32.0             # the same for the raised letters (RAISED), which the site stands higher on the slope
 GATE = 3                # the A under which one walks
+# O, C and E end in a thin stroke that lies on the ground: under the sand, the E would read F. They stand on a base of rock, that much higher, metres,
+# and are drawn that much shorter: all the tops stay in line
+RAISED = {"O": 9.6, "C": 9.6, "E": 8.4}
 STRATA = dict(seed=7)
 # finer where one comes close: the gate, then its two neighbours
-VOXELS = [0.4, 0.36, 0.28, 0.21, 0.28, 0.4, 0.4]
+VOXELS = [0.4, 0.36, 0.28, 0.21, 0.28, 0.36]
+
+
+def roots(ch):
+    return DEEP if ch in RAISED else ROOTS
 
 
 def outline(ch, h, margin=5.0):
@@ -46,12 +54,17 @@ def outline(ch, h, margin=5.0):
     x0, y0, x1, y1 = probe.getbbox("I", anchor="ls")
     font = ImageFont.truetype(str(FONT), CAP / px / ((y1 - y0) / 1000))
     x0, y0, x1, y1 = font.getbbox(ch, anchor="ls")
-    pad, low = int(margin / px) + 8, int(ROOTS / px)
+    pad, low = int(margin / px) + 8, int(roots(ch) / px)
     im = Image.new("L", (x1 - x0 + 2 * pad, y1 - y0 + 2 * pad + low), 0)
     ImageDraw.Draw(im).text((pad - x0, pad - y0), ch, font=font, fill=255, anchor="ls")
     ink = np.array(im)[::-1] > 127              # rows go up
     foot = low + pad + y1                       # row of the base line, from the bottom
-    ink[: foot + int(1.4 / px)] = ink[foot + int(1.4 / px)]
+    up = RAISED.get(ch, 0.0)
+    if up:
+        rows = np.arange(ink.shape[0])
+        ink = ink[np.clip(np.round(foot + ((rows - foot) * px - up) * CAP / (CAP - up) / px).astype(int), 0, len(rows) - 1)]
+    base = foot + int((up + 1.4) / px)
+    ink[:base] = ink[base]
     d = (ndi.distance_transform_edt(~ink) - ndi.distance_transform_edt(ink)) * px
     return d.astype(np.float32), px, (-(ink.shape[1] / 2) * px, -foot * px)
 
@@ -77,7 +90,7 @@ def slab(index, h):
     half, step = thickness(d2, px)
     x0, z0 = at
     w, t = d2.shape[1] * px, d2.shape[0] * px
-    ox, oz = x0 + 1.5, -ROOTS - 1.0
+    ox, oz = x0 + 1.5, -roots(WORD[index]) - 1.0
     nx, nz = int((w - 3.0) / h), int((z0 + t - 1.5 - oz) / h)
     ny = int((DEPTH + 9.0) / h)
     oy = -0.5 * (ny - 1) * h

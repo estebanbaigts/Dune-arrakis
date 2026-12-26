@@ -1,17 +1,17 @@
 # Où en sont les modèles 3D
 
-Tenu par le compte Blender. Dernière mise à jour : 26 décembre 2026, avec la planète et ses biomes.
+Tenu par le compte Blender. Dernière mise à jour : 26 décembre 2026, avec la planète et ses biomes, et les pierres du titre OCRANE.
 
 Cette copie, sur la branche `blender`, est la plus récente. Celle de `main` ne parle pas encore de la planète.
 
 | Modèle | Fichier Blender (branche `blender`, `production/blender/scenes/`) | Sur le site (`public/assets/`) | État |
 |---|---|---|---|
 | Dunes | `arrakis_environment.blend` | `models/erg/erg_horizon.glb`, `light/ground*`, `textures/` | validé le 23 décembre : dunes refaites à partir de vrais déserts, arène et épice |
-| Pierres du titre et blocs tombés | `arrakis_letters.blend` | `models/letters/` | en place ; avis du propriétaire attendu |
+| Pierres du titre (OCRANE) et blocs tombés | `ocrane_letters.blend` | `models/letters/` porte encore ARRAKIS ; les nouvelles pierres attendent sur la branche `blender`, dans `production/blender/exports/letters/` | refaites et validées le 26 décembre ; à poser avec le code (voir plus bas) |
 | Ornithoptère | `ornithopter.blend` | `models/ornithopter/` | en place : on peut y monter et voler ; la suite du vol est dans `CLAUDE.md`, « Reprise du code » |
 | Épice | `spice.blend` | `models/spice/` | en place : on la voit grain par grain et on la ramasse |
 | Ver des sables | `sandworm.blend` | `models/sandworm/` | en place : il sort du sable et on le chevauche |
-| Moissonneuse d'épice | `harvester.blend` | `models/harvester/` | en place, validée dans le jeu ; à alléger de près (15 à 30 images par seconde mesurées sur sa page d'essai) |
+| Moissonneuse d'épice | `harvester.blend` | `models/harvester/` | en place, validée dans le jeu ; ses exemples allégés le 26 décembre, à reprendre dans le site (voir plus bas) |
 | Fremen | faits par `build_fremen.py` | `models/fremen/` | en place dans le jeu à plusieurs |
 | Sietch | fait par `build_sietch.py` | rien pour l'instant ; ses fichiers légers attendent sur la branche `blender`, dans `production/blender/exports/sietch/` | forme et images validées le 25 décembre, version légère faite le même jour ; à poser dans le site (voir plus bas) |
 | Planète Arrakis et ses sept biomes | faits par `build_planet.py` (pas de `.blend`) | rien pour l'instant ; ses fichiers légers attendent sur la branche `blender`, dans `production/blender/exports/planet/` | forme et dunes validées le 26 décembre, version légère faite le même jour ; à poser dans le site (voir plus bas) |
@@ -28,6 +28,17 @@ Repère du site : x vers l'est, y vers le haut, z = −y de Blender.
   - `src/experience/world/sand.ts` : `uSpice: [0.30, 0.085, 0.02]`
   - `src/experience/shaders/sand.glsl.ts`, `sandColour` : `mix(sand, uSpice, 0.92 * spice)`
   - même fichier, `coat` : `0.21 * coatAlbedo(nv, 0.45) * (1.0 - 0.85 * masks.b)`
+
+## Les pierres du titre OCRANE, pour le code
+
+Le jeu s'appelle maintenant **Ocrane**. Six pierres au lieu de sept ; le A reste la quatrième lettre, celle qu'on traverse. Le R et le A n'ont pas changé.
+
+- **Fichiers** (branche `blender`, `production/blender/exports/letters/`) : les six fichiers de `public/assets/models/letters/`, mêmes noms, mêmes formats. Les remplacer tous ensemble, **dans le même envoi que le code** : avec l'ancien code, les lettres se placent mal.
+- **Code** : `code.patch`, à côté d'eux, change deux fichiers (`patch -p1 < code.patch` sur `main`) :
+  - `src/experience/objects/Stones.ts` : place de chaque lettre (`ADVANCE`), et hauteur où chaque pierre se pose sur la pente (`LIFT`, à la place de `CURVED`) ;
+  - `production/web/optimize_letters.mjs` : les listes à six nombres.
+- **Essayé** dans une copie du site, ordinateur et téléphone, avec `npm run test:arrival` : tout passe sauf un contrôle, sur téléphone, « no trail behind what moves » (6,5 pour une limite de 4 ; 3,1 avec les anciennes pierres). Les pierres ne laissent pas plus de traînée qu'avant : l'ombre du I cachait le sable aux pieds du visiteur, maintenant il est au soleil et ses rides se voient bouger. À régler dans le lissage du sable de près, ou à mesurer sans les pieds.
+- **Textes à changer aussi** : « Dune » en haut à gauche, le titre de l'onglet et la description (`index.html`), les titres lus à voix haute (`src/app/App.tsx`), le nom dans `package.json` si on veut.
 
 ## Le ver, pour le code
 
@@ -56,7 +67,11 @@ Les fichiers entrent dans `public/assets/models/harvester/` en même temps que l
 - **Ses chenilles suivent le sol** : l'exemple reçoit une fonction qui donne la hauteur du sable.
 - **Le sable de l'arène** : dans Blender, les longues rides du vent sont un vrai relief, 10 cm plus haut en moyenne que la plaine lisse. Sans elles, les chenilles s'enfoncent moins qu'ici.
 - **Grains pâles** : sur l'épice, le sable du site oublie le reflet des grains de quartz (9 % du vert, 31 % du bleu). C'est pour cela que le rouge y paraît plus sombre que dans Blender.
-- **Vitesse** : 15 à 30 images par seconde de près sur le Mac du propriétaire ; elle va être allégée avant d'entrer dans le site. Si le panache coûte trop, baisser `plume.most` : il devient plus doux, pas troué.
+- **Vitesse** : 15 à 30 images par seconde de près sur le Mac du propriétaire avant l'allègement du 26 décembre ; pas encore mesurée depuis. Trois fois moins de temps par image sur un dessin par processeur, ce qui ne dit rien d'exact d'une carte graphique.
+- **Ce qui a changé**, utile aussi dans le site :
+  - `plume.js` : un rayon pour quatre points à chaque image, les trois autres repris des images d'avant (`STEADY`) ; la lumière du nuage refaite par sixièmes. Le site reprend déjà ses images d'avant : il peut gagner autant en ne tirant qu'un rayon sur quatre.
+  - `harvester.js` : 16 lectures de bruit par point au lieu de 43 (`stainVolume` : les deux plus grandes octaves des taches, calculées une fois) ; `exact: true` remet l'ancien calcul pour comparer.
+  - `shadowCarrier` : l'ombre est redessinée une image sur trois et suit la machine entre-temps.
 
 ## L'épice, pour le code
 

@@ -33,7 +33,7 @@ export_light.py           ->  public/assets/light/* (sky, sun, haze, tone curve,
 simulate_rock.py          ->  cache/rock/letter_*.npz    (the title's seven stones, weathered)
 simulate_boulders.py      ->  cache/rock/boulder_*.npz   (six shapes of fallen blocks)
 simulate_rock_face.py     ->  textures/rock/sandstone_height.png   (6 m of bare sandstone, tiling)
-build_letters.py          ->  scenes/arrakis_letters.blend, letters_raw.glb, reviews
+build_letters.py          ->  scenes/ocrane_letters.blend, letters_raw.glb, reviews
 simulate_spice.py         ->  (used by the next one) grains, their fall, the ripples they lie on, their flight
 build_spice.py            ->  scenes/spice.blend, reviews
 build_ornithopter.py      ->  scenes/ornithopter.blend   (the craft, its skeleton, eight movements, a small studio)
@@ -117,15 +117,16 @@ Renders are written as 16-bit PNG, then converted to 8 bits with triangular (TPD
 
 ### 8. The title's stones (`simulate_rock.py`, `lib/rock.py`, `build_letters.py`)
 
-ARRAKIS as seven sandstone monoliths, 110 m high. Outlines: Ibarra Real Nova Bold (SIL Open Font License, copy in `assets/fonts/`).
+OCRANE as six sandstone monoliths, 110 m high; the R and the A are those of the former title, ARRAKIS. Outlines: Ibarra Real Nova Bold (SIL Open Font License, copy in `assets/fonts/`).
 
 **The wind sculpts them.** Each stone is a volume (cells of 21 to 40 cm) whose surface retreats at a speed that depends on two things, as on a real cliff:
 - **how hard the rock is there:** beds laid one on the other, thin soft partings, slanted laminae, upright joints, honeycombed zones;
 - **how exposed it is:** an edge is attacked from several sides and wears round, a hollow is sheltered.
 
-Blocks first fall from between two joints, then the wind works for a long time, then thin plates break off and stay fresh. Ledges, notches and rounded blocks come out of this by themselves. The seven stones take about four minutes on 4 cores.
+Blocks first fall from between two joints, then the wind works for a long time, then thin plates break off and stay fresh. Ledges, notches and rounded blocks come out of this by themselves. The six stones take about four minutes on 4 cores.
 
-- **Roots:** the rock goes on 13.5 m under the foot of the letters, because the dunes fall away under some of them.
+- **Roots:** the rock goes on 13.5 m under the foot of the letters, because the dunes fall away under some of them; 32 m under O, C and E, which stand higher on the slope.
+- **Raised letters** (`RAISED`): O, C and E end in a thin stroke that lies on the ground. Under the sand, the E would read F. They stand on a base of rock and are drawn that much shorter: all the tops stay in line.
 - **Fallen blocks:** six shapes, broken along the bedding and dulled by the same wind, scattered around the feet: many small ones, few big ones, splinters gathered around the block they come from.
 - **Skin:** a 6 m tile of bare sandstone, weathered in the same way (`simulate_rock_face.py`), laid on each bed with its own shift and depth. It carries the laminae that the volume is too coarse for.
 - **Colour:** every bed has its own, from pale dune sandstone to iron-rich brown; dark desert varnish runs down some of them; dust and sand gather at the foot and on the ledges.

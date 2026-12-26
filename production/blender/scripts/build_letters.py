@@ -1,15 +1,15 @@
-"""ARRAKIS as seven standing stones: the title of the arrival.
+"""OCRANE as six standing stones: the title of the arrival.
 
     python production/blender/scripts/simulate_rock.py          # once: the weathering
     python production/blender/scripts/simulate_boulders.py      # once: the fallen blocks
     python production/blender/scripts/simulate_rock_face.py     # once: the skin of the rock
     python production/blender/scripts/build_letters.py [--export DIR] [--renders DIR]
 
-Seven monoliths of bedded sandstone, 110 m from foot to top, cut along the
+Six monoliths of bedded sandstone, 110 m from foot to top, cut along the
 outlines of Ibarra Real Nova Bold (SIL Open Font License), a typeface with cut
 apexes close to the profile of a dune, then weathered in a volume (lib/rock.py).
 
-Writes scenes/arrakis_letters.blend (stones lightened to a size the repository
+Writes scenes/ocrane_letters.blend (stones lightened to a size the repository
 can hold). --export writes letters_raw.glb for the site: full surface, normals,
 open sky in the vertex colours, height in the bedding, plus the strips of the
 beds (strata.png, beds.png). --renders draws the reviews.
@@ -33,12 +33,13 @@ from bl_nodes import Tree  # noqa: E402
 ROOT = HERE.parent
 CACHE = ROOT / "cache" / "rock"
 SKIN = ROOT / "textures" / "rock"
-WORD = "ARRAKIS"
+WORD = "OCRANE"
 CAP = 110.0             # metres
 BURIED = 0.088          # share of the height under the sand
 GATE = 3                # the A under which one walks
+ADVANCE = [1.12, 1.03, 1.00, 0.88, 1.06, 0.93]        # room each letter takes along the line, as in the site (src/experience/objects/Stones.ts)
 BLOCKS = 6              # shapes of fallen blocks
-KEEP = [30000, 40000, 60000, 130000, 60000, 30000, 30000]      # triangles in the .blend
+KEEP = [40000, 40000, 60000, 130000, 60000, 40000]      # triangles in the .blend
 SAND = (0.53, 0.33, 0.175, 1)
 
 
@@ -256,7 +257,7 @@ def build(only=None):
     scene = bpy.context.scene
     scene.view_settings.view_transform = "AgX"
     scene.view_settings.look = "AgX - Medium High Contrast"
-    col = bpy.data.collections.new("ARRAKIS_Letters")
+    col = bpy.data.collections.new("OCRANE_Letters")
     scene.collection.children.link(col)
     lo, hi = strips()
     mat = sandstone_material(lo, hi)
@@ -281,7 +282,7 @@ def export(stones, blocks, places, span, out):
         a = ob.data.attributes
         b = np.empty(len(ob.data.vertices), np.float32)
         a["bed"].data.foreach_get("value", b)
-        a.new("_bed", "FLOAT", "POINT").data.foreach_set("value", b)
+        a.new("_bed", "FLOAT", "POINT").data.foreach_set("value", np.clip(b, *span))         # the roots go deeper than the strips
     bpy.ops.object.select_all(action="DESELECT")
     for ob in stones + blocks:
         ob.select_set(True)
@@ -390,11 +391,11 @@ def reviews(scene, stones, blocks, copies, out, which):
             s.hide_render = False
         for s in stones:
             s.hide_render = False
-            w = s.dimensions.x
+            w = 123.0 * ADVANCE[int(s.name.split("_")[1])]
             s.location.x = x + 0.5 * w
-            x += w + 9
+            x += w
         for s in stones:
-            s.location.x -= 0.5 * (x - 9)
+            s.location.x -= 0.5 * x
         light(scene, sun, "matin")
         shoot(scene, cam, (0, -900, 30), (0, 0, 50), 37, (1920, 400), 32, out / "stone_row.png")
         for s in stones:
@@ -445,7 +446,7 @@ def main():
         for img in bpy.data.images:
             if img.filepath:
                 img.filepath = bpy.path.relpath(img.filepath, start=str(ROOT / "scenes"))
-        path = ROOT / "scenes" / "arrakis_letters.blend"
+        path = ROOT / "scenes" / "ocrane_letters.blend"
         bpy.ops.wm.save_as_mainfile(filepath=str(path), compress=True)
         print("SAVED", path, round(path.stat().st_size / 1e6, 1), "MB", flush=True)
 

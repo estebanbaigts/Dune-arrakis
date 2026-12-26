@@ -14,7 +14,7 @@
  * y back, z up, one unit is five metres), what it is made of (lib/harvester_shader.py, in GLSL), and loadHarvester, which joins them.
  * Tried with three 0.188. More in docs/MATERIALS.md, "Spice harvester".
  */
-import { BackSide, Color, CustomBlending, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshPhysicalMaterial, OneFactor, OrthographicCamera, PlaneGeometry, RedFormat, RepeatWrapping, Scene, ShaderMaterial, SkinnedMesh, SrcColorFactor, UnsignedByteType, Vector2, Vector3, Vector4, WebGL3DRenderTarget, WebGLRenderTarget, ZeroFactor } from 'three';
+import { BackSide, Color, CustomBlending, DoubleSide, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshPhysicalMaterial, OneFactor, OrthographicCamera, PlaneGeometry, RedFormat, RepeatWrapping, Scene, ShaderMaterial, SkinnedMesh, SrcColorFactor, UnsignedByteType, Vector2, Vector3, Vector4, WebGL3DRenderTarget, WebGLRenderTarget, ZeroFactor } from 'three';
 
 const PLACE = [-1400, 0, -1890], HEADING = 232;           // the middle of the machine when it has not moved yet; degrees, on the compass of Blender
 const SUNK = 0.12;                                        // metres: how deep the shoes press the sand
@@ -256,6 +256,25 @@ void main() {
   renderer.setRenderTarget(before);
   return volumes;
 }
+/** The two widest octaves of the great stains, those one sees from afar, read at once: worked out one time, every half metre of the machine. */
+const STAINS = { from: [-29, -84, 0], half: 0.5, count: [116, 272, 94] };
+function stainVolume(renderer) {
+  const { from, half, count } = STAINS, eye = new OrthographicCamera(-1, 1, 1, -1, 0, 1), before = renderer.getRenderTarget(), layer = { value: 0 };
+  const target = new WebGL3DRenderTarget(...count, { type: HalfFloatType, format: RedFormat, minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false, depthBuffer: false });
+  const quad = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({ uniforms: { uLayer: layer }, depthTest: false, depthWrite: false, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `
+precision highp float; precision highp int; uniform int uLayer;
+${DRAWN}
+float octave(vec3 p) {
+  vec3 i = floor(p), f = p - i, u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); ivec3 c = ivec3(i); float s = 0.0;
+  for (int k = 0; k < 8; k++) { ivec3 o = ivec3(k & 1, (k >> 1) & 1, k >> 2); vec3 w = mix(1.0 - u, u, vec3(o)); s += w.x * w.y * w.z * dot(slope(c + o), f - vec3(o)); }
+  return 0.982 * s; }
+void main() { vec3 p = 0.28 * (vec3(${from.map((v) => v.toFixed(1)).join(', ')}) + ${half.toFixed(2)} * vec3(gl_FragCoord.xy, float(uLayer) + 0.5)); gl_FragColor = vec4(0.24766 * octave(p) + 0.13621 * octave(2.0 * p), 0.0, 0.0, 1.0); }` }));
+  quad.frustumCulled = false;
+  for (let i = 0; i < count[2]; i++) { layer.value = i; renderer.setRenderTarget(target, i); renderer.render(quad, eye); }
+  renderer.setRenderTarget(before); quad.geometry.dispose(); quad.material.dispose();
+  return target.texture;
+}
+const glv = (a) => `vec3(${a.map((v) => v.toFixed(1)).join(', ')})`;
 const home = ({ from: [x, y, z], at: [a, b], aside }) => `vec3(${(x - a).toFixed(1)}, ${((aside ? z : y) - b).toFixed(1)}, ${(aside ? y : z).toFixed(1)})`;
 
 /** Written on the points, and handed to the pixels. LINK: a shoe or a cutter. */
@@ -312,6 +331,9 @@ vec2 noise2(vec3 p, vec3 k, float gain) {
   float w = wideOf(k); vec3 q = p * k;
   return vec2(0.5 + gain * (volume(q, w) + 0.216 * volume(q * 8.0 + vec3(3.1, 5.7, 1.3), w * 8.0)), gain * gain * (dot(spread(w), vec3(1.0, 0.36, 0.13)) + 0.0467 * dot(spread(w * 8.0), vec3(1.0, 0.36, 0.13))));
 }
+#ifdef STAINS
+uniform sampler3D uStains;
+#endif
 #ifdef EXACT
 uniform sampler3D uNodes, uNodes2;
 ${DRAWN}
@@ -352,7 +374,13 @@ Weather weather(float sand) {       // lengths in metres, but for \`edge\` and \
   { const vec3 k = vec3(3.4, 3.4, 0.16); vec3 p = at * k; float w = wideOf(k); add(W.streak, uNodes2, p, C, w, 0.21686); add(W.streak, 2.0 * p, 2.0 * w, 0.13214); }
   { vec3 p = at * 3.0; float w = wideOf(vec3(3.0)), s = faded(w); if (s < 1.0) W.fleck.x += 0.19694 * (1.0 - s) * drawnHere(p); W.fleck.y += 0.0712 * 0.03879 * s; add(W.fleck, 2.0 * p, 2.0 * w, 0.12730); }
 #else
-  vec2 broad = noise1(at, vec3(0.28), 0.242), patch_ = noise1(at, vec3(1.25), 0.2321), comb = noise2(at, vec3(1.7, 0.2, 1.7), 0.20086);
+#ifdef STAINS
+  float wide_ = wideOf(vec3(1.12));
+  vec2 broad = vec2(0.5 + textureLod(uStains, (at - ${glv(STAINS.from)}) / ${glv(STAINS.count.map((n) => n * STAINS.half))}, 0.0).r + 0.0749 * volume(at * 1.12, wide_), 0.00561 * dot(spread(wide_), vec3(1.0, 0.36, 0.13)));     // the narrower octaves lie elsewhere than in Blender
+#else
+  vec2 broad = noise1(at, vec3(0.28), 0.242);
+#endif
+  vec2 patch_ = noise1(at, vec3(1.25), 0.2321), comb = noise2(at, vec3(1.7, 0.2, 1.7), 0.20086);
   W.fleck = noise2(at, vec3(3.0), 0.20086); W.streak = noise2(at, vec3(3.4, 3.4, 0.16), 0.21641);
 #endif
   W.cloud = vec2(0.42 * broad.x + 0.34 * patch_.x + 0.12, 0.1764 * broad.y + 0.1156 * patch_.y);
@@ -528,7 +556,7 @@ function dress(material, uniforms, also) {
       { float f = F_Schlick(0.056, 1.0, saturate(dot(geometryNormal, geometryViewDir)));
         gl_FragColor = vec4(${pane === 'tint' ? 'S.keep * (1.0 - f) * S.tint' : 'reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + S.keep * (reflectedLight.directSpecular + reflectedLight.indirectSpecular)'}, 1.0); }`);
   };
-  material.customProgramCacheKey = () => `harvester ${link} ${mark} ${pane} ${'EXACT' in material.defines}`;
+  material.customProgramCacheKey = () => `harvester ${link} ${mark} ${pane} ${'EXACT' in material.defines} ${'STAINS' in material.defines}`;
   return material;
 }
 
@@ -557,9 +585,23 @@ function skyMeans(sky) {
   return { flat, nine: A.map((row, m) => new Vector3(row[9] / row[m], row[10] / row[m], row[11] / row[m])) };
 }
 
+/** The shadow of the machine is drawn at one picture out of `every`, and goes along with it in between: it works slowly, and its shape does not change in a wink.
+ *  Before each picture: carry(); after it: carry.done(). light: a DirectionalLight that follows the machine; its shadow map is this one's alone. */
+export function shadowCarrier(renderer, light, root, every = 3) {
+  const drawn = new Matrix4(), then = new Vector3(), now = new Vector3(); let n = 0;
+  renderer.shadowMap.autoUpdate = false;
+  const carry = () => {
+    if (!carry.never && (n % every === 0 || carry.again)) { renderer.shadowMap.needsUpdate = true; return; }
+    now.setFromMatrixPosition(root.matrixWorld).sub(then); light.shadow.matrix.copy(drawn).multiply(new Matrix4().makeTranslation(-now.x, -now.y, -now.z)); };
+  carry.never = carry.again = false;                                                                   // true: draw it at the next picture, whatever the turn
+  carry.done = () => { if (!carry.never && (n % every === 0 || carry.again)) { drawn.copy(light.shadow.matrix); then.setFromMatrixPosition(root.matrixWorld); carry.again = false; } n++; };
+  return carry;
+}
+
 // ====================================================================================================== both together
-/** also(shader): what the scene adds to the materials, such as its haze. exact: the great stains where Blender puts them; false for phones: they lie elsewhere, and cost less. */
-export async function loadHarvester(url, loader, renderer, { also, place = PLACE, heading = HEADING, lift = 0.06, exact = true } = {}) {
+/** also(shader): what the scene adds to the materials, such as its haze. stains: the great stains where Blender puts them, and the small ones elsewhere; false for
+ *  phones: all of them elsewhere. exact: every one where Blender puts it, to compare with its pictures: two and a half times as many readings. */
+export async function loadHarvester(url, loader, renderer, { also, place = PLACE, heading = HEADING, lift = 0.06, exact = false, stains = true } = {}) {
   const { scene } = await loader.loadAsync(url);
   let root = null;
   scene.traverse((o) => { if (o.userData.rig) root = o; });
@@ -575,11 +617,12 @@ export async function loadHarvester(url, loader, renderer, { also, place = PLACE
     uSunAt: { value: new Vector3(0, 1, 0) }, uSunE: { value: new Vector3() }, uSkyE: { value: new Vector3() }, uFilm: { value: new Vector3(...told.sun) }, uScale: { value: new Vector3(told.back, told.tilt, told.glow * Math.PI) },
     uSky: { value: Array.from({ length: 9 }, () => new Vector3()) }, uLand: { value: null }, uLandAt: { value: new Vector4() }, uLandDark: { value: new Vector3(1, 1, 1) }, uHome: { value: new Matrix4() },
     ...(exact && Object.fromEntries(nodeVolumes(renderer).map((t, i) => [['uNodes', 'uNodes2'][i], { value: t }]))),
+    ...(stains && !exact && { uStains: { value: stainVolume(renderer) } }),
     uBox: { value: new Vector4(unpack[12], unpack[13], unpack[14], unpack[0]) }, uUv: { value: new Vector4(uv[0][0], uv[1][0], uv[0][1], uv[1][1]) }, uEdge: { value: edge },
   };
   const skin = dress(new MeshPhysicalMaterial({ anisotropy: 1, side: DoubleSide, shadowSide: BackSide }), uniforms, also), painted = new MeshPhysicalMaterial({ anisotropy: 1, alphaToCoverage: true }), links = new MeshPhysicalMaterial({ anisotropy: 1 });
   painted.defines.MARK = ''; links.defines.LINK = '';
-  if (exact) for (const m of [skin, painted, links]) m.defines.EXACT = '';
+  if (exact) for (const m of [skin, painted, links]) m.defines.EXACT = ''; else if (stains) for (const m of [skin, painted, links]) m.defines.STAINS = '';
   body.material = skin; marks.material = dress(painted, uniforms, also); shoes.material = cutters.material = dress(links, uniforms, also);
   const pane = (kind, blendSrc, blendDst) => { const m = new MeshPhysicalMaterial({ ior: 1.62, transparent: true, depthWrite: false, blending: CustomBlending, blendSrc, blendDst }); m.defines.PANE = kind; return dress(m, uniforms, also); };
   glass.material = pane('tint', ZeroFactor, SrcColorFactor); shine.material = pane('shine', OneFactor, OneFactor);

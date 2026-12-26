@@ -162,15 +162,15 @@ Every model is original: built or simulated by the scripts of this repository. N
 
 | | |
 |---|---|
-| Source | `production/blender/scenes/arrakis_letters.blend`, built by `simulate_rock.py` and `build_letters.py` |
-| Size | seven stones, 110 m high above the sand |
-| Triangles on the site | 211 753 for the word, 239 200 for the gate seen from close |
+| Source | `production/blender/scenes/ocrane_letters.blend`, built by `simulate_rock.py` and `build_letters.py` |
+| Size | six stones, O C R A N E, 110 m high above the sand; one walks under the A |
+| Triangles for the site | 203 773 for the word, 239 200 for the gate seen from close |
 | Materials | `MAT_Sandstone` |
 | Textures | bare sandstone (6 m tile), one colour per bed |
-| Files on the site | `letters.glb` 1.1 MB, `gate.glb` 1.2 MB |
+| Files for the site | `letters.glb` 1.1 MB, `gate.glb` 1.2 MB, in `production/blender/exports/letters/` with the change to the code (`code.patch`) |
 | Animation | none |
 | Licence | original work; outlines from Ibarra Real Nova Bold, SIL Open Font License (`assets/fonts/`) |
-| State | on the site, waiting for the owner's opinion |
+| State | OCRANE, approved by the owner on 26 December 2026; the site still shows the seven stones of ARRAKIS |
 
 ## Fallen blocks
 

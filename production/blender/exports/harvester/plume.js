@@ -76,8 +76,8 @@ float along(vec3 p, vec3 w) { float s = 0.0, at = 0.0, d = 1.1; for (int i = 0; 
 void main() { vec3 p = metres_AIR(slice(vUv)); o = vec4(along(p, uSun), along(p, vec3(0.0, 1.0, 0.0)), along(p, uBeside), texture(uHidden, vUv).r); }`;
 
 const MARCH = `
-in vec2 vUv; out vec4 o;
-uniform sampler2D uDepth, uLight; uniform highp sampler3D uFolds, uRideA, uRideB, uNear, uChance;
+in vec2 vUv; layout(location = 0) out vec4 o; layout(location = 1) out vec4 oAway;                                                      // how far the dust is, and what stands behind it, metres
+uniform sampler2D uDepth, uLight; uniform vec2 uWhole; uniform ivec2 uTurn; uniform int uEvery; uniform highp sampler3D uFolds, uRideA, uRideB, uNear, uChance;
 uniform vec3 uEye, uRight, uUp, uBack, uSun, uE, uSky, uHaze, uSway, uShift0, uShift1; uniform vec2 uTan, uClip, uAge, uWay, uWind, uTexel; uniform float uKept[21], uVis, uFocal, uRough, uFrame, uClock, uFloor;
 const vec3 SAND = vec3(0.64, 0.475, 0.285), SPICE = vec3(0.52, 0.25, 0.10); const float MEAN = 0.589;
 
@@ -120,14 +120,14 @@ void threads(vec3 r, float reach, float far, float ground, float jot, inout vec3
     c += m * ((y * (1.0 - L.w) * uE + SAND * shade * (0.9 * uSky + 0.05 * uE)) * veil + uHaze * (1.0 - veil)); v -= m; } }
 
 void main() {
-  vec2 xy = (vUv * 2.0 - 1.0) * uTan; vec3 r = xy.x * uRight + xy.y * uUp - uBack; float reach = length(r);
-  float raw = textureLod(uDepth, vUv, 0.0).r, far = raw >= 1.0 ? 1e6 : uClip.x * uClip.y / (uClip.y - raw * (uClip.y - uClip.x));
+  vec2 on = (vec2(ivec2(gl_FragCoord.xy) * uEvery + uTurn) + 0.5) / uWhole, xy = (on * 2.0 - 1.0) * uTan; vec3 r = xy.x * uRight + xy.y * uUp - uBack; float reach = length(r);
+  float raw = textureLod(uDepth, on, 0.0).r, far = raw >= 1.0 ? 1e6 : uClip.x * uClip.y / (uClip.y - raw * (uClip.y - uClip.x));
   float jot = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uFrame, vec2(0.06711056, 0.00583715))));
   vec3 c = vec3(0.0); float left = 1.0, seen = uEye.y + far * r.y;
   threads(r, reach, far, abs(seen - uFloor) < 0.9 ? seen : uFloor, jot, c, left);
   // from here on, distances are counted in eighths of a metre, as in the film
   vec3 a_ = (LO_AIR - uEye) / r, b_ = (HI_AIR - uEye) / r, n_ = min(a_, b_), m_ = max(a_, b_);
-  float z = max(8.0 * max(n_.x, max(n_.y, n_.z)), 0.5), end = min(8.0 * min(m_.x, min(m_.y, m_.z)), 8.0 * far), v = 1.0, dark = 1.0, gone = 0.0, back = 0.0;
+  float z = max(8.0 * max(n_.x, max(n_.y, n_.z)), 0.5), end = min(8.0 * min(m_.x, min(m_.y, m_.z)), 8.0 * far), v = 1.0, dark = 1.0, gone = 0.0, back = 0.0, away = 0.0;
   float t = dot(r, uSun) / reach, glow = 0.72 + 0.55 * (0.5 + 0.5 * t) * (0.5 + 0.5 * t) + 1.5 * pow(max(t, 0.0), 9.0); vec3 d = vec3(0.0), l = vec3(0.0); bool first = true;
   vec3 ta = TURN * (uSun.zxy * TILES), sa = TURN * (uSway.zxy * TILES);
   for (int k = 0; k < STEPS && z < end; k++) {
@@ -187,12 +187,33 @@ void main() {
       vec3 dusty = sent(col, sun + F.x, 1.0 - F.w, glow, 0.10 + near * (0.44 * exp(-0.26 * L.y) + 0.66 * exp(-0.36 * L.z))), sandy = grain > 0.0 ? sent(col, L.x, 1.0 - L.w, glow, 0.13 + 0.42 * exp(-0.30 * L.y) + 0.62 * exp(-0.42 * L.z)) : dusty;
       float veil = exp(-0.125 * z * reach / uVis); l = mix(dusty, sandy, grain / both) * veil + uHaze * (1.0 - veil);
     }
-    d += k_ * l; v -= k_;
+    d += k_ * l; v -= k_; away += k_ * z;
     if (v * left < 0.010) { v = 0.0; break; }
     z += stride;
   }
   o = vec4(c + left * d, max(left * v - 0.006, 0.0) / 0.994);
+  oAway = vec4(mix(min(far, 900.0), 0.125 * away / max(1.0 - v, 1e-4), smoothstep(0.0, 0.02, 1.0 - v)), min(far, 6e4), 0.0, 1.0);
 }`;
+
+/** One ray for four points, in turn: the others keep what the last pictures knew, taken where the wind has carried it since, as long as the rays around do not say
+ *  otherwise. The dust is as fine as with four times as many rays, and it does not flicker: what neighbouring pictures saw is joined. */
+const STEADY = `
+in vec2 vUv; out vec4 o;
+uniform sampler2D uFresh, uAway, uPast, uDepth; uniform vec3 uEye, uRight, uUp, uBack, uEyeWas, uRightWas, uUpWas, uBackWas; uniform vec2 uTan, uTanWas, uClip; uniform ivec2 uTurn; uniform int uEvery; uniform float uShare, uSince; uniform bool uLost;
+void main() {
+  ivec2 i = ivec2(gl_FragCoord.xy), last = textureSize(uFresh, 0) - 1, j = (i - uTurn + uEvery / 2) / uEvery; vec4 mean = vec4(0.0), square = vec4(0.0), beside = vec4(0.0); float all_ = 0.0, some = 0.0, away = 0.0;
+  float raw = textureLod(uDepth, vUv, 0.0).r, here = min(raw >= 1.0 ? 6e4 : uClip.x * uClip.y / (uClip.y - raw * (uClip.y - uClip.x)), 6e4);
+  for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) {
+    ivec2 c = clamp(j + ivec2(x, y), ivec2(0), last); vec4 q = texelFetch(uFresh, c, 0); vec2 a = texelFetch(uAway, c, 0).rg, far_ = max(1.0 - abs(vec2(c * uEvery + uTurn - i)) / float(uEvery), 0.0);
+    float w = 1.0 / (0.02 + abs(a.g - here) / min(a.g, here)), n = w * (far_.x * far_.y + 1e-3);                      // those that see as far as this one
+    mean += w * q; square += w * q * q; all_ += w; beside += n * q; away += n * a.r; some += n; }
+  mean /= all_; beside /= some; away /= some; square = 1.5 * sqrt(max(square / all_ - mean * mean, 0.0)) + 0.004;
+  vec2 xy = (vUv * 2.0 - 1.0) * uTan; vec3 p = uEye + away * (xy.x * uRight + xy.y * uUp - uBack);
+  if (all(greaterThan(p, LO_AIR)) && all(lessThan(p, HI_AIR))) p -= speed(p) * uSince;
+  p -= uEyeWas; float z = -dot(p, uBackWas); vec2 q = vec2(dot(p, uRightWas), dot(p, uUpWas)) / max(z, 1e-3) / uTanWas * 0.5 + 0.5;
+  bool own = j * uEvery + uTurn == i, known = !uLost && z > 0.0 && all(greaterThan(q, vec2(0.0))) && all(lessThan(q, vec2(1.0)));
+  if (own) beside = texelFetch(uFresh, clamp(j, ivec2(0), last), 0);
+  o = known ? mix(clamp(textureLod(uPast, q, 0.0), mean - square, mean + square), beside, own ? uShare : 0.12 * uShare) : beside; }`;
 
 /** The dust was worked out for fewer points than the picture has: each pixel takes it from those, close by, that see as far as it does. */
 const OVER = `
@@ -217,8 +238,8 @@ async function unpacked(buffer) {
   return b[0] === 0x1f && b[1] === 0x8b ? new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()) : b;
 }
 
-/** data: the address of plume.bin, or what is in it. fine: for how many points the dust is worked out, beside the picture (0.5: one for four pixels), and most of them; rough: 1 as in the film, more: longer steps. */
-export async function loadPlume(data, renderer, { fine = 0.5, most = 6e5, rough = 2.4, steps = 110, lit = 0.05 } = {}) {
+/** data: the address of plume.bin, or what is in it. fine: for how many points the dust is worked out, beside the picture (0.5: one for four pixels), and most of them; rough: 1 as in the film, more: longer steps. woven: one ray for four points at each picture. */
+export async function loadPlume(data, renderer, { fine = 0.5, most = 6e5, rough = 2.4, steps = 110, lit = 0.05, woven = true } = {}) {
   const bytes = await unpacked(typeof data === 'string' ? await (await fetch(data)).arrayBuffer() : data), line = bytes.indexOf(10), told = JSON.parse(new TextDecoder().decode(bytes.subarray(0, line))), cells = bytes.subarray(line + 1);
   const sizes = (box) => box.sides.map((s) => s.n), count = (box) => sizes(box).reduce((a, b) => a * b), names = ['BIG', 'LOW', 'JETS', 'SPRAY'], [nx, ny, nz] = sizes(told.air), rows = Math.ceil(nz / COLUMNS);
   const volume = (d, [x, y, z], format, wrap = T.ClampToEdgeWrapping) => Object.assign(new T.Data3DTexture(d, x, y, z), { format, type: T.UnsignedByteType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, wrapS: wrap, wrapT: wrap, wrapR: wrap, unpackAlignment: 1, needsUpdate: true });
@@ -269,18 +290,21 @@ vec4 flatly(sampler2D a, vec3 c) {
   const folds = solid(128, 128, 128, T.RGFormat, T.RepeatWrapping), rideA = solid(nx, ny, nz, T.RGBAFormat, T.ClampToEdgeWrapping), rideB = solid(nx, ny, nz, T.RGBAFormat, T.ClampToEdgeWrapping);
   layers(pass(FOLDS, { uLayer: V(), uLevels: { value: new T.Vector3(...told.folds) } }, false), folds, 128);
   layers(pass(RIDE, { uLayer: V(), uLife: V(told.life), uSecond: V(false) }), rideA, nz); layers(pass(RIDE, { uLayer: V(), uLife: V(told.life), uSecond: V(true) }), rideB, nz);
-  const sheet = (type = T.HalfFloatType) => new T.WebGLRenderTarget(nx * COLUMNS, ny * rows, { ...soft, type }), crowd = sheet(), light = sheet(), hidden = sheet(T.UnsignedByteType), dust = new T.WebGLRenderTarget(4, 4, soft);
+  const sheet = (type = T.HalfFloatType) => new T.WebGLRenderTarget(nx * COLUMNS, ny * rows, { ...soft, type }), crowd = sheet(), hidden = sheet(T.UnsignedByteType), fresh = new T.WebGLRenderTarget(4, 4, { ...soft, minFilter: T.NearestFilter, magFilter: T.NearestFilter, count: 2 });
+  let light = sheet(), next = sheet(), dust = new T.WebGLRenderTarget(4, 4, soft), past = new T.WebGLRenderTarget(4, 4, soft);
   const sun = new T.Vector3(0, 1, 0), here = new T.Vector3(), from = new T.Matrix4(), spin = new T.Matrix4(), size = new T.Vector3();
   const hide = pass(HIDDEN, { uSun: v3(), uBody: V(body), uBodyLo: { value: new T.Vector3(...told.body.lo).subScalar(told.body.cell / 2) }, uBodySize: { value: new T.Vector3(...told.body.n).multiplyScalar(told.body.cell) } });
   const gather = pass(CROWD, {}), shine = pass(LIGHT, { uCrowd: V(crowd.texture), uHidden: V(hidden.texture), uSun: hide.uniforms.uSun, uBeside: v3() });
   const M = pass(TURN + consts + 'uniform float uGone;' + MARCH, {
     uDepth: V(null), uLight: V(light.texture), uFolds: V(folds.texture), uRideA: V(rideA.texture), uRideB: V(rideB.texture), uNear: V(near), uChance: V(volume(luck, [32, 32, 32], T.RedFormat, T.RepeatWrapping)), uEye: v3(), uRight: v3(), uUp: v3(), uBack: v3(), uSun: hide.uniforms.uSun,
-    uE: v3(), uSky: v3(), uHaze: v3(), uSway: v3(), uShift0: v3(), uShift1: v3(), uTan: v2(), uClip: v2(), uAge: v2(), uWay: v2(), uWind: { value: new T.Vector2(...told.wind) }, uTexel: v2(), uKept: V(new Array(21).fill(0)), uVis: V(14000), uFocal: V(1000), uRough: V(rough), uFrame: V(), uClock: V(), uFloor: V(), uGone: V() });
+    uE: v3(), uSky: v3(), uHaze: v3(), uSway: v3(), uShift0: v3(), uShift1: v3(), uTan: v2(), uClip: v2(), uAge: v2(), uWay: v2(), uWind: { value: new T.Vector2(...told.wind) }, uTexel: v2(), uKept: V(new Array(21).fill(0)), uVis: V(14000), uFocal: V(1000), uRough: V(rough), uFrame: V(), uClock: V(), uFloor: V(), uGone: V(), uWhole: v2(), uTurn: { value: new T.Vector2() }, uEvery: V(woven ? 2 : 1) });
+  const K = M.uniforms, was = { uEyeWas: v3(), uRightWas: v3(), uUpWas: v3(), uBackWas: v3(), uTanWas: v2() };
+  const steady = pass(STEADY, { ...Object.fromEntries(['uDepth', 'uEye', 'uRight', 'uUp', 'uBack', 'uTan', 'uClip', 'uTurn', 'uEvery'].map((k) => [k, K[k]])), ...was, uFresh: V(fresh.textures[0]), uAway: V(fresh.textures[1]), uPast: V(null), uShare: V(1), uSince: V(0), uLost: V(true) });
   const uniforms = { uDust: V(dust.texture), uFar: V(null), uDustSize: v2(), uFarClip: v2() }, shade = { uAirLight: V(light.texture), uAirFrom: { value: from }, uAirSun: hide.uniforms.uSun };
 
   const plume = {
-    told, uniforms, over: OVER, fine, most, time: 0, frame: 0, root: null, shown: -1,
-    shift: [0, 1].map(() => new T.Vector3()), laps: [-1, -1], material: M, dust, lightAt: light, crowd,
+    told, uniforms, over: OVER, fine, most, time: 0, frame: 0, root: null, shown: -1, skip: {}, part: 0, since: 0, times: 1,
+    shift: [0, 1].map(() => new T.Vector3()), laps: [-1, -1], material: M, crowd, get dust() { return dust; }, get lightAt() { return light; },
     /** sun: towards it; sunE: its light; both as in harvester.light(). */
     light(o) {
       Object.assign(plume, { from: o }); sun.copy(o.sun).normalize(); const E = o.sunE.isVector3 ? o.sunE : new T.Vector3(...o.sunE), H = o.haze.isVector3 ? o.haze : new T.Vector3(...o.haze);
@@ -295,7 +319,7 @@ vec4 flatly(sampler2D a, vec3 c) {
     shade: `const vec2 SHEET = ${vec([COLUMNS, rows])};${reading('AIR', told.air.sides)}\n${COMMON.slice(COMMON.indexOf('vec4 flatly'))}${SHADE}`, shades: shade,
     update(dt, harvester) {
       const u = M.uniforms, life = told.life;
-      plume.time += dt; plume.root = harvester.root; u.uGone.value = harvester.work?.run ?? 0; u.uClock.value = plume.time + 60; plume.frame++;
+      plume.time += dt; plume.since += dt; plume.root = harvester.root; u.uGone.value = harvester.work?.run ?? 0; u.uClock.value = plume.time + 60; plume.frame++;
       const on = harvester.works !== false, w_ = know.uWorks.value; if (on !== plume.on) { if (plume.on !== undefined) w_.setComponent(on ? 1 : 0, 0); if (!on) w_.y = -10; plume.on = on; }
       w_.x += dt * (w_.x > -5); if (on) w_.y += dt;
       const t = plume.time * told.rate, k = ((Math.floor(t) % told.frames) + told.frames) % told.frames, f = told.still ? 0 : t - Math.floor(t);
@@ -315,22 +339,34 @@ vec4 flatly(sampler2D a, vec3 c) {
       const m = harvester.root.matrixWorld; harvester.root.updateWorldMatrix(true, false); here.setFromMatrixPosition(m); here.y += told.lifted ?? 0.12;
       spin.extractRotation(m); const ahead = new T.Vector3(0, 0, 1).applyMatrix4(spin), yaw = Math.atan2(ahead.x, ahead.z); from.makeRotationY(-yaw).multiply(new T.Matrix4().makeTranslation(-here.x, -here.y, -here.z));
       hide.uniforms.uSun.value.copy(sun).transformDirection(from);
-      if (!plume.hid && plume.from) { paint(hide, hidden); plume.hid = true; }
+      if (!plume.hid && plume.from) { paint(hide, hidden); plume.hid = true; plume.part = 0; }
     },
     /** target: what the scene was drawn in, with its depthTexture. */
     draw(target, camera) {
       const u = M.uniforms, e = camera.matrixWorld.elements, way = (x, y, z) => new T.Vector3(x, y, z).transformDirection(from);
       u.uRight.value.copy(way(e[0], e[1], e[2])); u.uUp.value.copy(way(e[4], e[5], e[6])); u.uBack.value.copy(way(e[8], e[9], e[10])); u.uEye.value.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(from);
-      const tan = Math.tan(camera.fov * Math.PI / 360); u.uTan.value.set(tan * camera.aspect, tan); u.uClip.value.set(camera.near, camera.far); u.uDepth.value = target.depthTexture; u.uFrame.value = plume.frame % 64;
-      const fine_ = Math.min(plume.fine, Math.sqrt(plume.most / (target.width * target.height))), w = Math.max(1, Math.round(target.width * fine_)), h = Math.max(1, Math.round(target.height * fine_));
-      if (dust.width !== w || dust.height !== h) dust.setSize(w, h);
+      const tan = Math.tan(camera.fov * Math.PI / 360); u.uTan.value.set(tan * camera.aspect, tan); u.uClip.value.set(camera.near, camera.far); u.uDepth.value = target.depthTexture;
+      const fine_ = Math.min(plume.fine, Math.sqrt(plume.most / (target.width * target.height))), w = 2 * Math.max(1, Math.round(target.width * fine_ / 2)), h = 2 * Math.max(1, Math.round(target.height * fine_ / 2)), every = u.uEvery.value;
+      let lost = plume.since > 0.5 || was.uEyeWas.value.distanceTo(u.uEye.value) > 40;
+      if (dust.width !== w || dust.height !== h) { for (const t of [dust, past]) t.setSize(w, h); fresh.setSize(w / every, h / every); lost = true; }
       u.uFocal.value = Math.max(h, 540) / 2 / tan;
-      const b = u.uBack.value, flat_ = Math.hypot(b.x, b.z) || 1; shine.uniforms.uBeside.value.set(0.8 * b.x / flat_, 0.6, 0.8 * b.z / flat_);                       // the sky behind the camera, half way up
-      u.uSway.value.set(0.6 * shine.uniforms.uBeside.value.x, 0.75 + 0.36, 0.6 * shine.uniforms.uBeside.value.z).normalize();
-      paint(gather, crowd); paint(shine, light); paint(M, dust);
+      // the light in it, a sixth of the work at each picture: it changes slowly
+      if (!plume.skip.light) for (let all_ = plume.part === 0 && !plume.lit; ; ) {
+        if (plume.part === 0) { const b = u.uBack.value, flat_ = Math.hypot(b.x, b.z) || 1; shine.uniforms.uBeside.value.set(0.8 * b.x / flat_, 0.6, 0.8 * b.z / flat_); }      // the sky behind the camera, half way up
+        const [m, t, k, n] = plume.part < 2 ? [gather, crowd, plume.part, 2] : [shine, next, plume.part - 2, 4], a = Math.round(t.height * k / n), b = Math.round(t.height * (k + 1) / n);
+        t.scissorTest = true; t.scissor.set(0, a, t.width, b - a); paint(m, t); plume.part = (plume.part + 1) % 6;
+        if (plume.part === 0) { [light, next] = [next, light]; u.uLight.value = shade.uAirLight.value = light.texture; plume.lit = true; const e = shine.uniforms.uBeside.value; u.uSway.value.set(0.6 * e.x, 1.11, 0.6 * e.z).normalize(); }
+        if (!all_ || plume.part === 0) break; }
+      if (!plume.skip.rays) for (let i = 0; i < plume.times; i++) {                                                                               // times: more for a picture that stays
+        const k = plume.frame + i; u.uFrame.value = k % 64; u.uWhole.value.set(w, h); u.uTurn.value.set(...(every === 2 ? [[0, 0], [1, 1], [1, 0], [0, 1]][k % 4] : [0, 0]));
+        paint(M, fresh);
+        const y = steady.uniforms, dt = i ? 0 : plume.since; y.uPast.value = dust.texture; y.uSince.value = dt; y.uLost.value = lost && !i; y.uShare.value = i ? Math.max(1 / (1 + Math.floor(i / every ** 2)), 0.05) : Math.min(0.7, Math.max(0.25, 1 - Math.exp(-8 * every ** 2 * dt)));
+        paint(steady, past); [dust, past] = [past, dust];
+        for (const k of ['Eye', 'Right', 'Up', 'Back']) was[`u${k}Was`].value.copy(u[`u${k}`].value); was.uTanWas.value.copy(u.uTan.value); }
+      plume.since = 0; uniforms.uDust.value = dust.texture;
       uniforms.uFar.value = target.depthTexture; uniforms.uDustSize.value.set(w, h); uniforms.uFarClip.value.copy(u.uClip.value);
     },
-    dispose() { for (const t of [...counts, airA, airB, near, body]) t.dispose(); for (const t of [folds, rideA, rideB, crowd, light, hidden, dust]) t.dispose(); quad.geometry.dispose(); for (const m of [hide, gather, shine, M]) m.dispose(); },
+    dispose() { for (const t of [...counts, airA, airB, near, body]) t.dispose(); for (const t of [folds, rideA, rideB, crowd, light, next, hidden, dust, past, fresh]) t.dispose(); quad.geometry.dispose(); for (const m of [hide, gather, shine, M, steady]) m.dispose(); },
   };
   return plume;
 }
