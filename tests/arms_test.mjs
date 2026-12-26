@@ -432,9 +432,9 @@ async function pair(cloaks, far) {
     await blind(page);
     return address;
   };
-  const a = await visitor('Liet', `${url}?lang=en&rooms#play`, small, [0, cloaks[0]]);
+  const a = await visitor('Liet', `${url}?lang=en&rooms#play`, small, [0, cloaks[0]].flat());
   const link = await enter(a, 'Liet');
-  const b = await visitor('Chani', link.replace('?', '?lang=en&'), small, [1, cloaks[1]]);
+  const b = await visitor('Chani', link.replace('?', '?lang=en&'), small, [1, cloaks[1]].flat());
   await enter(b, 'Chani');
   const met = () => [...window.__ARRAKIS__.company.guests.values()].some((g) => g.shown);
   check((await until(a, met)) && (await until(b, met)), 'two people are in one desert');
@@ -495,7 +495,7 @@ const news = (page, what) => until(page, (what) => document.querySelector('.news
 
 /** One hits the other, with each of the three; and their craft. */
 async function duel() {
-  const [a, b] = await pair([3, 7], 60);
+  const [a, b] = await pair([[3, 0], [1, 1]], 60); // red and white, each on their own side
   const guest = () => {
     const [g] = window.__ARRAKIS__.company.guests.values();
     return { armed: g.armed, out: g.carried.out, shown: g.figure.arm.group.visible, shots: g.carried.shots };

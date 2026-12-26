@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import type { Armoury } from '../arms/Arm';
 import { RULES, type ArmKind } from '../arms/kinds';
 import { GATHER, type Word } from '../../content/calls';
-import { campOf } from '../../content/camps';
 import { plainLook, tellLook, type Look } from '../../content/looks';
 import type { Note } from '../../net/Lines';
 import type { Craft } from '../craft/Craft';
@@ -98,8 +97,9 @@ export interface Mark {
   mine: boolean;
   /** one hears them speak */
   speaks: boolean;
-  /** they are on one's own side; they shot their own */
+  /** they are on one's own side, or on the other; they shot their own */
   friend: boolean;
+  foe: boolean;
   shame: boolean;
   /** they have just hit one */
   hostile: boolean;
@@ -156,6 +156,8 @@ export class Company {
   /** our clock, seconds; tests have their own */
   clock = () => performance.now() / 1000;
   onChange: ((what: 'in' | 'out', name: string, place: number) => void) | null = null;
+  /** One learns which side someone is on, or they go over to the other; `ours`: one's own. */
+  onSide: ((name: string, place: number, ours: boolean, first: boolean) => void) | null = null;
   onHeard: ((heard: Heard) => void) | null = null;
   /** what one is about to say; what each has said, and until when it is shown, seconds */
   private readonly utters: Word[] = [];
@@ -306,10 +308,10 @@ export class Company {
     // those the game plays are only brought once somebody could see them on foot
     if (g.bot && !g.figure.dressed && !(g.onFoot && g.figure.waist.distanceTo(this.eye) < BROUGHT)) return void (g.look = look);
     if (g.bot && !g.figure.dressed && g.look && !g.asked) [g.look, g.asked] = [null, true];
-    if (g.look?.who === look.who && g.look.cloak === look.cloak) return;
-    const same = g.look?.who === look.who;
+    const was = g.look;
+    if (was?.who === look.who && was.cloak === look.cloak && was.camp === look.camp) return;
     g.look = look;
-    if (same) return g.figure.wear(look.cloak);
+    if (was?.who === look.who) return was.cloak === look.cloak ? undefined : g.figure.wear(look.cloak);
     this.cast.call(look.who).then((kind) => {
       if (g.look?.who !== look.who) return; // they left, or changed
       g.figure.wear(g.look.cloak);
@@ -373,7 +375,10 @@ export class Company {
     if (moment) {
       g.memory.hear(moment, this.clock());
       g.open = m.m === 1;
+      const before = g.look?.camp ?? g.camp;
       this.dress(g, lookOf(m) ?? plainLook(g.place));
+      g.camp = g.look?.camp ?? before;
+      if (g.camp !== before && !g.bot) this.onSide?.(g.name, g.place, g.camp === this.look.camp, before === null);
       if (sound(m.o, 2)) this.site?.hear(m.o);
       if (sound(m.b)) this.tally?.hear(m.b);
       const owns_ = owns(m);
@@ -442,9 +447,9 @@ export class Company {
     if (id >= FIRST) this.crew.strike(this.me, id, what === 'craft' ? worth : 0, what === 'body' ? worth : 0);
   }
 
-  /** Both their cloaks have a colour of the same side; whoever shot their own is on none. */
+  /** They chose the same side; whoever shot their own is on none. */
   private friend(g: Guest) {
-    return g.look !== null && campOf(g.look.cloak) === campOf(this.look.cloak) && !g.shame;
+    return g.look !== null && g.look.camp === this.look.camp && !g.shame;
   }
 
   /** Who one may hit. */
@@ -750,16 +755,16 @@ export class Company {
       if (!g.shown || (g.bot && now >= g.hostile && g.above.distanceTo(camera.position) > NAMED)) continue;
       const said = this.spoken.get(id);
       const speaks = this.speaks(id);
-      this.mark(marks, camera, g.above, speaks || now < g.hostile || (said !== undefined && now < said.shown), { id, place: g.place, name: g.name, says: said && now < said.over ? said.word : null, there: false, mine: false, speaks, friend: this.friend(g), shame: g.shame, hostile: now < g.hostile });
+      this.mark(marks, camera, g.above, speaks || now < g.hostile || (said !== undefined && now < said.shown), { id, place: g.place, name: g.name, says: said && now < said.over ? said.word : null, there: false, mine: false, speaks, friend: this.friend(g), foe: g.look !== null && g.look.camp !== this.look.camp, shame: g.shame, hostile: now < g.hostile });
     }
     for (const [id, { name, place, at, until }] of this.places) {
       if (now > until) this.places.delete(id);
-      else this.mark(marks, camera, at, true, { id: -id, place, name, says: null, there: true, mine: id === this.me, speaks: false, friend: false, shame: false, hostile: false });
+      else this.mark(marks, camera, at, true, { id: -id, place, name, says: null, there: true, mine: id === this.me, speaks: false, friend: false, foe: false, shame: false, hostile: false });
     }
     return marks;
   }
 
-  private mark(marks: Mark[], camera: THREE.PerspectiveCamera, at: Readonly<THREE.Vector3>, called: boolean, who: Pick<Mark, 'id' | 'place' | 'name' | 'says' | 'there' | 'mine' | 'speaks' | 'friend' | 'shame' | 'hostile'>) {
+  private mark(marks: Mark[], camera: THREE.PerspectiveCamera, at: Readonly<THREE.Vector3>, called: boolean, who: Pick<Mark, 'id' | 'place' | 'name' | 'says' | 'there' | 'mine' | 'speaks' | 'friend' | 'foe' | 'shame' | 'hostile'>) {
     const p = this.v.copy(at);
     const away = p.distanceTo(camera.position);
     p.applyMatrix4(camera.matrixWorldInverse);

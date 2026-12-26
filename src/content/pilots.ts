@@ -11,7 +11,7 @@ export interface Style {
   each: number;
 }
 
-/** Somebody the game plays: they fly, gather and fight as anyone else. Names of our own; the colour of their cloak says their side. */
+/** Somebody the game plays: they fly, gather and fight as anyone else. Names of our own. */
 export interface Airman {
   name: string;
   look: Look;
@@ -21,11 +21,11 @@ export interface Airman {
 /** In the order they come: one side, then the other. The last ones make room for whoever joins. */
 export const AIRMEN: readonly Airman[] = [
   // close to the dunes, from one side to the other, on beating wings
-  { name: 'Sohane', look: { who: 'bearer', cloak: 'ochre' }, style: { high: 24, jets: false, swings: 0.42, each: 9 } },
+  { name: 'Sohane', look: { who: 'bearer', cloak: 'ochre', camp: 'rock' }, style: { high: 24, jets: false, swings: 0.42, each: 9 } },
   // straight ahead, on the jets
-  { name: 'Korvane', look: { who: 'sentinel', cloak: 'soot' }, style: { high: 70, jets: true, swings: 0, each: 1 } },
+  { name: 'Korvane', look: { who: 'sentinel', cloak: 'soot', camp: 'machine' }, style: { high: 70, jets: true, swings: 0, each: 1 } },
   // very high, then down in one long glide
-  { name: 'Ildric', look: { who: 'elder', cloak: 'wine' }, style: { high: 190, jets: true, swings: 0.12, each: 21 } },
+  { name: 'Ildric', look: { who: 'elder', cloak: 'wine', camp: 'rock' }, style: { high: 190, jets: true, swings: 0.12, each: 21 } },
   // never in a hurry, in wide curves
-  { name: 'Maugre', look: { who: 'bearer', cloak: 'teal' }, style: { high: 48, jets: false, swings: 0.7, each: 26 } },
+  { name: 'Maugre', look: { who: 'bearer', cloak: 'teal', camp: 'machine' }, style: { high: 48, jets: false, swings: 0.7, each: 26 } },
 ];

@@ -364,6 +364,10 @@ export function App() {
       const { together } = WORDS[spoken.current];
       cockpit.current?.tell(together[what === 'in' ? 'came' : 'left'](who || together.unnamed(at + 1)));
     };
+    company.onSide = (who, at, ours, first) => {
+      const { together } = WORDS[spoken.current];
+      cockpit.current?.tell(together.sided(who || together.unnamed(at + 1), ours, first));
+    };
     await line.answer();
     setBusy(false);
     if (world.current !== experience || room.current !== line) return;
@@ -653,6 +657,13 @@ export function App() {
           onMic={(what, at) => void speakUp(what, at)}
           onResume={carryOn}
           onLeave={leave}
+          camp={look.camp}
+          onCamp={(camp) => {
+            const now = { ...look, camp };
+            setLook(now);
+            keepLook(now);
+            world.current?.side(camp);
+          }}
         />
       )}
       <header ref={header} className="veiled">

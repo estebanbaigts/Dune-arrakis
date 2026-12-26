@@ -71,7 +71,7 @@ export class Names {
       // over a place, only who means it
       const name = !m.there ? one : m.mine ? talk.mine : talk.there(one);
       const says = m.says ? (m.says.call ? talk.calls[m.says.call] : m.says.text) : '';
-      const metres = far(m.away);
+      const metres = far(m.away) + (m.turn === null && (m.friend || m.foe || m.shame) ? `, ${together.sides[m.shame ? 'shame' : m.friend ? 'friend' : 'foe']}` : '');
       const text = `${says}|${name}|${metres}|${m.turn !== null}`;
       if (text !== s.text) {
         s.text = text;
@@ -80,9 +80,9 @@ export class Names {
         s.far.textContent = metres;
         s.el.classList.toggle('is-out', m.turn !== null);
       }
-      const side = m.there ? '' : m.shame || m.hostile ? 'is-traitor' : m.friend ? 'is-friend' : '';
+      const side = m.there ? '' : m.shame || m.hostile ? 'is-traitor' : m.friend ? 'is-friend' : m.foe ? 'is-foe' : '';
       if (side !== s.side) {
-        s.el.classList.remove('is-traitor', 'is-friend');
+        s.el.classList.remove('is-traitor', 'is-friend', 'is-foe');
         if ((s.side = side)) s.el.classList.add(side);
       }
       if (m.speaks !== s.speaks) s.el.classList.toggle('is-heard', (s.speaks = m.speaks));

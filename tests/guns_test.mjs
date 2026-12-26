@@ -245,9 +245,9 @@ async function pair(cloaks) {
     await blind(page);
     return address;
   };
-  const a = await visitor('Nour', `${url}?lang=en&rooms#play`, small, [0, cloaks[0]]);
+  const a = await visitor('Nour', `${url}?lang=en&rooms#play`, small, [0, cloaks[0]].flat());
   const link = await enter(a, 'Nour');
-  const b = await visitor('Ilan', link.replace('?', '?lang=en&'), small, [1, cloaks[1]]);
+  const b = await visitor('Ilan', link.replace('?', '?lang=en&'), small, [1, cloaks[1]].flat());
   await enter(b, 'Ilan');
   const met = () => [...window.__ARRAKIS__.company.guests.values()].some((g) => g.shown);
   check((await until(a, met)) && (await until(b, met)), 'two people are in one desert');
@@ -273,7 +273,8 @@ const news = (page, what) => until(page, (what) => window.__TOLD__.includes(what
 
 /** One shoots the other down. */
 async function fight() {
-  const [a, b] = await pair([3, 7]);
+  // red and white, each on their own side: the colour says nothing of it
+  const [a, b] = await pair([[3, 0], [1, 1]]);
   await b.evaluate(() => (window.wish = () => ({})));
   await hunts(a, true);
   check(await until(a, () => window.__ARRAKIS__.journey.guns.sight.on && document.querySelector('.sight').classList.contains('is-foe'), null, 20000), 'the sight says that someone is in it');
@@ -283,7 +284,8 @@ async function fight() {
   await a.evaluate(() => (window.fires = false));
   const [shot, hit] = [await state(a), await state(b)];
   check(hit.falls === 1 && shot.falls === 0 && !shot.down, `after ${shot.shots} shots`);
-  check((await news(a, 'You shot down Ilan')) && (await news(b, 'Nour shot you down')), 'both are told');
+  const both = await Promise.all([news(a, 'You shot down Ilan'), news(b, 'Nour shot you down')]);
+  check(both[0] && both[1], `both are told${both[0] && both[1] ? '' : ` (${JSON.stringify(await Promise.all([a, b].map((p) => p.evaluate(() => window.__TOLD__))))})`}`);
   check(await until(b, () => /comes down by itself/.test(document.querySelector('.say').textContent), null, 6000), 'whoever is hit is told what happens');
   await b.evaluate(() => (window.wish = () => ({ rise: 1, ahead: 1 })));
   check(await until(b, () => window.__ARRAKIS__.journey.flight.grounded, null, 40000), 'it lands by itself, whatever one asks');

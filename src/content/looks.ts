@@ -1,3 +1,5 @@
+import { CAMPS, type Camp } from './camps';
+
 /** The three Fremen of Blender, as their files are named: what they carry, not who they are. */
 export const WHO = ['sentinel', 'bearer', 'elder'] as const;
 export type Who = (typeof WHO)[number];
@@ -24,23 +26,31 @@ export const WOVEN: Record<Who, { colour: string; gives: number }> = {
   elder: { colour: '#676057', gives: 0.121 },
 };
 
-/** What the others see of someone: which of the three, in a cloak of that colour. */
+/** What the others see of someone: which of the three, in a cloak of that colour, and which side they are on. */
 export interface Look {
   who: Who;
   cloak: Cloak;
+  camp: Camp;
 }
 
+/** Whoever says no side: it was told by the colour of the cloak, the first five on one side and the others on the other. */
+const WARM = 5;
+const byColour = (cloak: Cloak): Camp => (CLOAKS.indexOf(cloak) < WARM ? 'rock' : 'machine');
+
 /** As it travels, and as it is kept. */
-export const tellLook = ({ who, cloak }: Look) => [WHO.indexOf(who), CLOAKS.indexOf(cloak)];
+export const tellLook = ({ who, cloak, camp }: Look) => [WHO.indexOf(who), CLOAKS.indexOf(cloak), CAMPS.indexOf(camp)];
 export function readLook(told: unknown): Look | null {
   if (!Array.isArray(told) || !told.every((n) => typeof n === 'number')) return null;
   const [who, cloak] = [WHO[told[0]], CLOAKS[told[1]]];
-  return who && cloak ? { who, cloak } : null;
+  return who && cloak ? { who, cloak, camp: CAMPS[told[2]] ?? byColour(cloak) } : null;
 }
 
 /** Whoever has not said what they look like: eight places, nobody quite like another. */
 const PLAIN = ['natural', 'indigo', 'rust', 'soot', 'bone', 'olive', 'wine', 'ochre'] as const;
-export const plainLook = (place: number): Look => ({ who: WHO[place % WHO.length], cloak: PLAIN[place % PLAIN.length] });
+export function plainLook(place: number): Look {
+  const cloak = PLAIN[place % PLAIN.length];
+  return { who: WHO[place % WHO.length], cloak, camp: byColour(cloak) };
+}
 
 const KEPT = 'arrakis-look';
 const any = <T>(of: readonly T[]) => of[Math.floor(Math.random() * of.length)];
@@ -53,7 +63,7 @@ export function look(): Look {
   } catch {
     // nothing one can read
   }
-  return { who: any(WHO), cloak: any(CLOAKS) };
+  return { who: any(WHO), cloak: any(CLOAKS), camp: any(CAMPS) };
 }
 
 export function keepLook(look: Look) {

@@ -5,7 +5,7 @@ import { STICK } from '../experience/play/Controls';
 import type { Journey, Report } from '../experience/play/Journey';
 import { STARTUP, useWords, type Words } from '../content/words';
 import { RULES } from '../experience/arms/kinds';
-import { GOAL } from '../content/camps';
+import { GOAL, type Camp } from '../content/camps';
 import type { Call } from '../content/calls';
 import type { Heard } from '../experience/company/Company';
 import type { Mic } from '../audio/Speech';
@@ -16,6 +16,7 @@ import { Reticle, type ReticleHandle } from './Reticle';
 import { Roll } from './Roll';
 import { Invitation } from './Together';
 import { SandLine } from './SandLine';
+import { Sides } from './Wardrobe';
 import { Sight } from './Sight';
 import { Talk, type TalkHandle } from './Talk';
 
@@ -49,6 +50,9 @@ interface Props {
   onMic(what: 'down' | 'up' | 'tap', at?: number): void;
   onResume(): void;
   onLeave(): void;
+  /** the side one is on; one may go over to the other */
+  camp: Camp;
+  onCamp(camp: Camp): void;
 }
 
 interface Line {
@@ -247,7 +251,7 @@ function Thumb({ ref, controls, hold, place, name, lit = false, children }: Thum
 }
 
 /** Everything written over the open desert: what one can do, how fast and how high one is. */
-export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world, controls, keys, touch, paused, salon, name, mic, onSay, onMic, onResume, onLeave }, ref) {
+export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world, controls, keys, touch, paused, salon, name, mic, onSay, onMic, onResume, onLeave, camp, onCamp }, ref) {
   const words = useWords();
   const [said, setSaid] = useState<Line[]>([]);
   const [mode, setMode] = useState<Report['mode']>('arriving');
@@ -585,6 +589,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
             <button ref={resume} type="button" className="again" onClick={onResume}>{words.resume}</button>
             <button type="button" className="again" onClick={onLeave}>{words.leave}</button>
           </p>
+          <Sides camp={camp} onCamp={onCamp} />
           {salon && (
             <div className="with">
               <p>{others.length ? words.together.here(others) : words.together.alone}</p>

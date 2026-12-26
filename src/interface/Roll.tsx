@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { campOf, GOAL } from '../content/camps';
+import { GOAL } from '../content/camps';
 import { useWords } from '../content/words';
 import { PLACES, type Here } from '../experience/company/Company';
 import { Mouth } from './Mouth';
@@ -32,8 +32,8 @@ export function Roll({ name, here, scores }: { name: string; here(): Here[]; sco
               {one.open && <Mouth speaks={one.speaks} name={voice.on} />}
               {one.look && (
                 <small>
-                  {together.names[one.look.who]}, {camps.names[campOf(one.look.cloak)]}
-                  {(i > 0 || one.shame) && <em className={one.shame ? 'is-traitor' : one.friend ? 'is-friend' : undefined}>{together.sides[one.shame ? 'shame' : one.friend ? 'friend' : 'foe']}</em>}
+                  {together.names[one.look.who]}, {camps.names[one.look.camp]}
+                  {(i > 0 || one.shame) && <em className={one.shame ? 'is-traitor' : one.friend ? 'is-friend' : 'is-foe'}>{together.sides[one.shame ? 'shame' : one.friend ? 'friend' : 'foe']}</em>}
                 </small>
               )}
               {one.stored + one.held >= 0.5 && <small className="roll-spice">{spice.owns(one.stored, one.held)}</small>}

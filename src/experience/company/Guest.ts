@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Arm, UNSEEN, type Armoury } from '../arms/Arm';
 import { Bearing, type Carried } from '../arms/Bearing';
 import { EYES } from '../play/Walker';
+import type { Camp } from '../../content/camps';
 import type { Look } from '../../content/looks';
 import type { Craft } from '../craft/Craft';
 import { mixGait, rate } from '../craft/Gait';
@@ -49,6 +50,8 @@ export class Guest {
   name = '';
   /** what they look like, once they have said it */
   look: Look | null = null;
+  /** the side they were last known to be on */
+  camp: Camp | null = null;
   /** nobody plays them but the game */
   bot = false;
   /** and their body was asked for */
@@ -129,7 +132,7 @@ export class Guest {
   leave() {
     this.here = this.known = this.greeted = this.open = false;
     this.name = '';
-    this.look = null;
+    this.look = this.camp = null;
     this.armed = null;
     this.hurt = this.hostile = this.riches.held = this.riches.stored = 0;
     this.shame = this.bot = this.asked = false;

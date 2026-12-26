@@ -795,7 +795,7 @@ kbd {
   text-shadow: 0 0 10px rgb(18 10 5 / 0.7);
   pointer-events: none;
 }
-.together fieldset {
+:is(.together, .pause) fieldset {
   display: flex;
   flex-wrap: wrap;
   min-width: 0;
@@ -803,17 +803,17 @@ kbd {
   padding: 0;
   border: 0;
 }
-.together legend {
+:is(.together, .pause) legend {
   margin-bottom: 6px;
   padding: 0;
   font: 400 14px/1.5 var(--cockpit);
   color: rgb(251 238 219 / 0.82);
 }
-.together legend b {
+:is(.together, .pause) legend b {
   margin-left: 0.4em;
   color: var(--ivory);
 }
-.together input[type='radio'] {
+:is(.together, .pause) input[type='radio'] {
   position: absolute;
   width: 1px;
   min-height: 0;
@@ -840,28 +840,28 @@ kbd {
 .who :checked + span {
   border-color: var(--amber);
 }
-.cloaks {
-  gap: 2px 26px;
-}
-/* the two sides, each with its colours */
-.cloaks > div {
-  display: flex;
-  flex-wrap: wrap;
+.cloaks > label:nth-of-type(1) {
   margin-left: -7px;
 }
-.cloaks > div > span {
-  flex-basis: 100%;
-  margin-left: 7px;
-  font-size: 13px;
-  color: rgb(251 238 219 / 0.62);
-}
-.cloaks > .is-mine > span {
-  color: var(--amber);
-}
-.cloaks p {
+/* what one's side does, and how friends fight */
+.sides p {
   flex-basis: 100%;
   margin: 2px 0 0;
   font-size: 13px;
+}
+/* its name and the two of them on one line */
+.sides {
+  align-items: baseline;
+}
+:is(.together, .pause) .sides legend {
+  float: left;
+  margin: 0;
+}
+.pause .sides {
+  gap: 4px 26px;
+}
+.pause .sides p {
+  display: none;
 }
 .cloaks label {
   padding: 7px;
@@ -878,7 +878,7 @@ kbd {
   outline: 2px solid var(--ivory);
   outline-offset: 3px;
 }
-.together :focus-visible:is([type='radio']) + * {
+:is(.together, .pause) :focus-visible:is([type='radio']) + * {
   outline: 2px solid var(--amber);
   outline-offset: 3px;
 }
@@ -948,14 +948,6 @@ kbd {
   .together-all {
     gap: 11px;
   }
-  .cloaks {
-    gap: 2px 14px;
-    flex-wrap: wrap;
-  }
-  .cloaks > div {
-    flex: 1;
-    margin-right: -7px;
-  }
   .cloaks label {
     display: grid;
     flex: 1;
@@ -981,6 +973,9 @@ kbd {
   }
   .together-all {
     gap: 6px;
+  }
+  .together .sides p {
+    display: none;
   }
 }
 @media (max-height: 520px) {
@@ -1075,6 +1070,13 @@ kbd {
 }
 .is-friend {
   color: var(--ally);
+}
+.names .is-foe,
+.roll .is-foe {
+  color: var(--amber);
+}
+.names .is-friend .way {
+  background: var(--ally);
 }
 .is-traitor {
   color: var(--traitor);

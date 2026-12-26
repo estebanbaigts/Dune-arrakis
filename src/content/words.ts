@@ -135,8 +135,10 @@ export interface Words {
     names: Record<Who, string>;
     cloak: string;
     cloaks: Record<Cloak, string>;
-    /** what the colour is for; which side someone is on, what whoever shot their own is */
+    /** which side one is on, and what for; someone is, or goes over to the other; which side they are on, what whoever shot their own is */
+    camp: string;
     side: string;
+    sided(name: string, ours: boolean, first: boolean): string;
     sides: Record<'friend' | 'foe' | 'shame', string>;
     turn: string;
     /** the list of who is here: how many, out of how many; oneself; what each does */
@@ -404,7 +406,9 @@ export const WORDS: Record<Lang, Words> = {
       names: { sentinel: 'The sentinel', bearer: 'The water bearer', elder: 'The elder' },
       cloak: 'Colour of the cloak',
       cloaks: { natural: 'Undyed', bone: 'Ivory', ochre: 'Ochre', rust: 'Rust', wine: 'Wine', plum: 'Plum', indigo: 'Indigo', teal: 'Teal', olive: 'Olive', soot: 'Soot' },
-      side: 'Same side: spare them.',
+      camp: 'Your side',
+      side: 'To fight a friend, take a side each',
+      sided: (name, ours, first) => `${name} ${first ? 'is here, on' : 'goes over to'} ${ours ? 'your side' : 'the other side'}`,
       sides: { friend: 'your side', foe: 'the other side', shame: 'shoots their own' },
       turn: 'Drag to turn around',
       count: (here, most) => `In this desert: ${here} of ${most}`,
@@ -442,7 +446,7 @@ export const WORDS: Record<Lang, Words> = {
       fire: 'Fire',
       hold: 'Hold the sight to fire',
       hot: 'The guns are too hot',
-      blocked: (seconds) => `You shot at your own side. Guns blocked, ${seconds} s`,
+      blocked: (seconds) => `You shot at your own side. Guns blocked, ${seconds} s.\nOne changes sides in the pause`,
       down: 'It is hit: it comes down by itself',
       mends: (seconds) => `The swift is being repaired, ${seconds} s`,
       felled: 'You were hit',
@@ -663,7 +667,9 @@ export const WORDS: Record<Lang, Words> = {
       names: { sentinel: 'La sentinelle', bearer: 'La porteuse d’eau', elder: 'L’ancien' },
       cloak: 'Couleur de la cape',
       cloaks: { natural: 'Naturelle', bone: 'Ivoire', ochre: 'Ocre', rust: 'Rouille', wine: 'Vin', plum: 'Prune', indigo: 'Indigo', teal: 'Turquoise', olive: 'Olive', soot: 'Suie' },
-      side: 'Même camp : ne vous tirez pas dessus.',
+      camp: 'Votre camp',
+      side: 'Pour vous battre entre amis, un camp chacun',
+      sided: (name, ours, first) => `${name} ${first ? 'est là, dans' : 'passe dans'} ${ours ? 'votre camp' : 'l’autre camp'}`,
       sides: { friend: 'même camp', foe: 'autre camp', shame: 'tire sur les siens' },
       turn: 'Faites glisser pour tourner autour',
       count: (here, most) => `Dans ce désert : ${here} sur ${most}`,
@@ -701,7 +707,7 @@ export const WORDS: Record<Lang, Words> = {
       fire: 'Tirer',
       hold: 'Maintenir le viseur pour tirer',
       hot: 'Les canons sont trop chauds',
-      blocked: (seconds) => `Vous avez tiré sur votre camp. Canons bloqués, ${seconds} s`,
+      blocked: (seconds) => `Vous avez tiré sur votre camp. Canons bloqués, ${seconds} s.\nOn change de camp en pause`,
       down: 'Le martinet est touché : il se pose tout seul',
       mends: (seconds) => `Le martinet se répare, ${seconds} s`,
       felled: 'Un tir vous a eu',

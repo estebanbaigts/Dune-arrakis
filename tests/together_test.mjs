@@ -79,6 +79,11 @@ async function meet() {
   check(await until(computer, wears, ['sentinel', 'teal']), 'the cloak changes at once');
   await computer.getByRole('radio', { name: 'The elder' }).check({ force: true });
   check(await until(computer, wears, ['elder', 'teal']), `then whoever wears it (${lap()})`);
+  // which side one is on has nothing to do with the colour
+  const side = () => computer.evaluate(() => document.querySelector('.sides :checked + span').textContent);
+  const before = await side();
+  await computer.getByRole('radio', { name: 'Reapers' }).check({ force: true });
+  check(before === 'Watchers' && (await side()) === 'Reapers' && (await computer.evaluate(() => window.__ARRAKIS__.company.look.cloak)) === 'teal', 'one takes a side, whatever the colour');
   const turned = () => computer.evaluate(() => window.__ARRAKIS__.company.mirror.asked);
   await computer.mouse.move(520, 200);
   await computer.mouse.down();
@@ -90,7 +95,7 @@ async function meet() {
   await computer.getByRole('button', { name: 'Enter together' }).click();
   check(await until(computer, () => window.__ARRAKIS__.playing), `the first one is in the desert (${lap()})`);
   check((await other(computer)) === null, 'and alone there');
-  check(await computer.evaluate(() => !window.__ARRAKIS__.company.mirror.on && localStorage.getItem('arrakis-look') === '[2,7]'), 'one no longer sees oneself, and one’s choice is kept');
+  check(await computer.evaluate(() => !window.__ARRAKIS__.company.mirror.on && localStorage.getItem('arrakis-look') === '[2,7,1]'), 'one no longer sees oneself, and one’s choice is kept');
 
   const phone = await visitor('phone', link.replace('?', '?lang=en&'), { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true }, [1, 3]);
   await open(phone).waitFor({ timeout: PATIENCE });
@@ -102,7 +107,7 @@ async function meet() {
   await phone.screenshot({ path: join(out, 'together_phone.png') });
   await phone.getByRole('button', { name: 'Enter together' }).tap();
   check(await until(phone, () => window.__ARRAKIS__.playing), `the second one too (${lap()})`);
-  check(await until(computer, () => document.querySelector('.news')?.textContent === 'Ilan is here'), 'the first one is told');
+  check(await until(computer, () => document.querySelector('.news')?.textContent === 'Ilan is here, on the other side'), 'the first one is told, and on which side they are');
   const seen = () => [...window.__ARRAKIS__.company.guests.values()].some((g) => g.shown && g.onFoot);
   check((await until(computer, seen)) && (await until(phone, seen)), `they see one another (${lap()})`);
 
@@ -198,6 +203,10 @@ async function meet() {
   await computer.evaluate(() => document.exitPointerLock?.());
   check(await until(computer, () => document.querySelector('.with')?.textContent.includes('With you: Ilan')), 'a pause tells who is there, and has the link');
   await computer.screenshot({ path: join(out, 'together_pause.png') });
+  check(await phone.evaluate(() => [...window.__ARRAKIS__.company.guests.values()][0].camp === 'machine' && !document.querySelector('.names .is-friend')), 'until then they are on two sides');
+  await computer.getByRole('radio', { name: 'Watchers' }).check({ force: true });
+  check(await until(phone, () => document.querySelector('.news')?.textContent === 'Nour goes over to your side', null, 8000), 'one goes over to the other side in the pause, and they are told');
+  check(await until(phone, () => [...window.__ARRAKIS__.company.marks(window.__ARRAKIS__.camera)].every((m) => m.friend && !m.foe) && [...window.__ARRAKIS__.company.guests.values()][0].figure.cloak === 'teal', null, 5000), 'now they spare one another, and nobody changed cloaks');
   await computer.getByRole('button', { name: 'Back to the journey' }).click();
   check(await until(phone, () => window.__ARRAKIS__.company.guests.size === 0), `who leaves is gone (${lap()})`);
   check(await until(computer, () => !window.__ARRAKIS__.playing && window.__ARRAKIS__.company.guests.size === 0), 'and is alone again');

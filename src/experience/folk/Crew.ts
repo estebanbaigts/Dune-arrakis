@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { Call } from '../../content/calls';
 import { CALLS } from '../../content/calls';
-import { campOf } from '../../content/camps';
 import { tellLook } from '../../content/looks';
 import { AIRMEN } from '../../content/pilots';
 import type { Guest } from '../company/Guest';
@@ -252,7 +251,7 @@ export class Crew {
       others.push({ id: company.self, real: true, camp: tally.camp, at, going: flight.velocity, flies: flies && !harm.down && harm.safe === 0 && !flight.landing, hurt: harm.hurt, aloft: flies });
     }
     for (const [id, g] of company.guests)
-      if (g.shown && g.look) others.push({ id, real: true, camp: campOf(g.look.cloak), at: g.craft.group.position, going: g.going, flies: g.doing === 'flies' && g.hurt < 0.999, hurt: g.hurt, aloft: g.doing === 'flies' });
+      if (g.shown && g.look) others.push({ id, real: true, camp: g.look.camp, at: g.craft.group.position, going: g.going, flies: g.doing === 'flies' && g.hurt < 0.999, hurt: g.hurt, aloft: g.doing === 'flies' });
     for (const f of this.minds.values()) others.push({ id: f.id, real: false, camp: f.camp, at: f.flight.position, going: f.flight.velocity, flies: !f.flight.grounded && !f.harm.down && !f.flight.landing, hurt: f.harm.hurt, aloft: !f.flight.grounded });
     const { pocket } = company;
     if (site?.on) this.mouth.copy(site.mouth);

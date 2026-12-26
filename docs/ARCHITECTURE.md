@@ -248,7 +248,7 @@ It is brought after the harvester. If it does not come, nobody kneels and nothin
 
 ### Two sides
 
-The spice is for something (`content/camps`, `play/Tally`). The **Watchers** bring it to the basin of the sietch, the **Reapers** to the harvester, from any side of it or from under it; the first side with 2000 grams wins the round, and another one begins. The colour of the cloak says which side one is on: natural, bone, ochre, rust and wine are Watchers, plum, indigo, teal, olive and soot are Reapers; whoever has the cloak of a side spares its people, as below. Whoever steps out of their craft close to that place takes the spice along on their back; E beside the water, or against the iron, gives it.
+The spice is for something (`content/camps`, `play/Tally`). The **Watchers** bring it to the basin of the sietch, the **Reapers** to the harvester, from any side of it or from under it; the first side with 2000 grams wins the round, and another one begins. Each chooses their side before they go in with others (`Sides`, in `interface/Wardrobe`), and may go over to the other one in the pause, alone or not; it travels with what one looks like (`Look.camp`), and what one brought before stays with the side one brought it for. It used to be told by the colour of the cloak, five for each: two people in red and in white took themselves for enemies, and were not. Whoever says no side, an old page or a choice kept from before, is still read that way. Whoever steps out of their craft close to that place takes the spice along on their back; E beside the water, or against the iron, gives it.
 
 Nobody keeps the score. Each says how many rounds were won, and all they know of this one, person by person (`b`): a number drawn by chance, and what that person brought for each side. For each of them the largest amount is right, so nothing is counted twice or lost when two bring some at the same moment, whoever comes late learns it from the others, and what somebody brought stays when they leave. If both sides win at the same moment, odd rounds go to the rock and even ones to the machine. Alone, one plays for one's side against nobody. When the room is empty it is forgotten.
 
@@ -319,7 +319,7 @@ then the site with `?rooms` in its address.
 
 Three things more in what each says ten times per second, which the server passes on without knowing: how many shots so far and which way (`g`), how many of them hit whom (`h`), what one took (`d`). They are counts, never events: a word that is lost loses nothing, and whoever comes late starts from what is said then. Whoever shoots says whom they hit, since they see them; whoever is hit believes it only from someone near enough, in flight, and no more often than the guns can shoot (`BELIEVED`). An older page ignores all of it.
 
-The colour of the cloak says which side one is on (« Two sides », above). Their name, the sight on them and the list say so. Four hits on one's own within twenty seconds, and the guns refuse to shoot for twenty more; everyone is told, and for a minute that name is red and anyone may shoot at it.
+One spares one's own side (« Two sides », above). The name over someone says which side they are on, in green or in amber, and so do the sight on them, the list, and a word when they come or go over to the other. Four hits on one's own within twenty seconds, and the guns refuse to shoot for twenty more; everyone is told, and for a minute that name is red and anyone may shoot at it.
 
 ### Those the game plays
 

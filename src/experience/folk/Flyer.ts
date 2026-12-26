@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import type { Camp } from '../../content/camps';
-import { campOf } from '../../content/camps';
 import type { Call } from '../../content/calls';
 import type { Airman } from '../../content/pilots';
 import type { Craft } from '../craft/Craft';
@@ -154,7 +153,7 @@ export class Flyer {
 
   constructor(readonly slot: number, readonly id: number, readonly told: Airman, around: Around) {
     this.solids = around.solids;
-    this.camp = campOf(told.look.cloak);
+    this.camp = told.look.camp;
     this.flight = new Flight(unseen(around.craft), around.land, around.solids);
     this.walker = new Walker(around.land, around.solids);
   }

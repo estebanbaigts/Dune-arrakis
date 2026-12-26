@@ -48,7 +48,7 @@ import { Journey } from '../play/Journey';
 import { Cast } from '../company/Cast';
 import { Company, type Mark } from '../company/Company';
 import { LIGHT } from '../company/Mirror';
-import { campOf } from '../../content/camps';
+import type { Camp } from '../../content/camps';
 import type { Look } from '../../content/looks';
 import { LANDINGS, type Region } from '../../content/regions';
 import { Solids } from '../play/Solids';
@@ -684,13 +684,21 @@ export class Experience {
     this.pace.hold();
   }
 
+  /** One goes over to that side, in the middle of it all. */
+  side(camp: Camp) {
+    const { company, journey } = this;
+    if (!company || !journey) return;
+    company.look = { ...company.look, camp };
+    journey.tally.camp = camp;
+  }
+
   /** The visitor takes over, from wherever the guided visit is, and looks like that; or in a region of the planet. The craft must be there. */
   play(look?: Look, region?: Region) {
     const { journey, state } = this;
     const { company } = this;
     if (!journey || this.playing || (this.curtain.moving && !company!.mirror.on)) return;
     if (look) company!.look = look;
-    journey.tally.camp = campOf(company!.look.cloak);
+    journey.tally.camp = company!.look.camp;
     // one's own body first: it is what one sees next
     void company!.own.wear(company!.look).catch((e: unknown) => console.warn(e));
     this.populate(); // it may have been lost on the way

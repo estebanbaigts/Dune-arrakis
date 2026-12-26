@@ -17,7 +17,7 @@ export interface Stop {
 /** Someone who lives in the rock. Their day is their round, over and over: nothing but the hour says where they are in it. */
 export interface Dweller {
   name: string;
-  look: Look;
+  look: Pick<Look, 'who' | 'cloak'>;
   /** metres per second */
   pace: number;
   /** seconds: where in their round they were on the first day */
