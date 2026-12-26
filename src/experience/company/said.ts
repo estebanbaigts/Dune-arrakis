@@ -55,6 +55,10 @@ export interface Said {
   k?: 1;
   /** grams of spice they carry, and have aboard; which pocket, what they took of it, what they know was taken in all; what they lost the last time they were shot */
   e?: number[];
+  /** what each side brought home: how many times one won, which one the last time, then for each who brought some, as far as they know: their number, and how much for each side */
+  b?: number[];
+  /** the great door of the sietch: how many times it was moved, as far as they know; 1: it is open since */
+  o?: number[];
   /** alone, without the rest: what two of them tell each other to open a line for their voices */
   v?: Note;
 }
@@ -79,13 +83,15 @@ export function tell(journey: Journey, now: number, paused = false): Said {
     T: Math.round(now * 1000),
     c: [...c.at, c.ground, ...c.speed.map((v) => v * go)].map(fine).concat([...c.turn, c.clock, ...c.gait, ...c.legs, c.load, c.lift, c.spin, c.nose, c.thrust, c.hold].map(sharp), flags),
     ...(on ? { f: [walker.position.x, walker.position.z, vx * go, vz * go, journey.azimuth, journey.pitch, falls].map(fine) } : {}),
-    ...(mode === 'kneeling' && journey.gather.grip !== 'rises' ? { k: 1 as const } : {}),
+    ...(mode === 'kneeling' && (journey.gather.grip === 'digs' || journey.gather.grip === 'stoops' || journey.gather.grip === 'rakes') ? { k: 1 as const } : {}),
     ...(perch ? { r: [fine(perch[0]), sharp(perch[1]), fine(perch[2])], on: 1 as const } : {}),
   };
 }
 
 const LONG = 24;
-const sound = (a: unknown, n: number): a is number[] => Array.isArray(a) && a.length === n && a.every((x) => typeof x === 'number' && Math.abs(x) < 1e6);
+/** Whatever else they list is not longer than that. */
+const MANY = 80;
+export const sound = (a: unknown, n?: number): a is number[] => Array.isArray(a) && (n === undefined ? a.length <= MANY : a.length === n) && a.every((x) => typeof x === 'number' && Math.abs(x) < 1e6);
 
 /** Words without what nobody can see, nor lines of their own. */
 export const clean = (text: string) => text.replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, LONGEST);

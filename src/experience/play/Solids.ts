@@ -2,11 +2,10 @@ import * as THREE from 'three';
 import { gently } from '../core/gently';
 import type { Stones } from '../objects/Stones';
 
-/** metres between two points of the field; how far around a letter it goes */
-const CELL = 2;
-const AROUND = 14;
-/** surfaces are walked over in steps of this length, metres */
-const STEP = 1.3;
+/** metres between two points of the field; how far around a letter it goes; surfaces are walked over in steps of that length */
+const FINE = { cell: 2, around: 14, step: 1.3 };
+/** the same for the rock of the sietch, two hundred metres high */
+const LARGE = { cell: 4, around: 32, step: 2.8 };
 /** a fallen block smaller than this stops nobody, metres */
 const SMALL = 0.45;
 
@@ -15,6 +14,7 @@ interface Field {
   low: THREE.Vector3;
   size: readonly [number, number, number];
   field: Float32Array;
+  grain: typeof FINE;
 }
 
 /** Something of that shape stands there. */
@@ -31,7 +31,7 @@ interface Letter extends Stands {
   reach: number;
 }
 
-/** What is large, goes about the desert, and stops whoever bumps into it: its points as it stands now, on its own axes, and the way there from the world. */
+/** What is large and stops whoever bumps into it: its points as it stands now, on its own axes, and the way there from the world. */
 export interface Machine {
   readonly home: THREE.Matrix4;
   points(): Generator<void, { points: Float32Array; index: THREE.BufferAttribute }>;
@@ -48,6 +48,9 @@ export class Solids {
   beast: { distance(p: THREE.Vector3): number } | null = null;
   private readonly letters: Letter[] = [];
   private machine: Stands | null = null;
+  /** the rock of the sietch; and while it is there */
+  private rock: Stands | null = null;
+  private stands = false;
   private balls: { x: number; y: number; z: number; r: number }[] = [];
   private readonly q = new THREE.Vector3();
   private readonly r = new THREE.Vector3();
@@ -57,7 +60,7 @@ export class Solids {
   static async of(stones: Stones) {
     const s = new Solids(stones);
     for (const { holder, mesh } of stones.solid) s.letters.push({ ...(await gently(measure(posed(mesh)))), holder, inverse: new THREE.Matrix4(), scale: 1, x: 0, z: 0, reach: 0 });
-    s.settle();
+    s.place();
     return s;
   }
 
@@ -66,15 +69,23 @@ export class Solids {
     this.machine = { ...(await gently(measure(machine.points()))), inverse: machine.home, scale: 1 };
   }
 
+  /** The rock of the sietch. */
+  async settle(rock: Machine) {
+    this.rock = { ...(await gently(measure(rock.points(), LARGE))), inverse: rock.home, scale: 1 };
+  }
+  stand(yes: boolean) {
+    this.stands = yes;
+  }
+
   /** The word stands elsewhere when the window changes its shape: to call before one goes in. */
-  settle() {
+  place() {
     for (const l of this.letters) {
       l.holder.updateWorldMatrix(true, false);
       l.inverse.copy(l.holder.matrixWorld).invert();
       l.scale = l.holder.scale.x;
-      const [w, h, d] = l.size.map((n) => ((n - 1) * CELL) / 2);
+      const [w, h, d] = l.size.map((n) => ((n - 1) * l.grain.cell) / 2);
       const heart = this.q.copy(l.low).add(this.r.set(w, h, d)).applyMatrix4(l.holder.matrixWorld);
-      [l.x, l.z, l.reach] = [heart.x, heart.z, (Math.max(w, d) - AROUND) * l.scale];
+      [l.x, l.z, l.reach] = [heart.x, heart.z, (Math.max(w, d) - l.grain.around) * l.scale];
     }
     this.balls = this.stones.scattered
       .map(({ position: { x, y, z }, size }) => ({ x, y, z, r: (size[0] + size[1] + size[2] / 2) / 2.4 }))
@@ -92,22 +103,28 @@ export class Solids {
     return this.machine ? this.toSurface(this.machine, p) : Infinity;
   }
 
-  /** The same, nothing but the stones and the harvester. */
+  /** The same, nothing but the rock of the sietch. */
+  cliff(p: THREE.Vector3) {
+    return this.rock && this.stands ? this.toSurface(this.rock, p) : Infinity;
+  }
+
+  /** The same, nothing but the stones, the rock and the harvester. */
   stone(p: THREE.Vector3) {
-    let d = this.iron(p);
+    let d = Math.min(this.iron(p), this.cliff(p));
     for (const l of this.letters) d = Math.min(d, this.toSurface(l, p));
     for (const b of this.balls) d = Math.min(d, Math.hypot(p.x - b.x, p.y - b.y, p.z - b.z) - b.r);
     return d;
   }
 
   private toSurface(l: Stands, p: THREE.Vector3) {
-    const q = this.q.copy(p).applyMatrix4(l.inverse).sub(l.low).divideScalar(CELL);
+    const { cell, around } = l.grain;
+    const q = this.q.copy(p).applyMatrix4(l.inverse).sub(l.low).divideScalar(cell);
     const [nx, ny, nz] = l.size;
     const x = Math.min(Math.max(q.x, 0), nx - 1.001);
     const y = Math.min(Math.max(q.y, 0), ny - 1.001);
     const z = Math.min(Math.max(q.z, 0), nz - 1.001);
-    const out = Math.hypot(q.x - x, q.y - y, q.z - z) * CELL;
-    if (out > 0) return (out + 0.9 * AROUND) * l.scale;
+    const out = Math.hypot(q.x - x, q.y - y, q.z - z) * cell;
+    if (out > 0) return (out + 0.9 * around) * l.scale;
     const [i, j, k] = [Math.floor(x), Math.floor(y), Math.floor(z)];
     const [u, v, w] = [x - i, y - j, z - k];
     const f = l.field;
@@ -169,7 +186,8 @@ function* posed(mesh: THREE.Mesh): ReturnType<Machine['points']> {
 }
 
 /** The field of distances around these surfaces; done a little at a time. */
-function* measure(surfaces: ReturnType<Machine['points']>): Generator<void, Field> {
+function* measure(surfaces: ReturnType<Machine['points']>, grain = FINE): Generator<void, Field> {
+  const { cell: CELL, around: AROUND, step: STEP } = grain;
   const { points, index } = yield* surfaces;
   const v = new THREE.Vector3();
   const box = new THREE.Box3();
@@ -245,5 +263,5 @@ function* measure(surfaces: ReturnType<Machine['points']>): Generator<void, Fiel
       }
       field[n] = d;
     }
-  return { low, size, field };
+  return { low, size, field, grain };
 }

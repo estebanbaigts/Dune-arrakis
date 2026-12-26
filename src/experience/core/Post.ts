@@ -220,11 +220,14 @@ void main() {
   gl_FragColor = vec4(vec3(dark / 64.0), 1.0);
 }`;
 
+/** The definition of the flying sand, beside that of the desert; shares of the screen's own, at least and at most. */
+const VEILS = { beside: 0.85, least: 0.34, most: 0.5 } as const;
+
 /** Scene-linear picture -> glow -> hot air -> Blender's view transform -> screen. */
 export class Post {
   /** the desert, coarse and shifted: raw material for Temporal */
   readonly target: THREE.WebGLRenderTarget;
-  /** the flying sand, on its own: it is soft, half the definition is plenty */
+  /** the flying sand, on its own: it is soft, half the definition is plenty, and less where the desert is coarse */
   readonly veils: THREE.WebGLRenderTarget;
   readonly uniforms = {
     uScene: { value: null as THREE.Texture | null },
@@ -287,7 +290,8 @@ export class Post {
   /** `width` x `height`: the screen; the desert is drawn at `scale` times that. */
   resize(width: number, height: number, scale: number) {
     this.target.setSize(Math.max(2, Math.round(width * scale)), Math.max(2, Math.round(height * scale)));
-    this.veils.setSize(Math.max(2, Math.round(width / 2)), Math.max(2, Math.round(height / 2)));
+    const soft = THREE.MathUtils.clamp(VEILS.beside * scale, VEILS.least, VEILS.most);
+    this.veils.setSize(Math.max(2, Math.round(width * soft)), Math.max(2, Math.round(height * soft)));
     let w = width;
     let h = height;
     for (const l of this.levels) {

@@ -92,7 +92,7 @@ export class Guest {
     this.figure = new Figure(uniforms, phone);
     this.shades = {
       craft: new Shade({ ...uniforms, ...craft.shadow }, 'craft', box),
-      figure: new Shade({ ...uniforms, ...this.figure.shadow }, 'figure', box),
+      figure: new Shade({ ...uniforms, ...this.figure.shadow, ...this.figure.glow }, 'figure', box),
     };
     this.body = { matrix: craft.group.matrixWorld, before: new THREE.Matrix4(), reach: REACH };
     this.hide();

@@ -10,6 +10,11 @@ const posed = /* glsl */ `
   #include <begin_vertex>
   #include <skinning_vertex>`;
 
+/** The light around somebody (sietch/Walk.ts, Glow). In: how far they are between the walls of the sietch. */
+const glowPars = /* glsl */ `
+uniform vec4 uGlow[6];         // from above, and In; from below, and how much of a sun; from one side, and what the rock leaves of the sun outside; that side; towards the sun in there; what it brings
+vec3 within(vec3 n) { return mix(uGlow[1].rgb, uGlow[0].rgb, 0.5 + 0.5 * n.y) + uGlow[2].rgb * max(dot(n, uGlow[3].xyz), 0.0); }`;
+
 export const fremenVertex = /* glsl */ `
 precision highp int;
 #include <skinning_pars_vertex>
@@ -20,8 +25,15 @@ varying vec2 vAt;
 #ifdef CLOTH
 varying vec2 vOver;
 #endif
+#ifdef OWN
+uniform vec2 uHeight;          // how high a point is as they stand, from what the model says of it: metres
+varying float vHigh;
+#endif
 void main() {
   ${posed}
+#ifdef OWN
+  vHigh = position.y * uHeight.x + uHeight.y;
+#endif
   float away = length((modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz);
   transformed *= max(1.0, 2.0 * uLeast * away / projectionMatrix[1][1]);
   vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
@@ -55,9 +67,15 @@ uniform float uGives;          // how much of the light the cloth gave back befo
 uniform highp sampler2DShadow uCraftShadow;    // what the sun sees of them
 uniform mat4 uCraftMatrix;
 uniform vec4 uCraftSoft;
+uniform float uSole;           // where their feet are, metres
+${glowPars}
 varying vec2 vAt;
 #ifdef CLOTH
 varying vec2 vOver;            // seen from outside, cloth is that much nearer than it is: no shoulder comes through it
+#endif
+#ifdef OWN
+uniform float uNeck;           // one does not see one's own head: metres
+varying float vHigh;
 #endif
 // the relief says how the surface turns along the picture painted on it: which way that is, two pixels tell
 vec3 relief(vec3 n, vec3 p, vec2 at) {
@@ -69,6 +87,9 @@ vec3 relief(vec3 n, vec3 p, vec2 at) {
   return normalize((along * t.x + up * t.y) * inversesqrt(size) + n * t.z);
 }
 void main() {
+#ifdef OWN
+  if (vHigh > uNeck) discard;
+#endif
   vec3 away = vWorld - cameraPosition, v = -normalize(away), flat_ = normalize(vNormalW);
   if (!gl_FrontFacing) flat_ = -flat_;
   vec3 n = relief(flat_, away, vAt), rho = texture2D(uColour, vAt).rgb, shine = texture2D(uShine, vAt).rgb;
@@ -77,12 +98,22 @@ void main() {
   // a relief finer than the pixels makes what shines duller
   vec3 dx = dFdx(n), dy = dFdy(n);
   float spread = min(0.35 * (dot(dx, dx) + dot(dy, dy)), 0.18);
-  float open = 0.15 + 0.85 * shine.r, rough = clamp(shine.g, 0.12, 1.0), metal = shine.b, nv = max(dot(n, v), 0.03), nl = max(dot(n, uSunDir), 0.0);
+  // little comes from the ground they stand on, right above it
+  float open = (0.15 + 0.85 * shine.r) * (1.0 - 0.65 * (0.5 - 0.5 * n.y) * (1.0 - smoothstep(0.0, 0.5, vWorld.y - uSole))), rough = clamp(shine.g, 0.12, 1.0), metal = shine.b, nv = max(dot(n, v), 0.03), nl = max(dot(n, uSunDir), 0.0);
   float bright = max(rho.r, max(rho.g, rho.b)), f0 = mix(0.04, bright, metal);
   vec3 body = rho * (1.0 - metal) / PI, tint = mix(vec3(1.0), rho / max(bright, 1e-3), metal);
   vec2 ab = lobe(rough, nv);
-  vec3 light = body * skyIrradiance(n) * open + around(reflect(-v, n), rough) * tint * (f0 * ab.x + ab.y) * open;
-  float sun = nl > 0.0 && dot(flat_, uSunDir) > -0.05 ? duneShadow(vWorld) : 0.0;
+  vec3 sky = skyIrradiance(n), mirror = around(reflect(-v, n), rough);
+  float in_ = uGlow[0].w;
+  if (in_ > 0.0) {
+    vec3 even = 0.5 * (uGlow[0].rgb + uGlow[1].rgb);
+    mirror = mix(mirror, even / PI, in_);
+    sky = mix(sky, within(n), in_);
+  }
+  vec3 light = body * sky * open + mirror * tint * (f0 * ab.x + ab.y) * open;
+  float high = in_ > 0.5 ? uGlow[1].w * max(dot(n, uGlow[4].xyz), 0.0) : 0.0;     // their shadow is drawn for that one there
+  if (high > 0.0) light += body * uGlow[5].rgb * (in_ * high * shadowOf(uCraftShadow, uCraftMatrix, uCraftSoft, 0.0, vWorld, flat_));
+  float sun = nl > 0.0 && dot(flat_, uSunDir) > -0.05 ? duneShadow(vWorld) * uGlow[2].w * (in_ > 0.5 ? 0.0 : 1.0 - in_) : 0.0;
   if (sun > 0.0) sun *= stoneShadow(vWorld, flat_);
   if (sun > 0.0 && uWormAt.w > 0.0) sun *= shadowOf(uWormShadow, uWormMatrix, uWormSoft, 0.0, vWorld, flat_);
   vec3 lit = vWorld;
@@ -116,10 +147,19 @@ uniform highp sampler2DShadow uCraftShadow;
 uniform mat4 uCraftMatrix;
 uniform vec4 uCraftSoft;
 uniform vec4 uCraftAt;
+#ifdef FIGURE
+${glowPars}
+#endif
 // the same as sand.glsl.ts does for one's own craft; never sharper than a pixel
+vec3 toSun() {
+#ifdef FIGURE
+  if (uGlow[0].w > 0.5) return uGlow[4].xyz;
+#endif
+  return uSunDir;
+}
 float sunAt(vec3 p, vec3 n, float least) {
   vec3 q = uCraftAt.xyz - p;
-  float along = dot(q, uSunDir), blur = max(along - 0.094 * uCraftAt.w, 0.0) * uSunRadius, r = uCraftAt.w + blur;
+  float along = dot(q, toSun()), blur = max(along - 0.094 * uCraftAt.w, 0.0) * uSunRadius, r = uCraftAt.w + blur;
   if (along < -r || dot(q, q) - along * along > r * r) return 1.0;
   return shadowOf(uCraftShadow, uCraftMatrix, uCraftSoft, max(blur, least), p, n);
 }
@@ -133,7 +173,7 @@ float sunOver(vec3 p, vec3 n, vec3 d, float pixel) {
 }
 #ifdef CRAFT
 uniform vec4 uCraftHull[6];
-float openTo(vec3 p, vec3 n) {
+float openTo(vec3 p, vec3 n, float pixel) {
   float hidden = 0.0;
   for (int i = 0; i < 6; i++) {
     vec3 d = uCraftHull[i].xyz - p;
@@ -147,15 +187,19 @@ float openTo(vec3 p, vec3 n) {
 uniform sampler2D uUnder;
 uniform vec2 uUnderHalf;
 uniform mat4 uHome;
-float openTo(vec3 p, vec3 n) {
-  vec2 at = (uHome * vec4(p, 1.0)).xz / uUnderHalf;
-  return all(lessThan(abs(at), vec2(1.0))) ? 1.0 - texture2D(uUnder, 0.5 + 0.5 * at).a : 1.0;
+// pixel: metres. A graphics card left to choose how blurred it reads the sheet is wrong all along its edge, and draws it there
+float openTo(vec3 p, vec3 n, float pixel) {
+  vec2 at = (uHome * vec4(p, 1.0)).xz / uUnderHalf, rim = 1.0 - abs(at);
+  float blur = log2(max(0.5 * pixel * float(textureSize(uUnder, 0).x) / uUnderHalf.x, 1.0));
+  return 1.0 - textureLod(uUnder, clamp(0.5 + 0.5 * at, 0.0, 1.0), blur).a * smoothstep(0.0, 0.02, min(rim.x, rim.y));
 }
 #else
-// someone: their cloak nearly touches the sand
-float openTo(vec3 p, vec3 n) {
-  vec3 q = p - uCraftAt.xyz + vec3(0.0, 0.9, 0.0);
-  return 1.0 - 0.42 * exp(-7.0 * dot(q, q));
+// someone: a post as wide as their cloak, which nearly touches the ground; it hides half of the sky from what is beside it
+uniform float uSole;
+float openTo(vec3 p, vec3 n, float pixel) {
+  vec3 q = p - vec3(uCraftAt.x, uSole, uCraftAt.z);
+  float r2 = dot(q, q);
+  return 1.0 - 0.46 * exp(-7.0 * r2) - 0.24 * exp(-1.8 * r2);
 }
 #endif
 void main() {
@@ -166,11 +210,18 @@ void main() {
   float dist = -1500.0 * log(max(1.0 - there.a, 1e-5));
   if (dist > 4000.0) discard;
   vec3 p = cameraPosition + d * dist;
-  vec2 slope = texture2D(uFineSlopes, vec2(p.x, -p.z) / uErgExtent + 0.5).rg;
+  vec2 slope = textureLod(uFineSlopes, vec2(p.x, -p.z) / uErgExtent + 0.5, log2(max(wide * dist * float(textureSize(uFineSlopes, 0).x) / uErgExtent, 1.0))).rg;
   vec3 n = normalize(vec3(-slope.x, 1.0, slope.y));
-  float s = sunOver(p, n, d, wide * dist), open = openTo(p, n);
+  float s = sunOver(p, n, d, wide * dist), open = openTo(p, n, wide * dist);
   if (s > 0.996 && open > 0.996) discard;
   vec3 sky = skyIrradiance(n), sun = uSunE * max(dot(n, uSunDir), 0.0) * sandShadow(p);
+#ifdef FIGURE
+  sun *= uGlow[2].w;
+  if (uGlow[0].w > 0.0) {
+    sky = mix(sky, within(n), uGlow[0].w);
+    sun = uGlow[0].w > 0.5 ? uGlow[5].rgb * uGlow[1].w * max(dot(n, uGlow[4].xyz), 0.0) : sun * (1.0 - uGlow[0].w);
+  }
+#endif
   vec3 left = mix(vec3(1.0), (sky * open + sun * s) / (sky + sun), exp(-dist / uVisibility));
   float dark = 1.0 - min(left.r, min(left.g, left.b));
   gl_FragColor = vec4(clamp(there.rgb, 0.0, 6e4) * (left - 1.0 + dark), dark);

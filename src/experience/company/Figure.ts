@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { CLOTHS, type Cloak } from '../../content/looks';
 import type { Body } from '../core/Temporal';
 import { SunMap } from '../lighting/SunMap';
+import { glowOf } from '../sietch/Walk';
 import type { Land } from '../world/Land';
-import { castMaterial, Fremen, type Kind } from './Fremen';
+import { castMaterial, Fremen, type Held, type Kind } from './Fremen';
+import { BODY, type Limb } from './Limbs';
 import type { Walked } from './said';
 
 /** How tall they are, metres; at least in the picture, share of its height. */
@@ -32,6 +34,7 @@ const shadowOf = () => ({
   uCraftMatrix: { value: new THREE.Matrix4() },
   uCraftSoft: { value: new THREE.Vector4() },
   uCraftAt: { value: new THREE.Vector4(0, -1e5, 0, REACH) },
+  uSole: { value: -1e5 },
 });
 
 /** Someone else in the desert, on foot or on the worm: where they are, how they are turned, what the sun sees of them. */
@@ -44,6 +47,12 @@ export class Figure implements Body {
   /** top of the head */
   readonly top = new THREE.Vector3();
   readonly shadow = shadowOf();
+  /** the light around them, between the walls of the sietch */
+  readonly glow = glowOf();
+  /** how high their eyes are, metres; null: as Blender made them */
+  tall: number | null = null;
+  /** the graphics card knows what they look like */
+  ready = false;
   /** none: what they look like has not arrived yet */
   private fremen: Fremen | null = null;
   /** the colour of their cloak; its dye, in light, the last one 0: none */
@@ -55,7 +64,8 @@ export class Figure implements Body {
   private lean = 0;
   private readonly v = new THREE.Vector3();
 
-  constructor(private readonly uniforms: Record<string, THREE.IUniform>, phone: boolean) {
+  /** `own`: one sees them through their own eyes. */
+  constructor(private readonly uniforms: Record<string, THREE.IUniform>, phone: boolean, private readonly own = false) {
     this.sun = new SunMap(phone ? 512 : 1024);
     this.shadow.uCraftMatrix.value = this.sun.matrix;
     this.shadow.uCraftSoft.value = this.sun.soft;
@@ -78,7 +88,8 @@ export class Figure implements Body {
       this.group.remove(...this.fremen.meshes);
       this.fremen.dispose();
     }
-    this.fremen = kind && new Fremen(kind, { ...this.uniforms, ...this.shadow, uLeast: { value: LEAST / TALL } }, this.dye);
+    this.ready = false;
+    this.fremen = kind && new Fremen(kind, { ...this.uniforms, ...this.shadow, ...this.glow, uLeast: { value: this.own ? 0 : LEAST / TALL } }, this.dye, this.own);
     if (this.fremen) this.group.add(...this.fremen.meshes);
     this.appear();
   }
@@ -86,6 +97,9 @@ export class Figure implements Body {
   /** They can be seen. */
   get dressed() {
     return this.fremen !== null;
+  }
+  get kind() {
+    return this.fremen?.kind ?? null;
   }
 
   /** They were not there a moment ago. */
@@ -95,7 +109,7 @@ export class Figure implements Body {
   }
 
   /** On the sand, or falling down to it. `gaze`: what they look at, when they do not face it. */
-  step(dt: number, { at: [x, z], speed: [vx, vz], azimuth, pitch, high, kneels }: Walked, land: Land, gaze = azimuth) {
+  step(dt: number, { at: [x, z], speed: [vx, vz], azimuth, pitch, high, kneels }: Walked, land: Land, gaze = azimuth, hand: Held | null = null) {
     const { clamp } = THREE.MathUtils;
     const pace = Math.hypot(vx, vz);
     const fresh = Number.isNaN(this.facing);
@@ -109,19 +123,22 @@ export class Figure implements Body {
     const h = land.height(x, z);
     const falls = high > FALLS;
     // left of them, ahead of them: from the sand they stand on
-    const under = (left: number, ahead: number) => land.height(x + ahead * sin - left * cos, z - ahead * cos - left * sin) - h;
+    const size = this.tall && this.fremen ? this.tall / this.fremen.kind.eyes : 1;
+    const under = (left: number, ahead: number) => (land.height(x + size * (ahead * sin - left * cos), z - size * (ahead * cos + left * sin)) - h) / size;
     const lean = falls || pace < GOES ? 0 : LEANS * clamp((back ? -1 : 1) * (under(0, 0.6) / 0.6), -0.3, 0.7);
     this.lean += (lean - this.lean) * (fresh ? 1 : 1 - Math.exp(-dt * 5));
     this.fremen?.step(dt, {
       acts: falls ? { fall: 1 } : undefined,
-      pace: back ? -pace : pace,
+      pace: (back ? -pace : pace) / size,
       look: this.look(gaze, pitch),
       bend: this.lean,
       under: falls ? null : under,
       gathers: kneels,
+      hand: hand && { ...hand, at: this.v.set(-((hand.at.x - x) * cos + (hand.at.z - z) * sin) / size, (hand.at.y - h) / size, ((hand.at.x - x) * sin - (hand.at.z - z) * cos) / size) },
     });
     this.group.position.set(x, h + high, z);
     this.group.rotation.set(0, Math.PI - this.facing, 0);
+    this.group.scale.setScalar(size);
     this.stand();
   }
 
@@ -152,6 +169,7 @@ export class Figure implements Body {
     this.matrix.copy(group.matrixWorld).setPosition(waist);
     if (v.distanceTo(waist) > LEAP) this.before.copy(this.matrix);
     this.shadow.uCraftAt.value.set(waist.x, waist.y, waist.z, REACH);
+    this.shadow.uSole.value = this.group.position.y;
   }
 
   /** As the eye sees them: that far, metres. `focal`: pixels of the finished picture per radian. */
@@ -170,6 +188,35 @@ export class Figure implements Body {
     // not before it is drawn: a graphics card refuses to read an empty shadow
     this.shadow.uCraftShadow.value = this.sun.texture;
   }
+
+  /** Without their cloak: it would be over their own eyes. */
+  bare() {
+    this.fremen?.bare();
+  }
+
+  /** The hollow of their left hand: its thumb along x, out of the palm along y, the fingers along z. */
+  palm(target: THREE.Matrix4) {
+    this.fremen?.palm(target);
+    return target.premultiply(this.group.matrixWorld);
+  }
+
+  /** Towards the sun they stand in: that of the desert, or the one between the walls of the sietch. */
+  sunward(sun: THREE.Vector3) {
+    const [above, , , , way] = this.glow.uGlow.value;
+    return above.w > 0.5 ? this.there.set(way.x, way.y, way.z) : sun;
+  }
+  private readonly there = new THREE.Vector3();
+
+  /** Their body, bone by bone: nobody goes through it. As long as nobody knows what they look like, someone who stands there. */
+  limbs(): readonly Limb[] {
+    if (this.fremen) return this.fremen.limbs(this.body, this.group.matrixWorld);
+    this.body.length = 1;
+    const one = (this.body[0] ??= { a: new THREE.Vector3(), b: new THREE.Vector3(), r: BODY[0].r });
+    one.a.set(0, 0.3, 0).applyMatrix4(this.group.matrixWorld);
+    one.b.set(0, 1.55, 0).applyMatrix4(this.group.matrixWorld);
+    return this.body;
+  }
+  private readonly body: Limb[] = [];
 
   /** Where that hand is: 0 the one along x, 1 the other. */
   hand(i: 0 | 1, target: THREE.Vector3) {

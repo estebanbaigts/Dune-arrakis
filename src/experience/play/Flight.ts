@@ -520,7 +520,8 @@ export class Flight {
   private survey(x: number, z: number) {
     this.crowded = !this.roomy(x, z);
     if (!this.crowded) return;
-    for (let r = 3; r < 90; r += 3)
+    // beyond that only the rock of the sietch can still be in the way
+    for (let r = 3; r < 460; r += r < 90 ? 3 : 12)
       for (let i = 0; i < 16; i++) {
         const a = this.heading + (Math.PI * i) / 8;
         this.clearing.set(x + r * Math.sin(a), z - r * Math.cos(a));
@@ -657,7 +658,8 @@ export class Flight {
     let [to, across] = [0, 0];
     if (this.crowded) {
       const [dx, dz] = [this.clearing.x - p.x, this.clearing.y - p.z];
-      const k = Math.min(1.2, 9 / Math.max(Math.hypot(dx, dz), 1e-3));
+      const far = Math.max(Math.hypot(dx, dz), 1e-3);
+      const k = Math.min(1.2, (9 + 0.12 * Math.max(far - 30, 0)) / far);
       [to, across] = [(dx * s - dz * c) * k, (dx * c + dz * s) * k];
     }
     const most = DOWN.stop * (0.45 + 0.55 * this.power.beaten) * dt;

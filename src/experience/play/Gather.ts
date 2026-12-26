@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import type { Pit } from '../spice/Pit';
 import { Vein } from '../spice/Vein';
 import type { Wish } from './Controls';
+import { Scoop } from './Scoop';
 
 /**
  * Seconds: one bends down, the grains come into the picture, one is down there; one gets up, the grains leave it, one
@@ -8,8 +10,19 @@ import type { Wish } from './Controls';
  */
 const DOWN = { bends: 1.05, swap: 0.72, fades: [0.72, 1.12], comes: [0.6, 2.1] } as const;
 const UP = { swap: 0.24, fades: [0.24, 0.62], leaves: 0.7, stands: 1.35 } as const;
-/** Where one looks: metres ahead of one's feet; the eye above it, as the desert is lost sight of: how high, how far before it. */
-const SPOT = 0.75;
+/**
+ * Down on one's heels: how long it takes, seconds, and to stand again; where the eye is then, metres over one's feet and
+ * ahead of them; how far down it looks, radians, and how much it follows the hand, radians for a metre of it.
+ */
+const HEELS = { down: 0.75, up: 0.7, high: 0.98, ahead: 0.02, looks: -1.0, follows: [0.42, 0.5] } as const;
+/**
+ * So little of it left where the hand may go, 0..1, and there is nothing worth it any more: some hundred grams, in little
+ * more than half a minute. Whoever stands up with so little more than that left does not come back to it. Around the middle, metres.
+ */
+const LEAN = { left: 0.78, more: 0.03, wide: 0.19 } as const;
+/** Seen through the lens, one takes from so wide a place, metres. */
+const LENS = 0.1;
+/** The eye above the grains, as the desert is lost sight of: how high, how far before it. */
 const LOW = { high: 0.3, back: 0.23 } as const;
 /** From there to the grains: how high, how far before what one looks at, millimetres, in a wide picture and in a tall one; how wide the picture opens, degrees. */
 const NEAR = { from: [300, 230], wide: [50, 92], tall: [104, 107], fov: [36, 50] } as const;
@@ -54,13 +67,28 @@ export type Soil = (x: number, z: number) => number;
  * Draws nothing: see spice/Close.ts.
  */
 export class Gather {
-  grip: 'none' | 'stoops' | 'rakes' | 'rises' = 'none';
+  /** down on one's heels, the hand in the sand; closer and closer, until one sees its grains, and back; one stands again */
+  grip: 'none' | 'digs' | 'stoops' | 'rakes' | 'rises' | 'stands' = 'none';
+  /** the hand, and the sand it is in */
+  readonly scoop = new Scoop();
+  pit: Pit | null = null;
+  /** 0..1: down on one's heels; the way one looked as one went down, radians, where one's feet are */
+  low = 0;
+  way = 0;
+  private readonly feet = new THREE.Vector3();
+  /** the middle of where the hand goes, on the sand */
+  readonly middle = new THREE.Vector3();
+  /** out of the grains one only goes back to the hand */
+  private back = false;
+  private sun = 0;
+  private height: (x: number, z: number) => number = () => 0;
   /** grams one carries; those that are safe in the craft; those one lost the last time one was shot, on foot */
   held = 0;
   stored = 0;
   dropped = 0;
-  /** what was put aboard the last time, and seconds since */
+  /** what was put aboard the last time, or what the worm took, and seconds since */
   stowed = 0;
+  eaten = 0;
   since = Infinity;
   /** grams taken since one knelt; what there was then; nothing is left of it */
   taken = 0;
@@ -77,6 +105,9 @@ export class Gather {
   readonly at = new THREE.Vector3();
   azimuth = 0;
   rich = 1;
+  /** as it is under the lens; how many times one looked through it */
+  seen = 1;
+  looks = 0;
   seed = 4;
   readonly hand = new THREE.Vector2();
   /** millimetres per second; across which way its fingers are */
@@ -99,13 +130,14 @@ export class Gather {
   private readonly ray = new THREE.Raycaster();
   private readonly camera = new THREE.PerspectiveCamera();
   private readonly e = new THREE.Euler();
+  private readonly gaze = new THREE.Vector2();
   /** what is known of the ground: told by whoever holds the map; how much of it one may really take, grams: others take it too */
   soil: Soil | null = null;
   onTake: ((grams: number, x: number, z: number) => number) | null = null;
 
   /** 0..1: the grains in the picture, the rest is the desert; which of the two moves on. */
   get share() {
-    if (this.grip === 'none') return 0;
+    if (this.grip === 'none' || this.grip === 'digs' || this.grip === 'stands') return 0;
     if (this.grip === 'rises') return 1 - smooth(this.t, ...UP.fades);
     return this.grip === 'rakes' ? 1 : smooth(this.t, ...DOWN.fades);
   }
@@ -115,34 +147,50 @@ export class Gather {
 
   /** The hand, from the left of the picture to its right, -1..1. */
   get aside() {
+    if (this.grip === 'digs') return THREE.MathUtils.clamp(this.scoop.at.x / 0.36, -1, 1);
     const [dx, dy] = [this.hand.x - MIDDLE[0], this.hand.y - MIDDLE[1]];
     return THREE.MathUtils.clamp((dx * Math.cos(this.azimuth) - dy * Math.sin(this.azimuth)) / ROOM.wide[0], -1, 1);
   }
 
   /** How much there is to take there; null: nothing worth it, 0: one took it all. */
   worth(x: number, z: number, azimuth: number): number | null {
-    const [px, pz] = [x + SPOT * Math.sin(azimuth), z - SPOT * Math.cos(azimuth)];
+    const [px, pz] = [x + Scoop.middle * Math.sin(azimuth), z - Scoop.middle * Math.cos(azimuth)];
     const rich = this.soil?.(px, pz) ?? 0;
     if (rich < POOR) return null;
     return this.barren.some((b) => b.until > this.clock && Math.hypot(b.x - px, b.z - pz) < BARREN.near) ? 0 : rich;
   }
 
-  /** One bends down where one stands; `sun`: where it stands, radians. */
+  /** Down on one's heels where one stands; `sun`: where it stands, radians. */
   kneel(x: number, z: number, azimuth: number, sun: number, rich: number, height: (x: number, z: number) => number) {
-    const [px, pz] = [x + SPOT * Math.sin(azimuth), z - SPOT * Math.cos(azimuth)];
-    this.at.set(px, height(px, pz), pz);
+    this.feet.set(x, height(x, z), z);
+    const [mx, mz] = [x + Scoop.middle * Math.sin(azimuth), z - Scoop.middle * Math.cos(azimuth)];
+    this.middle.set(mx, height(mx, mz), mz);
+    this.at.copy(this.middle);
+    Object.assign(this, { grip: 'digs', t: 0, taken: 0, spent: false, loud: 0, sun, height, way: azimuth, azimuth, back: false });
+    this.rich = VEIN * rich;
+    this.scoop.begin();
+    this.pit?.settle(mx, mz);
+    this.times++;
+  }
+
+  /** Closer to the sand under one's hand, until one sees its grains. */
+  closer() {
+    if (this.grip !== 'digs') return;
+    const { scoop, middle, way: azimuth, sun, pit } = this;
+    this.bag(scoop.end());
+    const [px, pz] = scoop.place(scoop.at.x, scoop.at.y, middle, azimuth);
+    this.at.set(px, this.height(px, pz), pz);
     // against the light, or nearly, if that is not too far from where one looks
     const off = towards(sun, azimuth);
     const goal = sun + Math.sign(off || 1) * Math.min(Math.abs(off), LIGHT.aside);
     const turn = towards(azimuth, goal);
     this.azimuth = azimuth + Math.sign(turn) * Math.min(Math.abs(turn), LIGHT.turns);
-    this.rich = VEIN * rich;
     this.seed = 4 + 16 * (Math.abs(Math.floor(px * 1.7) * 73 + Math.floor(pz * 1.7) * 151) % 4096);
-    this.vein.settle(this.seed, this.rich, MIDDLE);
+    this.vein.settle(this.seed, this.seen = this.rich * (pit?.share(px, pz, 0.05) ?? 1), MIDDLE);
     this.there = this.vein.within(...MIDDLE, 80);
-    Object.assign(this, { grip: 'stoops', t: 0, taken: 0, spent: false, press: 0, loud: 0 });
+    Object.assign(this, { grip: 'stoops', t: 0, spent: false, press: 0, loud: 0, back: false });
     this.strokes.length = 0;
-    this.times++;
+    this.looks++;
     this.place(this.wants, 0, ROOM.start);
     this.hand.copy(this.wants);
     this.eye.copy(this.wants);
@@ -157,23 +205,66 @@ export class Gather {
     return to.set(MIDDLE[0] + right * cos + ahead * sin, MIDDLE[1] - right * sin + ahead * cos);
   }
 
-  rise() {
-    if (this.grip !== 'stoops' && this.grip !== 'rakes') return;
-    if (this.spent || this.vein.within(...MIDDLE, 80) < 0.6 * this.there) {
-      this.barren.push({ x: this.at.x, z: this.at.z, until: this.clock + BARREN.long });
-      if (this.barren.length > BARREN.most) this.barren.shift();
+  /** Back from the grains to one's hand; `up`: or on one's feet. */
+  leave(up = true) {
+    if (this.grip === 'digs' && up) {
+      this.bag(this.scoop.end());
+      if (this.spent || this.lean < LEAN.left + LEAN.more) this.shun(this.middle);
+      Object.assign(this, { grip: 'stands', t: 0, loud: 0 });
+      return;
     }
+    if (this.grip !== 'stoops' && this.grip !== 'rakes') return;
+    const left = this.there > 0 ? this.vein.within(...MIDDLE, 80) / this.there : 0;
+    this.pit?.spend(this.at.x, this.at.z, LENS, left);
+    if (up && (this.spent || left < 0.6)) this.shun(this.at);
+    this.back = !up;
+    this.spent = false;
     // the desert was not lost sight of yet: one comes back up from where one is
     this.t = this.near || this.grip === 'rakes' ? 0 : UP.stands * (1 - this.t / DOWN.bends);
     this.grip = 'rises';
     this.loud = 0;
   }
 
+  /** On one's feet again. */
+  rise() {
+    this.leave(true);
+  }
+
+  private shun({ x, z }: Readonly<THREE.Vector3>) {
+    this.barren.push({ x, z, until: this.clock + BARREN.long });
+    if (this.barren.length > BARREN.most) this.barren.shift();
+  }
+
+  /** 0..1: what is left where the hand may go. */
+  private get lean() {
+    return this.pit?.share(this.middle.x, this.middle.z, LEAN.wide) ?? 1;
+  }
+
+  /** Into the pouch. */
+  private bag(grams: number) {
+    this.taken += grams;
+    this.held += grams;
+  }
+
   /** Aboard: what one carried is safe. */
   stow() {
     if (this.held < 0.05) return;
     this.stored += this.held;
-    Object.assign(this, { stowed: this.held, since: 0, held: 0 });
+    Object.assign(this, { stowed: this.held, eaten: 0, since: 0, held: 0 });
+  }
+
+  /** Out of the craft, close to home: one takes all of it on one's back. */
+  shoulder() {
+    this.held += this.stored;
+    this.stored = 0;
+    this.since = Infinity;
+  }
+
+  /** What one carries is given away: how much it was. */
+  give() {
+    const grams = this.held;
+    this.held = 0;
+    return grams;
   }
 
   /** Shot: whoever did it takes what one carried. `outside`: one was on foot; aboard nothing is lost. */
@@ -182,10 +273,19 @@ export class Gather {
     if (outside) this.held = 0;
   }
 
+  /** The worm took one; `aboard`: and the craft, with all there was in it. */
+  sink(aboard: boolean) {
+    const eaten = this.held + (aboard ? this.stored : 0);
+    if (aboard) this.stored = 0;
+    this.held = 0;
+    if (eaten >= 0.5) Object.assign(this, { stowed: 0, eaten, since: 0 });
+  }
+
   /** On one's feet at once; `lost`: with nothing left of what one carried. */
   rest(lost = false) {
     this.grip = 'none';
-    this.loud = 0;
+    this.loud = this.low = 0;
+    this.bag(this.scoop.end());
     this.strokes.length = 0;
     if (lost) this.held = 0;
   }
@@ -194,16 +294,74 @@ export class Gather {
   pass(dt: number) {
     this.clock += dt;
     this.since += dt;
+    this.pit?.step(dt);
   }
 
   step(dt: number, wish: Wish, aspect: number) {
     this.aspect = aspect;
     if (this.grip === 'none') return;
     this.t += dt;
+    const down = this.grip !== 'stands' && (this.grip !== 'rises' || this.back);
+    this.low = this.calm ? Number(down) : THREE.MathUtils.clamp(this.low + (down ? dt / HEELS.down : -dt / HEELS.up), 0, 1);
+    if (this.grip === 'stands') return void (this.low <= 0 && this.rest());
+    if (this.grip === 'digs') return this.dig(dt, wish);
     if (this.grip === 'stoops' && this.t > DOWN.comes[1]) this.grip = 'rakes';
-    if (this.grip === 'rises' && this.t > UP.stands) return this.rest();
+    if (this.grip === 'rises' && this.t > (this.back ? UP.leaves : UP.stands)) {
+      if (!this.back) return this.rest();
+      Object.assign(this, { grip: 'digs', t: 0, back: false, azimuth: this.way });
+      this.at.copy(this.middle);
+      this.scoop.begin();
+      return;
+    }
     if (this.grip === 'rises' || this.t < DOWN.fades[1] - 0.2) return;
     this.reach(dt, wish);
+  }
+
+  /** The hand in the sand, as one sees it from where one's eyes are. */
+  private dig(dt: number, wish: Wish) {
+    const { scoop, pit, middle, way } = this;
+    if (!pit) return;
+    const ready = this.low > 0.8;
+    const p = wish.point && ready ? this.shown(wish.point) : null;
+    const take = (grams: number) => {
+      const mine = this.onTake ? this.onTake(grams, middle.x, middle.z) : grams;
+      this.short ||= mine < grams - 1e-6;
+      return mine;
+    };
+    this.short = false;
+    this.bag(scoop.step(dt, { turn: wish.turn, tilt: wish.tilt, point: p, digs: ready && (wish.thumbs ? p !== null : wish.fire) }, pit, middle, way, this.rich, take));
+    this.loud = scoop.loud;
+    // or the others took the last of it
+    if (!this.spent) this.spent = this.short || (scoop.deed === 'digs' && this.lean < LEAN.left);
+  }
+  private short = false;
+
+  /** The place of the sand under that point of the picture: metres to the right of the middle and ahead of it. */
+  private shown({ x, y }: { x: number; y: number }) {
+    this.ray.setFromCamera(new THREE.Vector2(x, y), this.camera);
+    const { origin: o, direction: d } = this.ray.ray;
+    if (d.y > -0.05) return null;
+    const t = (this.middle.y - o.y) / d.y;
+    const [dx, dz] = [o.x + d.x * t - this.middle.x, o.z + d.z * t - this.middle.z];
+    const [sin, cos] = [Math.sin(this.way), Math.cos(this.way)];
+    return new THREE.Vector2(dx * cos + dz * sin, dx * sin - dz * cos);
+  }
+
+  /** Through which eye one sees it. */
+  sight(eye: Readonly<THREE.Vector3>, turn: Readonly<THREE.Quaternion>, fov: number, aspect: number) {
+    const { camera } = this;
+    camera.position.copy(eye);
+    camera.quaternion.copy(turn);
+    Object.assign(camera, { fov, aspect });
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld(true);
+  }
+
+  /** Where the palm is, metres. */
+  palm(to: THREE.Vector3) {
+    const { scoop, pit } = this;
+    const [x, z] = scoop.place(scoop.at.x, scoop.at.y, this.middle, this.way);
+    return to.set(x, this.height(x, z) + (pit?.height(x, z) ?? 0) + scoop.high, z);
   }
 
   /** The hand goes where one wants it, and takes what it finds on its way. */
@@ -288,7 +446,18 @@ export class Gather {
 
   /** And over the desert, from where one stands, `eye`, looking up or down that much, `pitch`: it goes down to the sand, or back up. */
   bend(eye: THREE.Vector3, azimuth: number, pitch: number) {
-    const k = this.calm ? 0 : this.grip === 'rises' ? 1 - smooth(this.t, UP.swap, UP.stands) : smooth(this.t, 0, DOWN.bends);
+    const low = smooth(this.low, 0, 1);
+    if (low > 0) {
+      const { feet, way, scoop } = this;
+      const [right, ahead] = this.calm || this.grip !== 'digs' ? [0, 0] : [this.gaze.x, this.gaze.y];
+      this.v.set(feet.x + HEELS.ahead * Math.sin(way), feet.y + HEELS.high, feet.z - HEELS.ahead * Math.cos(way));
+      eye.lerp(this.v, low);
+      azimuth += towards(azimuth, way + HEELS.follows[0] * right) * low;
+      pitch += (HEELS.looks + HEELS.follows[1] * ahead - pitch) * low;
+      if (scoop.deed !== 'pours') this.gaze.lerp(scoop.at, 0.06);
+    }
+    if (this.calm || this.grip === 'digs' || this.grip === 'stands') return { azimuth, pitch };
+    const k = this.grip === 'rises' ? 1 - smooth(this.t, UP.swap, UP.stands) : smooth(this.t, 0, DOWN.bends);
     const [sin, cos] = [Math.sin(this.azimuth), Math.cos(this.azimuth)];
     this.v.set(this.at.x - LOW.back * sin, this.at.y + LOW.high, this.at.z + LOW.back * cos);
     eye.lerp(this.v, k);

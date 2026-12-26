@@ -95,6 +95,7 @@ One walks, boards the ornithopter, takes off, flies, lands and walks again (`Jou
 - Each of the six legs finds its own ground (`play/Legs`, `craft/Reach`). In the air the feet hang; the first that meets the sand stays there while the hull still comes down on a spring; thigh and shin fold or stretch to keep it there, the ankle and the hip lay it flat on the slope. When the hull leaves, each foot holds on until its leg is too short.
 - On board one may look around without turning the craft: V or the right button of the mouse, held, or a thumb that slides from the eye drawn on a phone. The gaze that leads the craft stays where it was (`Journey.azimuth`), only the camera goes round (`Journey.aside`); let go, it comes back behind by the shorter side, on a spring that never goes too far. A short touch goes on looking around until the next one. Seen from the side, the craft stays in the middle of the picture, which opens less, and the sand of the air is thinner: it would cross the picture as a shower does.
 - On foot, R (the sentence itself on a phone) calls the craft from wherever it stands (`Pilot`). Nobody on board: it wakes, leaves, comes over the dunes, climbs over the stones, and lands facing its visitor, some fifteen metres from them, on the flattest sand it finds there. It is flown by the same wishes and the same gaze as theirs, on its wings, and lands as it does for them; `Flight.halt` tells when to ask for it. It waits with its wings beating, then goes to sleep if nobody comes. One hears it from afar: dull and faint, then clear and loud, a little higher for as long as it comes closer (`Voice.shift`).
+- On foot one sees one's own body (`company/Own`): the Fremen one chose, from the neck down, with their legs, arms and cloak as they move, and the whole of their shadow. The cloth that would hang before one's own eyes is left out.
 - To step aboard or out, the camera goes round the craft by the shorter side, never through it, and keeps it in the middle of the picture (`Journey.glide`). Those who asked their machine to move less are there at once.
 - On foot every dune can be climbed (`Walker`). The steeper, the slower: on the slip face, 34°, a little over one metre per second walking, more than two running. The steps get shorter and heavier, the foot sinks and the body nearly stops at each of them, the sand runs down after it and one hears its grains (`Voice.step`). Down, one goes in long leaps. Standing still, one never slides.
 - The sand carries the noise one makes (`Tremor`): steps, the more so as they are heavy and as regular as a heart beats, wings that blow on the ground, jets close to it, a landing. Far away something hears it, and is more and more sure that someone is there. Whoever stands still, breaks the rhythm of their steps or flies high is forgotten: a silent visitor never meets it.
@@ -175,16 +176,38 @@ It is brought last of all, after the sandworm, and only shown to whoever plays: 
 
 It is on the plain of the harvester, where the map of Blender has it (the third colour of `erg_masks.webp`, read by `Soil` as the sand reads it), and in **pockets** that burst open somewhere else. One steps on it, presses E, or on a phone the words themselves, and kneels.
 
-- **The grains** (`Close`, `Spice`, `Lens`): those of Blender (`production/blender/exports/spice` on the `blender` branch, copied as they are): quartz, scales of spice, dust between them, in real size, lit by the sun of the site through one another. The picture is eleven centimetres wide and sharp at one distance only, as a photograph is. While one is down there nothing else is drawn: the last picture of the desert melts into the grains, and the other way round. In the shade of a dune they are lit by the sky alone.
-- **The hand** (`Gather`, `Vein`): the mouse moves it, or the finger that lies on the picture. Four fingers leave four furrows, push the grains aside, and take some of the spice they cross; a place holds some forty grams, one needs several strokes, and it does not grow back for five minutes. One gets up with E, by walking away, or when something comes. No hand is drawn: Blender made none.
+- **The grains** (`Close`, `Spice`, `Lens`): those of Blender (`production/blender/exports/spice` on the `blender` branch, copied as they are): quartz, scales of spice, dust between them, in real size, lit by the sun of the site through one another. Seen only by whoever wants to come closer. The picture is eleven centimetres wide and sharp at one distance only, as a photograph is. While one is down there nothing else is drawn: the last picture of the desert melts into the grains, and the other way round. In the shade of a dune they are lit by the sky alone.
+- **The hand** (`Gather`, `Scoop`): one goes down on one's heels and sees one's own hand over the sand, that of the Fremen one is. Held down, the button of the mouse closes it on the sand, and so does a finger on the picture; let go, it lifts what it took and puts it away in the pouch. The sand it took is gone (`Pit`, `pit.glsl.ts`): a hole, a bank beside it, and what is too steep runs down. What one holds is a small heap that runs out between the fingers (`Handful`). A place has so much spice in its first two centimetres, and no more: some hundred grams, in little more than half a minute.
+- **Closer** (`Vein`): V, and one sees the grains under one's hand; V again, and one is back to it. Four fingers leave four furrows, push the grains aside, and take some of the spice they cross. What was taken is gone for five minutes. One gets up with E, by walking away, or when something comes.
 - **Noise**: raking is heard under the sand, less than steps are. Whoever stays too long is found.
 - **A pocket** (`Pocket`): **nothing but the hour says where and when**, as for the harvester: every eight minutes, in one of twenty-four places chosen by hand, half a kilometre to two from where one arrives. It bursts, stains the sand (`pocketAt` in `sand.glsl.ts`, the same edge as `Pocket.shareAt`), and leaves a thread of dust one sees from far away. It holds 600 grams for everyone. The stain shrinks with what is left; after seven and a half minutes the wind takes the rest.
 - **It is shared** without the server: each says which pocket, what they took of it, and how much they know was taken in all (`e`, with what they carry and have aboard). What is left is worked out from the larger of the two sums, so whoever comes late knows too. They are counts: a word that is lost loses nothing.
-- **What one carries** is at risk until one steps aboard. Shot on foot, it goes to whoever did it, unless they are on the same side; eaten by the worm, it is lost. What is aboard is safe. The list on Tab says who has what.
+- **What one carries** is at risk until one steps aboard. Shot on foot, it goes to whoever did it, unless they are on the same side; eaten by the worm, it is lost. What is aboard is safe from the others, not from the worm: a craft it swallows, in flight or standing within 110 metres of whoever it takes, is empty when one wakes beside it. The list on Tab says who has what.
 - **Its cloud** (`Geyser`): a second, smaller `Storm`, with the pictures of the first. **Its sound** (`Spout`): real sand, a real cannon, an avalanche; late and dull with the distance.
 - **The others** see whoever gathers go down on their heels, a hand in the sand, the other one on their staff or their knee (`Fremen`, `SQUAT`): worked out from the pose of rest, Blender has not made that one.
 
-It is brought last, after the harvester. If it does not come, nobody kneels and nothing bursts.
+It is brought after the harvester. If it does not come, nobody kneels and nothing bursts.
+
+### Two sides
+
+The spice is for something (`content/camps`, `play/Tally`). The **Watchers** bring it to the basin of the sietch, the **Reapers** to the harvester; the first side with 2000 grams wins the round, and another one begins. The colour of the cloak says which side one is on: natural, bone, ochre, rust and wine are Watchers, plum, indigo, teal, olive and soot are Reapers; whoever has the cloak of a side spares its people, as below. Whoever steps out of their craft close to that place takes the spice along on their back; E beside the water, or against the iron, gives it.
+
+Nobody keeps the score. Each says how many rounds were won, and all they know of this one, person by person (`b`): a number drawn by chance, and what that person brought for each side. For each of them the largest amount is right, so nothing is counted twice or lost when two bring some at the same moment, whoever comes late learns it from the others, and what somebody brought stays when they leave. If both sides win at the same moment, odd rounds go to the rock and even ones to the machine. Alone, one plays for one's side against nobody. When the room is empty it is forgotten.
+
+## The sietch
+
+The rock the Fremen of Blender live in (`production/blender/exports/sietch` on the `blender` branch, copied as it is), 1.8 kilometres to the north of the middle of the erg, a little to the east: cliffs seven hundred metres from end to end, a cleft, a court open to the sky, a great door, and a hall with a basin, its lamps and the shafts of light that come down its wells.
+
+- **It is only there for those who play** (`Site`): the visit was made without it. It comes last of all, and stands there as soon as one looks elsewhere: nobody sees it appear.
+- **The sand gives way** (`Walk`, `Ground.split`): around the rock the desert takes the heights that go with it, as flat as Blender made it (elsewhere the planet is round: 25 centimetres lower here), and the light its walls send back, in a variant of the sand shader of its own. The shadows of the dunes are worked out again with the new relief.
+- **The rock** (`Sietch`, `shaders/sietch.glsl.ts`): its light is the one Blender measured, kept in the corners of its triangles; the sun, the lamps, the water and what it reflects are worked out here. Each block is drawn with fewer triangles from farther away, and the whole of it as one piece from 950 metres.
+- **One walks in it** by a map of its floor and its walls (`sietch_walk.bin`): no wall nearer than half a metre, one slides along it. The same map says how much light there is at each place and from where, so that people are lit by the court or by the lamps, and their shadow fades as it should (`uGlow`).
+- **A craft** goes by the distance to the rock, every four metres (`Solids.settle`): it is led along it as along the stones, finds sand to stand on when it comes down over it, the court included, and comes to the mouth of the cleft when it is called from inside.
+- **Nothing under the sand hears anyone** between its walls, and the worm keeps away from the rock.
+- **Its door** is the same for all: E, or the words themselves on a phone. Each says how many times it was moved and whether it is open (`o`); the highest number is right.
+- **What one hears** (`audio/Rock`): the door, made of real iron and real stone; steps on stone; drops that fall into the basin; what the hall sends back, a noise that dies away, worked out once; the wind, nearly gone. No sand flies in there.
+
+If it does not come, the desert goes on without it, and the Watchers have nowhere to bring their spice.
 
 ## The others
 
@@ -215,6 +238,7 @@ then the site with `?rooms` in its address.
   - *The worm hears it* (`Tremor.voice`). What is a voice is told from the noise of the room, which is learnt. Someone who never stops talking wakes it in about 25 seconds, two people who chat in about two minutes, a word now and then never; the hull of a craft holds most of it back, and nobody is heard from 90 metres up, nor from its back.
   - *Closed until one opens it.* The browser asks the first time: the mouse is let go and the desert waits for the answer. Closed, it is given back to the machine ten seconds later; at once in a pause, on another page, or on leaving. One's own is amber as long as it is open; waves over someone show that they speak, even behind one's back, and Tab says whose is open.
   - *What it asks of the network.* To be found from outside, each asks `stun.cloudflare.com` for its own address; whoever shares a desert could then read the address of the others, as with any direct call. A few networks (some companies, some mobile ones) let nothing through directly: there one plays and writes, but hears nobody. A relay (TURN) would mend that; it needs a key kept by the server.
+- **They are solid** (`company/Limbs`). Each body is sixteen rods with round ends, from bone to bone, that go with it: nobody walks through somebody else, through their arm or through the hull of a craft; one slides along. Of all the ways out of an arm the shortest one is taken (`apart`), and it is worked out once more at the end, when everyone has moved their own. Each machine does it for whoever plays there, and only for them.
 - **Whoever leaves the line** while they lead it: it goes back under the sand by itself. A line that breaks is tried again after 1, 2, 4, 8, then every 15 seconds; meanwhile one plays on alone.
 - What comes from the others is only believed when it looks like it: right length, sensible numbers, names of 18 letters without signs, 120 letters at once, six things said in five seconds. The server hears nobody more than thirty times per second, and nobody from another site.
 
@@ -222,7 +246,7 @@ then the site with `?rooms` in its address.
 
 Three things more in what each says ten times per second, which the server passes on without knowing: how many shots so far and which way (`g`), how many of them hit whom (`h`), what one took (`d`). They are counts, never events: a word that is lost loses nothing, and whoever comes late starts from what is said then. Whoever shoots says whom they hit, since they see them; whoever is hit believes it only from someone near enough, in flight, and no more often than the guns can shoot (`BELIEVED`). An older page ignores all of it.
 
-The colour of the cloak is the side one is on: the same colour, the same side, until there are factions. Their name, the sight on them and the list say so. Four hits on one's own within twenty seconds, and the guns refuse to shoot for twenty more; everyone is told, and for a minute that name is red and anyone may shoot at it.
+The colour of the cloak says which side one is on (« Two sides », above). Their name, the sight on them and the list say so. Four hits on one's own within twenty seconds, and the guns refuse to shoot for twenty more; everyone is told, and for a minute that name is red and anyone may shoot at it.
 
 ## Shadows
 
@@ -253,7 +277,7 @@ The desert does not move, only the eye does. So nothing already seen is thrown a
 
 The craft moves, and takes its own past along. Its locked wings, seen from behind, are thinner than a pixel drawn: they fall between the pixels in one picture and not in the next. What the last picture showed as thin is therefore kept for up to six pictures without being seen, or the blades would break into dots. The past of a joint that moves is forgotten sooner, according to how far it moves on the screen (`Craft.moved`, `Temporal.thin`).
 
-The flying sand and the smoking ridges are drawn apart, at half definition, and laid over the finished desert. Along the edge of what stands before them, a pixel takes them from the points on its own side of that edge, and a pixel that is half one, half the other, from both (`Post`, `flying`): without this a cloak, a wing or a dune wears a pale line in front of the dust.
+The flying sand and the smoking ridges are drawn apart, at half definition at most, and laid over the finished desert. Where a machine draws a coarse desert to keep up, they are coarser too (`VEILS`), and so is the dust of the harvester, by far the heaviest thing there is to draw: a quarter of a ray for a pixel of the desert (`RAYS` in `Plume`). It used to keep all its rays however few pixels were left, and took more than half of the time of a picture. Along the edge of what stands before them, a pixel takes them from the points on its own side of that edge, and a pixel that is half one, half the other, from both (`Post`, `flying`): without this a cloak, a wing or a dune wears a pale line in front of the dust.
 
 `Pace` looks for the number of pixels a machine can draw at sixty pictures per second, and goes on looking: a rough moment never lowers the definition for good. Only one thing decides: whether the pictures arrive on time. When they do, the definition climbs step by step, and a step that makes two pictures late is taken back at once. Where the browser tells how long the graphics card works on a picture (`Timer`), that figure shortens the climb and sizes a step down, but it never lowers the definition by itself: a chip that has little to do slows itself down to save energy, Apple's above all, and then looks busy at any size. Phones saving their battery, and pages shown inside another page, are held at thirty by the system: before giving up any pixel, a one-second trial checks that pixels are what takes the time. A screen that beats 120 times per second gets one picture every two beats, evenly.
 
@@ -265,7 +289,8 @@ In the open desert the line at the top of the screen says what this machine does
 | Drawn each time, at the start | 2.6 million at most | 1.1 million at most |
 | Downloaded before the first picture, page included | 12.4 MB | 6.8 MB |
 | Everything, open desert and craft included | 20.6 MB | 11.5 MB |
-| And the sandworm, its sounds included, last of all | 11.1 MB | 4.1 MB |
+| And the sandworm, its sounds included | 11.1 MB | 4.1 MB |
+| And the sietch, last of all | 10.5 MB | 7.6 MB |
 | Triangles in a picture | 0.6 to 1.4 million | 0.2 to 0.9 million |
 
 The computer reads the relief of the erg every two metres, the phone every four: that is most of what it downloads first. The visit and the open desert share it, so nothing of the sand is downloaded twice.
@@ -278,7 +303,7 @@ On a tall screen the sun rises one degree higher: the picture shows the sand at 
 
 ## Loading
 
-The world is made of some forty files. A browser that asks for them one by one waits for forty answers, and one lost answer is enough to stop everything. So `npm run build` joins them in a few packs (`production/web/packs.mjs`), compressed, in the order they are needed: those of the first picture, then the rest of the visit, then the craft and its voice, then the sandworm, then the harvester, then the grains of spice. A phone and a computer do not get the same detail, so each has its own.
+The world is made of some forty files. A browser that asks for them one by one waits for forty answers, and one lost answer is enough to stop everything. So `npm run build` joins them in a few packs (`production/web/packs.mjs`), compressed, in the order they are needed: those of the first picture, then the rest of the visit, then the craft and its voice, then the sandworm, then the harvester, then the grains of spice, then the sietch. A phone and a computer do not get the same detail, so each has its own.
 
 A pack is unpacked while it arrives (`Pack`), so its first files do not wait for its last. The loading figure counts the bytes received.
 
@@ -335,7 +360,13 @@ The machine that digs the spice: it comes by itself, stands where the hour wants
 npm run test:spice
 ```
 
-The spice: one kneels, sees it, rakes it with a mouse or a finger until nothing is left, gets up; how loud that is; the pocket that bursts at its hour, its cloud, its stain, its sound, what one is told of it; what one takes is gone, and once it is empty nobody takes more; safe aboard, lost when one is taken; less movement. Then two people at one pocket, with the server running: what is left is the same for both, each sees the other gather, and whoever is shot loses what they carried to the other. `mouse`, `thumb`, `calm` or `share` runs one part.
+The spice: one goes down on one's heels, takes a handful with a mouse or a finger, and another; one comes closer, sees the grains, rakes them until nothing is left, gets up; how loud that is; the pocket that bursts at its hour, its cloud, its stain, its sound, what one is told of it; what one takes is gone, and once it is empty nobody takes more; safe aboard, lost when one is taken; less movement. Then two people at one pocket, with the server running: what is left is the same for both, each sees the other gather, and whoever is shot loses what they carried to the other. `mouse`, `thumb`, `calm` or `share` runs one part.
+
+```bash
+npm run test:sietch
+```
+
+The sietch, and what the spice is for: a rock nobody sees appear; one walks through its cleft, its court and its door into its hall, never into a wall; the door, its sound, the basin; nothing under the sand hears one; a craft flown straight at it from four sides, then brought down over it; the spice given at the basin, given to the harvester, the round one wins, what the others say they brought; the door under a finger. `walk`, `craft`, `camps` or `phone` runs one part.
 
 ```bash
 npm run test:worm
@@ -356,7 +387,7 @@ npm run test:together
 npm run test:voice
 ```
 
-With the server on this machine. The first asks it for all it promises: places, names, who leads the worm, eight people and no more. The second is two real pages, a computer and a phone that comes by the link: each chooses who they are and the colour of their cloak, and the other sees just that; they see one another walk, step aboard and fly, Tab shows who is here, the line breaks and mends itself, one leaves; two others call one another, write, and show a place; then a server that does not answer, and a desert that is full. `meet`, `talk` or `line` at the end runs one part of it alone. Through the real server: `npm run test:rooms https://dune-arrakis-rooms.desert-partage.workers.dev`, and `npm run test:together http://127.0.0.1:4173/ meet online`.
+With the server on this machine. The first asks it for all it promises: places, names, who leads the worm, eight people and no more. The second is two real pages, a computer and a phone that comes by the link: each chooses who they are and the colour of their cloak, and the other sees just that; they see one another walk, step aboard and fly; two bodies that walk into one another, from the front, running, a little aside, and never meet; Tab shows who is here, the line breaks and mends itself, one leaves; two others call one another, write, and show a place; then a server that does not answer, and a desert that is full. `meet`, `bodies`, `talk` or `line` at the end runs one part of it alone. Through the real server: `npm run test:rooms https://dune-arrakis-rooms.desert-partage.workers.dev`, and `npm run test:together http://127.0.0.1:4173/ meet online`.
 
 The third gives two pages a file for a microphone: nothing is asked before one wants to speak; one speaks and the other hears, close by, far away, too far; who speaks is shown; the worm hears; the key, held or pressed, a pause, someone who leaves; then a browser that asks first, and one that refuses. `speak`, `asks` or `refuses` runs one part. Real voices, real microphones and real networks are not in it.
 
@@ -364,7 +395,7 @@ The third gives two pages a file for a microphone: nothing is asked before one w
 npm run test:guns
 ```
 
-With the server too. Alone, with a mouse and keys: the press that shoots and those that do not, how often, the heat, the sand, the noise under it, the sound. With thumbs on a phone: the button, and the thumb that aims from it. Then two pages: one shoots the other down, who lands, mends and leaves; on foot, three bolts and one wakes up elsewhere; two of the same colour, and what it costs. `mouse`, `thumb`, `fight`, `foot` or `sides` runs one part.
+With the server too. Alone, with a mouse and keys: the press that shoots and those that do not, how often, the heat, the sand, the noise under it, the sound. With thumbs on a phone: the button, and the thumb that aims from it. Then two pages: one shoots the other down, who lands, mends and leaves; on foot, three bolts and one wakes up elsewhere; two of the same side, and what it costs. `mouse`, `thumb`, `fight`, `foot` or `sides` runs one part.
 
 ```bash
 npm run test:pace

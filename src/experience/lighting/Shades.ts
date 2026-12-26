@@ -113,6 +113,12 @@ export class Shades {
     this.settled = !this.making && turns.every((t) => t.free);
   }
 
+  /** The sand is no longer what it was: everything is to be made anew. */
+  renew() {
+    this.making = null;
+    this.sun.set(9, 9, 9);
+  }
+
   private *all(renderer: THREE.WebGLRenderer, sun: THREE.Vector3): Generator<void> {
     const shadow = yield* this.sweep.passes(renderer, this.relief, sun, this.wide);
     this.pack.uniforms.uFarther.value = shadow;

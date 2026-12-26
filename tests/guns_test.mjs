@@ -314,12 +314,12 @@ async function foot() {
   await Promise.all([a.context().close(), b.context().close()]);
 }
 
-/** Two of the same colour. */
+/** Two of the same side, each with a colour of it. */
 async function sides() {
-  const [a, b] = await pair([4, 4]);
+  const [a, b] = await pair([4, 1]);
   await hunts(b, false);
   await hunts(a, true);
-  check(await until(a, () => document.querySelector('.sight').classList.contains('is-friend'), null, 20000), 'the same cloak: the sight says so');
+  check(await until(a, () => document.querySelector('.sight').classList.contains('is-friend'), null, 20000), 'a cloak of the same side: the sight says so');
   check(await until(a, () => document.querySelector('.names p')?.classList.contains('is-friend')), 'and the name of the other one');
   check(await until(a, () => window.__ARRAKIS__.journey.guns.blocked > 0, null, 30000), 'four hits, and the guns are blocked');
   const n = (await state(a)).shots;

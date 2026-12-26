@@ -589,6 +589,23 @@ def amber():
     return x / np.abs(x).max() * db(-1)
 
 
+def gate():
+    """The great door of the sietch: a bolt as thick as a leg, then two leaves of iron, as high as a house, that turn on stone."""
+    s = 8.4
+    n = int(s * SR)
+    x = np.zeros((n, 2))
+    turns = path([(0, -60), (0.45, -40), (0.8, -4), (3.2, 0), (6.2, -2), (7.0, -14), (7.4, -60), (s, -90)], n)[:, None]
+    x += band(rain(s, "scrape", (0.09, 0.2), 9, (0.9, 2.2), False, 0.5, 6), 45, 900) * turns * 0.5
+    x += band(rain(s, "scrape", (0.24, 0.42), 5, (0.5, 1.3), False, 0.7, 9), 160, 2600) * turns * 0.11
+    x += band(rain(s, "thunder", (0.35, 0.6), 7, (1.2, 2.4), False, 0.3, 5), 26, 160) * turns * 0.75
+    x += band(rain(s, "steps", (0.3, 0.8), 60, (0.05, 0.2), False, 0.8, 9), 300, 6000) * turns * 0.05
+    x = x / np.abs(x).max() * 0.6
+    iron(x, ("clank", 0.3, 0, -6), ("clink", 0.36, 0.02, -9), ("clank", 0.42, 0.42, -12), ("clank", 0.24, 7.02, -3), ("clink", 0.33, 7.05, -8))
+    put(x, push(fall(1.1, [(0, 86), (0.1, 44), (1.1, 28)], [(0, -40), (0.006, 0), (0.25, -8), (1.05, -60)]), 2.0), 7.0, 0.8)
+    x += answer(x, 2.6, 60, 1500) * db(-11)
+    return end(hold(x / np.abs(x).max() * db(1)), 0.6)
+
+
 # name: what makes it, kbit/s, whether it is a loop
 def spout():
     """A pocket of spice bursts out of the sand: a breath held under the ground, the blow, a long jet, and grains that rain down."""
@@ -619,6 +636,7 @@ SOUNDS = {
     "shot": (shot, 112, False), "thud": (thud, 96, False), "clang": (clang, 112, False), "wreck": (wreck, 128, False),
     "works": (works, 128, True), "horn": (horn, 96, False), "rake": (rake, 112, True), "amber": (amber, 96, True),
     "spout": (spout, 128, False),
+    "gate": (gate, 96, False),
 }
 
 

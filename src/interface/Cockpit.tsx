@@ -4,6 +4,7 @@ import type { Controls, Hold } from '../experience/play/Controls';
 import { STICK } from '../experience/play/Controls';
 import type { Journey, Report } from '../experience/play/Journey';
 import { STARTUP, useWords, type Words } from '../content/words';
+import { GOAL } from '../content/camps';
 import type { Call } from '../content/calls';
 import type { Heard } from '../experience/company/Company';
 import type { Mic } from '../audio/Speech';
@@ -52,7 +53,7 @@ interface Line {
   key?: string;
   text: string;
   /** what a tap on it does */
-  tap?: 'act' | 'call' | 'swap' | 'jets' | 'look';
+  tap?: 'act' | 'call' | 'swap' | 'jets' | 'look' | 'near';
 }
 
 /** Once the visitor has locked the wings and let them go by hand, or lit the jets or looked around as many times, nobody tells them any more. */
@@ -78,8 +79,13 @@ const CLINGS = 0.9;
 /** Farther than this, metres, one is told where the harvester is, once one has flown so many seconds, until so many. */
 const FAR = 700;
 const THERE = [9, 48];
+/** then where the sietch is */
+const THEN = [50, 86];
 /** A pocket of spice farther than this, metres, is told of for so many seconds. */
 const POCKET = { far: 60, told: 40 };
+/** From so many grams on one is told where to bring them; on foot, no farther than that, metres. */
+const BRINGS = 40;
+const WALKS = 500;
 /** Once one has taken so many grams, one knows how, and is told what is left. */
 const KNOWS = 4;
 /** Seconds for which one is told who came, and who left. */
@@ -118,9 +124,19 @@ function lines(r: Report, kept: boolean, ahead: string, trigger: string, touch: 
     if (r.stirs === 'offers') return [{ text: worm.offers(touch ? side : null) }, ...(touch && !can.length ? [{ text: worm.sprints }] : can)];
     return [{ text: r.stirs === 'listens' && r.height > 45 ? worm.under : worm[r.stirs] }, ...can];
   }
-  if (r.mode === 'kneeling') return [{ text: r.spent ? words.spice.spent : r.onit && r.got > KNOWS ? words.spice.left(r.left) : touch ? words.spice.slide : words.spice.rake }, rise(words)];
-  const spice: Line[] = r.stowed ? [{ text: words.spice.stowed(r.stowed) }] : r.pocket > POCKET.far && r.told < POCKET.told ? [{ text: words.spice.bursts(r.pocket < 1000 ? Math.round(r.pocket / 50) * 50 : Math.round(r.pocket / 100) * 100, Math.abs(r.whereto) > 0.45 ? (r.whereto > 0 ? 'right' : 'left') : null, r.bursts) }] : [];
+  if (r.mode === 'kneeling') return [{ text: r.spent ? words.spice.spent : r.onit && r.got > KNOWS ? words.spice.left(r.left) : words.spice[r.closer ? (touch ? 'slide' : 'rake') : touch ? 'touch' : 'dig'] }, { key: 'V', text: r.closer ? words.spice.back : words.spice.closer, tap: 'near' }, rise(words)];
+  const spice: Line[] = r.eaten ? [{ text: words.spice.eaten(r.eaten) }] : r.stowed ? [{ text: words.spice.stowed(r.stowed) }] : r.pocket > POCKET.far && r.told < POCKET.told ? [{ text: words.spice.bursts(r.pocket < 1000 ? Math.round(r.pocket / 50) * 50 : Math.round(r.pocket / 100) * 100, Math.abs(r.whereto) > 0.45 ? (r.whereto > 0 ? 'right' : 'left') : null, r.bursts) }] : [];
+  const way = (angle: number) => (Math.abs(angle) > 0.45 ? (angle > 0 ? 'right' : 'left') : null);
+  const { camps, sietch } = words;
+  // what one's side has won, or what one has just brought it
+  const news: Line[] = r.won ? [{ text: camps.won(r.won, r.won === r.camp) }] : r.given ? [{ text: camps.given(r.given, camps.scores(...r.scores, GOAL)) }] : [];
+  if (news.length) spice.splice(0, 1, ...news);
   if (r.mode === 'walking') {
+    if (r.gives) return [{ key: 'E', text: camps.give[r.camp], tap: 'act' }];
+    const bring: Line[] = !news.length && r.spice >= BRINGS && r.brings > 0 && r.brings < WALKS ? [{ text: camps.bring[r.camp](r.spice, r.brings, way(r.toward)) }] : [];
+    if (r.door && !r.near) return [...news, ...(news.length ? [] : bring), { key: 'E', text: sietch[r.door], tap: 'act' }];
+    if (r.home) return news.length ? news : bring;
+    if (bring.length && !r.near && !(r.rich !== null && r.rich > 0)) return [...bring, { key: 'R', text: words.call, tap: 'call' }];
     if (r.near) return [...spice, { key: 'E', text: words.aboard, tap: 'act' }];
     // an ornithopter that waits far away can wait: what is at one's feet comes first
     if (r.rich !== null && !r.coming) return r.rich > 0 ? [{ key: 'E', text: words.spice.kneel, tap: 'act' }, { key: 'R', text: words.call, tap: 'call' }] : [{ text: words.spice.spent }, { key: 'R', text: words.call, tap: 'call' }];
@@ -143,7 +159,9 @@ function lines(r: Report, kept: boolean, ahead: string, trigger: string, touch: 
     if (!r.gliding && r.height < 22 && r.speed < 62) return [{ key: 'C', text: touch ? words.tapDown : words.land }];
     const say: Line[] = [];
     if (spice.length) say.push(...spice);
+    else if (r.stored >= BRINGS && r.brings > 0) say.push({ text: camps.bring[r.camp](r.stored, r.brings, way(r.toward)) });
     else if (r.works > FAR && !r.found && r.flown > THERE[0] && r.flown < THERE[1]) say.push({ text: words.harvester(Math.round(r.works / 100) * 100, Math.abs(r.whither) > 0.45 ? (r.whither > 0 ? 'right' : 'left') : null) });
+    else if (r.rock > FAR && !r.rested && r.flown > THEN[0] && r.flown < THEN[1]) say.push({ text: sietch.far(Math.round(r.rock / 100) * 100, way(r.rockward)) });
     if (r.gliding && (r.fires < LEARNT || (!r.jets && r.height < LOW))) say.push({ key: words.space, text: r.jets ? words.douse : words.ignite, tap: 'jets' });
     if (r.gliding && r.dives < LEARNT && r.height > HIGH) say.push({ text: words.dive });
     if (r.shots < SHOT && say.length < 2) say.push({ key: trigger, text: touch ? words.guns.hold : words.guns.fire });
@@ -227,6 +245,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   /** one looks at who is here */
   const [roll, setRoll] = useState(false);
   const here = useCallback(() => world.roll(), [world]);
+  const scores = useCallback(() => world.journey?.tally.totals ?? ([0, 0] as const), [world]);
   /** the microphone, which swells as one speaks; one knows its key */
   const mouth = useRef<HTMLElement | null>(null);
   const [spoke, setSpoke] = useState(false);
@@ -425,7 +444,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
           </svg>
         </button>
       )}
-      {salon && roll && <Roll name={name} here={here} />}
+      {salon && roll && <Roll name={name} here={here} scores={scores} />}
       <canvas ref={trace} className="sand-line" aria-hidden="true" />
       <p className="flight">
         <span ref={spice} />

@@ -1,3 +1,5 @@
+import { sietchWind } from './sietch.glsl';
+
 // The ground of the open world: heights read in two pictures of whole numbers,
 // the erg and the country around it (world/Ground.ts).
 
@@ -138,7 +140,7 @@ float cloudy(vec3 p) { return 0.5 + (perlin(p) + 0.5 * perlin(2.0 * p)) / 3.0; }
 `;
 
 /** What the wind did to the sand of a place: lib/sand_shader.py, "Wind Turns", "Patches", "Mega Places". */
-const windPars = /* glsl */ `
+export const windPars = /* glsl */ `
 ${blenderNoise}
 uniform vec3 uCalm;            // east, south, radius: around the craft the wind of its wings leaves no long ripples
 uniform sampler2DArray uRipples;
@@ -178,9 +180,13 @@ export const groundVertex = /* glsl */ `
 precision highp int;
 ${groundPars}
 ${windPars}
+#ifdef SIETCH
+${sietchWind}
+#endif
 attribute vec4 square;         // corner (x, z), side in metres, rank: 0 the smallest
 uniform float uCells;          // triangles along a side, by two
 uniform float uReach;          // squares of rank 0 are used up to this distance
+uniform vec4 uPit;             // where someone digs (spice/Pit.ts): that ground is drawn on its own, this one passes under it
 varying vec3 vWorld;
 varying vec4 vWind;
 void main() {
@@ -202,7 +208,12 @@ void main() {
   // squares whose points are farther apart than the patches of the wind have no use for them
   vWind = square.w < 5.5 ? wind(vWorld) : vec4(0.0, 0.0, 0.45, 0.5);
   if (heaving()) vWind.z *= 1.0 - heaved(at, textureLod(uTracks, tracksAt(at), 0.0)).w;
+#ifdef SIETCH
+  vWind.z *= sietchWind(vWorld);
+#endif
   float rise = 1.0 - smoothstep(0.55 * uReach, 0.95 * uReach, eye);
   if (rise > 0.0) vWorld.y += rise * longRipples(at, vWind, s);
+  vec2 dug = abs(at - uPit.xy);
+  if (uPit.w > 0.0 && max(dug.x, dug.y) < uPit.z - 1.02 * s) vWorld.y -= 0.3;
   gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
 }`;

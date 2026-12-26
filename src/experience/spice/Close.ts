@@ -40,16 +40,16 @@ export class Close {
 
   /** One has just knelt: the ground of that place, lit as it is there. */
   private settle(renderer: THREE.WebGLRenderer, gather: Gather, light: Daylight) {
-    this.kneels = gather.times;
+    this.kneels = gather.looks;
     this.spice.light(light.uniforms, gather.sunny);
     const { seed } = gather;
-    this.spice.settle(renderer, [(seed * 37) % SPOTS, (seed * 61) % SPOTS], seed, gather.rich, MIDDLE);
+    this.spice.settle(renderer, [(seed * 37) % SPOTS, (seed * 61) % SPOTS], seed, gather.seen, MIDDLE);
   }
 
   /** The next picture of it, `width` x `height` points at `scale`; `quake`: 0..1. */
   draw(renderer: THREE.WebGLRenderer, dt: number, gather: Gather, light: Daylight, how: { quake: number; width: number; height: number; scale: number }) {
     const { spice, lens, camera } = this;
-    if (this.kneels !== gather.times) this.settle(renderer, gather, light);
+    if (this.kneels !== gather.looks) this.settle(renderer, gather, light);
     lens.resize(how.width, how.height, THREE.MathUtils.clamp(how.scale, this.fine.least, this.fine.most));
     for (const { from, to, was, is, press } of gather.strokes) spice.rake(renderer, from, to, was, is, press);
     if (gather.strokes.length) spice.touch(gather.hand.x, gather.hand.y, gather.speed.x, gather.speed.y);

@@ -608,8 +608,22 @@ kbd {
   border-color: var(--amber);
 }
 .cloaks {
-  gap: 2px 0;
+  gap: 2px 26px;
+}
+/* the two sides, each with its colours */
+.cloaks > div {
+  display: flex;
+  flex-wrap: wrap;
   margin-left: -7px;
+}
+.cloaks > div > span {
+  flex-basis: 100%;
+  margin-left: 7px;
+  font-size: 13px;
+  color: rgb(251 238 219 / 0.62);
+}
+.cloaks > .is-mine > span {
+  color: var(--amber);
 }
 .cloaks p {
   flex-basis: 100%;
@@ -702,7 +716,11 @@ kbd {
     gap: 11px;
   }
   .cloaks {
-    flex-wrap: nowrap;
+    gap: 2px 14px;
+    flex-wrap: wrap;
+  }
+  .cloaks > div {
+    flex: 1;
     margin-right: -7px;
   }
   .cloaks label {
@@ -1127,6 +1145,10 @@ kbd {
 .roll h2 {
   margin-bottom: 10px;
   font: 700 28px/1.1 var(--display);
+}
+.roll-scores {
+  margin: -4px 0 12px;
+  color: var(--amber);
 }
 .roll ul {
   margin: 0;

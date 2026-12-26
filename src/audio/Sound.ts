@@ -3,6 +3,7 @@ import { Calls } from './Calls';
 import { Deep } from './Deep';
 import { Hand } from './Hand';
 import { Reel } from './Reel';
+import { Rock } from './Rock';
 import { Shots } from './Shots';
 import { Speech } from './Speech';
 import { Spout } from './Spout';
@@ -29,6 +30,8 @@ export class Sound {
   readonly hand = new Hand();
   /** the pockets of spice that burst open */
   readonly spout = new Spout();
+  /** the sietch: its door, its hall */
+  readonly rock = new Rock();
   /** what people call out to one another */
   readonly calls = new Calls();
   /** their voices, and one's own */
@@ -73,7 +76,8 @@ export class Sound {
     this.works.update(journey, hush);
     this.hand.update(journey);
     this.spout.update(journey);
-    this.wind.surround(journey.report.height, Math.max(this.voice.cover, this.deep.cover, this.works.cover), hush);
+    this.rock.update(journey, journey.eye, { x: Math.cos(journey.azimuth), z: Math.sin(journey.azimuth) });
+    this.wind.surround(journey.report.height, Math.max(this.voice.cover, this.deep.cover, this.works.cover, this.rock.shelter), hush);
   }
 
   /** The visitor goes into the open desert; pauses, or goes back to the guided visit. */
@@ -84,6 +88,7 @@ export class Sound {
     this.works.hear(on);
     this.hand.hear(on);
     this.spout.hear(on);
+    this.rock.hear(on);
   }
 
   /** On the way to the craft, for that many seconds. */
@@ -105,6 +110,7 @@ export class Sound {
     this.works.hear(false);
     this.hand.hear(false);
     this.spout.hear(false);
+    this.rock.hear(false);
     this.wind.surround(0, 0);
   }
 
@@ -146,6 +152,8 @@ export class Sound {
     this.works.connect(c, world);
     this.hand.connect(c, world);
     this.spout.connect(c, world);
+    this.rock.connect(c, world);
+    this.voice.answer(this.rock.hall);
     this.reel.connect(c, top);
     this.calls.connect(c, top);
     this.speech.connect(c, top, yields);

@@ -1,4 +1,5 @@
-// The spice. Alone: one kneels on it, sees its grains, rakes them, takes what is there, gets up; the pocket that bursts at
+// The spice. Alone: down on one's heels, one's hand digs in the sand, comes out full, empties itself in the pouch; V, and one
+// sees the grains and rakes them; one takes what is there, gets up; the pocket that bursts at
 // the hour that everyone shares, its stain, its cloud, its sound; what one carries is safe once aboard. With a thumb; with
 // less movement. Then two people in one desert, each in a browser of their own: one pocket for both, and what the one who
 // is shot was carrying goes to the other.
@@ -71,6 +72,8 @@ async function ready(page) {
       X.onJourney(J, 0.1);
     };
     /** what a hand does that rakes: to and fro, quickly, and all over the picture little by little */
+    /** what a hand does that digs: down, towards oneself, up; then a little farther */
+    window.digs = (t) => ({ fire: t % 1.7 < 0.75, turn: t % 1.7 < 0.3 ? 0 : t % 1.7 > 0.95 ? 0.05 * (Math.floor(t / 1.7) % 7 < 4 ? 1 : -1.3) : 0, tilt: t % 1.7 < 0.3 ? 0 : t % 1.7 < 0.75 ? -0.035 : 0.022 });
     window.sweep = (t) => ({ turn: 0.14 * Math.sign(Math.sin(5 * t)), tilt: 0.018 * Math.sign(Math.sin(1.1 * t)) });
     /** so far from that place, looking at it, or a little to its left */
     window.stand = (x, z, away, aside = 0) => {
@@ -111,7 +114,7 @@ async function photo(page, name) {
 const state = (page) => page.evaluate(() => {
   const { journey: J, pocket: P, geyser } = window.__ARRAKIS__;
   const { gather: g, report: r } = J;
-  return { mode: J.mode, held: g.held, stored: g.stored, taken: g.taken, spent: g.spent, share: g.share, near: g.near, loud: g.loud, noise: J.tremor.noise, rich: r.rich, pocket: r.pocket, left: P.left, open: P.open, age: P.age, wide: P.stain.z, alive: geyser.storm.alive };
+  return { mode: J.mode, grip: g.grip, low: J.eye.y - J.walker.position.y, held: g.held, stored: g.stored, taken: g.taken, spent: g.spent, share: g.share, near: g.near, loud: g.loud, noise: J.tremor.noise, rich: r.rich, pocket: r.pocket, left: P.left, open: P.open, age: P.age, wide: P.stain.z, alive: geyser.storm.alive };
 });
 
 /** Alone, with a mouse and keys. */
@@ -121,11 +124,46 @@ async function mouse() {
   await page.mouse.move(450, 320);
   await page.evaluate(() => window.stand(-1500, -1900, 0));
   const found = await state(page);
-  check(found.rich > 0.5 && (await told(page, 'Kneel on the spice')), `on the plain of the harvester there is spice at one’s feet: ${await says(page)}`);
+  check(found.rich > 0.5 && (await told(page, 'Take some of the spice')), `on the plain of the harvester there is spice at one’s feet: ${await says(page)}`);
   await page.evaluate(() => window.live(0.05, { act: true }));
   await page.evaluate(() => window.live(2.4));
   const down = await state(page);
-  check(down.mode === 'kneeling' && down.near && down.share === 1, 'E, and one is on one’s knees, its grains before one’s eyes');
+  check(down.mode === 'kneeling' && down.grip === 'digs' && !down.near && down.low > 0.8 && down.low < 1.2, `E, and one is down on one’s heels, the desert still there (${down.low.toFixed(2)} m)`);
+  check((await told(page, 'Hold the button')) && (await told(page, 'Get up')), `one is told how: ${await says(page)}`);
+  // ---- the hand in the sand: a real mouse and its button, one handful
+  const digs = (n) => page.evaluate((n) => window.live(n, () => window.__ARRAKIS__.hands(0.05)), n);
+  const hand = () => page.evaluate(() => {
+    const { scoop, pit, held, way, middle, feet } = window.__ARRAKIS__.journey.gather;
+    const own = window.__ARRAKIS__.company.own;
+    const m = own.figure.palm(own.handful.group.matrix.clone());
+    return { deed: scoop.deed, full: scoop.full, cup: scoop.cup, held, deep: Math.min(...pit.high), up: Math.max(...pit.high), body: own.on && own.figure.group.visible, heap: own.handful.group.children[0].visible, high: m.elements[13] - feet.y, ground: pit.mesh.visible, at: scoop.at.toArray(), way, far: Math.hypot(m.elements[12] - middle.x, m.elements[14] - middle.z) };
+  });
+  const [rests] = [await hand()];
+  check(rests.deed === 'hovers' && rests.high > 0 && rests.high < 0.35, `one sees one’s own hand over the sand (${rests.high.toFixed(2)} m)`);
+  await page.mouse.move(500, 300);
+  await digs(0.2);
+  const moved = await hand();
+  check(Math.hypot(moved.at[0] - rests.at[0], moved.at[1] - rests.at[1]) > 0.01, 'it goes with the mouse');
+  await page.mouse.down();
+  await digs(0.45);
+  for (let i = 0; i < 8; i++) (await page.mouse.move(500, 300 + 14 * i), await digs(0.05));
+  const dug = await hand();
+  check(dug.deed === 'digs' && dug.deep < -0.015 && dug.up > 0.002 && dug.ground && dug.full > 0.5 && dug.held === 0, `held, it digs: ${(-1000 * dug.deep).toFixed(0)} mm deep, the sand heaps up ${(1000 * dug.up).toFixed(0)} mm beside it`);
+  await page.mouse.up();
+  await digs(0.35);
+  const up_ = await hand();
+  check(up_.deed === 'lifts' && up_.heap && up_.high > dug.high + 0.08 && up_.held === 0, `let go, it comes up full (${up_.cup.toFixed(1)} g in it)`);
+  await photo(page, 'spice_hand');
+  check((await hand()).body, 'and it is one’s own body that is drawn there');
+  await digs(1.4);
+  const got = await hand();
+  check(got.deed === 'hovers' && got.held > 0.8 * up_.cup && got.held > 1.5 && got.full === 0 && !got.heap, `and into the pouch: ${got.held.toFixed(1)} g`);
+  check(got.deep < -0.012, 'where it was the sand stays open');
+  // ---- V: closer and closer, until one sees its grains
+  await page.evaluate(() => window.live(0.05, { near: true }));
+  await page.evaluate(() => window.live(2.4));
+  const close = await state(page);
+  check(close.mode === 'kneeling' && close.near && close.share === 1, 'V, and its grains are before one’s eyes');
   check((await told(page, 'Rake the sand')) && (await told(page, 'Get up')), `one is told how: ${await says(page)}`);
   await photo(page, 'spice_grains');
   // a real mouse first
@@ -146,7 +184,7 @@ async function mouse() {
     }
     return { by, t, loud, noise, spent: gather.spent, held: gather.held };
   });
-  check(raked.held > 3 && raked.by.every((x, i) => !i || x >= raked.by[i - 1]), `the hand to and fro, one takes it: ${raked.by.slice(0, 12).map((x) => x.toFixed(1)).join(', ')} g`);
+  check(raked.held > 3 + got.held && raked.by.every((x, i) => !i || x >= raked.by[i - 1]), `the hand to and fro, one takes it: ${raked.by.slice(0, 12).map((x) => x.toFixed(1)).join(', ')} g`);
   check(raked.spent && raked.t >= 3 && raked.t <= 25, `after ${raked.t} s nothing is left there`);
   check(raked.loud > 0.3 && raked.noise > 0.08, `it is heard under the sand (${raked.noise.toFixed(2)})`);
   check(await told(page, 'Nothing is left here'), `one is told: ${await says(page)}`);
@@ -157,6 +195,21 @@ async function mouse() {
     return { heard: heard(), all: window.__PLAYED__.map((p) => +p.long.toFixed(1)) };
   });
   check(played.heard, `one hears the hand in the sand (${played.all.slice(-6)})`);
+  await page.evaluate(() => window.live(0.05, { near: true }));
+  await page.evaluate(() => window.live(2));
+  const back = await state(page);
+  check(back.mode === 'kneeling' && back.grip === 'digs' && back.share === 0, 'V again, and there is one’s hand');
+  // what was under the lens is a hand wide: there is more around it
+  const emptied = await page.evaluate(() => {
+    const { gather } = window.__ARRAKIS__.journey;
+    const was = gather.held;
+    let t = 0;
+    for (; t < 60 && !gather.spent; t += 1.7) window.live(1.7, (u) => window.digs(t + u));
+    window.live(1.5);
+    return { got: gather.held - was, t, spent: gather.spent };
+  });
+  check(emptied.got > 8 && emptied.spent && emptied.t > 6 && emptied.t < 50, `handful after handful, ${emptied.got.toFixed(0)} g more in ${emptied.t.toFixed(0)} s, then there is none`);
+  check(await told(page, 'Nothing is left here'), 'and one is told');
   await page.evaluate(() => window.live(0.05, { act: true }));
   await page.evaluate(() => window.live(1.6));
   const up = await state(page);
@@ -212,7 +265,7 @@ async function mouse() {
     window.live(0.05, { act: true });
     window.live(2.4);
     const was = J.gather.held;
-    for (let t = 0; t < 3; t++) window.live(1, (u) => window.sweep(t + u));
+    window.live(3.4 + 1.5, (u) => (u < 3.4 ? window.digs(u) : {}));
     return { mode: J.mode, got: J.gather.held - was, gone: had - P.left };
   });
   check(took.mode === 'kneeling' && took.got > 3 && Math.abs(took.got - took.gone) < 0.01, `what one takes is no longer there (${took.got.toFixed(1)} g)`);
@@ -221,7 +274,7 @@ async function mouse() {
     const X = window.__ARRAKIS__;
     const { pocket: P, journey: J } = X;
     P.mine += P.left - 0.5;
-    for (let t = 0; t < 4; t++) window.live(1, (u) => window.sweep(t + u));
+    window.live(5.1 + 1.5, (u) => (u < 5.1 ? window.digs(u) : {}));
     return { left: P.left, spent: J.gather.spent, stain: P.stain.w, pocket: J.report.pocket };
   });
   check(last.left < 0.01 && last.spent && last.stain < 0.05 && last.pocket === 0, 'once it is empty nobody takes anything more, and its stain is gone');
@@ -243,9 +296,9 @@ async function mouse() {
     window.live(0.05, { act: true });
   });
   const safe = await state(page);
-  check(safe.held === 0 && safe.stored > 6 && (await told(page, 'g of spice safe aboard')), `aboard, what one carried is safe (${safe.stored.toFixed(1)} g): ${await says(page)}`);
+  check(safe.held === 0 && safe.stored > 6 && (await told(page, 'g of spice aboard. Only the worm')), `aboard, what one carried is safe (${safe.stored.toFixed(1)} g): ${await says(page)}`);
   check(await told(page, '\\d+ g aboard'), 'and one sees how much there is');
-  const eaten = await page.evaluate(() => {
+  const shot = await page.evaluate(() => {
     const J = window.__ARRAKIS__.journey;
     window.live(14);
     window.live(0.05, { act: true });
@@ -255,7 +308,32 @@ async function mouse() {
     window.live(4);
     return { held: J.gather.held, stored: J.gather.stored, mode: J.mode };
   });
-  check(eaten.mode === 'walking' && eaten.held === 0 && eaten.stored > 6, 'whoever is taken loses what they carried, not what is aboard');
+  check(shot.mode === 'walking' && shot.held === 0 && shot.stored > 6, 'whoever is shot on foot loses what they carried, not what is aboard');
+  // ---- the worm takes someone: on foot far from their craft, then at the controls
+  const eaten = await page.evaluate(() => {
+    const J = window.__ARRAKIS__.journey;
+    const { x, z } = J.flight.position;
+    const take = () => {
+      J.hunt.seize(J.prey);
+      for (let t = 0; J.hunt.takes && t < 20; t += 0.5) window.live(0.5);
+      window.live(0.5);
+      return { held: J.gather.held, stored: J.gather.stored, mode: J.mode, told: J.report.eaten };
+    };
+    J.walker.place(x - 300, z + 60);
+    window.live(0.2);
+    Object.assign(J.gather, { held: 12, stored: 40 });
+    const far = take();
+    J.walker.place(J.flight.position.x - 9, J.flight.position.z + 6);
+    window.live(0.2);
+    J.gather.held = 5;
+    window.live(0.05, { act: true });
+    window.live(14);
+    const { mode, gather } = J;
+    return { far, mode, aboard: gather.stored, near: take() };
+  });
+  check(eaten.far.mode === 'walking' && eaten.far.held === 0 && eaten.far.stored === 40 && eaten.far.told === 12, 'taken by the worm far from their craft: what they carried is lost, not what is aboard');
+  check(eaten.mode === 'ready' && eaten.aboard === 45 && eaten.near.mode === 'walking' && eaten.near.stored === 0 && eaten.near.held === 0, 'taken with their craft: all there was in it is lost');
+  check(await told(page, 'The worm swallowed your 45 g'), `and one is told so: ${await says(page)}`);
   const read = await page.evaluate(pictures);
   check(read.most <= 16, `no shader reads more than the 16 pictures an Apple chip allows (at most ${read.most}, ${read.programs} shaders)`);
   await page.context().close();
@@ -265,8 +343,8 @@ async function mouse() {
 async function thumb() {
   const page = await solo('thumb', 'fr', 'Entrer', { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   await page.evaluate(() => window.stand(-1500, -1900, 0));
-  check(await told(page, 'S’agenouiller sur l’épice'), `the words are the button: ${await says(page)}`);
-  await page.getByRole('button', { name: 'S’agenouiller sur l’épice' }).tap();
+  check(await told(page, 'Prendre de l’épice'), `the words are the button: ${await says(page)}`);
+  await page.getByRole('button', { name: 'Prendre de l’épice' }).tap();
   // from now on the real hands
   const real = (seconds) => page.evaluate((s) => {
     const X = window.__ARRAKIS__;
@@ -274,7 +352,7 @@ async function thumb() {
   }, seconds);
   await real(2.6);
   check((await state(page)).mode === 'kneeling', 'a tap on them, and one kneels');
-  check(await told(page, 'Glisser le doigt'), `one is told how: ${await says(page)}`);
+  check(await told(page, 'Glissez le doigt'), `one is told how: ${await says(page)}`);
   await photo(page, 'spice_thumb');
   const hand = await page.context().newCDPSession(page);
   const touch = (type, x, y) => hand.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
@@ -286,9 +364,9 @@ async function thumb() {
       await real(0.1);
     }
   await touch('touchEnd');
-  await real(0.4); // the hand comes to rest
+  await real(1.5); // the hand comes up, and empties itself
   const got = await state(page);
-  check(got.taken > 2, `a finger that slides rakes the sand (${got.taken.toFixed(1)} g)`);
+  check(got.taken > 2, `a finger that slides digs in the sand (${got.taken.toFixed(1)} g)`);
   await real(1);
   check(Math.abs((await state(page)).taken - got.taken) < 0.2, 'lifted, nothing more');
   check((await told(page, 'Se relever')) && (await page.getByRole('button', { name: 'Se relever' }).count()) === 1, 'one is told how to get up');
@@ -307,18 +385,23 @@ async function calm() {
     window.stand(-1500, -1900, 0);
     const high = J.eye.y;
     window.live(0.05, { act: true });
+    const low = J.eye.y;
+    let moved = 0;
+    window.live(1.2, {}, () => (moved = Math.max(moved, Math.abs(J.eye.y - low))));
+    window.live(0.05, { near: true });
     let least = Infinity;
     window.live(2.4, {}, () => (least = Math.min(least, J.eye.y)));
     const c = X.camera.clone();
     J.gather.pose(c);
     const [a, b] = [c.position.clone(), (window.live(1), J.gather.pose(c), c.position.clone())];
-    return { bends: high - least, moves: a.distanceTo(b), mode: J.mode };
+    return { down: high - low, moved, bends: low - least, moves: a.distanceTo(b), mode: J.mode, near: J.gather.near };
   });
-  check(eye.mode === 'kneeling' && eye.bends < 0.12 && eye.moves < 1e-4, `less movement: one picture fades into the other, the eye does not travel (${eye.bends.toFixed(2)} m, ${eye.moves.toFixed(4)} m)`);
+  check(eye.down > 0.5 && eye.moved < 0.02, `less movement: at once down on one’s heels (${eye.down.toFixed(2)} m), and the eye stays there (${eye.moved.toFixed(3)} m)`);
+  check(eye.mode === 'kneeling' && eye.near && eye.bends < 0.12 && eye.moves < 1e-4, `and closer, one picture fades into the other, the eye does not travel (${eye.bends.toFixed(2)} m, ${eye.moves.toFixed(4)} m)`);
   const shakes = await page.evaluate(() => {
     const X = window.__ARRAKIS__;
     window.live(0.05, { act: true });
-    window.live(1.6);
+    window.live(3);
     window.hour(480 * 20000 + 13.5);
     window.live(0.1);
     window.stand(X.pocket.at.x, X.pocket.at.z, 60);
@@ -381,7 +464,7 @@ async function share() {
     window.live(0.05, { act: true });
     window.live(2.4);
     let t = 0;
-    window.wish = () => window.sweep((t += 0.05));
+    window.wish = () => window.digs((t += 0.05));
   });
   const seen = await until(a, () => [...window.__ARRAKIS__.company.guests.values()][0].doing === 'gathers', null, 8000);
   check(seen && (await a.evaluate(() => window.__ARRAKIS__.roll()[1].doing)) === 'gathers', 'each sees the other gather');
