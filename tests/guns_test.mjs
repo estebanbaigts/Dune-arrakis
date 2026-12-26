@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { still } from './still.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const url = process.argv[2] ?? 'http://127.0.0.1:4173/';
@@ -26,6 +27,7 @@ const until = (page, what, arg, timeout = 60000) => page.waitForFunction(what, a
 
 async function visitor(who, address, device, look = [0, 0]) {
   const context = await browser.newContext(device);
+  await still(context);
   await context.addInitScript((look) => location.protocol !== 'about:' && localStorage.setItem('arrakis-look', JSON.stringify(look)), look);
   await context.addInitScript(() => {
     // what one was told: each sentence stays for a few seconds only, and a busy machine looks too late

@@ -1,3 +1,4 @@
+import type { ArmKind } from '../experience/arms/kinds';
 import type { Camp } from './camps';
 import { createContext, useContext } from 'react';
 import type { Doing } from '../experience/company/Guest';
@@ -197,6 +198,21 @@ export interface Words {
     /** what the one one shot was carrying */
     spoils(who: string, grams: number): string;
   };
+  /** the button of the mouse that aims */
+  rightClick: string;
+  /** the arms one carries on foot: their names; how one takes one, how a thumb does it, puts it away, takes the next, aims, holds one's breath, loads it; where it stays on one's back */
+  arms: {
+    names: Record<ArmKind, string>;
+    draw: string;
+    tapDraw: string;
+    away: string;
+    next: string;
+    aim: string;
+    tapAim: string;
+    breath: string;
+    load: string;
+    peace: string;
+  };
   /** the spice at one's feet */
   spice: {
     kneel: string;
@@ -275,6 +291,8 @@ export interface Words {
   slide: string;
   ahead: string;
   run: string;
+  /** the wind's step: its name, and what it is for */
+  soft: { name: string; near: string; hunted: string };
   pause: string;
   paused: string;
   resume: string;
@@ -435,6 +453,19 @@ export const WORDS: Record<Lang, Words> = {
       yours: 'You shoot at your own side: everyone knows',
       spoils: (who, grams) => `You shot down ${who}: ${Math.round(grams)} g of ember for you`,
     },
+    rightClick: 'Right click',
+    arms: {
+      names: { breaker: 'The Breaker', needle: 'The Needle', rattle: 'The Rattle' },
+      draw: 'Take your weapon in hand',
+      tapDraw: 'Take your weapon in hand: the button on the right',
+      away: 'Put it on your back',
+      next: 'Another weapon',
+      aim: 'Hold to aim',
+      tapAim: 'Tap the eye to aim',
+      breath: 'Hold your breath: it stops swaying',
+      load: 'Load it again',
+      peace: 'A place of peace: weapons stay on the back',
+    },
     spice: {
       kneel: 'Take some of the ember',
       dig: 'Hold the button, move the hand, let go: it is yours',
@@ -497,6 +528,7 @@ export const WORDS: Record<Lang, Words> = {
     slide: 'Slide from the eye to look around',
     ahead: 'Back behind the swift',
     run: 'Run',
+    soft: { name: 'Wind step', near: 'Wind step: the Maw hears nothing', hunted: 'Wind step: walk on without a sound' },
     pause: 'Pause',
     paused: 'Paused',
     resume: 'Carry on',
@@ -514,11 +546,12 @@ export const WORDS: Record<Lang, Words> = {
     controls: (keys) => [
       [keys, 'Walk, fly'],
       ['Mouse', 'Look, steer; in a glide, down to dive, up to glide again'],
-      ['Click or F', 'Hold to fire, in flight'],
-      ['V or right click', 'Hold to look around without steering'],
+      ['Click or F', 'Hold to fire'],
+      ['V or right click', 'Hold to look around; on foot, to aim'],
+      [`X, G, ${keys[0] === 'Z' ? 'A' : 'Q'}`, 'Weapon: in hand or on your back, another one, load it'],
       ['Shift', 'Run, glide, back to the wings'],
       ['Space', 'Take off, climb; in a glide, light or put out the jets'],
-      ['C', 'Land where you are; step down from the Maw'],
+      ['C', 'Land where you are; step down from the Maw; on foot, the wind step: not a sound'],
       ['E', 'Step aboard, step out; take ember; plant the hook, hold to hold on'],
       ['R', 'Call the swift'],
       ['Wheel', 'Closer, farther'],
@@ -527,9 +560,11 @@ export const WORDS: Record<Lang, Words> = {
     controlsTouch: [
       ['Left thumb', 'Walk, fly'],
       ['Right thumb', 'Look, steer; in a glide, down to dive'],
-      ['Sight', 'In flight, hold to fire, slide from it to aim'],
-      ['Eye', 'Slide from it to look around without steering'],
+      ['Sight', 'Hold to fire, slide from it to aim'],
+      ['Eye', 'Slide from it to look around without steering; on foot, tap to aim'],
+      ['Weapon', 'In hand, or on your back; two arrows: another one; the rounds: load it'],
       ['Arrows', 'Climb, land'],
+      ['Footprints', 'On foot, the wind step: slow, but the Maw hears nothing'],
       ['Double arrow', 'Run, glide, back to the wings'],
       ['Flame', 'In a glide, light or put out the jets'],
       ['Hook', 'Tap as the circle closes; keep it held to hold on'],
@@ -677,6 +712,19 @@ export const WORDS: Record<Lang, Words> = {
       yours: 'Vous tirez sur votre camp : tout le monde le sait',
       spoils: (who, grams) => `Vous avez abattu ${who} : ${Math.round(grams)} g de braise pour vous`,
     },
+    rightClick: 'Clic droit',
+    arms: {
+      names: { breaker: 'Le Ressac', needle: 'L’Aiguille', rattle: 'La Crécelle' },
+      draw: 'Prendre son arme en main',
+      tapDraw: 'Prendre son arme en main : le bouton à droite',
+      away: 'La remettre dans le dos',
+      next: 'Changer d’arme',
+      aim: 'Maintenir pour viser',
+      tapAim: 'Toucher l’œil pour viser',
+      breath: 'Retenir son souffle : elle ne bouge plus',
+      load: 'Recharger',
+      peace: 'Ici, on est en paix : les armes restent dans le dos',
+    },
     spice: {
       kneel: 'Prendre de la braise',
       dig: 'Clic tenu : la main creuse. Lâchez : c’est à vous',
@@ -739,6 +787,7 @@ export const WORDS: Record<Lang, Words> = {
     slide: 'Glisser depuis l’œil pour regarder autour',
     ahead: 'Revenir derrière le martinet',
     run: 'Courir',
+    soft: { name: 'Pas du vent', near: 'Pas du vent : le Gouffre n’entend rien', hunted: 'Pas du vent : avancer sans un bruit' },
     pause: 'Pause',
     paused: 'En pause',
     resume: 'Reprendre',
@@ -756,11 +805,12 @@ export const WORDS: Record<Lang, Words> = {
     controls: (keys) => [
       [keys, 'Marcher, voler'],
       ['Souris', 'Regarder, diriger ; en plané, vers le bas pour plonger, vers le haut pour planer'],
-      ['Clic ou F', 'Maintenir pour tirer, en vol'],
-      ['V ou clic droit', 'Maintenir pour regarder autour sans tourner'],
+      ['Clic ou F', 'Maintenir pour tirer'],
+      ['V ou clic droit', 'Maintenir pour regarder autour ; à pied, pour viser'],
+      [`X, G, ${keys[0] === 'Z' ? 'A' : 'Q'}`, 'Arme : en main ou dans le dos, en changer, recharger'],
       ['Maj', 'Courir, planer, reprendre les ailes'],
       ['Espace', 'Décoller, monter ; en plané, allumer ou éteindre les réacteurs'],
-      ['C', 'Se poser là où l’on est ; descendre du Gouffre'],
+      ['C', 'Se poser là où l’on est ; descendre du Gouffre ; à pied, le pas du vent : sans un bruit'],
       ['E', 'Monter à bord, sortir ; prendre de la braise ; crochet, maintenir pour tenir'],
       ['R', 'Rappeler le martinet'],
       ['Molette', 'Plus près, plus loin'],
@@ -769,9 +819,11 @@ export const WORDS: Record<Lang, Words> = {
     controlsTouch: [
       ['Pouce gauche', 'Marcher, voler'],
       ['Pouce droit', 'Regarder, diriger ; en plané, vers le bas pour plonger'],
-      ['Viseur', 'En vol, maintenir pour tirer, glisser depuis lui pour viser'],
-      ['Œil', 'Glisser depuis lui pour regarder autour sans tourner'],
+      ['Viseur', 'Maintenir pour tirer, glisser depuis lui pour viser'],
+      ['Œil', 'Glisser depuis lui pour regarder autour sans tourner ; à pied, toucher pour viser'],
+      ['Arme', 'En main ou dans le dos ; deux flèches : en changer ; les balles : recharger'],
       ['Flèches', 'Monter, se poser'],
+      ['Traces de pas', 'À pied, le pas du vent : lent, mais le Gouffre n’entend rien'],
       ['Double flèche', 'Courir, planer, reprendre les ailes'],
       ['Flamme', 'En plané, allumer ou éteindre les réacteurs'],
       ['Crochet', 'Toucher quand le cercle se ferme ; maintenir pour tenir'],

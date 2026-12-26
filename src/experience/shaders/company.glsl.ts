@@ -11,9 +11,19 @@ const posed = /* glsl */ `
   #include <skinning_vertex>`;
 
 /** The light around somebody (sietch/Walk.ts, Glow). In: how far they are between the walls of the sietch. */
-const glowPars = /* glsl */ `
+export const glowPars = /* glsl */ `
 uniform vec4 uGlow[6];         // from above, and In; from below, and how much of a sun; from one side, and what the rock leaves of the sun outside; that side; towards the sun in there; what it brings
 vec3 within(vec3 n) { return mix(uGlow[1].rgb, uGlow[0].rgb, 0.5 + 0.5 * n.y) + uGlow[2].rgb * max(dot(n, uGlow[3].xyz), 0.0); }`;
+
+/**
+ * As near to the eye as this, metres, nothing is cut off by the picture: what one holds, and one's own hands, go right up to it.
+ * The nearest part of the depth is shared again; what is farther keeps its own.
+ */
+export const nearly = (seen = 'gl_Position') => /* glsl */ `
+  if (${seen}.w < 0.5) {
+    float at_ = projectionMatrix[3][2] / 0.5 - projectionMatrix[2][2];
+    ${seen}.z = ${seen}.w * mix(-0.999, at_, clamp((${seen}.w - 0.03) / 0.47, 0.0, 1.0));
+  }`;
 
 export const fremenVertex = /* glsl */ `
 precision highp int;
@@ -43,6 +53,14 @@ void main() {
   gl_Position = projectionMatrix * seen;
 #ifdef CLOTH
   vOver = (projectionMatrix * vec4(seen.xyz * max(1.0 - CLOTH / length(seen.xyz), 0.5), 1.0)).zw;
+#endif
+#ifdef OWN
+  ${nearly()}
+#ifdef CLOTH
+  vec4 over = vec4(gl_Position.xy, vOver);
+  ${nearly('over')}
+  vOver = over.zw;
+#endif
 #endif
 }`;
 

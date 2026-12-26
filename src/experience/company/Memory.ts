@@ -118,6 +118,7 @@ export class Memory {
       pitch: mix(a.pitch, b.pitch, c),
       high: mix(a.high, b.high, c),
       kneels: b.kneels,
+      soft: b.soft,
       perch: a.perch && b.perch && Math.abs(a.perch[0] - b.perch[0]) < 30 ? each(a.perch, b.perch, c) : b.perch,
     };
   }

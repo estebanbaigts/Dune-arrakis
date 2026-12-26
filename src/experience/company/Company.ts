@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type { Armoury } from '../arms/Arm';
+import { RULES, type ArmKind } from '../arms/kinds';
 import { GATHER, type Word } from '../../content/calls';
 import { campOf } from '../../content/camps';
 import { plainLook, tellLook, type Look } from '../../content/looks';
@@ -20,7 +22,7 @@ import type { Bond, Hunt } from '../play/Hunt';
 import { Mirror } from './Mirror';
 import { Own } from './Own';
 import type { Pocket } from '../spice/Pocket';
-import { fights, hearken, lookOf, owned, owns, sound, tell, understand, utter, type Fought, type Moment, type Riches, type Said } from './said';
+import { bears, borne, fights, hearken, lookOf, owned, owns, sound, tell, understand, utter, type Fought, type Moment, type Riches, type Said } from './said';
 import type { Figure } from './Figure';
 import { apart, type Limb } from './Limbs';
 import type { Obstacle } from '../play/Walker';
@@ -54,6 +56,12 @@ const BROUGHT = 700;
 const NAMED = 1500;
 /** Farther than this, metres, nobody can touch anybody. */
 const NEAR = 2.6;
+/**
+ * Whoever walks towards someone goes round them, on the side they are on already, before their arms catch in one another:
+ * from so far, wholly so near, metres from heart to heart; with how much of their pace, and how much of what they lose when
+ * they touch. Closer than that to straight into them, metres: they stop there.
+ */
+const ROUND = { from: 1.1, near: 0.6, much: 1.1, held: 0.8, straight: 0.05 } as const;
 /** The craft that far from the great door may stand among the people of the rock, metres. */
 const AMONG = 260;
 /** Nobody loses more spice than that at once, grams, whatever they say. */
@@ -181,6 +189,8 @@ export class Company {
   light: ((at: THREE.Vector3, glow: Glow) => void) | null = null;
   /** someone shoots, so many times more, that way */
   onShots: ((id: number, count: number, way: Readonly<THREE.Vector3>) => void) | null = null;
+  /** the same on foot, with the arm they carry */
+  onArms: ((id: number, kind: ArmKind, count: number, way: Readonly<THREE.Vector3>) => void) | null = null;
   /** their bolts hit one's craft, or oneself, so many times */
   onHit: ((craft: number, body: number, by: number) => void) | null = null;
   /** someone was brought down, by whom; someone shoots their own */
@@ -269,8 +279,16 @@ export class Company {
   /** seconds they have lived since the last picture */
   private lived = 0;
 
+  /** Everybody may carry one of those from now on. */
+  equip(armoury: Armoury) {
+    this.armoury = armoury;
+    for (const one of [this.own, ...this.guests.values(), ...this.free, ...this.crew.all.values(), ...this.crew.free]) this.solid.add(one.equip(armoury).group);
+  }
+  private armoury: Armoury | null = null;
+
   make() {
     const g = new Guest(this, this.craft.twin(), this.land, this.uniforms, this.box, this.cast.phone);
+    if (this.armoury) this.solid.add(g.equip(this.armoury).group);
     this.solid.add(g.craft.group, g.figure.group, g.hooks);
     this.air.add(g.craft.blur.group, g.shades.craft.mesh, g.shades.figure.mesh);
     return g;
@@ -360,6 +378,7 @@ export class Company {
       if (sound(m.b)) this.tally?.hear(m.b);
       const owns_ = owns(m);
       this.pocket?.hear(id, owns_.turn, owns_.mine, owns_.known);
+      g.armed = bears(m);
       this.fight(id, g, fights(m), moment, owns_);
       Object.assign(g.riches, { held: owns_.held, stored: owns_.stored });
     }
@@ -368,15 +387,22 @@ export class Company {
   }
 
   /** What someone says of their guns: they count what they do, one only takes what is new. */
-  private fight(id: number, g: Guest, said: Fought, { craft }: Moment, { dropped }: Riches) {
+  private fight(id: number, g: Guest, said: Fought, { craft, foot }: Moment, { dropped }: Riches) {
     const { fought } = g;
     const more = (now: number, before: number) => (now > before ? now - before : 0); // the first time: nothing
     const shots = more(said.shots, fought.shots);
     const [azimuth, pitch] = said.way;
     if (shots) this.onShots?.(id, shots, this.v.set(Math.sin(azimuth) * Math.cos(pitch), Math.sin(pitch), -Math.cos(azimuth) * Math.cos(pitch)));
+    if (g.fought.arms !== undefined && g.armed) {
+      const count = more(g.armed.shots, g.fought.arms);
+      const [a, up] = g.armed.way;
+      if (count && foot) this.onArms?.(id, g.armed.kind, count, this.v.set(Math.sin(a) * Math.cos(up), Math.sin(up), -Math.cos(a) * Math.cos(up)));
+    }
+    fought.arms = g.armed?.shots ?? NaN;
+    const shooter = foot && g.armed?.drawn ? RULES[g.armed.kind].far : craft.stands ? 0 : GUNS.far;
     const [, on, body] = said.hits.find(([who]) => who === this.me) ?? [0, 0, 0];
     let [a, b] = [more(on, fought.craft), more(body, fought.body)];
-    if ((a || b) && !craft.stands) {
+    if ((a || b) && shooter) {
       const now = this.clock();
       const trust = this.believed.get(id) ?? { left: BELIEVED.most, at: now };
       trust.left = Math.min(BELIEVED.most, trust.left + (now - trust.at) * BELIEVED.rate);
@@ -385,8 +411,8 @@ export class Company {
       a = Math.min(a, Math.floor(trust.left));
       b = Math.min(b, Math.floor(trust.left) - a);
       trust.left -= a + b;
-      const from = this.v.set(...craft.at);
-      if ((a || b) && Math.min(from.distanceTo(this.craft.group.position), from.distanceTo(this.eye)) < BELIEVED.far * GUNS.far) {
+      const from = foot && g.armed?.drawn ? this.v.set(foot.at[0], this.land.height(...foot.at), foot.at[1]) : this.v.set(...craft.at);
+      if ((a || b) && Math.min(from.distanceTo(this.craft.group.position), from.distanceTo(this.eye)) < BELIEVED.far * shooter + 20) {
         g.hostile = now + HOSTILE;
         this.onHit?.(a, b, id);
       }
@@ -409,11 +435,11 @@ export class Company {
   }
 
   /** One's own bolt hit someone. */
-  strike(id: number, what: 'craft' | 'body') {
+  strike(id: number, what: 'craft' | 'body', worth = 1) {
     const hits = this.hits.get(id) ?? [0, 0];
-    hits[what === 'craft' ? 0 : 1]++;
+    hits[what === 'craft' ? 0 : 1] += worth;
     this.hits.set(id, hits);
-    if (id >= FIRST) this.crew.strike(this.me, id, what === 'craft' ? 1 : 0, what === 'body' ? 1 : 0);
+    if (id >= FIRST) this.crew.strike(this.me, id, what === 'craft' ? worth : 0, what === 'body' ? worth : 0);
   }
 
   /** Both their cloaks have a colour of the same side; whoever shot their own is on none. */
@@ -478,10 +504,10 @@ export class Company {
   }
 
   /** One is about to stand there: nobody goes through anybody. Moves that place aside, and takes from one's pace what goes into them. */
-  bump(at: THREE.Vector3, speed: THREE.Vector2) {
-    this.touched = this.aside(at, speed);
+  bump(at: THREE.Vector3, speed: THREE.Vector2, wants: Readonly<THREE.Vector2>) {
+    this.touched = this.aside(at, speed, wants);
   }
-  private aside(at: THREE.Vector3, speed: THREE.Vector2) {
+  private aside(at: THREE.Vector3, speed: THREE.Vector2, wants: Readonly<THREE.Vector2> | null = null) {
     let mine: readonly Limb[] | null = null;
     let moved = false;
     for (const figure of this.standing(at)) {
@@ -492,6 +518,17 @@ export class Company {
       // from heart to heart
       const [dx, dz] = [mine[0].a.x - theirs[0].a.x, mine[0].a.z - theirs[0].a.z];
       const flat = Math.hypot(dx, dz);
+      // how far on their left or on their right one would go by
+      const will = wants?.length() ?? 0;
+      const [gx, gz] = will > 0.2 ? [wants!.x / will, wants!.y / will] : [0, 0];
+      const off = dz * gx - dx * gz;
+      const aims = -(dx * gx + dz * gz) / Math.max(flat, 1e-3);
+      const round = (pace: number) => ([speed.x, speed.y] = [speed.x - gz * pace * Math.sign(off), speed.y + gx * pace * Math.sign(off)]);
+      if (aims > 0 && Math.abs(off) > ROUND.straight) {
+        const goes = (speed.y * gx - speed.x * gz) * Math.sign(off);
+        const should = will * ROUND.much * aims * (1 - THREE.MathUtils.smoothstep(flat, ROUND.near, ROUND.from));
+        if (goes < should) round(should - goes);
+      }
       const away = flat > 1e-3 ? this.a.set(dx / flat, dz / flat) : this.a.set(1, 0);
       const aside = apart(mine, theirs, away, this.b);
       const far = aside.length();
@@ -502,6 +539,7 @@ export class Company {
       for (const { a, b } of mine) for (const p of [a, b]) [p.x, p.z] = [p.x + aside.x, p.z + aside.y];
       const into = Math.min(0, speed.dot(aside.divideScalar(far)));
       speed.addScaledVector(aside, -into);
+      if (aims > 0 && Math.abs(off) > ROUND.straight) round(-into * ROUND.held);
     }
     return moved;
   }
@@ -591,10 +629,10 @@ export class Company {
     const now = this.clock();
     const word = this.utters.shift();
     if (!word && now - this.told.at < WORDS.moving - 0.004) return null;
-    const said: Said = { ...tell(journey, now, paused), l: tellLook(this.look), ...(this.open && { m: 1 as const }), ...this.fighting(journey), e: owned(journey), ...(this.site?.moved && { o: this.site.told }), b: journey.tally.told, z: this.crew.tells };
+    const said: Said = { ...tell(journey, now, paused), l: tellLook(this.look), ...(this.open && { m: 1 as const }), ...this.fighting(journey), a: borne(journey), e: owned(journey), ...(this.site?.moved && { o: this.site.told }), b: journey.tally.told, z: this.crew.tells };
     this.holds = said.on === 1;
     if (word) return { ...said, w: utter(word) };
-    const text = JSON.stringify([said.c, said.f, said.r, said.l, said.m, said.g, said.h, said.d, said.k, said.e, said.o, said.b, said.z]);
+    const text = JSON.stringify([said.c, said.f, said.r, said.l, said.m, said.g, said.h, said.a, said.d, said.k, said.q, said.e, said.o, said.b, said.z]);
     if (text === this.told.text && now - this.told.at < WORDS.still) return null;
     this.told = { at: now, text };
     return said;
@@ -605,6 +643,7 @@ export class Company {
     this.stirs = this.mirror.on;
     if (this.mirror.on) this.mirror.step(dt);
     for (const [, g] of this.everyone()) {
+      g.from.copy(this.eye);
       g.step(dt, now);
       // the lift of the sietch goes with whoever is in it
       if (g.shown && g.onFoot && g.figure.raised > 0) this.site?.follow(g.figure.goes);
@@ -632,6 +671,7 @@ export class Company {
       this.bodies.push(body);
       // nobody is seen through the glass of their craft
       this.person(figure, shades.figure, onFoot, renderer, sun, fine);
+      if (onFoot && figure.arm?.group.visible) this.bodies.push(figure.arm);
     }
     const { mirror } = this;
     this.person(mirror.figure, mirror.shade, mirror.on, renderer, sun, fine);
@@ -650,17 +690,22 @@ export class Company {
     figure.group.visible = shade.mesh.visible = false;
     if (!on) return;
     const seen = this.own.seen(camera, sun);
+    const { arm } = figure;
+    if (arm) arm.group.visible = false;
     if (!seen.shadow) return;
     figure.see(0, fine);
     this.light?.(figure.waist, figure.glow.uGlow.value);
     figure.group.visible = true;
+    if (arm) arm.group.visible = this.own.armed;
     const from = figure.sunward(sun);
     figure.shade(renderer, from);
     shade.lay(figure.waist, 1.5, from, this.land, this.eye);
     figure.bare();
     figure.group.visible = seen.self;
+    if (arm) arm.group.visible = seen.self && this.own.armed;
     if (!seen.self) return;
     this.bodies.push(figure);
+    if (arm && this.own.armed) this.bodies.push(arm);
     this.stirs ||= this.own.moved;
     this.own.moved = false;
   }

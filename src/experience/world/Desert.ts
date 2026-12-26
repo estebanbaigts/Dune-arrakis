@@ -5,6 +5,7 @@ import type { Shades } from '../lighting/Shades';
 import { Drift } from '../particles/Drift';
 import { Ground } from './Ground';
 import type { Land } from './Land';
+import { Prints } from './Prints';
 import { sandOf } from './sand';
 
 /**
@@ -16,8 +17,10 @@ export class Desert {
   readonly solid = new THREE.Group();
   readonly ground: Ground;
   readonly drift: Drift;
+  /** the steps of those who walk; none: nobody does yet */
+  prints: Prints | null = null;
 
-  private constructor(readonly land: Land, readonly shades: Shades, readonly masks: HTMLImageElement, ground: Ground, readonly pit: Awaited<ReturnType<typeof sandOf>>['pit'], readonly court: Awaited<ReturnType<typeof sandOf>>['court'], private readonly far: THREE.ShaderMaterial, shared: Record<string, THREE.IUniform>, phone: boolean) {
+  private constructor(readonly land: Land, readonly shades: Shades, readonly masks: HTMLImageElement, ground: Ground, readonly pit: Awaited<ReturnType<typeof sandOf>>['pit'], readonly court: Awaited<ReturnType<typeof sandOf>>['court'], readonly print: Awaited<ReturnType<typeof sandOf>>['print'], private readonly far: THREE.ShaderMaterial, shared: Record<string, THREE.IUniform>, phone: boolean) {
     this.ground = ground;
     this.drift = new Drift(shared, phone ? 2 : 3);
     this.solid.add(ground.mesh);
@@ -26,7 +29,7 @@ export class Desert {
   /** `shared`: the light, the land, its shades, and all that casts a shadow on it. */
   static async load(base: string, renderer: THREE.WebGLRenderer, land: Land, shades: Shades, shared: Record<string, THREE.IUniform>, phone: boolean) {
     const sand = await sandOf(`${base}/textures/erg`, renderer, shared);
-    return new Desert(land, shades, sand.masks, new Ground(land, sand.ground, phone ? 16 : 32), sand.pit, sand.court, sand.horizon, shared, phone);
+    return new Desert(land, shades, sand.masks, new Ground(land, sand.ground, phone ? 16 : 32), sand.pit, sand.court, sand.print, sand.horizon, shared, phone);
   }
 
   /** Mountains and dunes seventeen kilometres away and beyond: hidden from the point of arrival, they come after it. */
@@ -41,10 +44,19 @@ export class Desert {
     this.solid.add(scene);
   }
 
+  /** From now on the sand keeps the steps of those who walk. `own`: what it must know of the hole a hand digs. */
+  keep(own: Record<string, THREE.IUniform>, phone: boolean) {
+    this.prints = new Prints((more, vertex) => this.print('PIT', { ...own, ...more }, vertex), phone);
+    this.land.prints = this.prints;
+    this.solid.add(this.prints.group);
+    return this.prints;
+  }
+
   /** `now`: a picture that must be exact, whatever it costs. */
   update(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, sun: THREE.Vector3, now: boolean) {
     this.shades.update(renderer, sun, camera.position, now);
     this.ground.update(camera);
+    this.prints?.draw(camera.position);
   }
 
   /** The sand that runs in the wind, `much` of it, 0..1: seen from close to the ground only. */
@@ -59,6 +71,7 @@ export class Desert {
   dispose() {
     this.solid.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
     this.ground.dispose();
+    this.prints?.dispose();
     this.far.dispose();
     this.drift.dispose();
   }

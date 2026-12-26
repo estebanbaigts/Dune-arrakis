@@ -50,6 +50,9 @@ export class Site implements Machine {
     return new Site(sietch, await Walk.load(`${base}/models/sietch`, sietch, desert.land.radius), desert, relief, solids);
   }
 
+  /** the steps in its sand */
+  readonly trodden: THREE.Object3D | null;
+
   private constructor(readonly sietch: Sietch, readonly walk: Walk, private readonly desert: Desert, private readonly relief: Relief, private readonly solids: Solids) {
     sietch.root.visible = false;
     const place = ([x, z]: readonly [number, number]) => new THREE.Vector3(x, sietch.told.level, z);
@@ -62,6 +65,7 @@ export class Site implements Machine {
     this.ball = new THREE.Sphere(sietch.root.position.clone().setY(sietch.told.level + ROCK.tall / 2), Math.hypot(ROCK.wide, ROCK.tall / 2));
     this.home.copy(sietch.uniforms.uOwn.value);
     desert.solid.add(desert.ground.split((own) => desert.court({ ...sietch.uniforms, ...walk.uniforms, ...own }), (x, z, half) => this.near(x, z, half)));
+    this.trodden = desert.prints?.split((own, vertex) => desert.print('SIETCH', { ...sietch.uniforms, ...walk.uniforms, ...own }, vertex), (x, z) => this.on && this.near(x, z, 0)) ?? null;
   }
 
   /** The middle of it, east and south. */

@@ -73,7 +73,7 @@ export class Crew {
   private readonly utters = new Map<number, NonNullable<Said['w']>>();
   private scared = false;
   private called = -1;
-  private readonly free: Guest[] = [];
+  readonly free: Guest[] = [];
   private readonly mouth = new THREE.Vector3();
 
   constructor(private readonly company: Others, private readonly craft: Craft, private readonly land: Land, private readonly phone: boolean) {}

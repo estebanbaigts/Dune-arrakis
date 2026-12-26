@@ -8,6 +8,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pictures } from './pictures.mjs';
+import { still } from './still.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const url = process.argv[2] ?? 'http://127.0.0.1:4173/';
@@ -26,6 +27,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 /** In the open desert, the rock there, nothing drawn, the hour in our hands. */
 async function visit(device) {
   const context = await browser.newContext(device);
+  await still(context);
   await context.addInitScript(() => {
     Element.prototype.requestPointerLock = undefined;
     window.__VOICES__ = 0;

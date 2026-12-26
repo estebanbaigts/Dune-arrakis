@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { SHAPE } from '../arms/Arms';
+import { RULES, type ArmKind } from '../arms/kinds';
 import type { Bolt, Bolts } from '../particles/Bolts';
 import type { Dust } from '../particles/Dust';
 import type { Land } from '../world/Land';
@@ -27,6 +29,11 @@ const STRIDE = 9;
 const LATE = 4;
 /** A craft smokes from that much harm on, 0..1; puffs per second, then and at the end; where, in its axes, metres. */
 const SMOKES = { from: 0.28, rate: [5, 17], at: new THREE.Vector3(0, 0.9, -2.6) } as const;
+
+/** What someone on foot shoots is that much smaller, and throws up that much less. */
+const SMALL = 0.42;
+/** What it throws up out of the sand: a thin jet, soon gone. How many puffs, how fast the first and the last leave, metres per second, how wide, how much wider each second, how thick, for how long. */
+const JET = { puffs: { computer: 6, phone: 3 }, slow: 0.9, fast: 5.2, wide: 0.1, grow: 0.75, thick: 0.6, lasts: 0.5 } as const;
 
 /** What a bolt meets; the last: a craft has had enough. */
 export type Struck = 'sand' | 'stone' | 'iron' | 'worm' | 'craft' | 'body' | 'wreck';
@@ -72,9 +79,9 @@ export class Guns {
   onShot: ((heard: Sounded) => void) | null = null;
   onStrike: ((what: Struck, heard: Sounded) => void) | null = null;
   /** one's own bolt has hit someone */
-  onHit: ((target: Target, what: 'craft' | 'body') => void) | null = null;
-  /** one's own bolt has met the sand, or a stone: it is heard under it */
-  onNoise: ((at: Readonly<THREE.Vector3>) => void) | null = null;
+  onHit: ((target: Target, what: 'craft' | 'body', worth: number) => void) | null = null;
+  /** one's own bolt has met the sand, or a stone: it is heard under it, so loud, 0..1 */
+  onNoise: ((at: Readonly<THREE.Vector3>, loud: number) => void) | null = null;
   /** too hot */
   onHot: (() => void) | null = null;
 
@@ -223,6 +230,33 @@ export class Guns {
     return { away, side: away > 1 ? v.dot(this.right) / away : 0, mine: who === 0 };
   }
 
+  /** How far one sees that way before something hard, metres. */
+  sees(eye: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>, most: number) {
+    return this.meetsSand(eye, way, this.solids.free(eye as THREE.Vector3, way as THREE.Vector3, 0.2, most));
+  }
+
+  /** Someone on foot shoots, from there, that way. `eye`: what stands between it and their muzzle is hit too. */
+  loose(who: number, arm: ArmKind, from: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>, eye?: Readonly<THREE.Vector3>) {
+    const { fast, far, bolt: { flame } } = RULES[arm];
+    const bolt = this.bolts.shoot(from, way, fast, far / fast, who);
+    this.bolts.spit(bolt, arm, from, way);
+    if (eye) bolt.start = eye.clone();
+    // its light, all around
+    this.bolts.flash(from, 1.5 * flame, 0.16, 0.05);
+    const r = () => Math.random() - 0.5;
+    // so close to the sand, what the needle pushes away lifts it, on both sides of its way
+    const low = from.y - this.land.height(from.x + way.x, from.z + way.z);
+    if (arm === 'needle' && low < 2.2)
+      for (let i = 0; i < (this.phone ? 2 : 5); i++) {
+        const [far, side] = [0.9 + 0.55 * i, (i % 2 ? 1 : -1) * (0.25 + 0.2 * i)];
+        const [x, z] = [from.x + way.x * far - way.z * side, from.z + way.z * far + way.x * side];
+        this.smoke.toss({ x, y: this.land.height(x, z) + 0.05, z, vx: 3.2 * way.x - 1.6 * way.z * Math.sign(side) + r(), vy: 0.7 + 0.5 * Math.random(), vz: 3.2 * way.z + 1.6 * way.x * Math.sign(side) + r(), size: 0.16, grow: 1.1, thick: 0.3, life: 0.9 + 0.6 * Math.random(), rises: 0.1, soot: false });
+      }
+    if (!this.phone || Math.random() < 0.4)
+      this.smoke.toss({ x: from.x, y: from.y, z: from.z, vx: 2.5 * way.x + r(), vy: 2.5 * way.y + 0.5, vz: 2.5 * way.z + r(), size: 0.05, grow: 0.5 + 0.6 * flame, thick: 0.16, life: 0.5 + 0.5 * Math.random(), rises: 0.6, soot: false });
+    return this.heard(from, who);
+  }
+
   /** Everything in the air, a moment further. */
   advance(dt: number) {
     const { volleys } = this;
@@ -256,7 +290,8 @@ export class Guns {
     for (const t of targets) {
       if (t.id === bolt.who) continue;
       if (t.waist) {
-        const s = ball(from, way, long, t.waist, this.thumbs && !bolt.who ? BODY.thumbs : BODY.mouse);
+        const thumbs = this.thumbs && !bolt.who;
+        const s = bolt.arm ? post(from, way, long, t.waist, thumbs ? SHAPE.thumbs : SHAPE.wide) : ball(from, way, long, t.waist, thumbs ? BODY.thumbs : BODY.mouse);
         if (s < at) [hit, what, at] = [t, 'body', s];
       }
       const s = this.hull(dt, from, to, t.craft, t.going, t.swept) * long;
@@ -273,7 +308,7 @@ export class Guns {
         const d = solids.distance(p);
         if (d < 0.4) {
           solids.outward(p, n, 0.8);
-          this.strike(solids.beast && solids.stone(p) > d + 0.2 ? 'worm' : solids.iron(p) < d + 0.05 ? 'iron' : 'stone', p, n, bolt.who);
+          this.strike(solids.beast && solids.stone(p) > d + 0.2 ? 'worm' : solids.iron(p) < d + 0.05 ? 'iron' : 'stone', p, n, bolt.who, NOWHERE, bolt.arm);
           return true;
         }
         bolt.clear = 0.85 * d;
@@ -288,7 +323,7 @@ export class Guns {
           else x = m;
         }
         p.addScaledVector(way, x);
-        this.strike('sand', p, land.normal(p.x, p.z, n, 1.5, a.y), bolt.who);
+        this.strike('sand', p, land.normal(p.x, p.z, n, 1.5, a.y), bolt.who, NOWHERE, bolt.arm);
         return true;
       }
       p.copy(a);
@@ -303,10 +338,12 @@ export class Guns {
       this.bolts.strike(p, n, 5, 22);
       return true;
     }
-    this.strike(what, p, n, bolt.who, hit.going);
+    this.strike(what, p, n, bolt.who, hit.going, bolt.arm);
     if (!bolt.who) {
       this.struck = 0;
-      this.onHit?.(hit, what as 'craft' | 'body');
+      const power = bolt.arm && RULES[bolt.arm].power;
+      const head = what === 'body' && p.y > hit.waist!.y + SHAPE.head;
+      this.onHit?.(hit, what as 'craft' | 'body', !power ? 1 : what === 'craft' ? power.craft : head ? power.head : power.body);
     }
     return true;
   }
@@ -324,30 +361,51 @@ export class Guns {
   }
 
   /** What one sees of it, and who hears it. */
-  private strike(what: Exclude<Struck, 'wreck'>, at: Readonly<THREE.Vector3>, out: Readonly<THREE.Vector3>, who: number, going: Readonly<THREE.Vector3> = NOWHERE) {
+  private strike(what: Exclude<Struck, 'wreck'>, at: Readonly<THREE.Vector3>, out: Readonly<THREE.Vector3>, who: number, going: Readonly<THREE.Vector3> = NOWHERE, arm: ArmKind | null = null) {
+    const small = arm ? SMALL : 1;
     const { bolts, smoke, phone } = this;
     const r = Math.random;
     const sand = what === 'sand';
     const iron = what === 'craft' || what === 'iron';
-    const puffs = sand ? (phone ? 2 : 4) : iron ? 1 : 2;
+    if (arm && sand) {
+      const { slow, fast, wide, grow, thick, lasts, puffs } = JET;
+      const n = phone ? puffs.phone : puffs.computer;
+      const more = arm === 'needle' ? 1.7 : 1;
+      for (let i = 0; i < n; i++) {
+        // the higher, the thinner
+        const k = i / (n - 1);
+        const up = more * (slow + (fast - slow) * k) * (0.8 + 0.4 * r());
+        const lean = 0.9 * (1 - 0.6 * k);
+        smoke.toss({
+          x: at.x, y: at.y + 0.04, z: at.z,
+          vx: 0.45 * up * out.x + lean * 2 * (r() - 0.5), vy: up * Math.max(out.y, 0.5), vz: 0.45 * up * out.z + lean * 2 * (r() - 0.5),
+          size: more * wide * (1.3 - 0.6 * k), grow: more * grow * (1.5 - 0.9 * k), thick: thick * (1 - 0.35 * k), life: more * lasts * (0.8 + 0.7 * r()), soot: false, rises: -0.8,
+        });
+      }
+    }
+    const puffs = arm ? (sand ? 0 : 1) : sand ? (phone ? 2 : 4) : iron ? 1 : 2;
     for (let i = 0; i < puffs; i++) {
       const soot = iron;
       // the first one goes straight up, the others around it
-      const up = sand ? (i ? 5 + 6 * r() : 13 + 7 * r()) : 1.5 + 2 * r();
-      const side = sand ? (i ? 5 : 1) : 2;
+      const up = small * (sand ? (i ? 5 + 6 * r() : 13 + 7 * r()) : 1.5 + 2 * r());
+      const side = small * (sand ? (i ? 5 : 1) : 2);
       smoke.toss({
         x: at.x + 0.4 * out.x, y: at.y + 0.3, z: at.z + 0.4 * out.z,
         vx: up * out.x + side * (r() - 0.5) * 2 + going.x * 0.7, vy: up * Math.max(out.y, 0.35), vz: up * out.z + side * (r() - 0.5) * 2 + going.z * 0.7,
-        size: (sand ? 0.9 : 0.45) + 0.4 * r(), grow: (sand ? 3.8 : 1.7) + 1.8 * r(), thick: (soot ? 0.55 : 0.62) * (phone ? 1.2 : 1), life: (sand ? 1.4 : 0.9) + 1.1 * r(), soot, rises: soot ? 1.2 : 0.2,
+        size: small ** 2 * ((sand ? 0.9 : 0.45) + 0.4 * r()), grow: small * ((sand ? 3.8 : 1.7) + 1.8 * r()), thick: (soot ? 0.55 : 0.62) * (phone ? 1.2 : 1), life: (0.4 + 0.6 * small) * ((sand ? 1.4 : 0.9) + 1.1 * r()), soot, rises: soot ? 1.2 : 0.2,
       });
     }
-    if (sand) bolts.flash(at, 0.9, 0.35, 0.09);
+    if (sand) {
+      bolts.flash(at, 0.9 * small, 0.35, 0.09);
+      // grains it has melted
+      if (arm) bolts.strike(at, out, phone ? 2 : arm === 'needle' ? 9 : 4, arm === 'needle' ? 8 : 5, true);
+    }
     else if (what !== 'body') {
-      bolts.strike(at, out, (iron ? 9 : 5) * (phone ? 0.6 : 1), iron ? 26 : 19);
-      bolts.flash(at, iron ? 2.1 : 1.2, iron ? 0.9 : 0.5, 0.1, going);
+      bolts.strike(at, out, (iron ? 9 : 5) * (phone ? 0.6 : 1) * (arm ? 1.2 : 1), small * (iron ? 26 : 19), !!arm);
+      bolts.flash(at, small * (iron ? 2.1 : 1.2), iron ? 0.9 : 0.5, 0.1, going);
     }
     this.onStrike?.(what, this.heard(at, who));
-    if (!who && (sand || what === 'stone' || what === 'iron')) this.onNoise?.(at);
+    if (!who && (sand || what === 'stone' || what === 'iron')) this.onNoise?.(at, arm ? RULES[arm].loud : 1);
   }
 
   /** Sparks fly off one's own hull: someone hit it. */
@@ -402,6 +460,16 @@ export class Guns {
     this.onStrike?.('wreck', this.heard(at, 1));
   }
 
+  /** What the arms people carry spit, over the finished picture (Bolts.over). */
+  over(renderer: THREE.WebGLRenderer, camera: THREE.Camera, behind: THREE.Texture, open: number) {
+    this.bolts.over(renderer, camera, behind, open);
+  }
+
+  /** The graphics card has met it. */
+  ready(renderer: THREE.WebGLRenderer, camera: THREE.Camera) {
+    return renderer.compileAsync(this.bolts.close, camera);
+  }
+
   /** How open the eye is; before the picture. */
   draw(exposure: number) {
     this.bolts.update(exposure);
@@ -421,6 +489,21 @@ function ball(from: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>, long:
   const [x, y, z] = [at.x - from.x, at.y - from.y, at.z - from.z];
   const s = Math.min(Math.max(x * way.x + y * way.y + z * way.z, 0), long);
   return Math.hypot(x - s * way.x, y - s * way.y, z - s * way.z) < r ? s : Infinity;
+}
+
+/** The same for someone on foot, as wide as `r`, from their feet to the top of their head. */
+function post(from: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>, long: number, waist: Readonly<THREE.Vector3>, r: number) {
+  const [x, z] = [from.x - waist.x, from.z - waist.z];
+  const [k, h, c] = [way.x * way.x + way.z * way.z, x * way.x + z * way.z, x * x + z * z - r * r];
+  const d = h * h - k * c;
+  if (d < 0 || k < 1e-9) return Infinity;
+  const [a, b] = [Math.max((-h - Math.sqrt(d)) / k, 0), Math.min((-h + Math.sqrt(d)) / k, long)];
+  if (a > b) return Infinity;
+  const [low, high] = [waist.y + SHAPE.low, waist.y + SHAPE.high];
+  const [u, v] = [from.y + way.y * a, from.y + way.y * b];
+  if (Math.max(u, v) < low || Math.min(u, v) > high) return Infinity;
+  // in through the side, or from above
+  return u > high ? a + (u - high) / -way.y : u < low ? a + (low - u) / way.y : a;
 }
 
 /** Where between `a` and `b`, 0..1, an egg around nothing, of that size, is met; endless: it is not. */

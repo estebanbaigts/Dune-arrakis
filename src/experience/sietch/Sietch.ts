@@ -385,6 +385,8 @@ export class Sietch {
     }
     root.updateMatrixWorld(true);
     root.traverse((o) => {
+      const { isMesh, material, renderOrder } = o as THREE.Mesh;
+      if (isMesh && !renderOrder && !(material as THREE.Material).transparent) o.renderOrder = -1; // before the ground: what it hides is not drawn
       if (Object.values(this.doors).some((d) => d.pivot === o)) return;
       o.matrixAutoUpdate = false;
     });

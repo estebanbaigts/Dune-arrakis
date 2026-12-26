@@ -5,6 +5,7 @@ import { Folk } from './Folk';
 import { Hand } from './Hand';
 import { Reel } from './Reel';
 import { Rock } from './Rock';
+import { Arms } from './Arms';
 import { Shots } from './Shots';
 import { Speech } from './Speech';
 import { Spout } from './Spout';
@@ -25,6 +26,8 @@ export class Sound {
   readonly deep = new Deep();
   /** the guns, and what they hit */
   readonly shots = new Shots();
+  /** the arms people carry on foot */
+  readonly arms = new Arms();
   /** the harvester */
   readonly works = new Works();
   /** the hand in the spice */
@@ -89,6 +92,7 @@ export class Sound {
     this.voice.hear(on);
     this.deep.hear(on);
     this.shots.hear(on);
+    this.arms.hear(on);
     this.works.hear(on);
     this.hand.hear(on);
     this.spout.hear(on);
@@ -112,6 +116,7 @@ export class Sound {
     this.voice.rest();
     this.deep.hear(false);
     this.shots.hear(false);
+    this.arms.hear(false);
     this.works.hear(false);
     this.hand.hear(false);
     this.spout.hear(false);
@@ -155,6 +160,7 @@ export class Sound {
     this.voice.connect(c, world);
     this.deep.connect(c, top);
     this.shots.connect(c, world);
+    this.arms.connect(c, world);
     this.works.connect(c, world);
     this.hand.connect(c, world);
     this.spout.connect(c, world);

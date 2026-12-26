@@ -8,6 +8,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pictures } from './pictures.mjs';
+import { still } from './still.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const url = process.argv[2] ?? 'http://127.0.0.1:4173/';
@@ -30,6 +31,7 @@ async function visit(device, lang, enter) {
     if (!ok) failed++;
   };
   const context = await browser.newContext(device);
+  await still(context);
   await context.addInitScript(() => {
     // what is played: how long it lasts, and through which gain
     window.__PLAYED__ = [];

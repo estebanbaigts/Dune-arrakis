@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { Armoury } from '../arms/Arm';
+import { Arms } from '../arms/Arms';
+import { Litter } from '../arms/Litter';
+import { KINDS } from '../arms/kinds';
 import { Daylight } from '../lighting/Daylight';
 import { Shades } from '../lighting/Shades';
 import { Desert } from '../world/Desert';
@@ -403,7 +407,7 @@ export class Experience {
     this.fight(journey, this.company);
     this.company.tally = journey.tally;
     const { company } = this;
-    journey.walker.others = (at, speed) => company.bump(at, speed);
+    journey.walker.others = (at, speed, wants) => company.bump(at, speed, wants);
     journey.hulls = (near, long, wide) => company.hulls(near, long, wide);
     this.solid.add(craft.group, this.company.solid);
     this.air.add(craft.blur.group, dust.mesh, smoke.mesh, bolts.mesh, shiver.mesh, rush.group, this.company.air);
@@ -416,15 +420,16 @@ export class Experience {
   /** The worm, then the harvester, then the spice from very near, then the sietch. */
   private populate() {
     const lost = (e: unknown) => console.warn(e);
-    void this.haunt().catch(lost).then(this.toil).catch(lost).then(this.sift).catch(lost).then(this.settle).catch(lost);
+    void this.haunt().catch(lost).then(this.equip).catch(lost).then(this.toil).catch(lost).then(this.sift).catch(lost).then(this.settle).catch(lost);
   }
 
   /** One shoots, and is shot at. */
   private fight(journey: Journey, company: Company) {
     const guns = journey.guns!;
     guns.targets = () => company.targets();
-    guns.onHit = ({ id, friend }, what) => {
-      company.strike(id, what);
+    guns.onHit = ({ id, friend }, what, worth) => {
+      company.strike(id, what, worth);
+      if (worth !== 1 && journey.arms) journey.arms.struck = 0;
       if (friend && journey.harm.betray()) guns.blocked = Harm.blocked;
     };
     company.onShots = (id, count, way) => guns.volley(id, count, way);
@@ -452,6 +457,42 @@ export class Experience {
     this.company!.worm = worm;
     journey!.hunt!.bond = this.company!.bond;
   });
+
+  /** What one may carry on foot: the three arms, made here. */
+  private readonly equip = once(async () => {
+    const { renderer, camera, phone } = this;
+    const [journey, company] = [this.journey!, this.company!];
+    const armoury = await Armoury.open(phone);
+    const { figure } = company.own;
+    company.equip(armoury);
+    const arm = figure.arm!;
+    const litter = new Litter(arm.material.uniforms, this.desert.land, phone);
+    await Promise.all([...[arm.group, litter.group].map((o) => renderer.compileAsync(o, camera, this.solid)), this.journey!.guns!.ready(renderer, camera)]);
+    await this.rehearse(camera.clone(), function* (show): Generator<void> {
+      for (const kind of KINDS) for (const away of [0, 99]) {
+        arm.show(kind, away);
+        arm.group.visible = true;
+        show(arm.group);
+        yield;
+      }
+      arm.hide();
+      show(litter.group);
+      yield;
+    });
+    armoury.litter = this.litter = litter;
+    this.solid.add(litter.group);
+    litter.clear();
+    const arms = new Arms(journey.guns!, () => company.targets());
+    journey.muzzle = () => (company.own.armed ? arm.muzzle(this.spat) : null);
+    arms.muzzle = (id, target) => company.guests.get(id)?.muzzle(target) ?? false;
+    company.onArms = (id, kind, count, way) => arms.volley(id, kind, count, way);
+    journey.bear(arms);
+    this.onArms?.(arms);
+  });
+  private litter: Litter | null = null;
+  private readonly spat = new THREE.Vector3();
+  /** the arms are there */
+  onArms: ((arms: Arms) => void) | null = null;
 
   /** What digs the spice, three kilometres away: after all the rest. Without it the plain is empty. */
   private readonly toil = once(async () => {
@@ -487,6 +528,9 @@ export class Experience {
     await renderer.compileAsync(pit.mesh, this.camera, this.solid);
     this.solid.add(pit.mesh);
     journey!.gather.pit = pit;
+    const { uPitOf, uPitWide } = pit.mesh.material.uniforms;
+    const prints = desert.keep({ uPitOf, uPitWide }, this.phone);
+    await renderer.compileAsync(prints.group, this.camera, this.solid);
     const soil = new Soil(desert.masks, desert.land.uniforms.uErgExtent.value);
     this.close = close;
     const pocket = new Pocket(desert.land);
@@ -510,6 +554,7 @@ export class Experience {
     const site = await Site.load(`${import.meta.env.BASE_URL}assets`, shared, renderer, desert, this.relief, journey!.solids, phone);
     const { sietch } = site;
     await renderer.compileAsync(sietch.root, camera, this.solid);
+    if (site.trodden) await renderer.compileAsync(site.trodden, camera, this.solid);
     await this.rehearse(camera.clone(), (show) => site.rehearse(renderer, this.light.uniforms.uSunDir.value, show));
     await journey!.solids.settle(site);
     this.solid.add(sietch.root);
@@ -810,6 +855,8 @@ export class Experience {
     const { flight, harm, guns } = this.journey!;
     guns!.smoulder(dt, 0, this.craft!.group, flight.velocity, harm.hurt);
     for (const [id, g] of this.company!.everyone()) if (g.shown) guns!.smoulder(dt, id, g.craft.group, g.going, g.hurt);
+    this.journey!.arms?.advance(dt);
+    this.litter?.step(dt);
     guns!.advance(dt);
   }
 
@@ -822,6 +869,7 @@ export class Experience {
     this.dust!.step(dt, flight.position, this.site?.above(flight.position) ? 0 : flight.wash, sin * flight.ahead + cos * flight.side, sin * flight.side - cos * flight.ahead);
     if (this.pocket) this.geyser?.step(dt, this.pocket, this.journey!.eye);
     this.burn(dt);
+    this.desert.prints?.step(dt);
   }
 
   /** There at once, or as far as the visit may go: a page opened again in the middle of it. */
@@ -837,7 +885,7 @@ export class Experience {
     for (let t = 0; t < seconds - 1e-6; t += dt) {
       this.clock += dt;
       this.go(dt, { ...nothing(), ...wish });
-      wish = { ...wish, act: false, call: false, swap: false, jets: false, land: false, zoom: 0 };
+      wish = { ...wish, act: false, call: false, swap: false, jets: false, land: false, zoom: 0, arm: false, next: false, load: false };
     }
     this.state.dawn = this.state.free = 1;
     if (passes) this.draw(this.clock, passes);
@@ -952,7 +1000,10 @@ export class Experience {
     u.uVeils.value = this.post.veils.texture;
     this.timer.mark('finish');
     if (gather && gather.share > 0) this.over(gather);
-    else this.post.render(renderer, this.temporal.target);
+    else {
+      this.post.render(renderer, this.temporal.target);
+      if (this.playing) this.journey!.guns!.over(renderer, camera, this.temporal.texture, u.uVeil.value);
+    }
     const d = this.diagnostics;
     if (this.drawn) d.drawCalls = Math.round(renderer.info.render.calls / passes);
     if (this.drawn) d.triangles = Math.round(renderer.info.render.triangles / passes);

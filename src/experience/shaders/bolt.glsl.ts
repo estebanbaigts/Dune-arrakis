@@ -18,7 +18,7 @@ void main() {
   vReach = 1.0;
   if (head.w <= 0.0) return;
   vec3 a = (viewMatrix * vec4(tail.xyz, 1.0)).xyz, b = (viewMatrix * vec4(head.xyz, 1.0)).xyz;
-  const float LENS = -0.7;
+  const float LENS = -0.3;
   if (min(a.z, b.z) > LENS) return;
   // only what is in front of the lens
   if (a.z > LENS) a = mix(b, a, (b.z - LENS) / (b.z - a.z));
@@ -31,7 +31,11 @@ void main() {
   float end = 0.5 + 0.5 * position.x;
   // never thinner than the picture can show
   float real = tail.w * lens.y / mix(-a.z, -b.z, end);
+#ifdef FINE
+  vReach = clamp(real, 3.0 * uVeilTexel.y, 0.9);
+#else
   vReach = clamp(real, 7.0 * uVeilTexel.y, 0.9);
+#endif
   vAlong = end * vLong + position.x * vReach;
   vAcross = position.y * vReach;
   vLight = head.w * mix(0.55, 1.0, min(real / vReach, 1.0));
@@ -42,7 +46,11 @@ void main() {
 export const boltFragment = /* glsl */ `
 precision highp float;
 ${behindPars}
+#ifdef FINE
+uniform float uOpen;           // laid over the finished picture: 0 black .. 1 the eyes are open
+#else
 uniform float uGlare;          // light that is white in the picture, however open the eye is
+#endif
 varying float vAlong;
 varying float vAcross;
 varying float vLong;
@@ -56,6 +64,13 @@ void main() {
   float front = vLong > 1e-4 ? clamp(vAlong / vLong, 0.0, 1.0) : 1.0;
   float glow = pow(1.0 - d, 3.0), core = smoothstep(0.36, 0.1, d);
   float seen = vLight * mix(0.12, 1.0, front * front) * smoothstep(0.0, 0.8, behind() - vDist);
+#ifdef FINE
+  vec3 fire = vec3(1.0, 0.36, 0.06) * pow(1.0 - d, 2.2) * 0.85;
+  fire = mix(fire, vec3(1.0, 0.93, 0.76), smoothstep(0.42, 0.12, d) * min(1.6 * vLight, 1.0));
+  gl_FragColor = vec4(fire * min(seen, 1.0) * uOpen, 0.0);
+  return;
+#else
   vec3 c = vec3(1.0, 0.33, 0.06) * glow * 3.4 + vec3(1.0, 0.62, 0.25) * core * 5.0;
   gl_FragColor = vec4(min(c * seen * uGlare, 6e4), 0.0);
+#endif
 }`;

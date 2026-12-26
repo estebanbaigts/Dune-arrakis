@@ -8,6 +8,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pictures } from './pictures.mjs';
+import { still } from './still.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const url = process.argv[2] ?? 'http://127.0.0.1:4173/';
@@ -26,6 +27,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 /** In the open desert, the rock there, nothing drawn. `cloak`: by its number, it says which side one is on. */
 async function visit(device, lang, enter, cloak = 1) {
   const context = await browser.newContext(device);
+  await still(context);
   await context.addInitScript((cloak) => {
     localStorage.setItem('arrakis-look', JSON.stringify([0, cloak]));
     Element.prototype.requestPointerLock = undefined;
@@ -430,6 +432,23 @@ async function camps() {
     J.tally.camp = 'machine';
     J.gather.held = 90;
     const { x, z } = J.machine.heart;
+    // from each side of it: before it, behind it, along its flanks; and under it
+    const { x: wx, y: wz } = J.machine.post.way;
+    const sides = [];
+    for (let k = 0; k < 8; k++) {
+      const [c, s] = [Math.cos((k * Math.PI) / 4), Math.sin((k * Math.PI) / 4)];
+      let d = 60;
+      for (J.walker.place(x + 200, z), window.live(0.05); d > 0 && !J.report.gives; d -= 1) {
+        J.walker.place(x + d * (c * wx - s * wz), z + d * (c * wz + s * wx));
+        window.live(0.02);
+      }
+      sides.push(d);
+    }
+    J.walker.place(x, z);
+    window.live(0.02);
+    const under = J.report.gives;
+    J.walker.place(x + 200, z);
+    window.live(0.05);
     let far = 60;
     for (; far > 8 && !J.report.gives; far -= 0.5) {
       J.walker.place(x + far, z);
@@ -443,9 +462,10 @@ async function camps() {
     J.tally.hear([1, 0, 73, -5, 1e9]);
     J.tally.hear([1, 0, 74, 60]);
     J.tally.hear([0, 0, 75, 900, 0]);
-    return { far, says, scores: [...J.tally.totals], told: J.tally.told };
+    return { far, sides, under, says, scores: [...J.tally.totals], told: J.tally.told };
   });
   check(machine.far > 8 && /Jeter la braise dans la machine/.test(machine.says), `a cold cloak: the harvester takes it (${machine.far} m from its middle)`);
+  check(machine.sides.every((d) => d > 12) && machine.under, `from whichever side one comes, and under it too (${machine.sides.join(', ')} m)`);
   check(machine.scores.join() === '30,490' && machine.told.length === 2 + 3 * 3, `what the others brought counts too, and one passes it on (${machine.scores}; ${machine.told.length} numbers)`);
 
   // ---- several of them, each on their own machine, with nobody who keeps the score

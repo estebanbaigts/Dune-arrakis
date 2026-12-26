@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import type { Arm } from '../arms/Arm';
+import type { Bearing } from '../arms/Bearing';
+import type { Palm } from '../arms/Loading';
 import { CLOTHS, type Cloak } from '../../content/looks';
 import type { Body } from '../core/Temporal';
 import { SunMap } from '../lighting/SunMap';
@@ -25,16 +28,25 @@ const FALLS = 0.5;
 const LEANS = 0.3;
 /** From one picture to the next nobody goes farther, metres: they were put somewhere else. */
 const LEAP = 4;
+/** A boot in dry sand: how deep, metres, as they walk, how much deeper as they run, and where it is steep, how deep as they go like the wind; the ball of a foot from the middle of its sole; one that slid farther than that leaves nothing that can be told. */
+const SINKS = { least: 0.03, runs: 0.014, steep: 0.012, soft: 0.02, ball: 0.066 } as const;
+/** and how far that one was dragged to where it is, metres: no two are alike */
+const DRAGS = [0.1, 0.34] as const;
+/** As the wind goes: how far they bend, radians, others and oneself; how much lower they are, metres; how soon, per second. */
+const SOFT = { bends: 0.3, own: 0.1, low: 0.13, soon: 3.5 } as const;
+const SLID = 0.7;
 /** How long their shadow may get, metres. */
 const FAR = 500;
 
-/** What they add to it: how much farther they bend, radians; where they hold their left hand, metres to their left, up and ahead of them, and how much of it, 0..1. */
+/** What they add to it: how much farther they bend, radians; where they hold their free hand, the left one unless a jar is in it, metres to that side, up and ahead of them, and how much of it, 0..1. */
 export interface Manner {
   bow: number;
   raise: { at: THREE.Vector3; much: number } | null;
 }
 export const STILL: Manner = { bow: 0, raise: null };
 
+const UP: Readonly<THREE.Vector3> = new THREE.Vector3(0, 1, 0);
+const ONE: Readonly<THREE.Vector3> = new THREE.Vector3(1, 1, 1);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** What must be known of them to lay their shadow: what the sun sees, their waist, how far they reach around it. */
@@ -72,8 +84,14 @@ export class Figure implements Body {
   private readonly dye = { value: new THREE.Vector4(0, 0, 0, 0) };
   private readonly sun: SunMap;
   private readonly castScene = new THREE.Scene();
+  /** what they hold in both hands, or have on their back; it is drawn beside them */
+  arm: Arm | null = null;
+  private readonly m = new THREE.Matrix4();
+  private readonly n = new THREE.Matrix4();
+  private hands: readonly [Palm, Palm] | null = null;
   private facing = NaN;
   private lean = 0;
+  private soft = 0;
   private readonly v = new THREE.Vector3();
 
   /** `own`: one sees them through their own eyes. */
@@ -121,7 +139,7 @@ export class Figure implements Body {
   }
 
   /** On the sand, or falling down to it. `gaze`: what they look at, when they do not face it. */
-  step(dt: number, { at: [x, z], speed: [vx, vz], azimuth, pitch, high, kneels }: Walked, land: Land, gaze = azimuth, hand: Held | null = null, manner: Readonly<Manner> = STILL) {
+  step(dt: number, { at: [x, z], speed: [vx, vz], azimuth, pitch, high, kneels, soft = false }: Walked, land: Land, gaze = azimuth, hand: Held | null = null, manner: Readonly<Manner> = STILL, bearing: Bearing | null = null) {
     const { clamp } = THREE.MathUtils;
     const pace = Math.hypot(vx, vz);
     const fresh = Number.isNaN(this.facing);
@@ -145,21 +163,60 @@ export class Figure implements Body {
     const under = (left: number, ahead: number) => (land.height(x + size * (ahead * sin - left * cos), z - size * (ahead * cos + left * sin), from) - h) / size;
     const lean = falls || pace < GOES ? 0 : LEANS * clamp((back ? -1 : 1) * (under(0, 0.6) / 0.6), -0.3, 0.7);
     this.lean += (lean - this.lean) * (fresh ? 1 : 1 - Math.exp(-dt * 5));
+    this.soft += (Number(soft && !kneels) - this.soft) * (fresh ? 1 : 1 - Math.exp(-dt * SOFT.soon));
+    if (bearing) {
+      this.hands = [bearing.left, bearing.right];
+      this.m.compose(this.v.set(x, h + high, z), this.q.setFromAxisAngle(UP, Math.PI - this.facing), ONE.clone().multiplyScalar(size)).invert().multiply(bearing.matrix);
+    }
     this.fremen?.step(dt, {
+      bears: bearing && { arm: this.m, share: bearing.share, hands: this.hands! },
       acts: falls ? { fall: 1 } : undefined,
       pace: (back ? -pace : pace) / size,
       look: this.look(gaze, pitch),
-      bend: this.lean + manner.bow,
+      bend: this.lean + manner.bow + (this.own ? SOFT.own : SOFT.bends) * this.soft,
+      low: SOFT.low * this.soft,
       raise: manner.raise,
       under: falls ? null : under,
       gathers: kneels,
       hand: hand && { ...hand, at: this.v.set(-((hand.at.x - x) * cos + (hand.at.z - z) * sin) / size, (hand.at.y - h) / size, ((hand.at.x - x) * sin - (hand.at.z - z) * cos) / size) },
     });
+    this.tread(land, x, z, sin, cos, size, pace, fresh, from, soft);
     this.group.position.set(x, h + (falls ? over : 0), z);
     this.group.rotation.set(0, Math.PI - this.facing, 0);
     this.group.scale.setScalar(size);
     this.stand();
   }
+
+  /** Where each boot stood, the sand keeps its shape once it is gone. */
+  private tread(land: Land, x: number, z: number, sin: number, cos: number, size: number, pace: number, fresh: boolean, from: number, soft: boolean) {
+    this.fremen?.feet.forEach(({ down, sole }, i) => {
+      const t = this.treads[i];
+      const [px, pz] = [x + size * (sole.y * sin - sole.x * cos), z - size * (sole.y * cos + sole.x * sin)];
+      if (fresh) t.down = false;
+      if (down) {
+        if (!t.down) Object.assign(t, { down, from: [px, pz], fast: 0 });
+        Object.assign(t, { to: [px, pz], way: Math.atan2(sole.w * sin - sole.z * cos, sole.w * cos + sole.z * sin), fast: Math.max(t.fast, pace) });
+        return;
+      }
+      if (!t.down) return;
+      t.down = false;
+      const [dx, dz] = [t.to[0] - t.from[0], t.to[1] - t.from[1]];
+      if (Math.hypot(dx, dz) > SLID) return; // something carried them away
+      const [sx, sz] = [Math.sin(t.way), Math.cos(t.way)];
+      const steep = Math.abs(land.height(px + 0.3, pz, from) - land.height(px - 0.3, pz, from)) + Math.abs(land.height(px, pz + 0.3, from) - land.height(px, pz - 0.3, from));
+      const deep = soft ? SINKS.soft : SINKS.least + SINKS.runs * THREE.MathUtils.smoothstep(t.fast, 3, 6) + SINKS.steep * THREE.MathUtils.smoothstep(steep, 0.15, 0.5);
+      // it bent about its ball: the sole goes from there to the heel
+      land.tread({ x: t.from[0] + dx / 2 - SINKS.ball * size * sx, z: t.from[1] + dz / 2 + SINKS.ball * size * sz, way: t.way, left: i === 0, deep: deep * (0.88 + 0.24 * Math.random()), drag: soft ? DRAGS[0] + (DRAGS[1] - DRAGS[0]) * Math.random() : 0 }, from);
+    });
+  }
+  private readonly treads = [0, 1].map(() => ({ down: false, from: [0, 0], to: [0, 0], way: 0, fast: 0 }));
+
+  /** Where an arm hangs on their back. */
+  back() {
+    this.fremen?.back(this.n);
+    return this.n.premultiply(this.group.matrixWorld);
+  }
+  private readonly q = new THREE.Quaternion();
 
   /** On the worm: their feet there, turned that way, ahead along z. `k`: 0, they hang from their hooks; 1, they stand. */
   hang(dt: number, at: THREE.Vector3, turn: THREE.Quaternion, k: number, { azimuth, pitch }: Walked) {
@@ -202,6 +259,7 @@ export class Figure implements Body {
     this.sun.frame(this.waist, 1.55, sun, FAR);
     // lent for a moment: they belong to the desert
     this.castScene.children[0] = this.group;
+    if (this.arm?.group.visible) this.castScene.children[1] = this.arm.group;
     this.sun.render(renderer, this.castScene);
     this.castScene.children.length = 0;
     // not before it is drawn: a graphics card refuses to read an empty shadow
@@ -245,6 +303,7 @@ export class Figure implements Body {
   }
 
   dispose() {
+    this.arm?.dispose();
     this.fremen?.dispose();
     this.sun.dispose();
     (this.castScene.overrideMaterial as THREE.Material).dispose();

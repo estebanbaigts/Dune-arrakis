@@ -81,6 +81,9 @@ export async function sandOf(base: string, renderer: THREE.WebGLRenderer, shared
     /** around the sietch, and in its shade: `own`, what the rock says of its light */
     court: (own: Record<string, THREE.IUniform>) =>
       new THREE.ShaderMaterial({ uniforms: { ...shared, ...palette, uLand: { value: land }, ...own }, defines: { SIETCH: 1 }, vertexShader: groundVertex, fragmentShader: sandFragment }),
+    /** where a boot came down: the same sand, and what that boot did to it; `where`: around the sietch, or where someone may dig */
+    print: (where: 'SIETCH' | 'PIT', own: Record<string, THREE.IUniform>, vertexShader: string) =>
+      new THREE.ShaderMaterial({ uniforms: { ...shared, ...palette, uLand: { value: land }, ...own }, defines: { [where]: 1, PRINT: 1 }, vertexShader, fragmentShader: sandFragment }),
     horizon: new THREE.ShaderMaterial({ uniforms: { ...shared, ...palette }, vertexShader: horizonVertex, fragmentShader: horizonFragment }),
   };
 }

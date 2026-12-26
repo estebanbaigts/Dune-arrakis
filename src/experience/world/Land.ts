@@ -3,6 +3,7 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { inflated, json } from '../core/files';
 import { slopesFragment } from '../shaders/ground.glsl';
 import { Heave } from './Heave';
+import type { Prints, Tread } from './Prints';
 import { spline } from './spline';
 import { Relief } from './Relief';
 
@@ -271,6 +272,17 @@ export class Land {
   /** Height of what one stands on, metres: the sand, or a floor; the one under `from`, where there are several. */
   height(x: number, z: number, from?: number) {
     return this.floor?.(x, z, from) ?? this.still(x, z) + this.heave.at(x, z);
+  }
+
+  /** What keeps the steps of those who walk (world/Prints.ts). */
+  prints: Pick<Prints, 'tread'> | null = null;
+
+  /** Someone has walked there, on what is under `from`; stone keeps nothing. */
+  tread(step: Tread, from?: number) {
+    if (!this.prints) return;
+    const stone = this.floor?.(step.x, step.z, from);
+    if (stone != null && stone > this.still(step.x, step.z) + 0.05) return;
+    this.prints.tread(step);
   }
 
   /** The same, as the wind left it: whatever moves it now. */

@@ -27,6 +27,10 @@ export interface Wish {
   fire: boolean;
   /** asked for since the last picture, down on one's heels: closer to the sand, or back */
   near: boolean;
+  /** asked for since the last picture, on foot: the arm in one's hands, or on one's back; the next one; a new load */
+  arm: boolean;
+  next: boolean;
+  load: boolean;
   /** they play with two thumbs, on the picture itself */
   thumbs: boolean;
   /** the point of the picture under their finger, or under a mouse that is not ours, -1..1, up; none: null */
@@ -34,7 +38,7 @@ export interface Wish {
 }
 
 /** Nothing at all. */
-export const nothing = (): Wish => ({ side: 0, ahead: 0, rise: 0, fast: false, swap: false, jets: false, land: false, turn: 0, tilt: 0, look: false, zoom: 0, act: false, hold: false, call: false, fire: false, near: false, thumbs: false, point: null });
+export const nothing = (): Wish => ({ side: 0, ahead: 0, rise: 0, fast: false, swap: false, jets: false, land: false, turn: 0, tilt: 0, look: false, zoom: 0, act: false, hold: false, call: false, fire: false, near: false, arm: false, next: false, load: false, thumbs: false, point: null });
 
 export type Hold = 'up' | 'down' | 'fast' | 'hook' | 'fire';
 
@@ -53,6 +57,8 @@ const ACT = ['KeyE', 'Enter'];
 const LOOK = 'KeyV';
 const CALL = 'KeyR';
 const FIRE = 'KeyF';
+/** the arm one carries: out or away, the next one, loaded again */
+const ARMS = { KeyX: 'arm', KeyG: 'next', KeyQ: 'load' } as const;
 /** in PointerEvent.buttons */
 const LEFT = 1;
 const RIGHT = 2;
@@ -75,6 +81,8 @@ export class Controls {
   refused = false;
   /** a finger has touched the picture */
   touch = false;
+  /** an arm in one's hands: to look around is to aim, and a thumb goes no faster then */
+  armed = false;
   /** on one's knees, the whole picture is for the hand: nothing walks, any finger is the one that rakes */
   private low = false;
   /** where the left thumb landed and where it is, pixels of the window */
@@ -97,6 +105,9 @@ export class Controls {
   private zoom = 0;
   private act = false;
   private near = false;
+  private arm = false;
+  private next = false;
+  private load = false;
   private call = false;
   private swap = false;
   private jets = false;
@@ -126,7 +137,7 @@ export class Controls {
     };
     on(window, 'keydown', (e) => {
       if (!this.active || e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement) return; // or one is writing
-      if (e.code in KEYS || e.code === LAND || e.code === LOOK || e.code === CALL || e.code === FIRE || FAST.includes(e.code) || ACT.includes(e.code)) {
+      if (e.code in KEYS || e.code === LAND || e.code === LOOK || e.code === CALL || e.code === FIRE || e.code in ARMS || FAST.includes(e.code) || ACT.includes(e.code)) {
         // the button of a panel keeps its keys
         if (e.target instanceof HTMLButtonElement && (e.code === 'Space' || e.code === 'Enter')) return;
         e.preventDefault();
@@ -140,6 +151,7 @@ export class Controls {
       if (e.code === JETS) this.jets = true;
       if (e.code === LAND) this.land = true;
       if (e.code === CALL) this.call = true;
+      if (e.code in ARMS) this[ARMS[e.code as keyof typeof ARMS]] = true;
       if (e.code === LOOK && this.low) this.near = true;
       else if (e.code === LOOK) this.look(true, e);
       if (!this.onKey?.(e.code, e.timeStamp)) return;
@@ -210,7 +222,7 @@ export class Controls {
   }
 
   /** A line of the interface, tapped: step aboard or out, call the craft, lock the wings or let them beat, light the jets or put them out, look around or ahead. */
-  press(what: 'act' | 'call' | 'swap' | 'jets' | 'look' | 'near') {
+  press(what: 'act' | 'call' | 'swap' | 'jets' | 'look' | 'near' | 'land' | 'arm' | 'next' | 'load') {
     if (what === 'look') this.around.kept = !this.around.kept;
     else this[what] = true;
   }
@@ -261,7 +273,7 @@ export class Controls {
     this.dragging = this.right = this.left = false;
     this.ahead();
     this.turn = this.tilt = this.zoom = 0;
-    this.act = this.call = this.swap = this.jets = this.land = this.near = false;
+    this.act = this.call = this.swap = this.jets = this.land = this.near = this.arm = this.next = this.load = false;
   }
 
   /** A finger or a button of the mouse goes down on the picture. */
@@ -289,7 +301,7 @@ export class Controls {
         this.stick.x = e.clientX;
         this.stick.y = e.clientY;
       } else if (this.thumb?.id === e.pointerId) {
-        const way = this.around.held || this.around.kept ? THUMB_AROUND : THUMB;
+        const way = !this.armed && (this.around.held || this.around.kept) ? THUMB_AROUND : THUMB;
         this.gaze((e.clientX - this.thumb.x) * way, (this.thumb.y - e.clientY) * way);
         this.thumb.x = e.clientX;
         this.thumb.y = e.clientY;
@@ -334,10 +346,10 @@ export class Controls {
 
   /** What was asked during the last `dt` seconds. */
   read(dt: number): Wish {
-    const { swap, jets, land, turn, tilt, zoom, act, call, near } = this;
-    const w: Wish = { ...nothing(), swap, jets, land, turn, tilt, zoom, act, call, near, look: this.right || this.around.held || this.around.kept, thumbs: this.touch };
+    const { swap, jets, land, turn, tilt, zoom, act, call, near, arm, next, load } = this;
+    const w: Wish = { ...nothing(), swap, jets, land, turn, tilt, zoom, act, call, near, arm, next, load, look: this.right || this.around.held || this.around.kept, thumbs: this.touch };
     this.turn = this.tilt = this.zoom = 0;
-    this.act = this.call = this.swap = this.jets = this.land = this.near = false;
+    this.act = this.call = this.swap = this.jets = this.land = this.near = this.arm = this.next = this.load = false;
     for (const code of this.held) {
       const k = KEYS[code];
       if (!k) continue;

@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import { Arm, type Armoury } from '../arms/Arm';
+import { Bearing } from '../arms/Bearing';
 import type { Look } from '../../content/looks';
 import type { Journey } from '../play/Journey';
 import { EYES } from '../play/Walker';
 import type { Land } from '../world/Land';
 import type { Cast } from './Cast';
-import { Figure } from './Figure';
+import { Figure, STILL } from './Figure';
 import type { Limb } from './Limbs';
 import { Handful } from './Handful';
 import { Shade } from './Shade';
@@ -14,6 +16,8 @@ import { Shade } from './Shade';
  * one's feet.
  */
 export const SIGHT = { ahead: 0.13, leans: 0.17 };
+/** With an arm in one's hands, one leans over it: metres. */
+const OVER = 0.02;
 /** One sees nothing of oneself higher in the picture than so far under the horizon, radians. */
 const BELOW = 0.62;
 
@@ -30,13 +34,17 @@ export class Own {
   on = false;
   /** it did, since it was last drawn */
   moved = false;
+  /** the arm in one's hands, and how one holds it; one looks through its glass: nothing of oneself is seen */
+  readonly bearing = new Bearing();
+  armed = false;
+  private glass = false;
   private look: Look | null = null;
   private readonly frustum = new THREE.Frustum();
   private readonly m = new THREE.Matrix4();
   private readonly v = new THREE.Vector3();
   private readonly ball = new THREE.Sphere(new THREE.Vector3(), 1.2);
 
-  constructor(private readonly land: Land, uniforms: Record<string, THREE.IUniform>, box: THREE.BoxGeometry, private readonly cast: Cast) {
+  constructor(private readonly land: Land, private readonly uniforms: Record<string, THREE.IUniform>, box: THREE.BoxGeometry, private readonly cast: Cast) {
     this.figure = new Figure(uniforms, cast.phone, true);
     this.shade = new Shade({ ...uniforms, ...this.figure.shadow, ...this.figure.glow }, 'figure', box);
     this.handful = new Handful({ ...uniforms, ...this.figure.shadow }, cast.phone);
@@ -60,6 +68,26 @@ export class Own {
     }
   }
 
+  /** One may carry one of those from now on. */
+  equip(armoury: Armoury) {
+    const { figure, uniforms } = this;
+    figure.arm = new Arm(armoury, { ...uniforms, ...figure.shadow, ...figure.glow });
+    return figure.arm;
+  }
+
+  /** What one holds, before one's body is put behind it. */
+  private bear(dt: number, { arms, eye, turned, walker, calm }: Journey) {
+    const { figure: { arm }, bearing } = this;
+    this.armed = this.on && !!arm && !!arms && arms.out > 0;
+    if (!this.armed) return arm?.hide();
+    this.glass = arms!.glass > 0.5;
+    const { stride, swing } = walker;
+    bearing.step(dt, arms!, eye, turned, stride, swing, true, calm);
+    arm!.show(arms!.kind, 0);
+    arm!.put(bearing.matrix);
+    arm!.move(dt, arms!, bearing.store, bearing.gone, arms!.heat, arms!.pulled);
+  }
+
   /** A moment further: one's body is where one's eyes are. */
   step(dt: number, journey: Journey) {
     const { mode, walker, gather, azimuth } = journey;
@@ -67,15 +95,17 @@ export class Own {
     const pitch = mode === 'kneeling' ? -0.9 : journey.pitch;
     const was = this.on;
     this.on = this.figure.ready && (mode === 'walking' || mode === 'kneeling');
+    this.bear(dt, journey);
     if (!this.on) return this.handful.hide();
     if (!was) this.figure.appear();
     this.moved = true;
     const { x, z } = walker.position;
     this.at.set(x, z);
     const down = Math.max(-Math.sin(pitch), 0);
-    const back = SIGHT.ahead + SIGHT.leans * down;
+    const armed = this.armed ? this.bearing.share : 0;
+    const back = THREE.MathUtils.lerp(SIGHT.ahead, OVER, armed) + SIGHT.leans * down;
     this.figure.tall = EYES;
-    this.figure.step(dt, { at: [x - back * Math.sin(azimuth), z + back * Math.cos(azimuth)], speed: [walker.speed.x, walker.speed.y], azimuth, pitch, high: journey.raised, kneels: mode === 'kneeling', perch: null }, this.land, azimuth, mode === 'kneeling' && !gather.near ? { at: gather.palm(this.v), roll: scoop.roll, curl: scoop.curl, tip: scoop.tip } : null);
+    this.figure.step(dt, { at: [x - back * Math.sin(azimuth), z + back * Math.cos(azimuth)], speed: [walker.speed.x, walker.speed.y], azimuth, pitch, high: journey.raised, kneels: mode === 'kneeling', soft: journey.soft, perch: null }, this.land, azimuth, mode === 'kneeling' && !gather.near ? { at: gather.palm(this.v), roll: scoop.roll, curl: scoop.curl, tip: scoop.tip } : null, STILL, this.armed ? this.bearing : null);
     if (gather.grip === 'digs') this.handful.step(dt, this.figure.palm(this.m), scoop, gather.rich, this.v.y - scoop.high);
     else this.handful.hide();
   }
@@ -101,6 +131,7 @@ export class Own {
   }
   /** One is pushed so far aside, metres. */
   carry(dx: number, dz: number) {
+    if (this.armed) this.figure.arm!.carry(dx, dz);
     const { position } = this.figure.group;
     this.at.set(this.at.x + dx, this.at.y + dz);
     [position.x, position.z] = [position.x + dx, position.z + dz];
@@ -117,7 +148,7 @@ export class Own {
     const { frustum, m, ball, figure } = this;
     const half = THREE.MathUtils.degToRad(camera.fov / 2);
     const pitch = Math.asin(THREE.MathUtils.clamp(-camera.matrixWorld.elements[9], -1, 1));
-    const self = pitch - half < -BELOW;
+    const self = this.armed ? !this.glass : pitch - half < -BELOW;
     frustum.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     let shadow = self;
     // along the way of the light, down to the sand

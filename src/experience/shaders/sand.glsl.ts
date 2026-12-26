@@ -2,6 +2,7 @@ import { dugPars } from './dug.glsl';
 import { heavePars } from './ground.glsl';
 import { lightPars } from './light.glsl';
 import { pitLight } from './pit.glsl';
+import { printLight } from './print.glsl';
 import { sietchPars } from './sietch.glsl';
 
 // The sand of the erg: real-time version of MAT_ErgSand
@@ -201,6 +202,9 @@ ${dugPars}
 #ifdef PIT
 ${pitLight}
 #endif
+#ifdef PRINT
+${printLight}
+#endif
 #ifdef SIETCH                  // around the sietch, and in its shade
 ${sietchPars}
 #endif
@@ -268,6 +272,9 @@ void main() {
 #ifdef HERE
   if (beyond > 0.0) lean = mix(lean, texture2D(uFarSlopes, at1).rg, beyond);
 #endif
+#ifdef PRINT
+  lean = mix(lean, vSlope, beyond);
+#endif
   px *= uSharp;
   py *= uSharp;
   vec4 heap = vec4(0.0);                                 // what something has just moved: ground.glsl.ts
@@ -302,6 +309,13 @@ void main() {
   vec4 walls = sietchAround(vWorld);                     // share of the sky, and what comes from the walls
   asleep *= sietchWind(vWorld);
 #endif
+#ifdef PRINT                                             // where a boot came down
+  float deep_ = vStep.x * (1.0 - 0.65 * bare);
+#ifdef PIT
+  deep_ *= 1.0 - pit.stirred;                            // and a hand dug since
+#endif
+  Print step_ = printOf(lean, v, footprint, deep_);
+#endif
   float steep = 1.0 - smoothstep(0.855, 0.918, n0.y);
 
   // ---- relief finer than the mesh. Every layer melts into its own average
@@ -315,6 +329,14 @@ void main() {
     vec2 k = 110.0 / uSwellTile;
     vec2 crumbs = textureGrad(uRipples, vec3(p * k + 0.71, 2.0), px * k, py * k).rg + 0.8 * textureGrad(uRipples, vec3(vec2(p.y, -p.x) * 2.7 * k, 2.0), px * 2.7 * k, py * 2.7 * k).rg;
     n = tilt(n, crumbs * 0.34 * pit.stirred);
+  }
+#endif
+#ifdef PRINT
+  n = tilt(n, step_.lean);
+  past *= mix(1.0, mix(step_.sun, 0.45, smoothstep(0.05, 0.13, footprint)), step_.trod);
+  if (step_.trod > 0.01 && footprint < 0.02) {
+    vec2 k = 110.0 / uSwellTile;
+    n = tilt(n, textureGrad(uRipples, vec3(p * k + 0.29, 2.0), px * k, py * k).rg * 0.16 * step_.trod);
   }
 #endif
   float megaSeen = 1.0 - smoothstep(0.16, 0.5, along / (RIPPLE * MEGA));
@@ -339,6 +361,9 @@ void main() {
   }
   float rippleSeen = 1.0 - smoothstep(0.24, 0.72, along / RIPPLE);
   float ripple = smoothstep(0.862, 0.965, n0.y) * (1.0 - 0.85 * bare) * asleep;
+#ifdef PRINT
+  ripple *= 1.0 - step_.trod;
+#endif
   float crest = 0.5;
   if (ripple * rippleSeen > 0.004) {
     float k = 1.0 / uRippleTile;
@@ -408,6 +433,9 @@ void main() {
   open *= (1.0 - 0.44 * (0.5 - crest)) * banks;          // hollows see less of the sky
 #ifdef PIT
   open *= 1.0 - 0.5 * smoothstep(0.0, 0.08, -pit.high);
+#endif
+#ifdef PRINT
+  open *= 1.0 - 0.38 * smoothstep(0.0, 0.035, -step_.high);
 #endif
 #ifdef SIETCH
   open *= walls.x;

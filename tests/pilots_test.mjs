@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { still } from './still.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const url = process.argv[2] ?? 'http://127.0.0.1:4173/';
@@ -26,6 +27,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 /** In the open desert, everything there, nothing drawn, the hour and every clock in our hands. */
 async function visit(room = '') {
   const context = await browser.newContext({ viewport: { width: 900, height: 620 } });
+  await still(context);
   await context.addInitScript(() => {
     Element.prototype.requestPointerLock = undefined;
     localStorage.setItem('arrakis-look', '[0,0]'); // one of the Watchers
@@ -147,6 +149,24 @@ async function life() {
   check(all.some((s) => s.shots > 20), 'they fight one another');
   check(told.letters < 2600, `what is said of them is short (${told.letters} letters at most)`);
   console.log(`     ${told.ms.toFixed(2)} ms for each step, with everything else`);
+  // ---- a name over a button of the page, one in the open sky, and one over a button too that says something
+  const names = await page.evaluate(async () => {
+    const X = window.__ARRAKIS__;
+    const { width, height } = document.querySelector('.cockpit .names').getBoundingClientRect();
+    const r = document.querySelector('header .tongue').getBoundingClientRect();
+    const [x, y] = [(r.x + r.width / 2) / width, (r.bottom + 6) / height];
+    const one = { place: 0, away: 300, says: null, there: false, mine: false, speaks: false, friend: false, shame: false, hostile: false, turn: null };
+    const marks = [{ ...one, id: 1, name: 'Over', x, y }, { ...one, id: 2, name: 'Sky', x: 0.3, y: 0.4 }, { ...one, id: 3, name: 'Says', x, y, says: { text: 'Here' } }];
+    X.marks = () => marks;
+    for (let i = 0; i < 3; i++) {
+      X.onJourney(J, 0.05);
+      await new Promise((go) => setTimeout(go, 450));
+    }
+    const found = [...document.querySelectorAll('.names p')].filter((p) => /Over|Sky|Says/.test(p.textContent)).map((p) => [p.querySelector('.who').textContent, getComputedStyle(p).opacity]);
+    delete X.marks;
+    return Object.fromEntries(found);
+  });
+  check(names.Over === '0' && names.Sky === '1' && names.Says === '1', `no name is written over a button, unless they speak (${JSON.stringify(names)})`);
 }
 
 /** Alone against them: left alone first, then attacked by one at a time; one wins; they fall, mend, lose what they carry, get away. */
@@ -283,6 +303,7 @@ async function fight() {
 async function shared() {
   const enter = async (address, name) => {
     const context = await browser.newContext({ viewport: { width: 900, height: 620 } });
+    await still(context);
     await context.addInitScript(() => location.protocol !== 'about:' && localStorage.setItem('arrakis-look', '[0,0]'));
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(`${name}: ${e}`));

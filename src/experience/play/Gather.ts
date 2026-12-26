@@ -33,6 +33,8 @@ const HANDY = { mouse: 74, catches: 26, turns: 9 } as const;
 /** Slower than this, millimetres per second, the hand does nothing; how fast it goes at most. */
 const STILL = 6;
 const FASTEST = 900;
+/** and a hand nobody must hear, share of it */
+const SOFTLY = 0.3;
 /** How far the hand rakes for the sand to be heard as loud as can be, millimetres per second. */
 const LOUD = 420;
 /** Less than that share of what there was, or less than so many grams: there is nothing left to take. */
@@ -385,7 +387,8 @@ export class Gather {
     const was = across.clone();
     const k = 1 - Math.exp(-HANDY.catches * dt);
     const go = wants.clone().sub(hand).multiplyScalar(k);
-    if (go.length() > FASTEST * dt) go.setLength(FASTEST * dt);
+    const fastest = FASTEST * (this.scoop.soft ? SOFTLY : 1);
+    if (go.length() > fastest * dt) go.setLength(fastest * dt);
     hand.add(go);
     if (dt > 0) speed.lerp(go.divideScalar(dt), 1 - Math.exp(-18 * dt));
     const v = speed.length();

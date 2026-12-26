@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { RULES, type ArmKind } from '../arms/kinds';
+import { Blaze } from './Blaze';
 import { boltFragment, boltVertex } from '../shaders/bolt.glsl';
 
 const G = 9.81;
@@ -8,6 +10,11 @@ const MOST = { computer: { bolts: 110, sparks: 150 }, phone: { bolts: 70, sparks
 const BOLT = { long: 20, wide: 1.25 };
 /** A spark: how long the trace it leaves lasts, seconds; how soon the air stops it, per second. */
 const SPARK = { trace: 0.045, slow: 2.4 };
+/** An ember out of an arm: smaller, and its trace shorter. */
+const EMBER = { wide: 0.012, trace: 0.014, light: 0.9 } as const;
+
+/** The needle leaves its thread in the air: how wide it is, metres, how bright, for how many seconds after. */
+const THREAD = { wide: 0.06, light: 0.95, lasts: 0.6, most: 5 } as const;
 
 /** One bolt in the air: where, which way, metres per second; who shot it, 0: oneself. */
 export interface Bolt {
@@ -20,6 +27,10 @@ export interface Bolt {
   /** how far it went, metres; for how many more nothing hard stands in its way */
   gone: number;
   clear: number;
+  /** out of the hands of someone on foot: which arm; none: out of a craft */
+  arm: ArmKind | null;
+  /** what it may already have met before it left, from there on */
+  start: THREE.Vector3 | null;
 }
 
 interface Spark {
@@ -31,59 +42,59 @@ interface Spark {
   heavy: number;
   age: number;
   life: number;
+  /** out of an arm in someone's hands */
+  fine: boolean;
 }
 
 /** Everything that burns in the air for a moment: the bolts of the guns, the flame at their mouths, the sparks they strike. */
 export class Bolts {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   readonly bolts: Bolt[] = [];
+  /** the fire at the mouth of what one carries, and what flies out of it: laid over the finished picture, as fine as the screen */
+  readonly close = new THREE.Scene();
+  private readonly blaze: Blaze;
+  private readonly soft: Lines;
+  private readonly fine: Lines;
+  private readonly laid = { uBehind: { value: null as THREE.Texture | null }, uVeilTexel: { value: new THREE.Vector2(1, 1) }, uOpen: { value: 1 } };
+  private readonly threads: { from: THREE.Vector3; bolt: Bolt; to: THREE.Vector3; after: number }[] = [];
   private readonly sparks: Spark[] = [];
   private readonly most: { bolts: number; sparks: number };
-  private readonly tail: THREE.InstancedBufferAttribute;
-  private readonly head: THREE.InstancedBufferAttribute;
   private readonly glare = { value: 1 };
   private readonly v = new THREE.Vector3();
 
   constructor(shared: Record<string, THREE.IUniform>, phone: boolean) {
     this.most = phone ? MOST.phone : MOST.computer;
-    const n = this.most.bolts + this.most.sparks;
-    const geometry = new THREE.InstancedBufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
-    geometry.setIndex([0, 1, 2, 0, 2, 3]);
-    this.tail = new THREE.InstancedBufferAttribute(new Float32Array(4 * n), 4).setUsage(THREE.DynamicDrawUsage);
-    this.head = new THREE.InstancedBufferAttribute(new Float32Array(4 * n), 4).setUsage(THREE.DynamicDrawUsage);
-    geometry.setAttribute('tail', this.tail);
-    geometry.setAttribute('head', this.head);
-    geometry.instanceCount = 1; // nothing yet, but for the graphics card to have met it
-    this.mesh = new THREE.Mesh(
-      geometry,
-      new THREE.ShaderMaterial({
-        uniforms: { ...shared, uGlare: this.glare },
-        vertexShader: boltVertex,
-        fragmentShader: boltFragment,
-        transparent: true,
-        depthTest: false,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        blending: THREE.CustomBlending,
-        blendSrc: THREE.OneFactor,
-        blendDst: THREE.OneFactor,
-        blendSrcAlpha: THREE.ZeroFactor,
-        blendDstAlpha: THREE.OneFactor,
-      }),
-    );
+    const n = this.most.bolts + this.most.sparks + THREAD.most;
+    this.soft = new Lines(n, { ...shared, uGlare: this.glare }, false);
+    this.mesh = this.soft.mesh;
     this.mesh.name = 'Bolts';
-    this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 30; // over the dust: it burns
     this.mesh.visible = false;
+    this.fine = new Lines(n, { ...shared, ...this.laid }, true);
+    this.blaze = new Blaze({ ...shared, ...this.laid });
+    this.close.add(this.fine.mesh, this.blaze.mesh);
   }
 
   /** One leaves from there, that way. */
   shoot(from: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>, fast: number, life: number, who: number) {
     if (this.bolts.length >= this.most.bolts) this.bolts.shift();
-    const bolt: Bolt = { at: from.clone(), way: way.clone().multiplyScalar(fast), who, age: 0, life, gone: 0, clear: 0 };
+    const bolt: Bolt = { at: from.clone(), way: way.clone().multiplyScalar(fast), who, age: 0, life, gone: 0, clear: 0, arm: null, start: null };
     this.bolts.push(bolt);
     return bolt;
+  }
+
+  /** Out of an arm in someone's hands: the flame at its mouth, and what stays of it in the air. */
+  spit(bolt: Bolt, arm: ArmKind, from: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>) {
+    bolt.arm = arm;
+    this.blaze.light(arm, from, way, (at, out, count, fast) => {
+      for (let i = 0; i < count; i++) {
+        const v = this.v.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.75).add(out);
+        this.spark(at, v.multiplyScalar(fast * (0.25 + Math.random())), EMBER.wide, EMBER.light * (0.4 + 0.6 * Math.random()), 0.12 + 0.4 * Math.random(), 0.45, true);
+      }
+    });
+    if (arm !== 'needle') return;
+    if (this.threads.length >= THREAD.most) this.threads.shift();
+    this.threads.push({ from: from.clone(), bolt, to: from.clone(), after: 0 });
   }
 
   /** A ball of light, for a moment. */
@@ -92,16 +103,16 @@ export class Bolts {
   }
 
   /** Sparks struck out of something hard, which looks that way. */
-  strike(at: Readonly<THREE.Vector3>, out: Readonly<THREE.Vector3>, count: number, fast: number) {
+  strike(at: Readonly<THREE.Vector3>, out: Readonly<THREE.Vector3>, count: number, fast: number, fine = false) {
     for (let i = 0; i < count; i++) {
       const v = this.v.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(1.7).add(out).normalize();
-      this.spark(at, v.multiplyScalar(fast * (0.3 + 0.9 * Math.random())), 0.09, 0.35 + 0.5 * Math.random(), 0.2 + 0.5 * Math.random(), 1);
+      this.spark(at, v.multiplyScalar(fast * (0.3 + 0.9 * Math.random())), fine ? 0.03 : 0.09, 0.35 + 0.5 * Math.random(), 0.2 + 0.5 * Math.random(), 1, fine);
     }
   }
 
-  private spark(at: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>, wide: number, light: number, life: number, heavy: number) {
+  private spark(at: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>, wide: number, light: number, life: number, heavy: number, fine = false) {
     if (this.sparks.length >= this.most.sparks) this.sparks.shift();
-    this.sparks.push({ at: at.clone(), way: way.clone(), wide, light, life, heavy, age: 0 });
+    this.sparks.push({ at: at.clone(), way: way.clone(), wide, light, life, heavy, age: 0, fine });
   }
 
   /** `meets`: does it meet something between these two places, metres apart? It ends there. */
@@ -111,7 +122,8 @@ export class Bolts {
     for (const b of bolts) {
       // the last one shot has only been out for a part of this picture
       const t = Math.min(dt, b.life - b.age);
-      v.copy(b.at);
+      v.copy(b.start ?? b.at);
+      b.start = null;
       b.at.addScaledVector(b.way, t);
       b.age += dt;
       b.gone += b.way.length() * t;
@@ -127,36 +139,118 @@ export class Bolts {
       sparks[kept++] = s;
     }
     sparks.length = kept;
+    const { threads } = this;
+    kept = 0;
+    for (const t of threads) {
+      t.to.copy(t.bolt.at);
+      if (!bolts.includes(t.bolt)) t.after += dt;
+      if (t.after < THREAD.lasts) threads[kept++] = t;
+    }
+    threads.length = kept;
+    this.blaze.step(dt);
   }
 
   /** `exposure`: how open the eye is. */
   update(exposure: number) {
-    const { bolts, sparks, mesh } = this;
-    const n = bolts.length + sparks.length;
-    mesh.visible = n > 0;
-    if (!n) return;
+    const { bolts, sparks, threads, soft, fine, v } = this;
     this.glare.value = 1 / exposure;
-    const [tail, head] = [this.tail.array as Float32Array, this.head.array as Float32Array];
-    let o = 0;
-    for (const { at, way, age, life, gone } of bolts) {
-      const k = Math.min(BOLT.long, gone) / Math.max(way.length(), 1);
+    soft.start();
+    fine.start();
+    for (const { at, way, age, life, gone, arm } of bolts) {
+      const { long, wide } = arm ? RULES[arm].bolt : BOLT;
+      const k = Math.min(long, gone) / Math.max(way.length(), 1);
       // it goes out at the end of its way
-      this.write(tail, head, o++, at, way, k, BOLT.wide, Math.min(6 * (1 - age / life), 1));
+      (arm ? fine : soft).write(at, way, k, wide, Math.min(6 * (1 - age / life), 1));
     }
-    for (const { at, way, wide, light, age, life } of sparks) this.write(tail, head, o++, at, way, SPARK.trace, wide, light * (1 - age / life) ** 2);
-    mesh.geometry.instanceCount = n;
-    this.tail.needsUpdate = this.head.needsUpdate = true;
+    for (const { at, way, wide, light, age, life, fine: small } of sparks) (small ? fine : soft).write(at, way, small ? EMBER.trace : SPARK.trace, wide, light * (1 - age / life) ** 2);
+    for (const { from, to, after } of threads) fine.write(to, v.subVectors(to, from), 1, THREAD.wide * (1 + after), THREAD.light * (1 - after / THREAD.lasts) ** 2);
+    soft.end();
+    fine.end();
+    this.blaze.update();
   }
 
-  private write(tail: Float32Array, head: Float32Array, i: number, at: THREE.Vector3, way: THREE.Vector3, back: number, wide: number, light: number) {
-    const o = 4 * i;
+  /** What is that fine, over the finished picture. `behind`: how far what is in it is; `open`: how far open one's eyes are, 0..1. */
+  over(renderer: THREE.WebGLRenderer, camera: THREE.Camera, behind: THREE.Texture, open: number) {
+    if (!this.fine.mesh.visible && !this.blaze.mesh.visible) return;
+    const { uBehind, uVeilTexel, uOpen } = this.laid;
+    uBehind.value = behind;
+    renderer.getDrawingBufferSize(uVeilTexel.value);
+    uVeilTexel.value.set(1 / uVeilTexel.value.x, 1 / uVeilTexel.value.y);
+    uOpen.value = open;
+    const auto = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.setRenderTarget(null);
+    renderer.render(this.close, camera);
+    renderer.autoClear = auto;
+  }
+
+  clear() {
+    this.bolts.length = this.sparks.length = this.threads.length = 0;
+    this.blaze.clear();
+    this.mesh.visible = this.fine.mesh.visible = false;
+  }
+
+  dispose() {
+    this.blaze.dispose();
+    this.soft.dispose();
+    this.fine.dispose();
+  }
+}
+
+/** Lines of light, all drawn at once. */
+class Lines {
+  readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  private readonly tail: THREE.InstancedBufferAttribute;
+  private readonly head: THREE.InstancedBufferAttribute;
+  private count = 0;
+
+  /** `fine`: laid over the finished picture. */
+  constructor(private readonly most: number, uniforms: Record<string, THREE.IUniform>, fine: boolean) {
+    const geometry = new THREE.InstancedBufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
+    geometry.setIndex([0, 1, 2, 0, 2, 3]);
+    this.tail = new THREE.InstancedBufferAttribute(new Float32Array(4 * most), 4).setUsage(THREE.DynamicDrawUsage);
+    this.head = new THREE.InstancedBufferAttribute(new Float32Array(4 * most), 4).setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('tail', this.tail);
+    geometry.setAttribute('head', this.head);
+    geometry.instanceCount = 1; // nothing yet, but for the graphics card to have met it
+    this.mesh = new THREE.Mesh(
+      geometry,
+      new THREE.ShaderMaterial({
+        uniforms,
+        defines: fine ? { FINE: 1 } : {},
+        vertexShader: boltVertex,
+        fragmentShader: boltFragment,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.CustomBlending,
+        blendSrc: THREE.OneFactor,
+        blendDst: fine ? THREE.OneMinusSrcColorFactor : THREE.OneFactor,
+        blendSrcAlpha: THREE.ZeroFactor,
+        blendDstAlpha: THREE.OneFactor,
+      }),
+    );
+    this.mesh.frustumCulled = false;
+  }
+
+  start() {
+    this.count = 0;
+  }
+
+  write(at: THREE.Vector3, way: THREE.Vector3, back: number, wide: number, light: number) {
+    if (this.count >= this.most) return;
+    const o = 4 * this.count++;
+    const [tail, head] = [this.tail.array as Float32Array, this.head.array as Float32Array];
     [tail[o], tail[o + 1], tail[o + 2], tail[o + 3]] = [at.x - way.x * back, at.y - way.y * back, at.z - way.z * back, wide];
     [head[o], head[o + 1], head[o + 2], head[o + 3]] = [at.x, at.y, at.z, light];
   }
 
-  clear() {
-    this.bolts.length = this.sparks.length = 0;
-    this.mesh.visible = false;
+  end() {
+    this.mesh.visible = this.count > 0;
+    this.mesh.geometry.instanceCount = this.count;
+    if (this.count) this.tail.needsUpdate = this.head.needsUpdate = true;
   }
 
   dispose() {

@@ -18,6 +18,8 @@ const SOON = { hovers: 9, digs: 15, lifts: 8, pours: 8 } as const;
 const DEEP = 0.034;
 const PRESSES = 11;
 const KEEPS = { still: 0.3, moving: 0.45 } as const;
+/** A hand nobody must hear: how fast it still goes, how much it still takes, how much longer it is about it, shares of what it does otherwise. */
+const GENTLY = { fast: 0.12, keeps: 0.55, longer: 1.5 } as const;
 /** What a hand holds, cubic metres. */
 const HANDFUL = 1.15e-4;
 /** Seconds: one looks at what one has, then puts it away; from when to when, in that time, it runs into the pouch. */
@@ -46,6 +48,8 @@ export class Scoop {
   /** 0..1: how loud it is; how much runs out of it */
   loud = 0;
   spills = 0;
+  /** nobody must hear it */
+  soft = false;
   private readonly wants = new THREE.Vector2();
   private readonly speed = new THREE.Vector2();
   private press = 0;
@@ -76,7 +80,9 @@ export class Scoop {
    * What went into the pouch, grams.
    */
   step(dt: number, ask: { turn: number; tilt: number; point: THREE.Vector2 | null; digs: boolean }, pit: Pit, middle: Readonly<THREE.Vector3>, way: number, rich: number, take: (grams: number) => number) {
-    const { wants, at, speed } = this;
+    const { wants, at, speed, soft } = this;
+    const longer = soft ? GENTLY.longer : 1;
+    const fastest = HANDY.fastest * (soft && this.deed === 'digs' ? GENTLY.fast : 1);
     this.t += dt;
     if (ask.point) wants.copy(ask.point);
     else wants.set(wants.x + HANDY.mouse * ask.turn, wants.y + HANDY.mouse * 1.2 * ask.tilt);
@@ -90,8 +96,8 @@ export class Scoop {
       this.full = 0;
       this.go('digs');
     } else if (!ask.digs && this.deed === 'digs') this.go(this.full > 0.04 ? 'lifts' : 'hovers');
-    else if (this.deed === 'lifts' && this.t > LAST.lifts) this.go('pours');
-    else if (this.deed === 'pours' && this.t > LAST.pours) {
+    else if (this.deed === 'lifts' && this.t > LAST.lifts * longer) this.go('pours');
+    else if (this.deed === 'pours' && this.t > LAST.pours * longer) {
       poured += this.pour(this.cup);
       this.full = 0;
       this.go('hovers');
@@ -102,7 +108,7 @@ export class Scoop {
     else GOAL.copy(wants).lerp(HOME, this.deed === 'lifts' ? 0.42 : 0);
     const [x0, y0] = [at.x, at.y];
     GOAL.sub(at).multiplyScalar(ease(dt, this.deed === 'pours' || this.deed === 'lifts' ? 9 : HANDY.catches));
-    if (GOAL.length() > HANDY.fastest * dt) GOAL.setLength(HANDY.fastest * dt);
+    if (GOAL.length() > fastest * dt) GOAL.setLength(fastest * dt);
     at.add(GOAL);
     if (dt > 0) speed.lerp(GOAL.divideScalar(dt), ease(dt, 18));
     const held = HELD[this.deed];
@@ -121,7 +127,7 @@ export class Scoop {
       const from = this.place(x0, y0, middle, way);
       const to = this.place(at.x, at.y, middle, way);
       const moves = v > STILL;
-      const got = pit.dig(...from, ...to, way, DEEP * this.press, (moves ? KEEPS.moving : KEEPS.still) * (1 - this.full), rich);
+      const got = pit.dig(...from, ...to, way, DEEP * this.press, (moves ? KEEPS.moving : KEEPS.still) * (soft ? GENTLY.keeps : 1) * (1 - this.full), rich);
       this.full = Math.min(this.full + got.sand / HANDFUL, 1);
       this.cup += take(got.spice);
     }

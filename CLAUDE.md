@@ -37,11 +37,14 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 - **Rappel** : à pied, R (sur téléphone, la phrase elle-même) et le vaisseau vient tout seul, se pose devant soi et attend un moment, ailes battantes.
 - **À pied** : toutes les dunes se remontent, lentement dans les faces raides, à grandes enjambées en descente ; immobile, on ne glisse plus.
 - **Bruit** : des pas réguliers, un vaisseau près du sol ou un atterrissage s'entendent sous le sable ; immobile, à pas irréguliers ou haut dans le ciel, on n'attire rien. Une ligne de sable en haut de l'image le montre : elle saute à chaque pas, et une butte ambre y avance vers le milieu (nous) quand il vient.
+- **Empreintes** : chaque pas reste dans le sable, à sa place et tourné comme la botte : les siens, ceux des autres, ceux des pilotes. Plus profonds en courant, rien sur la pierre. Le vent les referme en huit minutes (`docs/ARCHITECTURE.md`, « Steps stay in the sand »).
+- **Le pas du vent** : à pied, C (sur téléphone, le bouton aux traces de pas) et on marche sans que rien n'entende sous le sable, même quand on ramasse la braise, même quand il est là et qu'il écoute. En échange : deux fois moins vite, à pas inégaux, et la main prend un tiers de moins. C encore, ou courir, et on est entendu de nouveau. La voix, elle, s'entend toujours.
 - **Ver** : il vient de 4,6 km, sous une vague de sable qu'on voit arriver ; à 1,5 km il plonge, plus un bruit pendant cinq secondes ; si on ne bouge pas il jaillit à 2,7 km devant nous, se dresse, crie, puis replonge ; si on fait encore du bruit il jaillit à 1,2 km, ouvre la gueule et fond sur nous : noir, réveil près du vaisseau (`docs/ARCHITECTURE.md`, « The sandworm »).
 - **Chevauchée** : une fois qu'il s'est montré, il repasse au ras du sable à côté de qui est à pied. Ne pas bouger tant que sa gueule n'est pas passée ; courir à son flanc ; E (sur téléphone, le bouton au crochet) au moment où passe le bord d'un grand anneau ; avancer pour grimper, tenir E quand il se secoue ; là-haut il va où l'on regarde, V le montre de loin, tenir E quand il veut replonger, C pour descendre. Chaque étape peut se rater. Au doigt, ses propres réglages : le regard suit le ver tant qu'on ne touche pas la vue, le pouce gauche à fond court, un cercle se ferme sur le bouton au crochet, qui ne s'allume que tant que le crochet tiendrait, et le ver fait demi-tour, deux fois au plus, pour qui a couru jusqu'à lui et l'a raté (`docs/ARCHITECTURE.md`, « On its back »).
 - **Vitesse** : `Flight.rush`, de 0 à 1, dit à quel point on doit la sentir (rien sur les ailes, tout en piqué). La caméra, les grains de sable qui filent, le flou, le sillage et le vent le suivent. Rien de tout cela, sauf le son, en mouvement réduit.
 
 - **Tirer** : en vol, clic gauche tenu ou F (sur téléphone, le bouton au viseur : le même pouce tire et vise). Deux canons sous le nez, huit coups par seconde ; trop chauds au bout de quatre secondes. Quatorze balles et un vaisseau fume, tourne et se pose tout seul ; il se répare en 15 secondes sur le sable. À pied, trois balles : noir, réveil près du vaisseau. **La couleur de la cape dit le camp** : quatre touches sur un allié bloquent les canons 20 secondes et tout le monde le voit. Les tirs s'entendent sous le sable, là où ils tombent (`docs/ARCHITECTURE.md`, « The guns » et « They shoot at one another »).
+- **Les armes à pied** : le Ressac (rafales de trois), l'Aiguille (une balle à la fois, lunette, très loin), la Crécelle (très rapide, courte portée). X la prend ou la remet dans le dos, G ou la molette en change, A (Q sur un clavier anglais) recharge, clic ou F tire, clic droit ou V vise, Maj retient le souffle dans la lunette ; sur téléphone, des boutons. Les deux vraies mains la tiennent et la rechargent (tambour, boîte ou roue, levier, couvercle), chez soi comme chez les autres ; la braise se voit par les fentes et baisse avec les balles ; douilles et chargeurs vides tombent dans le sable. Quatre balles de Ressac, deux d'Aiguille (ou une dans la tête), six de Crécelle : noir. Un vaisseau les sent à peine. Dans le Sietch, elle reste dans le dos (`docs/ARCHITECTURE.md`, « The arms one carries »).
 - **La moissonneuse** : à trois kilomètres au nord de l’ornithoptère, elle creuse l'épice et lève un grand panache qu'on voit de loin ; une phrase dit où elle est au premier vol. Seule l'heure dit où elle se trouve : la même pour tous, sans rien demander au serveur. On s'y cogne, elle pousse qui se tient devant, un vaisseau posé sur sa route s'écarte tout seul, les balles y font des étincelles sans l'abîmer. Quand le ver approche, ses gyrophares tournent et sa corne sonne ; il la laisse tranquille (`docs/ARCHITECTURE.md`, « The harvester »).
 - **L'épice** : sur la plaine de la moissonneuse, et dans des **poches** qui jaillissent ailleurs. À pied dessus, E (sur téléphone, la phrase elle-même) : on s'accroupit et on voit sa propre main au-dessus du sable ; clic tenu (ou le doigt sur l'image) et elle prend une poignée, lâché, elle la range. Le sable pris manque pour de bon : un trou, un bourrelet, les bords qui coulent. V rapproche, et on la voit grain par grain. Le ver l'entend. Toutes les huit minutes, une poche de 600 g jaillit au même endroit pour tout le monde : gerbe, nuage, bruit, tache dans le sable, puis un filet de poussière qu'on voit de loin ; chacun y puise jusqu'à la dernière poignée. Ce qu'on porte est à l'abri des autres une fois à bord ; touché à pied, il passe à qui a tiré (sauf même camp) ; pris par le ver, il est perdu, et ce qui est à bord aussi si le vaisseau est avalé, en vol ou posé à moins de 110 m. La liste sur Tab dit qui a combien (`docs/ARCHITECTURE.md`, « The spice »).
 - **Les deux camps** : les cinq premières couleurs de cape sont les **Veilleurs**, les cinq autres les **Moissonneurs**. Les premiers portent l'épice au bassin du Sietch, les seconds à la moissonneuse ; 2000 g et la manche est gagnée, puis une autre commence. On sort de son vaisseau près de là avec tout sur le dos, E pour donner. Les scores sont sur Tab. Le serveur n'a pas changé (`docs/ARCHITECTURE.md`, « Two sides »).
@@ -63,6 +66,9 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 | `src/experience/play/Guns.ts`, `Harm.ts` (nouveaux) | les canons : viser, tirer, chauffer, ce que chaque balle rencontre ; ce que les tirs des autres nous font, et ce que coûte un tir sur son camp. Tous les réglages en haut des fichiers |
 | `src/experience/particles/Bolts.ts`, `shaders/bolt.glsl.ts` (nouveaux) | les traînées, les étincelles, les éclairs |
 | `src/audio/Shots.ts`, `src/interface/Sight.ts` (nouveaux) | leurs sons ; le viseur |
+| `src/experience/arms/`, `shaders/arms.glsl.ts` (nouveaux) | les armes à pied : tous les réglages dans `kinds.ts` ; ce qu'on en fait (`Arms.ts`), leur forme (`Forge.ts`, `Shapes.ts`), comment on les tient (`Bearing.ts`), comment on les recharge, geste par geste (`Loading.ts`), ce qui tombe dans le sable (`Litter.ts`) |
+| `src/experience/particles/Blaze.ts`, `shaders/blaze.glsl.ts` (nouveaux) | la flamme au bout du canon, dessinée à la finesse de l'écran |
+| `src/audio/Arms.ts`, `src/interface/Reticle.tsx` (nouveaux) | leurs sons ; le viseur, la lunette, les balles qui restent |
 | `src/experience/harvester/`, `shaders/harvester.glsl.ts`, `plume.glsl.ts`, `dug.glsl.ts` (nouveaux) | la moissonneuse : son chemin (`Rows.ts`), ses pièces, sa lumière, sa poussière, ses traces dans le sable |
 | `src/audio/Works.ts` (nouveau) | ses moteurs, sa ferraille, sa corne |
 | `src/experience/spice/`, `shaders/spice.glsl.ts`, `lens.glsl.ts` (nouveaux) | l'épice : les grains et leur lumière, le flou de photo, ce qu'il en reste sous la main ; les poches (`Pocket.ts` : où, quand, combien) et leur nuage (`Geyser.ts`) |
@@ -77,6 +83,7 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 | `server/` (nouveau) | le petit serveur Cloudflare : qui est là, qui mène le ver ; il ne garde rien |
 | `src/experience/company/`, `src/net/Room.ts` (nouveaux) | les autres : ce qu'ils disent, ce qu'on en montre ; le ver mené par quelqu'un d'autre (`Echo.ts`) |
 | `src/experience/company/Fremen.ts`, `Cast.ts` (nouveaux), `Figure.ts` | leur corps : gestes, pieds, regard, matière ; lequel des trois, chargé à la demande ; où il est, et son ombre |
+| `src/experience/company/Hands.ts` (nouveau) | leurs mains : les quinze os de chacune, rendus au chargement ; comment elle se tient (`HOLDS`), l'avant-bras qui tourne avec elle |
 | `src/interface/Together.tsx`, `Names.ts` (nouveaux) | le lien à envoyer, les noms au-dessus des autres |
 | `src/content/looks.ts`, `src/interface/Wardrobe.tsx`, `src/experience/company/Mirror.ts` (nouveaux) | les trois Fremen et les dix couleurs de cape ; les boutons pour choisir ; soi-même debout devant son vaisseau |
 | `src/interface/Roll.tsx` (nouveau) | la liste de qui est là |
@@ -89,6 +96,7 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 | `src/experience/play/Flight.ts` | `choose()` décide du mode, `flap()` vole sur les ailes, `glide()` plane, `dive()` plonge, `descend()` se pose, `fly()` applique ; la coque sur un ressort (`settleDown()`) |
 | `src/experience/play/Pilot.ts` (nouveau) | vole à la place du visiteur : mêmes ordres (`Wish`), même regard ; choisit où se poser |
 | `src/experience/play/Walker.ts` | la marche : allure selon la pente, effort, enjambées, pas |
+| `src/experience/world/Prints.ts`, `shaders/print.glsl.ts` (nouveaux) | les empreintes : lesquelles on garde, combien de temps ; la forme d'une botte dans le sable et sa lumière |
 | `src/experience/play/Tremor.ts` | le bruit qu'on fait, et à quel point il s'en est rendu compte (`heed`) |
 | `src/experience/play/Hunt.ts` (nouveau) | toute la mise en scène du ver, un acte après l'autre (`Deed`) ; tous les réglages en haut du fichier |
 | `src/experience/play/Ride.ts` (nouveau) | la chevauchée : le passage, le crochet, le flanc, le dos, la chute ; tous les réglages de difficulté en haut du fichier, `RULES` : une ligne pour le clavier, une pour les pouces |
@@ -131,10 +139,13 @@ Les pierres du titre écrivent OCRANE : celles de la branche `blender` (`product
 
 Le ver qui sort du sable (étape 1) est validé, à garder tel quel : c'est celui de Blender, avec toutes ses dents, et de vrais bruits de sable ; on le voit venir de loin, il plonge, plus un bruit, puis l'explosion ; il n'apparaît que si on fait du bruit ; une jauge dit qu'il approche ; trop près, on meurt.
 
+- **Les mains** : chaque doigt plie pour lui-même, le pouce se referme, le poignet ne s'étrangle plus, le bâton et la jarre restent dans la main : à regarder.
+- **Les trois armes à pied** : faites et testées avec des joueurs simulés, à essayer, seul puis à deux. Leurs noms sont proposés, pas décidés.
 - **Icône, ligne de progression enlevée** : à regarder.
 - **Se parler à plusieurs** (appels et chat écrit) : fait et testé avec des joueurs simulés, à essayer à deux.
 - **Le ver ne prend plus personne au piège** : fait et testé, à essayer.
 - **Son corps, la main sans zoom, les corps pleins, le Sietch, les deux camps** : faits et testés avec des joueurs simulés, à essayer, seul puis à deux.
+- **Les empreintes et le pas du vent** : demandés par lui (« j'aimerais bien que quand on marche dans le sable on ait les empreintes de nos pas », « qu'on puisse faire la marche des sables au choix ») ; le nom « pas du vent » est une proposition.
 - **Les noms à nous et la planète** : demandés par lui (« pour la planete occupe en toi pour les noms etc ») ; faits et testés, à regarder ; les pierres OCRANE aussi.
 - **Le Sietch réparé** (sol noir derrière la grande porte, roche dans le ciel, tissus en gros carrés) et **sa plateforme** (« on aurait pu se poser sur la plateforme et pouvoir rentrer dans sietch par la plateforme ») : faits et testés, à essayer.
 - **Les habitants du Creux** : faits et testés, à regarder et à écouter ; leur coût reste à mesurer sur son Mac avec `#stats`.
@@ -157,7 +168,8 @@ Le reste du vol est validé (ailes, plané, réacteurs, atterrissage, piqué ail
 Le site devient un jeu en ligne léger, à sa demande. Après « Jouer à plusieurs », le chat écrit et la voix :
 
 1. Ses retours sur le Sietch et les deux camps. Pas de « Paul » jouable, et des formes à nous avant d'ouvrir à tout le monde.
-2. La planète : du sol pour les trois régions qui n'en ont pas encore.
+2. Le nouveau Gouffre de Blender (branche `blender`, `production/blender/exports/gouffre` ; `docs/ETAT_3D.md`, « Le Gouffre, pour le code ») : une coquille en spirale et neuf bras, à la place du ver. Ses mots : « Gouffre après les armes ». La chasse, la chevauchée, le jeu à plusieurs, le film de l'intro et l'icône en dépendent : lui demander ce qu'il garde avant de commencer.
+3. La planète : du sol pour les trois régions qui n'en ont pas encore.
 
 ### Ce que le propriétaire a demandé, toujours valable
 
@@ -172,7 +184,7 @@ Le site devient un jeu en ligne léger, à sa demande. Après « Jouer à plusie
 
 ### Vérifier
 
-`npm run build`, puis `npx vite preview --port 4173`, puis `npm run test:play`, `test:arrival`, `test:loading`, `test:pace`, `test:worm`, `test:harvester`, `test:spice`, `test:sietch`, `test:folk`, `test:pilots`, `test:chart`, `test:film`, et avec le serveur en marche `test:rooms`, `test:together`, `test:voice`, `test:guns` et la fin de `test:spice` (détails dans `docs/ARCHITECTURE.md`, « Tests »). Trois navigateurs au plus en même temps sans carte graphique. Si un fichier de `public/assets/` apparaît, disparaît ou change de nom : `npm run assets:packs`. Si un nouveau ver arrive de Blender : `npm run assets:teeth`.
+`npm run build`, puis `npx vite preview --port 4173`, puis `npm run test:play`, `test:arrival`, `test:loading`, `test:pace`, `test:worm`, `test:harvester`, `test:spice`, `test:steps`, `test:sietch`, `test:folk`, `test:pilots`, `test:chart`, `test:film`, et avec le serveur en marche `test:rooms`, `test:together`, `test:voice`, `test:guns`, `test:arms` et la fin de `test:spice` (détails dans `docs/ARCHITECTURE.md`, « Tests »). Trois navigateurs au plus en même temps sans carte graphique. Un essai qui appuie sur des touches passe par `tests/still.mjs` : sans écran, une souris vraiment capturée fait attendre chaque touche plusieurs secondes. Si un fichier de `public/assets/` apparaît, disparaît ou change de nom : `npm run assets:packs`. Si un nouveau ver arrive de Blender : `npm run assets:teeth`.
 
 ## Pour comprendre le projet
 

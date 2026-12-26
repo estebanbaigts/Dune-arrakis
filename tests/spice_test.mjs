@@ -11,6 +11,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pictures } from './pictures.mjs';
+import { still } from './still.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const url = process.argv[2] ?? 'http://127.0.0.1:4173/';
@@ -29,6 +30,7 @@ const until = (page, what, arg, timeout = 30000) => page.waitForFunction(what, a
 
 async function visitor(who, address, device, look = [0, 0]) {
   const context = await browser.newContext(device);
+  await still(context);
   await context.addInitScript((look) => location.protocol !== 'about:' && localStorage.setItem('arrakis-look', JSON.stringify(look)), look);
   await context.addInitScript(() => {
     // a browser without a screen that holds the mouse sends itself its moves without end: here nobody holds it

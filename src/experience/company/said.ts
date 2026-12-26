@@ -1,3 +1,4 @@
+import { KINDS, type ArmKind } from '../arms/kinds';
 import { CALLS, LONGEST, type Word } from '../../content/calls';
 import { readLook } from '../../content/looks';
 import type { Flown } from '../play/Flight';
@@ -18,6 +19,8 @@ export interface Walked {
   high: number;
   /** on their knees, a hand in the spice */
   kneels: boolean;
+  /** they go as the wind does: lower, one foot dragged after the other */
+  soft?: boolean;
   /** on the worm: how far behind its first joint, metres, how far round it, radians; 0..1, on their feet */
   perch: [number, number, number] | null;
 }
@@ -53,14 +56,17 @@ export interface Said {
   h?: number[][];
   /** 0..1, how much of their craft is broken; how many times they were brought down, by whom the last time; 1: they shot their own */
   d?: number[];
-  /** they are on their knees */
+  /** they are on their knees; they go as the wind does */
   k?: 1;
+  q?: 1;
   /** grams of spice they carry, and have aboard; which pocket, what they took of it, what they know was taken in all; what they lost the last time they were shot */
   e?: number[];
   /** what each side brought home: how many times one won, which one the last time, then for each who brought some, as far as they know: their number, and how much for each side */
   b?: number[];
   /** the great door of the sietch: how many times it was moved, as far as they know; 1: it is open since */
   o?: number[];
+  /** the arm they carry on foot: which one, how many times it shot, which way the last time, radians; 1: in their hands, 2: aimed, 4: they load it */
+  a?: number[];
   /** those the game plays, when it is this one who leads them: what each of them would say (folk/Crew.ts) */
   z?: Said[];
   /** alone, without the rest: what two of them tell each other to open a line for their voices */
@@ -72,7 +78,7 @@ const short = (digits: number) => (x: number) => Number(x.toFixed(digits));
 const [fine, sharp] = [short(2), short(4)];
 
 /** Whoever says something of themselves: someone who plays, or someone the game plays (folk/Flyer.ts). */
-export type Teller = Pick<Journey, 'mode' | 'azimuth' | 'pitch' | 'hunt' | 'raised'> & { flight: Pick<Flight, 'tell'>; walker: Pick<Walker, 'position' | 'speed'>; report: Pick<Report, 'height'>; gather: { grip: string } };
+export type Teller = Pick<Journey, 'mode' | 'azimuth' | 'pitch' | 'hunt' | 'raised'> & Partial<Pick<Journey, 'soft'>> & { flight: Pick<Flight, 'tell'>; walker: Pick<Walker, 'position' | 'speed'>; report: Pick<Report, 'height'>; gather: { grip: string } };
 
 /** `paused`: nothing of them moves. */
 export function tell(journey: Teller, now: number, paused = false): Said {
@@ -91,6 +97,7 @@ export function tell(journey: Teller, now: number, paused = false): Said {
     c: [...c.at, c.ground, ...c.speed.map((v) => v * go)].map(fine).concat([...c.turn, c.clock, ...c.gait, ...c.legs, c.load, c.lift, c.spin, c.nose, c.thrust, c.hold].map(sharp), flags),
     ...(on ? { f: [walker.position.x, walker.position.z, vx * go, vz * go, journey.azimuth, journey.pitch, falls].map(fine) } : {}),
     ...(mode === 'kneeling' && (journey.gather.grip === 'digs' || journey.gather.grip === 'stoops' || journey.gather.grip === 'rakes') ? { k: 1 as const } : {}),
+    ...(journey.soft && on ? { q: 1 as const } : {}),
     ...(perch ? { r: [fine(perch[0]), sharp(perch[1]), fine(perch[2])], on: 1 as const } : {}),
   };
 }
@@ -123,7 +130,7 @@ export const lookOf = ({ l }: Partial<Said>) => readLook(l);
 
 /** What came from the others is only believed when it looks like it. */
 export function understand(m: Partial<Said>): Moment | null {
-  const { T, c, f, r, k } = m;
+  const { T, c, f, r, k, q } = m;
   if (typeof T !== 'number' || !Number.isFinite(T) || !sound(c, LONG) || (f !== undefined && !sound(f, 7)) || (r !== undefined && !sound(r, 3))) return null;
   if (Math.abs(Math.hypot(c[7], c[8], c[9], c[10]) - 1) > 0.05) return null;
   const has = (i: number) => (c[23] & (1 << i)) !== 0;
@@ -134,7 +141,7 @@ export function understand(m: Partial<Said>): Moment | null {
       clock: c[11], gait: [c[12], c[13]], legs: [c[14], c[15], c[16]], load: c[17], lift: c[18], spin: c[19], nose: c[20], thrust: c[21], hold: c[22],
       stands: has(0), lands: has(1), locked: has(2), jets: has(3), swept: has(4),
     },
-    foot: f ? { at: [f[0], f[1]], speed: [f[2], f[3]], azimuth: f[4], pitch: f[5], high: f[6], kneels: k === 1, perch: r ? [r[0], r[1], r[2]] : null } : null,
+    foot: f ? { at: [f[0], f[1]], speed: [f[2], f[3]], azimuth: f[4], pitch: f[5], high: f[6], kneels: k === 1, soft: q === 1, perch: r ? [r[0], r[1], r[2]] : null } : null,
   };
 }
 
@@ -157,6 +164,29 @@ export function owned({ gather, pocket }: Journey): Said['e'] {
   const some = [gather.held, gather.stored, pocket?.told ?? 0, pocket?.mine ?? 0, pocket?.taken ?? 0, gather.dropped].map(short(1));
   return some.some((x, i) => i !== 2 && x > 0) ? some : undefined;
 }
+
+/** What someone says of the arm they carry, if it makes any sense. */
+export interface Armed {
+  kind: ArmKind;
+  shots: number;
+  way: [azimuth: number, pitch: number];
+  drawn: boolean;
+  aims: boolean;
+  loads: boolean;
+}
+
+export function bears({ a }: Partial<Said>): Armed | null {
+  const kind = sound(a, 5) ? KINDS[a[0]] : undefined;
+  if (!sound(a, 5) || !kind) return null;
+  return { kind, shots: a[1], way: [a[2], a[3]], drawn: (a[4] & 1) !== 0, aims: (a[4] & 2) !== 0, loads: (a[4] & 4) !== 0 };
+}
+
+export function borne({ arms }: Journey): Said['a'] {
+  if (!arms || (!arms.learnt.draws && !arms.shots)) return undefined;
+  const { kind, shots, way, drawn, aim, loading } = arms;
+  return [KINDS.indexOf(kind), shots, sharp(Math.atan2(way.x, -way.z)), sharp(Math.asin(within(way.y))), (drawn ? 1 : 0) | (aim > 0.5 ? 2 : 0) | (loading !== null ? 4 : 0)];
+}
+const within = (x: number) => Math.min(Math.max(x, -1), 1);
 
 /** What someone says of their guns, and of what the others did to them, if it makes any sense. */
 export interface Fought {

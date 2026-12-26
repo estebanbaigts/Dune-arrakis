@@ -474,6 +474,8 @@ export function App() {
     const { journey } = experience;
     const { walker, flight, travel, guns } = journey;
     if (guns) heard?.shots.follow(guns);
+    if (journey.arms) heard?.arms.follow(journey.arms);
+    experience.onArms = (arms) => heard?.arms.follow(arms);
     const { power } = flight;
     journey.onMode = (mode) => {
       if (mode === 'arriving' && !calm()) heard?.travel(travel.time);
@@ -630,9 +632,9 @@ export function App() {
           <h2>{words.third.title}</h2>
           <p>{words.third.line}</p>
           <p className="ways">{doors()}</p>
-          <p className="notice">
+          <div className="notice">
             {words.notice} <Credits lines={world.current?.desert?.land.credits ?? []} />
-          </p>
+          </div>
         </section>
       </main>
       <div ref={hands} className="hands" hidden={!playing} />

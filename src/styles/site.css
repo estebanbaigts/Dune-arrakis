@@ -325,7 +325,7 @@ kbd {
   position: relative;
   grid-column: 2;
 }
-.thumbs .high {
+.thumbs :is(.high, .aside) {
   grid-row: 1;
 }
 .thumbs .middle {
@@ -335,7 +335,7 @@ kbd {
 .thumbs .eye {
   grid-row: 3;
 }
-.thumbs :is(.eye, .fire) {
+.thumbs :is(.eye, .fire, .aside) {
   grid-column: 1;
 }
 .thumbs .fire {
@@ -410,7 +410,7 @@ kbd {
   pointer-events: auto;
 }
 /* its words take the place of the others */
-.is-paused :is(.say, .flight, .sand-line, .names, .news, .talk, .sight) {
+.is-paused :is(.reticle, .glass, .rounds, .say, .flight, .sand-line, .names, .news, .talk, .sight) {
   visibility: hidden;
 }
 .pause h2 {
@@ -1030,6 +1030,10 @@ kbd {
   font: 500 17px/1.15 var(--display);
   text-shadow: 0 0 3px rgb(18 10 5 / 0.8), 0 0 10px rgb(18 10 5 / 0.5);
   will-change: transform;
+  transition: opacity 0.2s;
+}
+.names .is-under {
+  opacity: 0;
 }
 .names .far {
   font: 400 12px/1.3 var(--cockpit);
@@ -1129,6 +1133,142 @@ kbd {
 }
 .sight.is-hot .heat {
   stroke: var(--traitor);
+}
+/* the arm in one's hands: four marks that open as it strays, in the middle of the picture */
+.reticle {
+  --open: 8px;
+  position: absolute;
+  left: calc(50% - 60px);
+  top: calc(50% - 60px);
+  width: 120px;
+  height: 120px;
+  overflow: visible;
+  fill: none;
+  stroke: var(--ivory);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  opacity: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 0 1.5px rgb(18 10 5 / 0.75));
+}
+.reticle.is-out {
+  opacity: 0.92;
+}
+.reticle circle {
+  fill: currentcolor;
+  color: var(--ivory);
+  stroke: none;
+}
+.reticle .mark:nth-of-type(1) {
+  transform: translateY(calc(-1 * var(--open)));
+}
+.reticle .mark:nth-of-type(2) {
+  transform: translateX(var(--open));
+}
+.reticle .mark:nth-of-type(3) {
+  transform: translateY(var(--open));
+}
+.reticle .mark:nth-of-type(4) {
+  transform: translateX(calc(-1 * var(--open)));
+}
+.reticle .hit {
+  stroke-width: 2.6;
+  visibility: hidden;
+}
+.reticle.is-hit .hit {
+  visibility: visible;
+}
+.reticle.is-aimed :is(.mark, circle) {
+  visibility: hidden;
+}
+.reticle.is-foe {
+  stroke: var(--amber);
+}
+.reticle.is-foe circle {
+  color: var(--amber);
+}
+.reticle.is-friend {
+  stroke: var(--ally);
+}
+.reticle.is-friend circle {
+  color: var(--ally);
+}
+/* through the glass of the long one: a round of desert, and the dark of the tube around it */
+.glass {
+  --round: 43vmin;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at center, transparent calc(var(--round) * 0.8), rgb(18 9 3 / 0.55) calc(var(--round) * 0.97), transparent var(--round)),
+    radial-gradient(circle at center, transparent calc(var(--round) - 1px), rgb(7 4 2) calc(var(--round) + 1px));
+}
+.glass svg {
+  position: absolute;
+  left: calc(50% - var(--round));
+  top: calc(50% - var(--round));
+  width: calc(2 * var(--round));
+  height: calc(2 * var(--round));
+  fill: none;
+  stroke: rgb(20 10 4 / 0.9);
+  stroke-width: 0.42;
+}
+.glass .steps {
+  stroke-width: 0.34;
+}
+.glass .arch {
+  stroke: rgb(214 118 40 / 0.85);
+  stroke-width: 0.5;
+}
+.glass .rim {
+  stroke: rgb(142 98 48);
+  stroke-width: 2.2;
+}
+/* what is left in it */
+.rounds {
+  position: absolute;
+  right: var(--edge);
+  bottom: calc(var(--edge) + 30px);
+  display: flex;
+  align-items: baseline;
+  gap: 0.4em;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ivory);
+  font: inherit;
+  text-shadow: 0 0 6px rgb(18 10 5 / 0.6);
+  pointer-events: none;
+}
+.rounds[hidden] {
+  display: none;
+}
+.rounds b {
+  font: 700 28px / 1 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.rounds i::before {
+  content: '/ ';
+}
+.rounds i {
+  font-style: normal;
+  opacity: 0.7;
+}
+.rounds.is-few b {
+  color: var(--amber);
+}
+.rounds.is-loads b {
+  opacity: 0.4;
+}
+.is-touch .rounds {
+  right: calc(var(--edge) + env(safe-area-inset-right) + 152px);
+  bottom: calc(28px + env(safe-area-inset-bottom));
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 8px;
+  pointer-events: auto;
 }
 .news {
   position: absolute;
@@ -1582,18 +1722,29 @@ button:focus-visible {
   .pause dl {
     flex: 0 0 100%;
     grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-    margin: 6px 0 0;
+    gap: 0;
+    margin: 4px 0 0;
+    font-size: 14px;
+    line-height: 1.25;
   }
   /* the keys of a computer are more than what the fingers do */
   .cockpit:not(.is-touch) .pause {
     row-gap: 0;
   }
   .cockpit:not(.is-touch) .pause dl {
-    gap: 0;
-    margin-top: 2px;
+    /* short ones share a line */
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 28px;
+    margin-top: 0;
     font-size: 13px;
     line-height: 1.2;
+  }
+  .cockpit:not(.is-touch) .pause dl div {
+    gap: 9px;
+  }
+  .cockpit:not(.is-touch) .pause dt {
+    min-width: 0;
   }
   .signature {
     font-size: 28px;

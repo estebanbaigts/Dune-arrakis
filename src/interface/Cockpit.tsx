@@ -4,6 +4,7 @@ import type { Controls, Hold } from '../experience/play/Controls';
 import { STICK } from '../experience/play/Controls';
 import type { Journey, Report } from '../experience/play/Journey';
 import { STARTUP, useWords, type Words } from '../content/words';
+import { RULES } from '../experience/arms/kinds';
 import { GOAL } from '../content/camps';
 import type { Call } from '../content/calls';
 import type { Heard } from '../experience/company/Company';
@@ -11,6 +12,7 @@ import type { Mic } from '../audio/Speech';
 import { Credits } from './Credits';
 import { Microphone } from './Mouth';
 import { Names } from './Names';
+import { Reticle, type ReticleHandle } from './Reticle';
 import { Roll } from './Roll';
 import { Invitation } from './Together';
 import { SandLine } from './SandLine';
@@ -53,13 +55,16 @@ interface Line {
   key?: string;
   text: string;
   /** what a tap on it does */
-  tap?: 'act' | 'call' | 'swap' | 'jets' | 'look' | 'near';
+  tap?: 'act' | 'call' | 'swap' | 'jets' | 'look' | 'near' | 'land' | 'arm' | 'next' | 'load';
 }
 
 /** Once the visitor has locked the wings and let them go by hand, or lit the jets or looked around as many times, nobody tells them any more. */
 const LEARNT = 2;
 /** Once they have shot so many times, nobody tells them how. */
 const SHOT = 10;
+/** The same on foot; and one is told how to load it from that share of what it holds. */
+const FIRES = 6;
+const EMPTIES = 0.34;
 /** The key that shows who is here, as long as it is down. */
 const LIST = 'Tab';
 /** The key of the microphone: in the same place, with the same letter, on a French keyboard and on an English one. */
@@ -97,7 +102,7 @@ const CLOSES = { from: 1.5, size: 1.8 };
 
 /** What the visitor can do now; `kept`: they go on looking around without holding anything; `ahead`: the key one walks with, `trigger`: the one that shoots. */
 function lines(r: Report, kept: boolean, ahead: string, trigger: string, touch: boolean, words: Words): Line[] {
-  if (kept && r.looking && r.mode !== 'riding') return [{ key: 'V', text: words.ahead, tap: 'look' }, ...lines(r, false, ahead, trigger, touch, words)];
+  if (kept && r.looking && r.mode !== 'riding' && !r.armed) return [{ key: 'V', text: words.ahead, tap: 'look' }, ...lines(r, false, ahead, trigger, touch, words)];
   if (r.felled) return [{ text: words.guns.felled }];
   if (r.down && r.mode === 'flying') return [{ text: words.guns.down }];
   if (r.stirs !== 'nothing' && r.mode !== 'boarding' && r.mode !== 'waking') {
@@ -105,7 +110,7 @@ function lines(r: Report, kept: boolean, ahead: string, trigger: string, touch: 
     const who = r.mode === 'flying' ? 'fly' : r.mode === 'ready' ? 'stand' : 'walk';
     const side = r.whence ? (r.whence > 0 ? 'right' : 'left') : null;
     if (r.stirs === 'comes' || r.stirs === 'led')
-      return [{ text: r.stirs === 'led' ? worm.led(r.led) : worm.comes(side) }, ...lines({ ...r, stirs: 'nothing' }, false, ahead, trigger, touch, words)];
+      return [{ text: r.stirs === 'led' ? worm.led(r.led) : worm.comes(side) }, ...(wind(r, words).length ? [...wind(r, words, true), ...(r.mode === 'kneeling' ? [rise(words)] : [])] : lines({ ...r, stirs: 'nothing' }, false, ahead, trigger, touch, words))];
     if (r.stirs === 'knows') return [{ text: worm.knows }];
     if (r.stirs === 'takes') return [{ text: worm.took[who] }];
     if (r.stirs === 'snaps') return [{ text: worm.took.passes }];
@@ -124,7 +129,7 @@ function lines(r: Report, kept: boolean, ahead: string, trigger: string, touch: 
     if (r.stirs === 'shows') return can; // nothing else to say: one looks
     if (r.stirs === 'nears') return [{ text: worm.nears[who] }, ...can];
     if (r.stirs === 'offers') return [{ text: worm.offers(touch ? side : null) }, ...(touch && !can.length ? [{ text: worm.sprints }] : can)];
-    return [{ text: r.stirs === 'listens' && r.height > 45 ? worm.under : worm[r.stirs] }, ...can];
+    return [{ text: r.stirs === 'listens' && r.height > 45 ? worm.under : worm[r.stirs] }, ...(r.stirs === 'listens' ? wind(r, words, true) : []), ...can];
   }
   if (r.mode === 'kneeling') return [{ text: r.spent ? words.spice.spent : r.onit && r.got > KNOWS ? words.spice.left(r.left) : words.spice[r.closer ? (touch ? 'slide' : 'rake') : touch ? 'touch' : 'dig'] }, { key: 'V', text: r.closer ? words.spice.back : words.spice.closer, tap: 'near' }, rise(words)];
   const spice: Line[] = r.eaten ? [{ text: words.spice.eaten(r.eaten) }] : r.stowed ? [{ text: words.spice.stowed(r.stowed) }] : r.pocket > POCKET.far && r.told < POCKET.told ? [{ text: words.spice.bursts(r.pocket < 1000 ? Math.round(r.pocket / 50) * 50 : Math.round(r.pocket / 100) * 100, Math.abs(r.whereto) > 0.45 ? (r.whereto > 0 ? 'right' : 'left') : null, r.bursts) }] : [];
@@ -134,6 +139,7 @@ function lines(r: Report, kept: boolean, ahead: string, trigger: string, touch: 
   const news: Line[] = r.won ? [{ text: camps.won(r.won, r.won === r.camp) }] : r.given ? [{ text: camps.given(r.given, camps.scores(...r.scores, GOAL)) }] : [];
   if (news.length) spice.splice(0, 1, ...news);
   if (r.mode === 'walking') {
+    if (r.peace) return [{ text: words.arms.peace }];
     if (r.gives) return [{ key: 'E', text: camps.give[r.camp], tap: 'act' }];
     const bring: Line[] = !news.length && r.spice >= BRINGS && r.brings > 0 && r.brings < WALKS ? [{ text: camps.bring[r.camp](r.spice, r.brings, way(r.toward)) }] : [];
     if (r.door === 'busy') return [{ text: sietch.busy }];
@@ -143,8 +149,11 @@ function lines(r: Report, kept: boolean, ahead: string, trigger: string, touch: 
     if (r.home) return news.length ? news : bring;
     if (bring.length && !r.near && !(r.rich !== null && r.rich > 0)) return [...bring, { key: 'R', text: words.call, tap: 'call' }];
     if (r.near) return [...spice, { key: 'E', text: words.aboard, tap: 'act' }];
+    // news of the spice and of the craft on its way come before what one may do with an arm
+    const arms = r.arms && !r.coming && !(r.rich !== null && r.rich > 0) && (r.armed || !spice.length) ? drill(r, ahead, trigger, touch, words) : [];
+    if (arms.length) return [...spice, ...arms];
     // an ornithopter that waits far away can wait: what is at one's feet comes first
-    if (r.rich !== null && !r.coming) return r.rich > 0 ? [{ key: 'E', text: words.spice.kneel, tap: 'act' }, { key: 'R', text: words.call, tap: 'call' }] : [{ text: words.spice.spent }, { key: 'R', text: words.call, tap: 'call' }];
+    if (r.rich !== null && !r.coming) return r.rich > 0 ? [{ key: 'E', text: words.spice.kneel, tap: 'act' }, ...(wind(r, words).length ? wind(r, words) : [{ key: 'R', text: words.call, tap: 'call' } as const])] : [{ text: words.spice.spent }, { key: 'R', text: words.call, tap: 'call' }];
     const away = r.away > 60 ? Math.round(r.away / 10) * 10 : Math.round(r.away);
     const side = Math.abs(r.bearing) > 1.1 ? (r.bearing > 0 ? 'right' : 'left') : null;
     if (r.coming) return [...spice, { text: words.onItsWay(away, side) }];
@@ -178,6 +187,25 @@ function lines(r: Report, kept: boolean, ahead: string, trigger: string, touch: 
   return [];
 }
 
+/** One may go as the wind does: said as long as it is not known; to whoever is `hunted`, always. */
+const wind = (r: Report, words: Words, hunted = false): Line[] =>
+  !r.soft && (r.mode === 'walking' || r.mode === 'kneeling') && !r.near && !r.home && !r.deck && (hunted || r.softs < LEARNT) ? [{ key: 'C', text: hunted ? words.soft.hunted : words.soft.near, tap: 'land' }] : [];
+
+/** How the arm one carries is used, as long as one does not know. */
+function drill(r: Report, ahead: string, trigger: string, touch: boolean, words: Words): Line[] {
+  const { arms } = words;
+  if (!r.armed) return r.drill.draws < 1 && !r.coming && !r.down ? [{ key: 'X', text: touch ? arms.tapDraw : arms.draw, tap: 'arm' }, { key: 'R', text: words.call, tap: 'call' }] : [];
+  if (r.blocked > 0) return [{ text: words.guns.blocked(Math.ceil(r.blocked)) }];
+  const say: Line[] = [];
+  if (!r.loads && r.drill.loads < LEARNT && r.rounds <= EMPTIES * RULES[r.armed].holds) say.push({ key: ahead === 'Z' ? 'A' : 'Q', text: arms.load, tap: 'load' });
+  if (r.armed === 'needle' && r.aims && r.volley < SHOT) say.push({ ...(touch ? {} : { key: words.shift }), text: touch ? arms.tapAim : arms.breath });
+  if (r.volley < FIRES) say.push({ key: trigger, text: touch ? words.guns.hold : words.guns.fire });
+  if (r.drill.aims < LEARNT && !r.aims) say.push(touch ? { text: arms.tapAim } : { key: words.rightClick, text: arms.aim });
+  if (r.drill.swaps < LEARNT) say.push({ key: 'G', text: arms.next, tap: 'next' });
+  if (r.drill.draws < 3 && r.volley >= FIRES) say.push({ key: 'X', text: arms.away, tap: 'arm' });
+  return say.slice(0, 2);
+}
+
 /** On one's knees. */
 const rise = (words: Words): Line => ({ key: 'E', text: words.spice.rise, tap: 'act' });
 
@@ -189,7 +217,7 @@ interface ThumbProps {
   ref?: Ref<HTMLButtonElement>;
   controls: Controls;
   hold: Hold;
-  place: 'high' | 'middle' | 'low';
+  place: 'high' | 'middle' | 'low' | 'aside';
   name: string;
   lit?: boolean;
   children: ReactNode;
@@ -226,6 +254,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const [gliding, setGliding] = useState(false);
   const [jets, setJets] = useState(false);
   const [looking, setLooking] = useState(false);
+  const [soft, setSoft] = useState(false);
   const [stirs, setStirs] = useState<Report['stirs']>('nothing');
   /** the sentence that tells the controls: until they have been used for a while */
   const [taught, setTaught] = useState({ walk: false, fly: false });
@@ -245,6 +274,8 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const over = useRef<Names | null>(null);
   const aim = useRef<SVGSVGElement>(null);
   const sight = useRef<Sight | null>(null);
+  const reticle = useRef<ReticleHandle>(null);
+  const [arms, setArms] = useState({ there: false, armed: false, aims: false });
   const [news, setNews] = useState('');
   const talk = useRef<TalkHandle>(null);
   const [alone, setAlone] = useState(true);
@@ -288,6 +319,8 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
       const r = journey.report;
       const m = memory.current;
       controls.kneels = r.mode === 'kneeling';
+      controls.armed = r.armed !== null && r.mode === 'walking';
+      reticle.current?.update(journey);
       if (trace.current) (sand.current ??= new SandLine(trace.current, journey.calm)).update(journey, dt);
       if (names.current) (over.current ??= new Names(names.current)).update(world.marks(), words);
       if (aim.current) (sight.current ??= new Sight(aim.current)).update(world, journey, dt, world.company?.empty ?? true);
@@ -317,7 +350,9 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
       setGliding(r.gliding);
       setJets(r.jets);
       setLooking(r.looking);
+      setSoft(r.soft);
       setStirs(r.stirs);
+      setArms((a) => (a.there === r.arms && a.armed === controls.armed && a.aims === r.aims ? a : { there: r.arms, armed: controls.armed, aims: r.aims }));
       setAlone(!world.company?.guests.size);
       setTaught((t) => {
         const walk = m.used.walk > 14;
@@ -330,7 +365,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
         m.key = key;
         setSaid(now);
       }
-      if (speed.current) speed.current.textContent = r.mode === 'kneeling' ? '' : `${Math.round(r.speed)} km/h`;
+      if (speed.current) speed.current.textContent = [r.soft ? words.soft.name : '', r.mode === 'kneeling' ? '' : `${Math.round(r.speed)} km/h`].filter(Boolean).join(' · ');
       if (spice.current) spice.current.textContent = r.spice > 0.05 ? words.spice.carried(r.spice) : r.stored > 0.5 && r.mode !== 'walking' ? words.spice.stored(r.stored) : '';
       if (height.current) height.current.textContent = r.height > 1.5 ? words.above(Math.round(r.height)) : '';
     },
@@ -368,6 +403,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
 
   return (
     <div className={`cockpit${touch ? ' is-touch' : ''}${paused ? ' is-paused' : ''}`}>
+      <Reticle ref={reticle} touch={touch} onLoad={() => controls.press('load')} />
       <p className="fps" aria-hidden="true">
         {pace.map((x, i) => (
           <span key={i}>{x}</span>
@@ -474,6 +510,11 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
                 <i ref={circle} />
               </Thumb>
             )}
+            {(mode === 'walking' || kneeling) && (
+              <Thumb controls={controls} hold="down" place="aside" name={words.soft.name} lit={soft}>
+                <Tracks />
+              </Thumb>
+            )}
             {(riding ? leads : !walking) && (
               <Thumb controls={controls} hold="down" place={riding ? 'low' : 'middle'} name={riding ? words.worm.stepDown : words.down}>
                 <Arrow turn={180} />
@@ -484,7 +525,17 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
                 <Arrow turn={90} twice />
               </Thumb>
             )}
-            {mode === 'flying' && (
+            {mode === 'walking' && arms.there && !hooks && (
+              <button type="button" aria-label={arms.armed ? words.arms.away : words.arms.draw} className={arms.armed ? 'high is-lit' : 'high'} onClick={() => controls.press('arm')}>
+                <Weapon />
+              </button>
+            )}
+            {arms.armed && !hooks && (
+              <button type="button" aria-label={words.arms.next} className="middle" onClick={() => controls.press('next')}>
+                <Next />
+              </button>
+            )}
+            {(mode === 'flying' || (arms.armed && !hooks)) && (
               <button
                 type="button"
                 aria-label={words.guns.fire}
@@ -501,11 +552,11 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
                 <Cross />
               </button>
             )}
-            {(riding ? leads : !walking) && (
+            {(riding ? leads : !walking || (arms.armed && !hooks)) && (
               <button
                 type="button"
-                aria-label={words.look}
-                className={looking ? 'eye is-lit' : 'eye'}
+                aria-label={arms.armed ? words.arms.aim : words.look}
+                className={(arms.armed ? arms.aims : looking) ? 'eye is-lit' : 'eye'}
                 onPointerDown={(e) => {
                   e.currentTarget.setPointerCapture(e.pointerId);
                   controls.touch = true;
@@ -555,6 +606,15 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   );
 });
 
+/** Two footprints, one after the other. */
+function Tracks() {
+  return (
+    <svg viewBox="-12 -12 24 24" aria-hidden="true">
+      <path d="M-6.6 2.4C-7.8 -0.2 -7.2 -3 -5 -3S-2.4 -0.2 -3.4 2.4M-6.2 4.6C-6.4 7.4 -3.6 7.4 -3.8 4.6M3.4 -3.4C2.2 -6 2.8 -8.8 5 -8.8S7.6 -6 6.6 -3.4M3.8 -1.2C3.6 1.6 6.4 1.6 6.2 -1.2" />
+    </svg>
+  );
+}
+
 function Arrow({ turn, twice = false }: { turn: number; twice?: boolean }) {
   return (
     <svg viewBox="-12 -12 24 24" aria-hidden="true" style={{ transform: `rotate(${turn}deg)` }}>
@@ -576,6 +636,22 @@ function Cross() {
   return (
     <svg viewBox="-12 -12 24 24" aria-hidden="true">
       <path d="M-6.5 0A6.5 6.5 0 0 0 6.5 0A6.5 6.5 0 0 0 -6.5 0M0 -10.5V-3.6M0 10.5V3.6M-10.5 0H-3.6M10.5 0H3.6" />
+    </svg>
+  );
+}
+
+function Weapon() {
+  return (
+    <svg viewBox="-12 -12 24 24" aria-hidden="true">
+      <path d="M10.5 -5L-3 1.6M8.6 -7.6L-4.6 -1.2L-10.5 5.6L-8 8.4L-3 1.6M-1.4 1L0.6 6M4 -1.4L5.4 2" />
+    </svg>
+  );
+}
+
+function Next() {
+  return (
+    <svg viewBox="-12 -12 24 24" aria-hidden="true">
+      <path d="M8 -2.5A8.3 8.3 0 0 0 -7 -4.5M-8 2.5A8.3 8.3 0 0 0 7 4.5M8.6 -7.4V-2.4H3.6M-8.6 7.4V2.4H-3.6" />
     </svg>
   );
 }

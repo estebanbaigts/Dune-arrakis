@@ -63,7 +63,8 @@ export function Chart({ world, lang, touch, onTravel, onLand, onClose }: Props) 
     const follow = () => {
       next = requestAnimationFrame(follow);
       const spot = shown.current && world.atlas!.marks().find((m) => m.name === shown.current);
-      const el = pin.current!;
+      const el = pin.current;
+      if (!el) return; // it has just closed
       el.style.opacity = String(spot ? spot.seen : 0);
       if (spot) el.style.transform = `translate(${spot.x * innerWidth}px, ${spot.y * innerHeight}px)`;
     };

@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { still } from './still.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const url = process.argv[2] ?? 'http://127.0.0.1:4173/';
@@ -32,6 +33,7 @@ const browser = await chromium.launch({ proxy, args: ['--use-gl=angle', '--use-a
 /** `look`: what they chose the last time, by its numbers (src/content/looks.ts). */
 async function visitor(who, address, device, look = [0, 0]) {
   const context = await browser.newContext(device);
+  await still(context);
   await context.addInitScript((look) => location.protocol !== 'about:' && localStorage.setItem('arrakis-look', localStorage.getItem('arrakis-look') ?? JSON.stringify(look)), look);
   const page = await context.newPage();
   page.fremen = [];
@@ -395,12 +397,19 @@ async function bodies() {
     return { least, near, touched, past: -((p.x - x) * from[0] + (p.z - z) * from[1]), stays: Math.hypot(w.x - x, w.z - z), calm: Math.hypot(J.walker.speed.x, J.walker.speed.y) };
   }, [from, aside, seconds, wish]);
   const straight = await walks([1, 0], 0, 3, { ahead: 1 });
-  check(straight.touched > 5 && straight.near > 0.2 && straight.least > -0.05, `one walks straight into the other: ${straight.near.toFixed(2)} m from heart to heart, never inside them (${(100 * straight.least).toFixed(1)} cm)`);
+  check((straight.touched > 5 || straight.past > 1) && straight.near > 0.2 && straight.least > -0.05, `one walks straight into the other: ${straight.near.toFixed(2)} m from heart to heart, never inside them (${(100 * straight.least).toFixed(1)} cm)`);
   check(straight.stays < 0.1, 'who stands there is not carried away');
   const runs = await walks([-0.6, 0.8], 0, 2.5, { ahead: 1, fast: true });
-  check(runs.touched > 5 && runs.near > 0.2 && runs.least > -0.08, `running too (${runs.near.toFixed(2)} m, ${(100 * runs.least).toFixed(1)} cm)`);
-  const brush = await walks([0, 1], 0.11, 3, { ahead: 1 });
-  check(brush.past > 1 && brush.least > -0.05, `a little aside, one slides along them and goes on (${brush.past.toFixed(1)} m past)`);
+  check((runs.touched > 5 || runs.past > 1) && runs.near > 0.2 && runs.least > -0.08, `running too (${runs.near.toFixed(2)} m, ${(100 * runs.least).toFixed(1)} cm)`);
+  const held = [];
+  let deep = 0;
+  for (const from of [[0, 1], [1, 0], [0, -1], [-0.7, 0.7]])
+    for (const aside of [-0.16, -0.09, -0.04, 0.04, 0.09, 0.16]) {
+      const brush = await walks(from, aside, 3, { ahead: 1 });
+      deep = Math.min(deep, brush.least);
+      if (brush.past < 1) held.push(`${from} ${aside}: ${brush.past.toFixed(1)} m`);
+    }
+  check(!held.length && deep > -0.05, `a little aside, one goes round them and on, each of twenty-four ways (${held.join(', ') || 'never held'}, ${(100 * deep).toFixed(1)} cm)`);
   // ---- their craft
   const hull = await a.evaluate(() => {
     const X = window.__ARRAKIS__;
