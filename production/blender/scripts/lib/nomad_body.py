@@ -19,6 +19,7 @@ import drape as D
 import fremen as F
 import garment as G
 import human as H
+import nomad_rig as R_
 import parts as P
 import volume as V
 
@@ -85,13 +86,15 @@ def tube_around(path, meridian, pleats=0, deep=0.0, nu=96, nv=40, oval=(1.0, 1.0
 
 
 class Body:
-    def __init__(self, who, aims, twists=None, fists=None, point=()):
+    def __init__(self, who, aims, twists=None, fists=None, point=(), hands=None):
         h = self.h = H.Human(**F.WHO[who])
         b = self.b = G.Fine(h)
         self.k = b.size / 1.80
         spins = {}
         for e, m in (fists or {}).items():
             spins.update({q: v for q, v in H.fist(b.bones, e, m).items() if not (e in point and q.startswith("finger2"))})
+        for e, pose in (hands or {}).items():                                          # a hand held as in nomad_rig
+            spins.update(R_.hand(b.bones, e, pose))
         self.mv = H.turns(b.bones, aims, twists, None, spins)
         p = H.bend(b.p, b.W, b.names, self.mv)
         R, t = self.mv["hips"]
