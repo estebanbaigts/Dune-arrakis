@@ -171,7 +171,11 @@ class Play:
                 grip[s] = 0.92
             aims.update({"spine1": (0, 0.16, 1), "spine2": (0, 0.14, 1), "chest": (0, 0.06 + 0.010 * breath, 1), "neck": (0, -0.20, 1), "head": (0, -0.06, 1)})
             twists["head"] = 7 * np.sin(TAU * q)
+        return self.turns(aims, twists, (R0, c), grip)
+
+    def turns(self, aims, twists, root, grip):
+        """grip: how closed each hand is, 0..1."""
         spins = {}
         for e, m in grip.items():
             spins.update(H.fist(self.b, e, m))
-        return H.turns(self.b, aims, twists, (R0, c), spins)
+        return H.turns(self.b, aims, twists, root, spins)

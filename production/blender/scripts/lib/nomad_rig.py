@@ -117,7 +117,12 @@ def weights(h, bones):
     out = np.zeros((len(h.points), len(names)))
     for i, n in enumerate(names52):
         out[:, names.index(n)] = W[:, i]
-    k, p = h.size / 1.80, h.points
+    return names, shared(h.points, out, bones, h.size / 1.80)
+
+
+def shared(p, out, bones, k):
+    """Weights of the 52 bones, laid out in the columns of `bones`: the helpers take their share; four bones at most."""
+    names = list(bones)
     col = names.index
 
     def along(n):
@@ -139,7 +144,7 @@ def weights(h, bones):
                 out[:, col(helper)] += move
     keep = np.sort(out, 1)[:, -4][:, None]
     out = np.where(out >= np.maximum(keep, 1e-6), out, 0)
-    return names, out / out.sum(1, keepdims=True)
+    return out / out.sum(1, keepdims=True)
 
 
 # ------------------------------------------------------------------ hands ---

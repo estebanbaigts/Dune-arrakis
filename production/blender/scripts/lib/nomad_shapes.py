@@ -844,7 +844,7 @@ def muets():
     # the mass of the coat: one volume, from the neck to the ground, around the arms as well
     cy = -0.095
     zz, th = np.r_[np.linspace(0.165, 1.50, 58), np.linspace(1.515, 1.735, 22)], np.linspace(0, TAU, 145)[:-1]
-    s = mantle(o, zz, th, cy, 0.020, lambda z: 1 + 0.10 * ramp(1.25 - z, 0, 1.2), b.arm["R"].w[:len(o.h.points)] > 0.4)
+    s = mantle(o, zz, th, cy, 0.020, lambda z: 1 + 0.10 * ramp(1.25 - z, 0, 1.2), (b.arm["R"].w[:len(o.h.points)] > 0.4) | (N.REST & (b.arm["L"].w[:len(o.h.points)] > 0.4)))
     f = N.quads(len(zz), len(th))
     f = np.concatenate([f, np.stack([np.arange(len(zz) - 1) * 144 + 143, np.arange(1, len(zz)) * 144 + 143, np.arange(1, len(zz)) * 144, np.arange(len(zz) - 1) * 144], -1)])[:, ::-1]
     skin = s.reshape(-1, 3)
@@ -874,7 +874,7 @@ def muets():
         where = (c.w > 0.6) & (c.l > 0.05) & (c.l < run - 0.07)
         r, u = sown(o.p + o.n * 0.016, b.q, 0.018, 21 + i, where)
         P_, Q_, e_, tone, share, rest = strips(r, u, 0.27, 0.019, 0.22, np.array([0.30, 0.16, 0.0]), 31 + i, 11, 0.0018, 0.10, stiff=0.28)
-        o.put("Coat", "tongues", P_, Q_, e_, tone, rest, share=share, high=P_[:, 2])
+        o.put("Fringe", "tongues", P_, Q_, e_, tone, rest, share=share, high=P_[:, 2])
     # what it hangs from: a collar of dark metal
     v = np.linspace(0, 1, 90)                                                              # rings one in the other, as a drop makes on water
     at = np.interp(1.545 + 0.185 * v, zz, np.arange(len(zz)))

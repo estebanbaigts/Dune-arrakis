@@ -24,6 +24,7 @@ import parts as P
 import volume as V
 
 TAU, SOLE = 2 * np.pi, 0.030
+REST = False                                                                              # nomad_mount: everybody dressed as they stand at rest
 ramp = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((np.asarray(x, float) - a) / (b - a), 0, 1))
 unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-12)
 
@@ -87,6 +88,8 @@ def tube_around(path, meridian, pleats=0, deep=0.0, nu=96, nv=40, oval=(1.0, 1.0
 
 class Body:
     def __init__(self, who, aims, twists=None, fists=None, point=(), hands=None):
+        if REST:
+            aims, twists, fists, hands = {}, {}, {}, {}
         h = self.h = H.Human(**F.WHO[who])
         b = self.b = G.Fine(h)
         self.k = b.size / 1.80
