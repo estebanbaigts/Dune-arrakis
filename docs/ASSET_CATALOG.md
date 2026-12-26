@@ -70,6 +70,23 @@ Every model is original: built or simulated by the scripts of this repository. N
 | Licence | original work of this project |
 | State | model, movements and film finished. The light files wait on this branch: they go to `main` with the code that reads them |
 
+## The Gouffre (in the code: the Maw)
+
+| | |
+|---|---|
+| Source | `production/blender/scripts/build_maw.py` (pictures), `film_maw.py` (film), `export_maw.py` and `pack_maw.mjs` (light version); its shape in `lib/maw_body.py`, its movements in `lib/maw_motion.py` |
+| What it is | The creature of Ocrane, drawn for this project; it takes the place of the sandworm. A spiral shell bristling with lances, as high as a mountain, and what lives in it: two amber eyes in the dark of its door, a round mouth whose rows of teeth turn like a screw, an ember far down its throat, nine arms with scales and hooks. It screws itself out of the plain, that turns and opens like a funnel |
+| Size | 1 660 m high, last turn of the shell about 1 200 m wide, longest arm 1 780 m; the funnel is 1 400 m wide and 250 m deep |
+| Place | the middle of the arena |
+| Skeleton | 203 bones |
+| Animations | `Rise` 26 s, `Watch` 12 s loop, `Roar` 8 s, `Strike` 9 s (its arm hits the sand at 4.4 s), `Swallow` 11 s, `Sink` 15 s, `Swim` 9 s loop (under the sand, only its tip out, turning) |
+| Triangles on the site | computer 148 668; phone 41 054. Nine draw calls, two more for its sand |
+| Materials | five matters, procedural in Blender (shell, nacre, flesh, horn, eyes); pictures computed by `export_maw.py` for the site (see `docs/MATERIALS.md`) |
+| Reviews | `renders/reviews/gouffre_rise.png` (the film), `gouffre_face.png` (Blender), `gouffre_browser.png` and `gouffre_browser_roar.png` (the light version, live in a browser) |
+| Files for the site | `production/blender/exports/gouffre/`: `gouffre.glb` (14.7 MB, computer), `gouffre_light.glb` (5.8 MB, phone), `grain.webp`, `whirl.webp`, `banks.webp`; three examples in Three.js: `gouffre.js` (loads, dresses and moves it), `sand.js` (the plain that turns and opens), `dust.js` (the dust, and the sand that runs off its shell). Metres; x to its left, y up, z ahead of it |
+| Licence | original work of this project; nothing is taken from a film or a book |
+| State | shape chosen by the owner on 26 December 2026; light version made the same day, waiting for the site; the film is being computed |
+
 ## Spice harvester
 
 | | |

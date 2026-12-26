@@ -127,6 +127,15 @@ float sunLeft(vec3 to) {
 
 In the shade the worm is lit by the ground: give it the red of the arena (0.44, 0.24, 0.115, sand and spice together), not that of the open desert. The warmth of its shaded side comes from there.
 
+## Gouffre (`MAT_Gouffre_*`, `lib/maw_shader.py`)
+
+Every mesh carries its colour, how polished it is, and where each point is at rest: the grain follows the matter when it moves.
+
+- **Shell**: stone that grew, line after line; rose and slate, chalk on the edges, cracks, sand in the hollows. **Nacre** inside, whose colour turns with the eye. **Flesh**: scales, wet between them. **Horn** for lances, hooks and teeth. **Eyes**: amber under a cornea.
+- **On the site** (`gouffre.js`): one picture of colour, relief and roughness for each matter, and a fine grain close to (`grain.webp`). The alpha of the points is how much open air they see: it dims the sky, and no sun reaches what is deep inside. The sun fades before the edge of the shadow (`sunLeft`): on a cone, it would be a straight line.
+- **The plain** (`sand.js`): one function gives its height, its slope and how fresh the sand is; the relief of the whirl is drawn once on angle and logarithm of the distance, so it only slides. `plainTint` gives threads of beige, ochre, copper and ember that turn with it.
+- **The sand it raises** (`dust.js`): nothing is simulated. Each puff belongs to a second of a movement; each curtain leaves the edge of the shell where this edge was, and runs over the turn below.
+
 ## Spice harvester (`Harvester_*`, `lib/harvester_shader.py`)
 
 The army of the ornithopter, at the scale of a building that never leaves the sand. All 21 materials read one node group, `NG_Harvester_Weather`: where the wind rubs, where oil runs, where dust lies. Sizes are in metres, read at rest: nothing slides on the metal when the machine moves.

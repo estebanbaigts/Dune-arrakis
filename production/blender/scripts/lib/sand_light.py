@@ -194,7 +194,7 @@ def _depth(x, area, n, eye, back, close, T=64):
 
 
 @nb.njit(parallel=True, fastmath=True, cache=True)
-def _see(idx, start, x, v, go, vt, area, size, own, tint, off, V, solid, eye, M, f, jolt, close, T1, S1, B1, o1, c1, T2, o2, c2, T3, B3, o3, c3, ts, E, sky, haze, vis, sand, spice, passes):
+def _see(idx, start, x, v, go, vt, area, size, own, tint, off, V, solid, eye, M, f, jolt, close, T1, S1, B1, o1, c1, T2, o2, c2, T3, B3, o3, c3, ts, E, sky, haze, vis, sand, spice, passes, apart):
     """The grains idx, each cut into pieces (start: where its pieces go): where each is in the picture, how far (0: not seen), how wide in pixels, how thick, what
     light comes from it. V: what is still to be seen behind the nearer ones."""
     h, w = V.shape
@@ -210,7 +210,7 @@ def _see(idx, start, x, v, go, vt, area, size, own, tint, off, V, solid, eye, M,
         cut = start[n + 1] - start[n]                                                      # its pieces, one after the other along its way while the shutter is open
         wide = max(size[q], 0.60 * d / f, np.sqrt(area[q] / cut / 0.25))                   # a piece never stops more than a few hundredths of the light: no dots
         s = min(wide * f / d, 80.0)
-        k = min(1.1 + 0.55 * size[q], 0.004 * d + 0.25)
+        k = min(1.1 + 0.55 * size[q], 0.004 * d + 0.25) if apart == 0 else min(max(1.1 + 0.55 * size[q], apart), 0.012 * d + 0.25)      # how far from one another
         room = 2.3 * s + 2.5 * k * f / d
         px = w / 2 - 0.5 + f * (r0 * M[0, 0] + r1 * M[0, 1] + r2 * M[0, 2]) / d
         py = h / 2 - 0.5 - f * (r0 * M[1, 0] + r1 * M[1, 1] + r2 * M[1, 2]) / d
@@ -405,14 +405,15 @@ def _trail(C, V, far, burst, eye, M, f, go, shutter, afar):
     return _drift(C, V, far, F, afar)
 
 
-def picture(burst, seen, to_worm, sun, sky, far, size, shutter=1 / 48, close=25.0, cut=4, slabs=14, frame=0, drift=(0, 0, 0), told=None, soft=None, low=None, afar=1500.0, crisp=False, cut_dust=1.0):
+def picture(burst, seen, to_worm, sun, sky, far, size, shutter=1 / 48, close=25.0, cut=4, slabs=14, frame=0, drift=(0, 0, 0), told=None, soft=None, low=None, afar=1500.0, crisp=False, cut_dust=1.0, apart=0.0):
     """The sand and what is behind it, scene-linear. seen: eye, axes, lens, sun of this frame (film_sandworm); to_worm(points, vectors?): from the desert to
     the worm's axes; sun, sky: the two lights on what is solid, far: how far it is. close: metres from the camera where the sand begins. cut: in how many
     pieces a grain is cut (each stands for many). drift: metres a second, how the camera moves (in the desert). soft: two things that share pixels because
     the camera moves (worm_between.blurred): the share of the first, its two lights and how far it is, then those of the second. low(C, V, far, light, eye,
     M, f, E, haze, vis): lays the sand that runs over the ground, in front of all the rest (harvester_dust). afar: what is
     solid beyond this distance is all one background. crisp: the pixels beside the shared ones are whole, they need no softening. cut_dust: how
-    deep the folds may cut thin dust (sand_dust.both)."""
+    deep the folds may cut thin dust (sand_dust.both). apart: how far from one another (metres) the pieces of a grain lie: more where each stands for a lot of
+    sand, or it is seen as a dot; 0: next to one another."""
     w, h = size
     clock = [time.time()]
     eye = to_worm(np.array(seen["eye"]))
@@ -507,7 +508,7 @@ def picture(burst, seen, to_worm, sun, sky, far, size, shutter=1 / 48, close=25.
             start = np.zeros(len(idx) + 1, np.int64)
             np.cumsum(np.clip(q * np.clip(260 / d[idx], 0, 1), cut, 40).astype(np.int64), out=start[1:])
             X, Y, D, S, A, L = _see(idx, start, burst.x, burst.v, go, burst.vt, burst.area, burst.size, burst.own, burst.tint, off, V, solid_far, eye, M, f, shutter, close, light.through, light.shut, light.basis, light.o,
-                                    light.cell, light.above, light.o2, light.c2, light.side, light.tilt, light.o3, light.c3, ts, E, haze * 0.62, haze, vis, SAND, SPICE, np.array(PASSES))
+                                    light.cell, light.above, light.o2, light.c2, light.side, light.tilt, light.o3, light.c3, ts, E, haze * 0.62, haze, vis, SAND, SPICE, np.array(PASSES), apart)
             o = np.flatnonzero(D > 0)
             if not len(o):
                 continue

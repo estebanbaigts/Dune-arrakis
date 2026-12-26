@@ -1,6 +1,6 @@
 # Où en sont les modèles 3D
 
-Tenu par le compte Blender. Dernière mise à jour : 26 décembre 2026, avec la planète et ses biomes, et les pierres du titre OCRANE.
+Tenu par le compte Blender. Dernière mise à jour : 26 décembre 2026, Gouffre compris.
 
 Cette copie, sur la branche `blender`, est la plus récente. Celle de `main` ne parle pas encore de la planète.
 
@@ -11,6 +11,7 @@ Cette copie, sur la branche `blender`, est la plus récente. Celle de `main` ne 
 | Ornithoptère | `ornithopter.blend` | `models/ornithopter/` | en place : on peut y monter et voler ; la suite du vol est dans `CLAUDE.md`, « Reprise du code » |
 | Épice | `spice.blend` | `models/spice/` | en place : on la voit grain par grain et on la ramasse |
 | Ver des sables | `sandworm.blend` | `models/sandworm/` | en place : il sort du sable et on le chevauche |
+| **Le Gouffre** (remplace le ver) | fait par `build_maw.py` (pas de `.blend` pour l'instant) | rien pour l'instant ; ses fichiers légers attendent sur la branche `blender`, dans `production/blender/exports/gouffre/` | forme choisie par le propriétaire et version légère faite le 26 décembre ; à poser dans le jeu à la place du ver (voir plus bas) |
 | Moissonneuse d'épice | `harvester.blend` | `models/harvester/` | en place, validée dans le jeu ; ses exemples allégés le 26 décembre, à reprendre dans le site (voir plus bas) |
 | Fremen | faits par `build_fremen.py` | `models/fremen/` | en place dans le jeu à plusieurs |
 | Sietch | fait par `build_sietch.py` | rien pour l'instant ; ses fichiers légers attendent sur la branche `blender`, dans `production/blender/exports/sietch/` | forme et images validées le 25 décembre, version légère faite le même jour ; à poser dans le site (voir plus bas) |
@@ -39,6 +40,22 @@ Le jeu s'appelle maintenant **Ocrane**. Six pierres au lieu de sept ; le A reste
   - `production/web/optimize_letters.mjs` : les listes à six nombres.
 - **Essayé** dans une copie du site, ordinateur et téléphone, avec `npm run test:arrival` : tout passe sauf un contrôle, sur téléphone, « no trail behind what moves » (6,5 pour une limite de 4 ; 3,1 avec les anciennes pierres). Les pierres ne laissent pas plus de traînée qu'avant : l'ombre du I cachait le sable aux pieds du visiteur, maintenant il est au soleil et ses rides se voient bouger. À régler dans le lissage du sable de près, ou à mesurer sans les pieds.
 - **Textes à changer aussi** : « Dune » en haut à gauche, le titre de l'onglet et la description (`index.html`), les titres lus à voix haute (`src/app/App.tsx`), le nom dans `package.json` si on veut.
+
+## Le Gouffre, pour le code
+
+Il prend la place du ver. Les fichiers entrent dans `public/assets/models/gouffre/` en même temps que le code qui les lit.
+
+- **Fichiers** (branche `blender`, `production/blender/exports/gouffre/`) : `gouffre.glb` pour ordinateur (14,7 Mo, 148 668 triangles), `gouffre_light.glb` pour téléphone ou de loin (5,8 Mo, 41 054), `grain.webp`, `whirl.webp` et `banks.webp` (0,5 Mo en tout). GLB ordinaires, compressés avec meshopt.
+- **Exemples prêts à lire**, à côté d'eux : `gouffre.js` le charge, l'habille, le place et le fait bouger ; `sand.js` fait tourner la plaine et l'ouvre en entonnoir ; `dust.js` lève la poussière et fait couler le sable de sa coquille. L'en-tête de chacun dit comment s'en servir. Essayés avec three 0.188.
+- **Place** : racine à (−1400, 8,29, −2150), le milieu de l'arène, tournée de −116° autour de y. Il regarde vers son +z, sa gauche est +x. Tournée de −71°, le soleil du jeu éclaire sa gueule.
+- **Taille** : 1 660 m de haut ; le bras qui frappe mesure 1 780 m ; l'entonnoir, 1 400 m de large et 250 m de profond.
+- **Mouvements**, à la place de ceux du ver : `Rise` (26 s) pour `Breach`, `Watch` (12 s, en boucle) pour `Sway`, `Sink` (15 s) pour `Withdraw`. En plus : `Roar` (8 s), `Strike` (9 s, son bras touche le sable à 4,4 s, sur la ligne `userData.strikes`), `Swallow` (11 s, ce qu'il avale s'accroche à `gouffre.held`), `Swim` (9 s, en boucle : il avance sous le sable, seule sa pointe dépasse et tourne).
+- **Avant et après** : le sable commence à tourner 6,5 s avant `Rise` (`plain.at('Rise', -6.5)`, le Gouffre encore caché) et se referme jusqu'à 22 s après le début de `Sink`.
+- **Le sol du joueur** : ajouter `plain.height(x, z)` à la hauteur du sable, dans le repère de sa racine.
+- **Monter dessus** : `onShell(f, q)` donne un point de sa coquille ; on grimpe en suivant la spirale. Passer ce point par `gouffre.meshes.Gouffre_Shell.parent` pour qu'il suive ses mouvements.
+- **Tourner la racine** vers le joueur avant `Rise` ou `Strike` : la plaine et la poussière tournent avec elle si on leur donne les positions dans son repère.
+- **Téléphone** : `makeDust(…, { much: 0.5 })`.
+- **Vitesse** : pas encore mesurée sur une vraie carte graphique. S'il faut alléger : `much` d'abord, puis la taille de l'ombre.
 
 ## Le ver, pour le code
 

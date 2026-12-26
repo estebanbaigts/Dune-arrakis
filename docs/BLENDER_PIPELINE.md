@@ -345,6 +345,22 @@ python production/blender/scripts/export_plume.py --from plume_0427.pickle --out
 - **Belts and chains** are one shoe and one cutter, repeated by the graphics card along their path.
 - **Compared with Blender**, same camera, same moment: the machine and its sand stand at the same place to the pixel, the plume is made of the same puffs. What still differs, in the light of the film: steel rods and the deepest shade are darker, thin cables are drawn harder, and there is no motion blur.
 
+### The Gouffre
+
+```bash
+python production/blender/scripts/build_maw.py --shot face --out picture.png --res 1280x720 --samples 48     # a picture
+python production/blender/scripts/film_maw.py maw --shot brink --frames ::3 --folder DIR                     # the film: the creature and the desert, one frame out of three (Cycles, about 50 s a frame)
+python production/blender/scripts/film_maw.py sand --shot brink --folder DIR                                 # the sand in the air, grain by grain (about 17 s a frame)
+python production/blender/scripts/film_maw.py film --folder DIR --out film.mp4                               # tone, hot air, sound, one file
+python production/blender/scripts/export_maw.py --out DIR                                                    # the light version: shapes, bones, movements, pictures (three minutes)
+node production/blender/scripts/pack_maw.mjs DIR production/blender/exports/gouffre                          # the .glb of the site
+```
+
+- **One description for all**: `lib/maw_body.py` (its volumes), `lib/maw_motion.py` (its movements) and `lib/maw_ground.py` (the plain) are plain numbers; Blender, the sand of the film, the frames in between and the light version read the same ones.
+- **Its shell** grows by the same share at every turn (1.46): the light version draws one strip and the whole shell wears it.
+- **Frames in between** (`lib/maw_between.py`): Blender makes one frame out of two to five; the others are carried from their neighbours, because the place of every point is known at any moment.
+- `design_gouffre.py`, `lib/gouffre_shapes.py`, `lib/gouffre_sand.py`: the three shapes among which the owner chose.
+
 ### The Fremen
 
 ```bash
