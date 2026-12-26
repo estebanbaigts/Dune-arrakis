@@ -84,6 +84,14 @@ python production/blender/scripts/design_nomads.py desert --who spires --res 160
 
 **Idées d'armes, pas encore montrées au propriétaire** : un souffleur, qui fond le sable en aiguilles de verre et se recharge en plongeant son réservoir dans le sable ; une lame de fulgurite, le verre que la foudre laisse dans le sable. Pas de couteau fait dans une dent de la créature : c'est du Dune.
 
+## Pour le compte code
+
+À transmettre par le propriétaire : cette page n'est que sur la branche `blender`.
+
+- **Le Gouffre est prêt à remplacer le ver** : fichiers légers et exemple dans `production/blender/exports/gouffre/`, mode d'emploi dans `docs/ETAT_3D.md`, « Le Gouffre, pour le code ».
+- **Les armes en main** : dire lesquelles sont prévues (nom, une main ou deux, comment elles tirent et se rechargent) et envoyer ce qui existe déjà, pour que les modèles et les gestes tombent juste.
+- **Le geste de ramassage de la braise** sera une vraie animation de Blender, doigt par doigt, à brancher à la place de celui de `src/experience/company/Fremen.ts` (`rake`, `scoop`).
+
 ## Travailler avec le propriétaire
 
 - Lui répondre en français, simplement et chaleureusement, avec **des images ou un film** dès qu'il y a quelque chose à voir. Montrer tôt, puis affiner ; pas dix retouches de suite.
