@@ -139,7 +139,8 @@ async function meet() {
   await computer.screenshot({ path: join(out, 'together_computer.png') });
 
   // ---- who is here
-  const rows = (page) => page.evaluate(() => [...document.querySelectorAll('.roll li')].map((l) => l.innerText.replace(/\s+/g, ' ').trim()));
+  // those the game plays are in it too, and say so (tests/pilots_test.mjs)
+  const rows = (page) => page.evaluate(() => [...document.querySelectorAll('.roll li')].filter((l) => !l.querySelector('.roll-bot')).map((l) => l.innerText.replace(/\s+/g, ' ').trim()));
   await computer.keyboard.down('Tab');
   await until(computer, () => /\d m$/.test(document.querySelectorAll('.roll li')[1]?.innerText.trim() ?? ''));
   const [listed, focus] = [await rows(computer), await computer.evaluate(() => document.activeElement?.tagName)];
@@ -148,7 +149,7 @@ async function meet() {
   check(listed.length === 2 && listed[0] === 'Nour (you) The elder, Reapers on foot' && /^Ilan The water bearer, Watchers ?the other side on foot \d+ m$/.test(listed[1]), `Tab shows who is here: ${listed.join(' | ')}`);
   check(focus === 'BODY' && (await until(computer, () => !document.querySelector('.roll'))), 'as long as it is held');
   await phone.getByRole('button', { name: 'Who is here' }).tap();
-  await until(phone, () => document.querySelectorAll('.roll li').length === 2);
+  await until(phone, () => [...document.querySelectorAll('.roll li')].filter((l) => !l.querySelector('.roll-bot')).length === 2);
   await phone.screenshot({ path: join(out, 'together_list_phone.png') });
   check((await rows(phone))[1]?.match(/^Nour The elder, Reapers ?the other side on foot/) != null, 'a thumb has a button for it');
   await phone.getByRole('button', { name: 'Who is here' }).tap();

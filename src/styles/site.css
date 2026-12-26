@@ -1405,6 +1405,10 @@ kbd {
   font: 600 20px/1.2 var(--display);
   overflow-wrap: anywhere;
 }
+.roll-name .roll-bot {
+  font-style: normal;
+  opacity: 0.6;
+}
 .roll-name small {
   display: block;
   font-size: 12px;
@@ -1589,7 +1593,7 @@ button:focus-visible {
     gap: 0;
     margin-top: 2px;
     font-size: 13px;
-    line-height: 1.25;
+    line-height: 1.2;
   }
   .signature {
     font-size: 28px;

@@ -28,6 +28,13 @@ const LEAP = 4;
 /** How long their shadow may get, metres. */
 const FAR = 500;
 
+/** What they add to it: how much farther they bend, radians; where they hold their left hand, metres to their left, up and ahead of them, and how much of it, 0..1. */
+export interface Manner {
+  bow: number;
+  raise: { at: THREE.Vector3; much: number } | null;
+}
+export const STILL: Manner = { bow: 0, raise: null };
+
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** What must be known of them to lay their shadow: what the sun sees, their waist, how far they reach around it. */
@@ -114,7 +121,7 @@ export class Figure implements Body {
   }
 
   /** On the sand, or falling down to it. `gaze`: what they look at, when they do not face it. */
-  step(dt: number, { at: [x, z], speed: [vx, vz], azimuth, pitch, high, kneels }: Walked, land: Land, gaze = azimuth, hand: Held | null = null) {
+  step(dt: number, { at: [x, z], speed: [vx, vz], azimuth, pitch, high, kneels }: Walked, land: Land, gaze = azimuth, hand: Held | null = null, manner: Readonly<Manner> = STILL) {
     const { clamp } = THREE.MathUtils;
     const pace = Math.hypot(vx, vz);
     const fresh = Number.isNaN(this.facing);
@@ -142,7 +149,8 @@ export class Figure implements Body {
       acts: falls ? { fall: 1 } : undefined,
       pace: (back ? -pace : pace) / size,
       look: this.look(gaze, pitch),
-      bend: this.lean,
+      bend: this.lean + manner.bow,
+      raise: manner.raise,
       under: falls ? null : under,
       gathers: kneels,
       hand: hand && { ...hand, at: this.v.set(-((hand.at.x - x) * cos + (hand.at.z - z) * sin) / size, (hand.at.y - h) / size, ((hand.at.x - x) * sin - (hand.at.z - z) * cos) / size) },

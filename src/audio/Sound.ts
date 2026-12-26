@@ -1,6 +1,7 @@
 import type { Journey } from '../experience/play/Journey';
 import { Calls } from './Calls';
 import { Deep } from './Deep';
+import { Folk } from './Folk';
 import { Hand } from './Hand';
 import { Reel } from './Reel';
 import { Rock } from './Rock';
@@ -32,6 +33,8 @@ export class Sound {
   readonly spout = new Spout();
   /** the sietch: its door, its hall */
   readonly rock = new Rock();
+  /** the people of the rock */
+  readonly folk = new Folk();
   /** what people call out to one another */
   readonly calls = new Calls();
   /** their voices, and one's own */
@@ -77,6 +80,7 @@ export class Sound {
     this.hand.update(journey);
     this.spout.update(journey);
     this.rock.update(journey, journey.eye, { x: Math.cos(journey.azimuth), z: Math.sin(journey.azimuth) });
+    this.folk.update(journey, journey.eye, { x: Math.cos(journey.azimuth), z: Math.sin(journey.azimuth) });
     this.wind.surround(journey.report.height, Math.max(this.voice.cover, this.deep.cover, this.works.cover, this.rock.shelter), hush);
   }
 
@@ -89,6 +93,7 @@ export class Sound {
     this.hand.hear(on);
     this.spout.hear(on);
     this.rock.hear(on);
+    this.folk.hear(on);
   }
 
   /** On the way to the craft, for that many seconds. */
@@ -111,6 +116,7 @@ export class Sound {
     this.hand.hear(false);
     this.spout.hear(false);
     this.rock.hear(false);
+    this.folk.hear(false);
     this.wind.surround(0, 0);
   }
 
@@ -153,6 +159,7 @@ export class Sound {
     this.hand.connect(c, world);
     this.spout.connect(c, world);
     this.rock.connect(c, world);
+    this.folk.connect(c, world, this.rock.hall);
     this.voice.answer(this.rock.hall);
     this.reel.connect(c, top);
     this.calls.connect(c, top);

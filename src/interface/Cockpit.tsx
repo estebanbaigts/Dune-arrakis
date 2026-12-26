@@ -276,9 +276,9 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
     say: (call, text) => talk.current?.hear(null, call, text),
     hear: ({ name, place, call, text }) => talk.current?.hear(name || words.together.unnamed(place + 1), call, text),
     key(code, at) {
-      if (salon && code === LIST) setRoll(true);
+      if (code === LIST) setRoll(true);
       if (salon && code === SPEAK) onMic('down', at);
-      return (salon !== null && (code === LIST || code === SPEAK)) || (talk.current?.key(code) ?? false);
+      return code === LIST || (salon !== null && code === SPEAK) || (talk.current?.key(code) ?? false);
     },
     letGo(code, at) {
       if (code === LIST) setRoll(false);
@@ -289,8 +289,8 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
       const m = memory.current;
       controls.kneels = r.mode === 'kneeling';
       if (trace.current) (sand.current ??= new SandLine(trace.current, journey.calm)).update(journey, dt);
-      if (salon && names.current) (over.current ??= new Names(names.current)).update(world.marks(), words);
-      if (aim.current) (sight.current ??= new Sight(aim.current)).update(world, journey, dt, !world.company?.guests.size);
+      if (names.current) (over.current ??= new Names(names.current)).update(world.marks(), words);
+      if (aim.current) (sight.current ??= new Sight(aim.current)).update(world, journey, dt, world.company?.empty ?? true);
       mouth.current?.style.setProperty('--loud', journey.tremor.voice.toFixed(2));
       if (controls.stick && ring.current && knob.current) {
         const { x0, y0, x, y } = controls.stick;
@@ -407,14 +407,14 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
         )}
         {teach && <p className="teach">{(touch ? words.teachTouch : words.teach(keys))[walking ? 'walk' : 'fly']}</p>}
       </div>
-      {salon && <div ref={names} className="names" />}
+      <div ref={names} className="names" />
       <svg ref={aim} className="sight" viewBox="-24 -24 48 48" aria-hidden="true">
         <path d="M-13 -6.5A14.5 14.5 0 0 0 -13 6.5M13 -6.5A14.5 14.5 0 0 1 13 6.5" />
         <circle className="dot" r="1.5" />
         <circle className="heat" r="19.5" pathLength="1" />
         <path className="hit" d="M-10 -10L-5 -5M10 -10L5 -5M-10 10L-5 5M10 10L5 5" />
       </svg>
-      {salon && <p className="news" role="status">{news}</p>}
+      <p className="news" role="status">{news}</p>
       {salon && (
         <Talk
           ref={talk}
@@ -443,14 +443,14 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
           <Microphone open={mic !== 'off'} />
         </button>
       )}
-      {salon && touch && (
+      {touch && (
         <button type="button" className="bubble people" aria-label={words.together.people} aria-expanded={roll} onClick={() => setRoll((r) => !r)}>
           <svg viewBox="-12 -12 24 24" aria-hidden="true">
             <path d="M-3.2 -3.6A3.2 3.2 0 0 0 3.2 -3.6A3.2 3.2 0 0 0 -3.2 -3.6M-6 8C-6 3 -3.5 1.6 0 1.6S6 3 6 8M-7.4 -5.4A2.4 2.4 0 1 0 -6.6 -1M7.4 -5.4A2.4 2.4 0 1 1 6.6 -1M-10.6 6C-10.6 3.4 -9.4 2 -7.6 1.7M10.6 6C10.6 3.4 9.4 2 7.6 1.7" />
           </svg>
         </button>
       )}
-      {salon && roll && <Roll name={name} here={here} scores={scores} />}
+      {roll && <Roll name={name} here={here} scores={scores} />}
       <canvas ref={trace} className="sand-line" aria-hidden="true" />
       <p className="flight">
         <span ref={spice} />
@@ -541,7 +541,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
             </div>
           )}
           <dl>
-            {[...(touch ? words.controlsTouch : words.controls(keys)), ...(salon ? (touch ? [...words.voice.controlsTouch, ...words.talk.controlsTouch, ...words.together.controlsTouch] : [...words.voice.controls, ...words.talk.controls, ...words.together.controls]) : [])].map(([k, what]) => (
+            {[...(touch ? words.controlsTouch : words.controls(keys)), ...(salon ? (touch ? [...words.voice.controlsTouch, ...words.talk.controlsTouch] : [...words.voice.controls, ...words.talk.controls]) : []), ...(touch ? words.together.controlsTouch : words.together.controls)].map(([k, what]) => (
               <div key={k}>
                 <dt>{k}</dt>
                 <dd>{what}</dd>

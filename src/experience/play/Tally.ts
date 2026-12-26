@@ -37,13 +37,13 @@ export class Tally {
     return sum;
   }
 
-  /** One brings so much of it for one's side. */
-  bring(grams: number) {
-    const i = CAMPS.indexOf(this.camp);
-    const mine: Both = [...(this.brought.get(this.me) ?? ([0, 0] as Both))];
+  /** One brings so much of it for one's side; or somebody the game plays does, under that number. */
+  bring(grams: number, camp = this.camp, who = this.me) {
+    const i = CAMPS.indexOf(camp);
+    const mine: Both = [...(this.brought.get(who) ?? ([0, 0] as Both))];
     mine[i] = Math.round(mine[i] + grams);
-    this.brought.set(this.me, mine);
-    if (this.totals[i] >= GOAL) this.win(this.round + 1, this.camp);
+    this.brought.set(who, mine);
+    if (this.totals[i] >= GOAL) this.win(this.round + 1, camp);
   }
 
   private win(round: number, camp: Camp, told = true) {

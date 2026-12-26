@@ -13,6 +13,7 @@ import { Flight, towards } from './Flight';
 import { Gather } from './Gather';
 import type { Offer } from '../sietch/Hoist';
 import type { Site } from '../sietch/Site';
+import type { Folk } from '../folk/Folk';
 import type { Pocket } from '../spice/Pocket';
 import type { Guns } from './Guns';
 import { Harm } from './Harm';
@@ -347,6 +348,8 @@ export class Journey {
     this.walker.walls = (x, z, y) => site.wall(x, z, y);
   }
   site: Site | null = null;
+  /** those who live in it: the sound asks for them */
+  folk: Folk | null = null;
 
   /** How high over the sand one stands, metres, on a floor up there; 0: on the sand, or nearly. */
   get raised() {

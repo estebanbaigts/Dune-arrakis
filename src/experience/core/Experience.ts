@@ -515,7 +515,8 @@ export class Experience {
     this.solid.add(sietch.root);
     this.company!.light = site.light;
     journey!.enter(site);
-    this.site = this.company!.site = site;
+    this.site = site;
+    journey!.folk = this.company!.inhabit(site, this.still);
   });
 
   /** It stands there for those who play. Nobody sees it appear: it waits until one looks elsewhere. */
@@ -799,6 +800,8 @@ export class Experience {
   /** The others, a moment further, and nobody in anybody. */
   mingle(dt: number) {
     this.company!.step(dt);
+    this.company!.live(dt, this.hour(), this.journey!);
+    this.company!.crew.step(dt, this.journey!, this.harvester, this.paused);
     if (!this.paused) this.company!.part(this.journey!);
   }
 
@@ -806,7 +809,7 @@ export class Experience {
   private burn(dt: number) {
     const { flight, harm, guns } = this.journey!;
     guns!.smoulder(dt, 0, this.craft!.group, flight.velocity, harm.hurt);
-    for (const [id, g] of this.company!.guests) if (g.shown) guns!.smoulder(dt, id, g.craft.group, g.going, g.hurt);
+    for (const [id, g] of this.company!.everyone()) if (g.shown) guns!.smoulder(dt, id, g.craft.group, g.going, g.hurt);
     guns!.advance(dt);
   }
 

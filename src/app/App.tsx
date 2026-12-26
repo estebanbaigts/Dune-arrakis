@@ -311,6 +311,28 @@ export function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('choosing', asking && !playing);
   }, [asking, playing]);
+  /** What is told of whoever shares the desert: those who play, and those the game plays. */
+  const news = (experience: Experience) => {
+    const company = experience.company!;
+    /** what the guns do to one or the other */
+    const tells = (what: (guns: Words['guns'], name: (who: Named) => string | null) => string) => {
+      const { guns, together } = WORDS[spoken.current];
+      cockpit.current?.tell(what(guns, (who) => who && (who.name || together.unnamed(who.place + 1))));
+    };
+    company.onFall = (who, by) => tells((guns, name) => (by === 'me' ? guns.youHit(name(who)!) : guns.fell(name(who)!, name(by))));
+    company.onSpoils = (who, grams) => {
+      experience.journey!.gather.stored += grams;
+      tells((guns, name) => guns.spoils(name(who)!, grams));
+    };
+    company.onShame = (who) => tells((guns, name) => guns.shame(name(who)!));
+    const { harm } = experience.journey!;
+    harm.onFall = (by) => tells((guns, name) => guns.youFell(name(company.named(by))));
+    harm.onShame = () => tells((guns) => guns.yours);
+    company.onHeard = (heard) => {
+      cockpit.current?.hear(heard);
+      sound.current?.calls.whistle(heard.call, heard.side, heard.away);
+    };
+  };
   /** Meets the others first, then goes in: each has a place of their own. */
   const join = async () => {
     const experience = world.current;
@@ -341,24 +363,6 @@ export function App() {
     company.onChange = (what, who, at) => {
       const { together } = WORDS[spoken.current];
       cockpit.current?.tell(together[what === 'in' ? 'came' : 'left'](who || together.unnamed(at + 1)));
-    };
-    /** what the guns do to one or the other */
-    const tells = (what: (guns: Words['guns'], name: (who: Named) => string | null) => string) => {
-      const { guns, together } = WORDS[spoken.current];
-      cockpit.current?.tell(what(guns, (who) => who && (who.name || together.unnamed(who.place + 1))));
-    };
-    company.onFall = (who, by) => tells((guns, name) => (by === 'me' ? guns.youHit(name(who)!) : guns.fell(name(who)!, name(by))));
-    company.onSpoils = (who, grams) => {
-      experience.journey!.gather.stored += grams;
-      tells((guns, name) => guns.spoils(name(who)!, grams));
-    };
-    company.onShame = (who) => tells((guns, name) => guns.shame(name(who)!));
-    const { harm } = experience.journey;
-    harm.onFall = (by) => tells((guns, name) => guns.youFell(name(company.named(by))));
-    harm.onShame = () => tells((guns) => guns.yours);
-    company.onHeard = (heard) => {
-      cockpit.current?.hear(heard);
-      sound.current?.calls.whistle(heard.call, heard.side, heard.away);
     };
     await line.answer();
     setBusy(false);
@@ -457,6 +461,7 @@ export function App() {
     const heard = sound.current;
     const voice = heard?.voice;
     experience.hands = (dt) => c.read(dt);
+    news(experience);
     experience.onJourney = (journey, dt) => {
       cockpit.current?.update(journey, dt);
       heard?.follow(journey);

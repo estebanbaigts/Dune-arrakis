@@ -166,6 +166,8 @@ export interface Doing {
   /** they take spice out of it */
   gathers?: boolean;
   hand?: Held | null;
+  /** on their feet: where their left hand goes, metres to their left, up, ahead of them; how much of it, 0..1 */
+  raise?: { at: THREE.Vector3; much: number } | null;
 }
 
 interface Leg {
@@ -284,7 +286,7 @@ export class Fremen {
   }
 
   /** A moment further. */
-  step(dt: number, { acts: does, pace = 0, look = [0, 0], bend = 0, under = null, gathers = false, hand = null }: Doing) {
+  step(dt: number, { acts: does, pace = 0, look = [0, 0], bend = 0, under = null, gathers = false, hand = null, raise = null }: Doing) {
     const { acts, kind, fresh } = this;
     const { smoothstep, lerp } = THREE.MathUtils;
     this.fresh = false;
@@ -359,6 +361,7 @@ export class Fremen {
     else this.low = 0;
     if (under && squat > 0) this.rake(under, squat, hand);
     if (squat > 0) this.drape(bend + SQUAT.bends * squat, under);
+    if (raise && raise.much > 0) this.raise(raise.at, raise.much);
     this.bones.updateMatrixWorld(true);
   }
 
@@ -414,6 +417,13 @@ export class Fremen {
     else at(this.legs[1].shin, goal).add(KNEE).lerp(at(right.hand, V[6]), 1 - k);
     reach(right.upper, right.fore, right.hand, goal);
     if (grip.staff) right.hand.quaternion.copy(right.fore.getWorldQuaternion(Q[1]).invert().multiply(grip.turned));
+  }
+
+  /** Their left hand goes there, as they stand or walk. */
+  private raise(to: Readonly<THREE.Vector3>, k: number) {
+    const [{ upper, fore, hand }] = this.arms;
+    this.bones.updateMatrixWorld(true);
+    reach(upper, fore, hand, V[5].copy(to).lerp(at(hand, V[6]), 1 - k));
   }
 
   /** Their left hand goes there, and is held like that. */

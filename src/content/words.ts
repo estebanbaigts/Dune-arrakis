@@ -141,6 +141,8 @@ export interface Words {
     /** the list of who is here: how many, out of how many; oneself; what each does */
     count(here: number, most: number): string;
     you: string;
+    /** nobody plays them but the game */
+    bot: string;
     doing: Record<Doing, string>;
     people: string;
     controls: Rows;
@@ -390,6 +392,7 @@ export const WORDS: Record<Lang, Words> = {
       count: (here, most) => `In this desert: ${here} of ${most}`,
       you: 'you',
       doing: { comes: 'on the way', walks: 'on foot', gathers: 'gathering ember', sits: 'aboard', flies: 'flying', rides: 'on the Maw' },
+      bot: 'played by the game',
       people: 'Who is here',
       controls: [['Tab', 'hold it to see who is here']],
       controlsTouch: [['The three heads', 'see who is here']],
@@ -631,6 +634,7 @@ export const WORDS: Record<Lang, Words> = {
       count: (here, most) => `Dans ce désert : ${here} sur ${most}`,
       you: 'vous',
       doing: { comes: 'en chemin', walks: 'à pied', gathers: 'ramasse la braise', sits: 'à bord', flies: 'en vol', rides: 'sur le Gouffre' },
+      bot: 'joué par le jeu',
       people: 'Qui est là',
       controls: [['Tab', 'maintenir pour voir qui est là']],
       controlsTouch: [['Les trois têtes', 'voir qui est là']],

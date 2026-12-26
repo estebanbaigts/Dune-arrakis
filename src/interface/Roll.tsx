@@ -19,7 +19,7 @@ export function Roll({ name, here, scores }: { name: string; here(): Here[]; sco
   }, [here]);
   return (
     <div className="roll" role="dialog" aria-label={together.people}>
-      <h2>{together.count(all.length, PLACES.length)}</h2>
+      <h2>{together.count(all.filter((one) => !one.bot).length, PLACES.length)}</h2>
       <p className="roll-scores">{camps.scores(...scores(), GOAL)}</p>
       <ul>
         {all.map((one, i) => (
@@ -28,6 +28,7 @@ export function Roll({ name, here, scores }: { name: string; here(): Here[]; sco
             <span className="roll-name">
               <b>{(i ? one.name : name) || together.unnamed(one.place + 1)}</b>
               {i === 0 && ` (${together.you})`}
+              {one.bot && <i className="roll-bot"> {together.bot}</i>}
               {one.open && <Mouth speaks={one.speaks} name={voice.on} />}
               {one.look && (
                 <small>

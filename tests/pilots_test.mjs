@@ -1,0 +1,377 @@
+// Those the game plays in the open desert: they come, fly, land, gather, bring their spice home, fight one another, get away from
+// what lives under the sand; they leave alone whoever plays, then attack, one at a time, and can be shot down. With others:
+// one machine leads them, everyone sees the same ones, the next one goes on when it falls silent, and they make room.
+//   npm run build && npx vite preview --port 4173 &   and for `shared`   npm --prefix server run dev &
+//   then   npm run test:pilots [http://127.0.0.1:4173/] [life|fight|shared]
+// Nothing is drawn and time goes by as fast as it can: it proves what happens, never how fast it is drawn.
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const url = process.argv[2] ?? 'http://127.0.0.1:4173/';
+const only = process.argv[3];
+const out = join(dirname(fileURLToPath(import.meta.url)), 'output');
+mkdirSync(out, { recursive: true });
+const PATIENCE = 240000;
+let failed = 0;
+const errors = [];
+const check = (ok, what) => {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
+  if (!ok) failed++;
+};
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
+
+/** In the open desert, everything there, nothing drawn, the hour and every clock in our hands. */
+async function visit(room = '') {
+  const context = await browser.newContext({ viewport: { width: 900, height: 620 } });
+  await context.addInitScript(() => {
+    Element.prototype.requestPointerLock = undefined;
+    localStorage.setItem('arrakis-look', '[0,0]'); // one of the Watchers
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 300)));
+  await page.goto(`${url}?lang=fr${room}#play`);
+  const button = page.getByRole('button', { name: room ? 'Entrer ensemble' : 'Entrer', exact: true }).first();
+  await button.waitFor({ timeout: PATIENCE });
+  await page.waitForFunction(() => window.__ARRAKIS__?.journey, null, { timeout: PATIENCE });
+  await page.evaluate(() => window.__ARRAKIS__.stop());
+  await button.click();
+  await page.waitForFunction(() => {
+    const X = window.__ARRAKIS__;
+    return X.site && X.harvester && X.pocket && X.journey.hunt && X.journey.gather.soil;
+  }, null, { timeout: PATIENCE });
+  await page.evaluate(() => {
+    const X = window.__ARRAKIS__;
+    const J = X.journey;
+    X.stop();
+    J.hurry();
+    J.tremor.most = 0.3; // what lives under the sand stays there, unless one asks for it
+    window.HOUR = 480 * Math.floor(1.8e9 / 480) + 20; // a pocket has just burst open
+    X.hour = () => window.HOUR;
+    const { company } = X;
+    const from = window.HOUR;
+    company.clock = () => window.HOUR - from + 1000;
+    if (!X.site.on) X.site.set(true, X.renderer, X.desert.shades);
+    window.crew = company.crew;
+    // the same chances each time, so that what is found once is found again
+    window.chance = (seed) => {
+      let a = seed;
+      Math.random = () => {
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    };
+    window.chance(7919);
+    // what lives under the sand, once it is asked for: only they know of it
+    window.worm = null;
+    const told = Object.create(J, { hunt: { get: () => window.worm ?? J.hunt } });
+    window.J = J;
+    /** so many seconds; `flies`: what one asks of one's own craft, if anything */
+    window.pass = (seconds, look, wish = null, dt = 1 / 30) => {
+      for (let t = 0; t < seconds - 1e-6; t += dt) {
+        window.HOUR += dt;
+        X.pocket.step(window.HOUR);
+        X.harvester.step(window.HOUR, J.eye);
+        if (wish) J.step(dt, { side: 0, ahead: 0, rise: 0, turn: 0, tilt: 0, zoom: 0, point: null, ...wish(t) }, 1.5);
+        company.step(dt);
+        crew.step(dt, window.worm ? told : J, X.harvester, false);
+        J.guns.advance(dt);
+        look?.(t, dt);
+      }
+    };
+    window.pass(0.2, null, () => ({}));
+  });
+  return page;
+}
+
+async function life() {
+  const page = await visit();
+  const told = await page.evaluate(() => {
+    const X = window.__ARRAKIS__;
+    const { land } = X.desert;
+    const seen = {};
+    let [room, roomOf, under, walls, close] = [99, '', 99, 99, 999];
+    let [lands, steps, longest, letters] = [0, 0, 0, 0];
+    const was = new Map();
+    const stuck = new Map();
+    const begun = performance.now();
+    window.pass(20 * 60, (t, dt) => {
+      const all = [...crew.minds.values()];
+      for (const f of all) {
+        steps++;
+        const s = (seen[f.told.name] ??= { errands: {}, knelt: 0, given: 0, shots: 0, falls: 0, fast: 0, high: 0 });
+        s.errands[f.errand] = (s.errands[f.errand] ?? 0) + dt;
+        s.shots = f.shots;
+        s.falls = f.harm.falls;
+        s.fast = Math.max(s.fast, 3.6 * f.flight.speed);
+        s.high = Math.max(s.high, f.flight.height);
+        const p = f.flight.position;
+        const solid = J.solids.distance(p);
+        if (solid < room) [room, roomOf] = [solid, `${f.told.name} ${f.errand}`];
+        under = Math.min(under, p.y - land.height(p.x, p.z));
+        if (f.outside) walls = Math.min(walls, J.solids.stone(f.walker.position.clone().setY(f.walker.position.y + 1)));
+        const before = was.get(f.id);
+        if (f.flight.grounded && before && !before.grounded) lands++;
+        if (f.mode === 'kneeling' && before?.mode !== 'kneeling') s.knelt++;
+        if (f.errand === 'returns' && before?.errand === 'gives') s.given++;
+        was.set(f.id, { grounded: f.flight.grounded, mode: f.mode, errand: f.errand });
+        const key = `${f.errand}`;
+        const k = stuck.get(f.id);
+        if (!k || k.key !== key) stuck.set(f.id, { key, since: t });
+        else if (t - k.since > longest) [longest, window.longestOf] = [t - k.since, `${f.told.name} ${f.errand}`];
+        for (const g of all) if (g !== f && !f.flight.grounded && !g.flight.grounded) close = Math.min(close, p.distanceTo(g.flight.position));
+      }
+      letters = Math.max(letters, JSON.stringify(crew.words).length);
+    });
+    return { seen, room, roomOf, under, walls, close, lands, longest, longestOf: window.longestOf, letters, ms: (performance.now() - begun) / (20 * 60 * 30), scores: J.tally.totals, round: J.tally.round, many: crew.all.size };
+  });
+  for (const [name, s] of Object.entries(told.seen)) {
+    console.log(`     ${name}: ${Object.entries(s.errands).map(([e, t]) => `${e} ${t.toFixed(0)} s`).join(', ')}; knelt ${s.knelt}, gave ${s.given}, ${s.shots} shots, fell ${s.falls}, ${s.fast.toFixed(0)} km/h, ${s.high.toFixed(0)} m`);
+  }
+  const all = Object.values(told.seen);
+  check(all.length === 4 && told.many === 4, 'four of them come, two of each side');
+  check(all.every((s) => s.knelt > 0), 'each of them has gathered spice');
+  check(all.every((s) => s.given > 0), 'and brought some home');
+  const [rock, machine] = told.scores;
+  check(told.round === 0 && rock > 60 && machine > 60 && rock + machine < 2400, `twenty minutes of theirs: ${rock} g and ${machine} g, far from winning by themselves`);
+  check(told.lands >= 12, `they landed ${told.lands} times`);
+  check(told.under > 2 && told.room > 2.5, `never in the sand nor in a stone (${told.under.toFixed(1)} m, ${told.room.toFixed(1)} m, ${told.roomOf})`);
+  check(told.walls > 0.6, `nor in a wall, on foot (${told.walls.toFixed(2)} m)`);
+  check(told.close > 6, `nor into one another (${told.close.toFixed(0)} m)`);
+  check(told.longest < 320, `none of them is stuck (${told.longest.toFixed(0)} s: ${told.longestOf})`);
+  check(all.some((s) => s.shots > 20), 'they fight one another');
+  check(told.letters < 2600, `what is said of them is short (${told.letters} letters at most)`);
+  console.log(`     ${told.ms.toFixed(2)} ms for each step, with everything else`);
+}
+
+/** Alone against them: left alone first, then attacked by one at a time; one wins; they fall, mend, lose what they carry, get away. */
+async function fight() {
+  const page = await visit();
+  // one flies in wide circles and never shoots back: the easiest prey there is
+  const prey = await page.evaluate(() => {
+    const circles = () => {
+      const [p, m] = [J.flight.position, window.__ARRAKIS__.harvester.heart];
+      const [x, z] = [m.x - p.x, m.z - p.z];
+      const way = Math.atan2(x, -z) - (Math.PI / 2) * Math.min(1, 700 / Math.hypot(x, z)) - J.azimuth;
+      const off = Math.atan2(Math.sin(way), Math.cos(way));
+      return { ahead: 1, turn: Math.max(-0.01, Math.min(0.01, off)), rise: J.flight.height < 60 ? 1 : 0 };
+    };
+    if (J.mode === 'walking') {
+      const { x, z } = J.flight.position;
+      J.walker.place(x - 9, z + 6);
+      window.pass(0.1, null, () => ({}));
+      window.pass(0.05, null, () => ({ act: true }));
+    }
+    window.pass(20, null, () => ({ rise: 1 }));
+    const up = J.mode;
+    const [attacks, on] = [[], new Set()];
+    let [first, most, worst, falls] = [null, 0, 0, J.harm.falls];
+    window.pass(15 * 60, (t) => {
+      const now = [...crew.minds.values()].filter((f) => f.errand === 'fights' && f.prey?.real);
+      most = Math.max(most, now.length);
+      for (const f of now) if (!on.has(f.id)) attacks.push([Math.round(t), f.told.name]);
+      on.clear();
+      for (const f of now) on.add(f.id);
+      if (J.harm.hurt > 0 && first === null) first = t;
+      worst = Math.max(worst, J.harm.hurt);
+    }, circles);
+    return { up, attacks, first, most, worst, falls: J.harm.falls - falls, friends: [...crew.minds.values()].filter((f) => f.camp === J.tally.camp).map((f) => f.told.name) };
+  });
+  check(prey.up === 'flying', 'one is in the air');
+  check(prey.attacks.length > 0 && prey.attacks.length <= 6, `in a quarter of an hour, attacked ${prey.attacks.length} times: ${prey.attacks.map(([t, who]) => `${who} at ${t} s`).join(', ')}`);
+  check(prey.attacks.every(([t]) => t > 110), 'left alone at first');
+  check(prey.attacks.every(([t], i) => !i || t - prey.attacks[i - 1][0] > 140), 'and between two of them');
+  check(prey.most <= 1, 'by one of them at a time');
+  check(prey.attacks.every(([, who]) => !prey.friends.includes(who)), 'never by one of one\'s own side');
+  check(prey.first !== null && prey.worst > 0.05, `their bolts do hit (${(100 * prey.worst).toFixed(0)} % of the craft at worst)`);
+  check(prey.falls === 0, `someone who never shoots back is not brought down (${prey.falls} times)`);
+
+  // one goes for one of them, with one's own guns
+  const won = await page.evaluate(() => {
+    const foe = [...crew.minds.values()].find((f) => f.camp !== J.tally.camp && !f.outside);
+    const p = foe.flight.position;
+    if (foe.flight.grounded) window.pass(60, null, () => ({ rise: 1 }));
+    J.flight.position.set(p.x + 140, p.y + 10, p.z + 40);
+    const before = foe.harm.falls;
+    const shots = J.guns.shots;
+    let t = 0;
+    const turn = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+    for (; t < 90 && foe.harm.falls === before; t += 0.1) {
+      window.pass(0.1, null, () => {
+        const [e, g] = [J.eye, foe.flight.position];
+        const far = Math.hypot(g.x - e.x, g.z - e.z);
+        const [side, tilt] = [turn(Math.atan2(g.x - e.x, e.z - g.z) - J.azimuth), Math.atan2(g.y - e.y, far) - J.pitch - 0.06];
+        return { ahead: far > 90 ? 1 : 0, turn: 0.3 * side, tilt: 0.3 * tilt, fire: Math.abs(side) < 0.04 && Math.abs(tilt) < 0.04 };
+      });
+    }
+    const [down, mine] = [foe.harm.down, foe.harm.by === X_ME()];
+    let landed = null;
+    let again = null;
+    let sees = 0;
+    window.pass(80, (s) => {
+      if (landed === null && foe.flight.grounded) landed = s;
+      if (landed !== null && again === null && !foe.harm.down && !foe.flight.grounded) again = s;
+      sees = Math.max(sees, crew.all.get(foe.id)?.hurt ?? 0);
+    }, () => ({ rise: 0 }));
+    return { t, shots: J.guns.shots - shots, down, mine, landed, again, sees, who: foe.told.name };
+    function X_ME() { return window.__ARRAKIS__.company.self; }
+  });
+  check(won.down && won.mine, `one can shoot ${won.who} down: ${won.shots} shots, ${won.t.toFixed(0)} s`);
+  check(won.sees > 0.9 && won.landed !== null, `they smoke and come down (${won.landed?.toFixed(0)} s)`);
+  check(won.again !== null, `they mend, and leave again (${won.again?.toFixed(0)} s)`);
+
+  // on their knees, shot at: what they carry is lost, they wake up in their craft
+  const spilt = await page.evaluate(() => {
+    let one = null;
+    for (let t = 0; t < 600 && !one; t += 1) {
+      window.pass(1);
+      one = [...crew.minds.values()].find((f) => f.camp !== J.tally.camp && f.mode === 'kneeling' && f.gather.held > 8) ?? null;
+    }
+    if (!one) return null;
+    const held = one.gather.held;
+    const falls = one.harm.falls;
+    const mine = J.gather.stored;
+    for (let i = 0; i < 3; i++) window.__ARRAKIS__.company.strike(one.id, 'body');
+    const now = { held, left: one.gather.held, dropped: one.gather.dropped, falls: one.harm.falls - falls };
+    window.pass(8);
+    return { ...now, mode: one.mode, gained: J.gather.stored - mine };
+  });
+  check(spilt && spilt.falls === 1 && spilt.left === 0 && Math.abs(spilt.dropped - spilt.held) < 0.1, `shot on foot they lose what they carry (${spilt?.dropped.toFixed(0)} g)`);
+  check(spilt && Math.abs(spilt.gained - spilt.dropped) < 0.2, `whoever did it has it (${spilt?.gained.toFixed(0)} g)`);
+  check(spilt && ['ready', 'flying'].includes(spilt.mode), 'and wake up in their craft');
+
+  // what lives under the sand comes where most of them are
+  const fled = await page.evaluate(() => {
+    const at = [...crew.minds.values()][0].at.clone();
+    const near = () => [...crew.minds.values()].map((f) => Math.hypot(f.at.x - at.x, f.at.z - at.z));
+    const threatened = [...crew.minds.values()].filter((_, i) => near()[i] < 2600);
+    window.worm = { deed: 'hunts', at };
+    window.pass(100);
+    const left = threatened.map((f) => ({ who: f.told.name, foot: f.outside, height: f.flight.height, far: Math.hypot(f.at.x - at.x, f.at.z - at.z) }));
+    window.worm = null;
+    window.pass(20);
+    return { left, back: [...crew.minds.values()].every((f) => f.errand !== 'flees') };
+  });
+  check(fled.left.length > 0 && fled.left.every((f) => !f.foot && f.height > 60), `they get away from the worm: ${fled.left.map((f) => `${f.who} ${f.height.toFixed(0)} m up, ${f.far.toFixed(0)} m off`).join(', ')}`);
+  check(fled.back, 'and go on once it is gone');
+
+  // people come: those the game plays make room, one after the other
+  const room = await page.evaluate(() => {
+    const { company } = window.__ARRAKIS__;
+    const many = [crew.all.size];
+    const fake = (id) => company.guests.set(id, company.make());
+    for (const n of [3, 5]) {
+      while (company.guests.size < n) fake(500 + company.guests.size);
+      window.pass(60);
+      many.push(crew.minds.size);
+    }
+    for (const id of [...company.guests.keys()]) { company.guests.get(id).leave(); company.guests.delete(id); }
+    window.pass(30);
+    many.push(crew.minds.size);
+    return many;
+  });
+  check(room.join() === '4,2,0,4', `four of them alone, two when four people play, none when six do, four again: ${room.join(', ')}`);
+  await page.context().close();
+}
+
+/** Two people, each in a browser of their own, and the real server. */
+async function shared() {
+  const enter = async (address, name) => {
+    const context = await browser.newContext({ viewport: { width: 900, height: 620 } });
+    await context.addInitScript(() => location.protocol !== 'about:' && localStorage.setItem('arrakis-look', '[0,0]'));
+    const page = await context.newPage();
+    page.on('pageerror', (e) => errors.push(`${name}: ${e}`));
+    page.on('console', (m) => m.type() === 'error' && errors.push(`${name}: ${m.text().slice(0, 300)}`));
+    await page.goto(address);
+    const open = page.getByRole('button', { name: 'Play together' });
+    await open.waitFor({ timeout: PATIENCE });
+    await page.waitForFunction(() => !document.querySelector('.ways button:disabled') && window.__ARRAKIS__?.journey, null, { timeout: PATIENCE });
+    await page.evaluate(() => window.__ARRAKIS__.stop());
+    await open.click();
+    await page.getByLabel('Your name').fill(name);
+    const link = page.getByLabel('Link to this desert');
+    const to = (await link.count()) ? await link.inputValue() : null;
+    await page.getByRole('button', { name: 'Enter together' }).click();
+    await page.waitForFunction(() => {
+      const X = window.__ARRAKIS__;
+      return X.playing && X.harvester && X.pocket && X.journey.hunt && X.journey.gather.soil;
+    }, null, { timeout: PATIENCE });
+    await page.evaluate(() => {
+      const X = window.__ARRAKIS__;
+      X.stop();
+      X.journey.hurry();
+      X.journey.tremor.most = 0.3;
+      window.crew = X.company.crew;
+      window.lives = () => {
+        let last = performance.now();
+        window.beat = setInterval(() => {
+          const now = performance.now();
+          for (let left = Math.min((now - last) / 1000, 0.5); left > 0.004; left -= 0.05) {
+            const dt = Math.min(left, 0.05);
+            X.run(dt, {}, dt, 0);
+            X.mingle(dt);
+            X.onJourney(X.journey, dt);
+          }
+          last = now;
+        }, 16);
+      };
+      window.lives();
+    });
+    return [page, to];
+  };
+  const until = (page, what, arg, timeout = 40000) => page.waitForFunction(what, arg, { timeout, polling: 60 }).then(() => true, () => false);
+  const [a, link] = await enter(`${url}?lang=en&rooms#play`, 'Nour');
+  const [b] = await enter(link.replace('?', '?lang=en&'), 'Ilan');
+  const where = (page) => page.evaluate(() => Object.fromEntries([...crew.all].map(([id, g]) => [id, { at: g.craft.group.position.toArray(), name: g.name }])));
+  const gap = (p, q) => Math.max(...Object.keys(p).map((id) => (q[id] ? Math.hypot(...p[id].at.map((x, i) => x - q[id].at[i])) : Infinity)));
+  const four = () => crew.all.size === 4 && [...crew.all.values()].every((g) => g.shown);
+  check((await until(a, four)) && (await until(b, four)), 'both see four of them');
+  check((await a.evaluate(() => crew.leads)) && !(await b.evaluate(() => crew.leads)), 'whoever came first leads them, the other one only looks');
+  const [p, q] = await Promise.all([where(a), where(b)]);
+  check(Object.keys(p).every((id) => p[id].name === q[id]?.name), `the same ones: ${Object.values(p).map((g) => g.name).join(', ')}`);
+  check(gap(p, q) < 40, `at the same places (${gap(p, q).toFixed(0)} m apart at most, two looks at two machines)`);
+
+  // the one who only looks shoots one down: whoever leads them learns it, and both see it
+  const id = 1002;
+  await b.evaluate((id) => {
+    window.volley = setInterval(() => window.__ARRAKIS__.company.strike(id, 'craft'), 150);
+  }, id);
+  check(await until(a, (id) => crew.minds.get(id)?.harm.falls > 0, id), 'shot at by the one who only looks, one of them is brought down');
+  await b.evaluate(() => clearInterval(window.volley));
+  check(await until(b, (id) => crew.all.get(id)?.hurt > 0.5, id), 'and smokes for both');
+  check(await until(b, () => document.querySelector('.news')?.textContent.includes('You shot down Korvane'), null, 8000), 'whoever did it is told');
+
+  // the list
+  await b.keyboard.down('Tab');
+  check(await until(b, () => document.querySelectorAll('.roll-bot').length === 4), 'the list says of each that the game plays them');
+  check(/2/.test(await b.locator('.roll h2').textContent()), `and does not count them as people: ${await b.locator('.roll h2').textContent()}`);
+  await b.screenshot({ path: join(out, 'pilots_roll.png') });
+  await b.keyboard.up('Tab');
+
+  // whoever leads them stops the game: the other one goes on from there
+  const before = await where(b);
+  const begun = Date.now();
+  await a.evaluate(() => clearInterval(window.beat));
+  check(await until(b, () => crew.leads && crew.minds.size > 0, null, 15000), `the one who leads falls silent: the other one leads (${((Date.now() - begun) / 1000).toFixed(1)} s)`);
+  const after = await where(b);
+  check(Object.keys(after).length === 4 && gap(before, after) < 700, `the same four, from where they were (${gap(before, after).toFixed(0)} m farther at most)`);
+  await a.evaluate(() => window.lives());
+  await b.waitForTimeout(6000);
+  const leads = await Promise.all([a, b].map((page) => page.evaluate(() => crew.leads)));
+  check(leads.filter(Boolean).length === 1, `back again, only one of the two leads them (${leads.join(', ')})`);
+  check((await until(a, () => crew.all.size === 4)) && gap(await where(a), await where(b)) < 40, 'and both still see the same');
+  await a.context().close();
+  check(await until(b, () => crew.leads && crew.all.size === 4, null, 20000), 'the first one leaves for good: they stay');
+  await b.context().close();
+}
+
+for (const [name, part] of Object.entries({ life, fight, shared })) if (!only || only === name) await part();
+check(!errors.length, errors.length ? errors.slice(0, 4).join(' | ') : 'no error');
+console.log(failed ? `${failed} FAILED` : 'all good');
+await browser.close();
+process.exit(failed ? 1 : 0);

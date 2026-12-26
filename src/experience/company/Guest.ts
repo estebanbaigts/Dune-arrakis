@@ -39,6 +39,10 @@ export class Guest {
   name = '';
   /** what they look like, once they have said it */
   look: Look | null = null;
+  /** nobody plays them but the game */
+  bot = false;
+  /** and their body was asked for */
+  asked = false;
   /** their microphone is open */
   open = false;
   /** they are here, and heard of */
@@ -109,7 +113,7 @@ export class Guest {
     this.name = '';
     this.look = null;
     this.hurt = this.hostile = this.riches.held = this.riches.stored = 0;
-    this.shame = false;
+    this.shame = this.bot = this.asked = false;
     this.fought.shots = this.fought.craft = this.fought.body = this.fought.falls = NaN;
     this.figure.dress(null);
     this.memory.forget();

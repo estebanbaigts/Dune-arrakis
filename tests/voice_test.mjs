@@ -138,7 +138,7 @@ async function speak() {
   await phone.screenshot({ path: join(out, 'voice_heard.png') });
   check(await until(computer, () => window.__ARRAKIS__.journey.tremor.voice > 0.2 && document.querySelector('.speak.is-open')?.textContent.includes('Microphone open'), null, SLOW), 'one sees that one’s own microphone is open');
   await computer.keyboard.down('Tab');
-  check(await until(computer, () => document.querySelector('.roll li:first-child :is(.waves, .mouth)') && !document.querySelector('.roll li:last-child :is(.waves, .mouth)'), null, SLOW), 'and the list says whose is');
+  check(await until(computer, () => document.querySelector('.roll li:first-child :is(.waves, .mouth)') && !document.querySelector('.roll li:nth-child(2) :is(.waves, .mouth)'), null, SLOW), 'and the list says whose is');
   await computer.screenshot({ path: join(out, 'voice_list.png') });
   await computer.keyboard.up('Tab');
   await phone.evaluate(() => (window.__ARRAKIS__.journey.azimuth += Math.PI));

@@ -2,7 +2,9 @@ import { CALLS, LONGEST, type Word } from '../../content/calls';
 import { readLook } from '../../content/looks';
 import type { Flown } from '../play/Flight';
 import type { Note } from '../../net/Lines';
-import type { Journey } from '../play/Journey';
+import type { Flight } from '../play/Flight';
+import type { Journey, Report } from '../play/Journey';
+import type { Walker } from '../play/Walker';
 
 // What each says of themselves to the others, ten times per second: as few letters as they can do with.
 
@@ -59,6 +61,8 @@ export interface Said {
   b?: number[];
   /** the great door of the sietch: how many times it was moved, as far as they know; 1: it is open since */
   o?: number[];
+  /** those the game plays, when it is this one who leads them: what each of them would say (folk/Crew.ts) */
+  z?: Said[];
   /** alone, without the rest: what two of them tell each other to open a line for their voices */
   v?: Note;
 }
@@ -67,8 +71,11 @@ const FLAGS = ['stands', 'lands', 'locked', 'jets', 'swept'] as const;
 const short = (digits: number) => (x: number) => Number(x.toFixed(digits));
 const [fine, sharp] = [short(2), short(4)];
 
+/** Whoever says something of themselves: someone who plays, or someone the game plays (folk/Flyer.ts). */
+export type Teller = Pick<Journey, 'mode' | 'azimuth' | 'pitch' | 'hunt' | 'raised'> & { flight: Pick<Flight, 'tell'>; walker: Pick<Walker, 'position' | 'speed'>; report: Pick<Report, 'height'>; gather: { grip: string } };
+
 /** `paused`: nothing of them moves. */
-export function tell(journey: Journey, now: number, paused = false): Said {
+export function tell(journey: Teller, now: number, paused = false): Said {
   const { flight, walker, mode } = journey;
   const c = flight.tell();
   const flags = FLAGS.reduce((n, f, i) => n | (c[f] ? 1 << i : 0), 0);
@@ -91,6 +98,8 @@ export function tell(journey: Journey, now: number, paused = false): Said {
 const LONG = 24;
 /** Whatever else they list is not longer than that. */
 const MANY = 80;
+/** Others they may have hit: those who play, those the game plays. */
+const FOES = 16;
 export const sound = (a: unknown, n?: number): a is number[] => Array.isArray(a) && (n === undefined ? a.length <= MANY : a.length === n) && a.every((x) => typeof x === 'number' && Math.abs(x) < 1e6);
 
 /** Words without what nobody can see, nor lines of their own. */
@@ -163,6 +172,6 @@ export interface Fought {
 export function fights({ g, h, d }: Partial<Said>): Fought {
   const [shots, azimuth, pitch] = sound(g, 3) ? g : [0, 0, 0];
   const [hurt, falls, by, shame] = sound(d, 4) ? d : [0, 0, 0, 0];
-  const hits = Array.isArray(h) && h.length <= 8 ? h.filter((x) => sound(x, 3)).map(([id, craft, body]) => [id, craft, body] as const) : [];
+  const hits = Array.isArray(h) && h.length <= FOES ? h.filter((x) => sound(x, 3)).map(([id, craft, body]) => [id, craft, body] as const) : [];
   return { shots, way: [azimuth, pitch], hits, hurt: Math.min(Math.max(hurt, 0), 1), falls, by, shame: shame === 1 };
 }

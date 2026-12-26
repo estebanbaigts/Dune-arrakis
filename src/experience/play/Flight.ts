@@ -319,6 +319,30 @@ export class Flight {
     };
   }
 
+  /** Goes on from what someone else saw of a craft (tell). */
+  resume(c: Flown) {
+    const [x, y, z] = c.at;
+    const ahead = this.v.set(0, 0, 1).applyQuaternion(this.turn.set(...c.turn));
+    this.park(x, z, Math.atan2(ahead.x, -ahead.z));
+    this.clock = c.clock;
+    this.engines = c.clock >= FULL ? 'running' : c.clock > 0 && !c.stands ? 'running' : c.clock > 0 ? 'waking' : 'asleep';
+    if (c.stands) return;
+    const [sin, cos] = [Math.sin(this.heading), Math.cos(this.heading)];
+    const [vx, vy, vz] = c.speed;
+    this.position.set(x, this.land.height(x, z) + Math.max(y - c.ground, STANDING), z);
+    [this.ahead, this.side, this.up] = [vx * sin - vz * cos, vx * cos + vz * sin, vy];
+    this.before.set(vx, vy, vz);
+    this.grounded = false;
+    this.hold = 0;
+    [this.cruise, this.climb] = c.gait;
+    this.legs = [...c.legs];
+    this.from = [...c.legs];
+    this.gear = c.legs[0] > 0.5 ? 1 : 0;
+    this.landing = c.lands;
+    if (c.locked) this.power.lock(true);
+    if (c.jets) this.power.fire(true);
+  }
+
   /** Puts the craft on its feet, asleep, whatever it was doing. */
   park(x: number, z: number, heading: number) {
     this.heading = heading;
