@@ -91,6 +91,7 @@ def desert(a):
     at = lambda q: np.array(B.PLACE) + right * q[0] + ahead * q[1]
     feet = [(p, f) for n, m, p, f, *_ in pieces if n in ("Sole", "Web", "Boot", "Staff_Foot")]
     mats, V_, T_, n = M.materials(), [], [], 0
+    stood = []
     for q in shot["put"]:
         (x, y), turn = at(q), -w + math.radians(q[2])
         c, s = math.cos(turn), math.sin(turn)
@@ -104,11 +105,19 @@ def desert(a):
             t = np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]]) if f.shape[1] == 4 else f
             V_.append(p + (x, y, z)), T_.append(t + n)
             n += len(p)
-        figure(a.who, col, (x, y, z), turn, mats)
+        stood.append((figure(a.who, col, (x, y, z), turn, mats), turn, x, y, z))
     low = float(np.median(G)) + 0.65
     held = R.from_above(np.concatenate(V_) - (*B.PLACE, 0.0), np.concatenate(T_), x0 - B.PLACE[0], y0 - B.PLACE[1], G.shape[1], G.shape[0], B.CELL, low)
     H = R.drifted(G.astype(np.float32), held, B.CELL)
     H = G + (H - G) * 0.35                                                                # a little sand against their feet: these have just stopped
+    if a.who == "voiles":                                                                 # wide soles carry them: they lie on the sand, they do not sink
+        webs = np.concatenate([p for n_, m_, p, *_ in pieces if n_ == "Web"])
+        for root, turn, x, y, z in stood:
+            c_, s_ = math.cos(turn), math.sin(turn)
+            v = webs @ np.array([[c_, s_, 0], [-s_, c_, 0], [0, 0, 1]])
+            over = R.sample(H, x0, y0, B.CELL, v[:, 0] + x, v[:, 1] + y) - (v[:, 2] + z)
+            root.location.z = z + max(float(np.percentile(over, 85)) + 0.012, 0.0)
+            print("soles lifted %.3f m" % (root.location.z - z), flush=True)
     field = R.sheet("Sand_Ground", H, np.ones(H.shape, bool), x0, y0, B.CELL, (*B.PLACE, float(np.median(G))), sand_calm=1.0)
     field["sand_displaced"] = 1.0
     field.data.materials.append(sand_shader.build_erg_sand())

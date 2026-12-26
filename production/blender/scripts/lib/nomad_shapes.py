@@ -137,9 +137,27 @@ def cord(points, r, mat, n=24, seg=7, tone=0.4):
 
 
 # ------------------------------------------------------------ the sails ---
+def layered(o):
+    """One cloth over the other: what is inside never comes through what is outside."""
+    outer = ("Trousers", "Sleeve", "Jacket", "Skirt")
+    def arms(p):
+        """Near a forearm or a hand: it is not the sash that it lies under."""
+        d = np.full(len(p), 9.0)
+        for e in "LR":
+            for a, b in ((o.joint(f"forearm.{e}"), o.joint(f"hand.{e}")), (o.joint(f"hand.{e}"), o.joint(f"finger31.{e}", 1))):
+                t = np.clip((p - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
+                d = np.minimum(d, np.linalg.norm(p - a - t[:, None] * (b - a), axis=1))
+        return d < 0.16
+    tuck(o, 0.004, over=("Sleeve",), under=("Under",), deep=0.022)
+    tuck(o, 0.004, over=outer[0:1] + outer[2:], under=("Under",), deep=0.022, spare=arms)
+    tuck(o, 0.004, over=("Trousers", "Sleeve"), under=("Band",), deep=0.022)
+    tuck(o, 0.004, over=("Sash",), under=("Jacket", "Skirt"), deep=0.022, spare=arms)
+
+
 def voiles():
-    o = Body("sentinel", {**TRUNK, "head": (0.03, -0.12, 1), "upperarm.L": (0.46, 0.02, -1), "forearm.L": (-0.62, -0.78, -0.30), "hand.L": (-0.9, -0.35, -0.2), "upperarm.R": (-0.95, -0.30, -0.42),
-                          "forearm.R": (-0.12, -0.35, 1), "hand.R": (0.12, -0.10, 1), **LEGS}, {"head": -12}, dict(L=0.45, R=0.98))
+    aims = {**TRUNK, "head": (0.03, -0.12, 1), "upperarm.L": (0.46, 0.02, -1), "forearm.L": (-0.62, -0.78, -0.30), "hand.L": (-0.9, -0.35, -0.2), "upperarm.R": (-0.95, -0.30, -0.42),
+            "forearm.R": (-0.12, -0.35, 1), "hand.R": (0.12, -0.10, 1), **LEGS}
+    o = Body("sentinel", aims, {"head": -12, "hand.R": upright(aims)}, hands=dict(L="rest", R="rope"))
     b, J = o.b, o.joint
     o.face()
     under(o, "ivory", crease=0.005)
@@ -277,6 +295,7 @@ def voiles():
             y = heel * (1 - x) + tip * x
             left = np.cross((0, 0, 1), f)
             o.part("Bone", P.tube(at + f * y[:, :1] + left * y[:, 1:] + np.array([0, 0, 1]) * (0.021 + 0.004 * np.sin(np.pi * x)), np.linspace(0.0065, 0.0035, 12), 8, "horn"))
+    o.after = lambda: layered(o)
     return o
 
 
@@ -349,7 +368,7 @@ def sail(o):
         s = 0.021 - np.abs((x * e - 0.02) * 0.86 - (z - mid) * 0.50 * np.where(np.cos(b.around) > 0, 1, 0.55))
         o.sheet("Strap", "hide", np.where((b.trunk > 0.4) & (z > mid - 0.14) & (z < b.bones["neck"][1][2] + 0.03), np.minimum(s, z - mid + 0.14), -1.0), 0.006, 0.040, stitch=0.006)
     # the line that holds the last rib in the wind
-    h, end = o.grip("R"), rib(6, np.array([0.97]))[0]
+    h, end = socket(o, "R"), rib(6, np.array([0.97]))[0]
     m = (h + end) / 2 + (0.02, -0.05, -0.16)
     o.part("Line", cord([h + (0.01, 0.0, -0.10), h, h + (0, 0, 0.045), m, end], 0.0034, "tar", 60))
     o.part("Line", cord([h + (0.01, 0.0, -0.10), h + (0.03, 0.02, -0.30), h + (0.02, 0.04, -0.52)], 0.0034, "tar", 30))
@@ -546,12 +565,12 @@ SOFT = ("tar", "felt", "hide")                                       # what yiel
 HARD = ("Trunk", "Tail", "Vambrace", "Rerebrace", "Elbow", "Greave", "Knee", "Toe", "Collar", "Finger", "Gauntlet", "Ammonite", "Helm")
 
 
-def armour(o):
-    """The middle of every face of the shell, its direction away from the body, and how far it goes around."""
+def armour(o, over=None):
+    """The middle of every face of the shell (or of the pieces named `over`), its direction away from the body, and how far it goes around."""
     skin = cKDTree(o.p)
     C, N_, Q = [], [], []
     for name, mat, p, f, *_ in o.pieces:
-        if name.split("_")[0] not in HARD or mat not in ("shell", "nacre"):
+        if (name.split("_")[0] not in HARD or mat not in ("shell", "nacre")) if over is None else (name not in over):
             continue
         q = p[f]
         c = q.mean(1)
@@ -576,26 +595,35 @@ def through(p, C, N_, Q, tree, gap, deep=0.045, k=96):
     return over[row, j], N_[i][row, j]
 
 
-def tuck(o, gap=0.007, times=6):
+def tuck(o, gap=0.007, times=6, over=None, under=None, deep=0.045, spare=None):
     """The cloth goes under the shell: wherever it would come through a lame, it is drawn back behind it."""
-    C, N_, Q = armour(o)
+    C, N_, Q = armour(o, over)
     tree = cKDTree(C)
     left, all_ = 0, 0
     for k, (name, mat, p, f, rest, marks) in enumerate(o.pieces):
-        if mat not in SOFT or name.split("_")[0] in HARD or name.startswith(("Staff", "Glove")):
+        if (mat not in SOFT or name.split("_")[0] in HARD or name.startswith(("Staff", "Glove"))) if under is None else (name not in under):
             continue
         q = p.astype(float)
         e = np.concatenate([f[:, [a_, (a_ + 1) % f.shape[1]]] for a_ in range(f.shape[1])])
         W = coo_matrix((np.ones(len(e) * 2), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), (len(q), len(q))).tocsr()
         ring = diags(1 / np.maximum(np.asarray(W.sum(1)).ravel(), 1)) @ W
         for t in range(times):
-            over, way = through(q, C, N_, Q, tree, gap)
-            move = -way * over[:, None]
+            far, way = through(q, C, N_, Q, tree, gap, deep)
+            if spare is not None:
+                far = np.where(spare(p.astype(float)), 0.0, far)
+            move = -way * far[:, None]
+            if under is not None:                                                          # between two cloths: it gives way over a whole patch
+                wide = move
+                for _ in range(14):
+                    soft = ring @ wide
+                    wide = np.where(np.linalg.norm(move, axis=1, keepdims=True) > np.linalg.norm(soft, axis=1, keepdims=True), move, soft)
+                q += wide * 0.8
+                continue
             if t < times - 2:                                                              # the neighbours follow: no tooth in the cloth
                 soft = ring @ (ring @ move)
                 move = np.where(np.linalg.norm(move, axis=1, keepdims=True) > np.linalg.norm(soft, axis=1, keepdims=True), move, soft)
             q += move
-        left += int((through(q, C, N_, Q, tree, 0.0)[0] > 0.001).sum())
+        left += int((through(q, C, N_, Q, tree, 0.0, deep)[0] > 0.001).sum())
         all_ += len(q)
         o.pieces[k] = (name, mat, q.astype(np.float32), f, rest, marks)
     print("cloth: %d points of %d still through the shell" % (left, all_), flush=True)
@@ -750,7 +778,7 @@ def outline(o, zz, th, cy, margin, but=None):
 def mantle(o, zz, th, cy, margin, bell, but=None):
     """A volume thrown over somebody, arms included. (heights, around, 3)."""
     r = outline(o, zz, th, cy, margin, but)
-    r = np.maximum.accumulate(r[::-1], 0)[::-1] * 0.55 + r * 0.45                          # what is above leads what is below
+    r = np.maximum.accumulate(r[::-1], 0)[::-1] * 0.92 + r * 0.08                          # what is above leads what is below
     pad = np.concatenate([r[:, -8:], r, r[:, :8]], 1)
     r = ndi.gaussian_filter(pad, (2.2, 1.6), mode="nearest")[:, 8:-8] * bell(zz)[:, None]
     u = np.stack([np.sin(th), -np.cos(th)], -1)
@@ -802,7 +830,7 @@ def ringed(o, name, a, b, r0, r1, n, front, open_=2.2, flare=0.016, ribs=6, over
 
 def muets():
     o = Body("sentinel", {**TRUNK, "head": (0.02, -0.06, 1), "upperarm.L": (0.24, -0.02, -1), "forearm.L": (0.06, -0.22, -1), "upperarm.R": (0.02, -0.79, -0.62), "forearm.R": (0.66, -0.24, 0.80), "hand.R": (0.10, 0.02, 1),
-                          **LEGS}, {"head": 10}, dict(L=0.4, R=0.95), point=("R",))
+                          **LEGS}, {"head": 10}, hands=dict(L="rest", R="point"))
     b = o.b
     boots(o, "felt", 0.012, 0.30)
     for e in "LR":
@@ -815,7 +843,7 @@ def muets():
     under(o, "felt", 0.006, 0.012, 0.008, 2, 0.05)
     # the mass of the coat: one volume, from the neck to the ground, around the arms as well
     cy = -0.095
-    zz, th = np.r_[np.linspace(0.075, 1.50, 60), np.linspace(1.515, 1.735, 22)], np.linspace(0, TAU, 145)[:-1]
+    zz, th = np.r_[np.linspace(0.165, 1.50, 58), np.linspace(1.515, 1.735, 22)], np.linspace(0, TAU, 145)[:-1]
     s = mantle(o, zz, th, cy, 0.020, lambda z: 1 + 0.10 * ramp(1.25 - z, 0, 1.2), b.arm["R"].w[:len(o.h.points)] > 0.4)
     f = N.quads(len(zz), len(th))
     f = np.concatenate([f, np.stack([np.arange(len(zz) - 1) * 144 + 143, np.arange(1, len(zz)) * 144 + 143, np.arange(1, len(zz)) * 144, np.arange(len(zz) - 1) * 144], -1)])[:, ::-1]
@@ -831,12 +859,22 @@ def muets():
     open_ = 0.016 + 0.075 * ramp(1.30 - z, 0, 1.15)
     ahead = (np.cos(ang) > 0) & (np.abs(skin[:, 0] - 0.01) < open_) & (z < 1.46)
     for k, (lo, hi, gap, long, wide, lift) in enumerate(((0.15, 0.45, 0.0280, 0.26, 0.026, 0.16), (0.42, 0.80, 0.0270, 0.46, 0.027, 0.20), (0.78, 1.18, 0.0260, 0.56, 0.026, 0.24), (1.14, 1.50, 0.0245, 0.62, 0.024, 0.26), (1.46, 1.585, 0.0195, 0.52, 0.021, 0.30))):
-        r, u = sown(skin, f, gap, 11 + k, (z > lo) & (z < hi) & ~ahead)
+        ragged = z + 0.11 * np.sin(5 * ang + 2.1 * k) * np.sin(3 * ang + 4 * z)              # no row ends on a line
+        r, u = sown(skin, f, gap, 11 + k, (ragged > lo) & (ragged < hi) & ~ahead)
         lee = np.clip(u @ unit(wind), -0.25, 1)
         blow = wind * (gust(r) * (0.45 + 0.95 * np.clip(lee, 0, 1)))[:, None]
         reach = np.minimum(long, r[:, 2] - 0.03 + 0.25 * np.clip(lee, 0, 1))
         P_, Q_, e, tone, share, rest = strips(r, u, reach, wide, lift + 0.25 * np.clip(lee, 0, 1), blow, 3 + k, 15, 0.0020, 0.10, stiff=0.30)
         o.put("Coat", "tongues", P_, Q_, e, tone, rest, share=share, high=P_[:, 2])
+    # the arms: wound at the wrist, and fringed like the rest
+    bands(o, "felt", arms=(0.04, 0.02), legs=None, lift=0.011)
+    for i, e in enumerate("LR"):
+        c = b.arm[e]
+        run = sum(c.length)
+        where = (c.w > 0.6) & (c.l > 0.05) & (c.l < run - 0.07)
+        r, u = sown(o.p + o.n * 0.016, b.q, 0.018, 21 + i, where)
+        P_, Q_, e_, tone, share, rest = strips(r, u, 0.27, 0.019, 0.22, np.array([0.30, 0.16, 0.0]), 31 + i, 11, 0.0018, 0.10, stiff=0.28)
+        o.put("Coat", "tongues", P_, Q_, e_, tone, rest, share=share, high=P_[:, 2])
     # what it hangs from: a collar of dark metal
     v = np.linspace(0, 1, 90)                                                              # rings one in the other, as a drop makes on water
     at = np.interp(1.545 + 0.185 * v, zz, np.arange(len(zz)))
@@ -877,7 +915,7 @@ WIND = dict(voiles=((0.75, 0.55, 0.10), 130.0), spires=((0, 0, 0), 0.0), muets=(
 
 
 def dressed(who, again=False, told=True):
-    uses = dict(voiles=(voiles, sail, both_ways, trunk, outline), spires=(spires, upright, socket, finger_lames, armour, through, tuck, outline, trunk, lame, ringed, lances, ammonite, helm, hanging, soles, spiral_cone, staff), muets=(muets, mantle, outline))[who] + (windings, folds, under, bands, boots, trousers, sleeves)
+    uses = dict(voiles=(voiles, layered, upright, socket, armour, through, tuck, sail, both_ways, trunk, outline), spires=(spires, upright, socket, finger_lames, armour, through, tuck, outline, trunk, lame, ringed, lances, ammonite, helm, hanging, soles, spiral_cone, staff), muets=(muets, mantle, outline))[who] + (windings, folds, under, bands, boots, trousers, sleeves)
     src = "".join(inspect.getsource(q) for q in uses) + (Path(__file__).parent / "nomad_body.py").read_text() + str(WIND[who])
     f = CACHE / f"{who}_{hashlib.sha1(src.encode()).hexdigest()[:10]}.pickle"
     if f.exists() and not again:
