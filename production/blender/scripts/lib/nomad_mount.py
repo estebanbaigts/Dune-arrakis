@@ -66,9 +66,11 @@ class mounted:
         self.W = W
         sock = {e: self.bones[f"socket.{e}"][1] for e in "LR"}
         self.sock = sock[CARRY[who] or "R"]
+        if who == "muets":
+            self.pieces = [self._slim(q) if q[0].split("_")[0] == "Robe" else q for q in self.pieces]
         self._bare()
         self.pieces.append(self._pouch())
-        self.roots = {i: self._roots(q) for i, q in enumerate(self.pieces) if q[0] == "Fringe"}
+        self.roots = {i: self._roots(q) for i, q in enumerate(self.pieces) if q[0] in ("Fringe", "Coat")}
         self.bind = [self._bind(p) for p in self.pieces]
 
     def _pouch(self):
@@ -94,6 +96,14 @@ class mounted:
         """The suit as it was before it was pressed in behind the lames (dressed still, those hollows open as soon as one bends), a little drawn in."""
         p = q[4] + np.median(q[2] - q[4], 0)
         return (*q[:2], p - NB.V.normals(p, q[3]) * inside, *q[3:])
+
+    def _slim(self, q, much=0.16):
+        """Under the coat the robe is drawn in below the hips: the legs no longer push it out through the tongues as they walk."""
+        p = q[2].copy()
+        hip = self.bones["thigh.L"][1][2]
+        k = ramp((hip - p[:, 2]) / 0.45, 0, 1)[:, None]
+        p[:, :2] -= (p[:, :2] - self.bones["hips"][1][:2]) * much * k
+        return (*q[:2], p, *q[3:])
 
     def _bare(self, near=0.025):
         """What is under a garment is taken away: two cloths one against the other cross as soon as one moves."""
@@ -165,7 +175,7 @@ class mounted:
         base, who, c = name.split("_")[0], self.who, p.mean(0)
         s = "L" if c[0] > 0 else "R"
         arm = ("upperarm", "forearm", "hand", "wristtwist", "elbow", "finger", "thumb", "clavicle")
-        if name == "Fringe":
+        if name == "Fringe":                                                      # (the coat follows the legs, except seated)
             p = p[self._roots(piece)]                                               # the whole strip goes with the root
         W = None
         if name == "Pouch":
@@ -215,7 +225,7 @@ class mounted:
         return i.astype(np.int16), (w / w.sum(1, keepdims=True)).astype(np.float32)
 
     # ------------------------------------------------------------- moving ---
-    def posed(self, i, mv, upright=None, planted=False):
+    def posed(self, i, mv, upright=None, planted=False, seated=False):
         p = self.pieces[i][2]
         (idx, w) = self.bind[i]
         if self.names[idx[0, np.argmax(w[0])]] == "held":
@@ -227,11 +237,14 @@ class mounted:
             return (p - self.sock) @ (np.eye(3) if upright is None else upright).T + at
         T = np.stack([np.concatenate([mv[n][0], mv[n][1][:, None]], 1) for n in self.names]).astype(np.float32)
         A = np.einsum("nk,nkij->nij", w, T[idx])
-        if i in self.roots:                                                        # it hangs straight down, turned as the hips are
+        if i in self.roots and (self.pieces[i][0] == "Fringe" or seated):          # it hangs straight down, turned as the hips are
             r = self.roots[i]
             h = mv["hips"][0]
             yaw = H.about((0, 0, 1), np.arctan2(h[1, 0], h[0, 0]))
-            return np.einsum("nij,nj->ni", A[r, :, :3], p[r]) + A[r, :, 3] + (p - p[r]) @ yaw.T
+            q = np.einsum("nij,nj->ni", A[r, :, :3], p[r]) + A[r, :, 3] + (p - p[r]) @ yaw.T
+            if seated:
+                q[:, 2] = np.maximum(q[:, 2], 0.012)
+            return q
         return np.einsum("nij,nj->ni", A[..., :3], p) + A[..., 3]
 
 
@@ -266,6 +279,17 @@ class Moves(M.Play):
             u, z = axis - d * (axis @ d), np.array([0, 0, 1.0]) - d * d[2]
             twists[f"hand.{e}"] = np.degrees(np.arctan2(np.cross(u, z) @ d, u @ z))
         return R.turns(self.b, aims, twists, root, spins)
+
+    def holds(self, time):
+        """Running, the stick leans less than the old staff did and its foot goes wide: it is longer, and there is armour to clear."""
+        if self.act != "run":
+            return super().holds(time)
+        return H.about((0, 1, 0), 0.22) @ H.about((1, 0, 0), 0.50 + 0.05 * np.sin(2 * np.pi * time / self.long))
+
+    @property
+    def stowed(self):
+        """What is held is put away (the game shows none of it then)."""
+        return self.act in ("hang", "ride", "fall", "pilot")
 
     def at(self, time):
         if self.act != "gather":

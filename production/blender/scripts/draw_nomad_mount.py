@@ -111,9 +111,10 @@ def main():
             B.view(sc, tuple(near + (math.sin(w) * a.far, -math.cos(w) * a.far, a.high * a.far)), tuple(near), 70)
         lean = moves.holds(t) if moves.carry and a.act != "gather" else None
         for ob, group in objects:
-            v = np.concatenate([n.posed(i, mv, lean, planted=a.act == "gather") for i in group]).astype(np.float32)
+            v = np.concatenate([n.posed(i, mv, lean, planted=a.act == "gather", seated=a.act == "pilot") for i in group]).astype(np.float32)
             ob.data.vertices.foreach_set("co", v.ravel())
             ob.data.update()
+            ob.hide_render = moves.stowed and n.pieces[group[0]][0].split("_")[0] in NM.HELD.get(n.who, ())
         if ember:
             strew(ember, *G.grains(moves, t))
         B.settings(sc, tuple(int(x) for x in a.res.split("x")), a.samples, f"{a.out}/{j:03d}.png", 0.35)
