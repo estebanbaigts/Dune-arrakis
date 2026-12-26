@@ -254,7 +254,7 @@ async function computer() {
   const words = () => page.evaluate(() => document.querySelector('.say')?.textContent ?? '');
   const told = await page.waitForFunction(() => {
     window.__ARRAKIS__.onJourney(window.__ARRAKIS__.journey, 0.05);
-    return /moissonneuse d’épice, à \d,\d km/.test(document.querySelector('.say')?.textContent ?? '');
+    return /moissonneuse de braise, à \d,\d km/.test(document.querySelector('.say')?.textContent ?? '');
   }, null, { timeout: 8000 }).then(() => true, () => false);
   check(told, `in the air, one is told where it is: “${await words()}”`);
   await page.evaluate(() => window.__ARRAKIS__.run(1 / 60, {}, 1 / 60, 2));

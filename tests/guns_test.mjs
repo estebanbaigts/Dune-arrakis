@@ -28,6 +28,12 @@ async function visitor(who, address, device, look = [0, 0]) {
   const context = await browser.newContext(device);
   await context.addInitScript((look) => location.protocol !== 'about:' && localStorage.setItem('arrakis-look', JSON.stringify(look)), look);
   await context.addInitScript(() => {
+    // what one was told: each sentence stays for a few seconds only, and a busy machine looks too late
+    window.__TOLD__ = [];
+    new MutationObserver(() => {
+      const now = document.querySelector('.news')?.textContent;
+      if (now && now !== window.__TOLD__.at(-1)) window.__TOLD__.push(now);
+    }).observe(document, { subtree: true, childList: true, characterData: true });
     // what is played, by how long it lasts
     window.__PLAYED__ = [];
     const start = AudioBufferSourceNode.prototype.start;
@@ -237,10 +243,10 @@ async function pair(cloaks) {
     await blind(page);
     return address;
   };
-  const a = await visitor('Liet', `${url}?lang=en&rooms#play`, small, [0, cloaks[0]]);
-  const link = await enter(a, 'Liet');
-  const b = await visitor('Chani', link.replace('?', '?lang=en&'), small, [1, cloaks[1]]);
-  await enter(b, 'Chani');
+  const a = await visitor('Nour', `${url}?lang=en&rooms#play`, small, [0, cloaks[0]]);
+  const link = await enter(a, 'Nour');
+  const b = await visitor('Ilan', link.replace('?', '?lang=en&'), small, [1, cloaks[1]]);
+  await enter(b, 'Ilan');
   const met = () => [...window.__ARRAKIS__.company.guests.values()].some((g) => g.shown);
   check((await until(a, met)) && (await until(b, met)), 'two people are in one desert');
   await Promise.all([fly(a, 7), fly(b, 7)]);
@@ -261,7 +267,7 @@ const hunts = (page, fires) => page.evaluate((fires) => {
     return { turn: 0.3 * turn, tilt: 0.3 * tilt, fire: window.fires && Math.abs(turn) < 0.03 && Math.abs(tilt) < 0.03 };
   };
 }, fires);
-const news = (page, what) => until(page, (what) => document.querySelector('.news')?.textContent === what, what, 20000);
+const news = (page, what) => until(page, (what) => window.__TOLD__.includes(what), what, 20000);
 
 /** One shoots the other down. */
 async function fight() {
@@ -270,12 +276,12 @@ async function fight() {
   await hunts(a, true);
   check(await until(a, () => window.__ARRAKIS__.journey.guns.sight.on && document.querySelector('.sight').classList.contains('is-foe'), null, 20000), 'the sight says that someone is in it');
   check(await until(b, () => window.__ARRAKIS__.journey.harm.hurt > 0, null, 20000), 'a bolt hits them: they know');
-  check(await until(b, () => document.querySelector('.names p.is-traitor')?.textContent.includes('Liet'), null, 6000), 'and see who it was, wherever they look');
+  check(await until(b, () => document.querySelector('.names p.is-traitor')?.textContent.includes('Nour'), null, 6000), 'and see who it was, wherever they look');
   check(await until(b, () => window.__ARRAKIS__.journey.harm.down, null, 20000), 'enough of them, and the craft is brought down');
   await a.evaluate(() => (window.fires = false));
   const [shot, hit] = [await state(a), await state(b)];
   check(hit.falls === 1 && shot.falls === 0 && !shot.down, `after ${shot.shots} shots`);
-  check((await news(a, 'You shot down Chani')) && (await news(b, 'Liet shot you down')), 'both are told');
+  check((await news(a, 'You shot down Ilan')) && (await news(b, 'Nour shot you down')), 'both are told');
   check(await until(b, () => /comes down by itself/.test(document.querySelector('.say').textContent), null, 6000), 'whoever is hit is told what happens');
   await b.evaluate(() => (window.wish = () => ({ rise: 1, ahead: 1 })));
   check(await until(b, () => window.__ARRAKIS__.journey.flight.grounded, null, 40000), 'it lands by itself, whatever one asks');
@@ -326,7 +332,7 @@ async function sides() {
   await a.waitForTimeout(700);
   const after = await state(a);
   check(after.shots === n && after.shame > 50, `they do not shoot any more, for ${after.blocked.toFixed(0)} s`);
-  check((await news(a, 'You shoot at your own side: everyone knows')) && (await until(b, () => /shoots at their own side/.test(document.querySelector('.news')?.textContent ?? ''), null, 8000)), 'everyone is told');
+  check((await news(a, 'You shoot at your own side: everyone knows')) && (await news(b, 'Nour shoots at their own side')), 'everyone is told');
   check(await until(a, () => /Guns blocked, \d+ s/.test(document.querySelector('.say').textContent), null, 5000), 'one is told for how long');
   check(await until(b, () => document.querySelector('.names p')?.classList.contains('is-traitor')), 'the one who was hit sees who did it');
   await b.keyboard.down('Tab');

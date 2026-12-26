@@ -14,6 +14,7 @@
     "assets:packs": "node production/web/plan_packs.mjs",
     "assets:teeth": "node production/web/list_teeth.mjs",
     "test:arrival": "node tests/arrival_test.mjs",
+    "test:chart": "node tests/chart_test.mjs",
     "test:film": "node tests/film_test.mjs",
     "test:guns": "node tests/guns_test.mjs",
     "test:harvester": "node tests/harvester_test.mjs",

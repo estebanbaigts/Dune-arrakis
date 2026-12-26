@@ -2,6 +2,22 @@
 
 One world, one camera, one clock. During the guided visit every picture is a pure function of the scroll, the sunrise and the time, so going back and forth, or landing in the middle, always gives the same picture. The texts read the same smoothed scroll as the camera: they cannot drift apart. From the pass, and again at the foot of the ornithopter, the visitor may take over: the scroll is the entrance of an open desert, and both are the same one.
 
+## Names
+
+The world has names of its own, everywhere a player reads one (`content/words.ts`, `index.html`, `public/site.webmanifest`). The code, its files and these pages still use the first ones; nobody who plays sees them.
+
+| In the code and here | In French | In English |
+|---|---|---|
+| Arrakis, the site | Ocrane | Ocrane |
+| the sandworm | le Gouffre | the Maw |
+| the spice | la braise | ember |
+| the ornithopter | le martinet | the swift |
+| the sietch | le Creux | the Hollow |
+| a Fremen | un nomade | a nomad |
+| the two sides | les Veilleurs, les Moissonneurs | the Watchers, the Reapers |
+
+Not done yet: the stones of the title still spell the first name; the new ones wait on the `blender` branch (`production/blender/exports/letters`), to be put in place together with their code. The worm, the clothes and the craft keep their first shapes until Blender makes others. *Ocrane* has its A where the visit goes through the stones, the fourth letter (`GATE`, `objects/Stones.ts`).
+
 ## The opening
 
 Nothing is asked. A film starts by itself while the desert loads (`interface/Film`, `styles/film.css`): a sentinel on the crest of a dune, one of the Fremen of the game with others, and a hill of sand that comes out of the sun; the sand that jumps at their boots, then silence; they look up; the desert bursts open behind them, the sandworm throws itself on us and swallows us, once. Then nothing but the dark; and its mouth opens again, all at once, and throws us out between its teeth onto Arrakis.
@@ -35,8 +51,8 @@ The ornithopter is brought after everything else, while one is still in the vall
 | Folder | Role |
 |---|---|
 | `src/app` | React page: loading, scroll (GSAP ScrollTrigger), sunrise, texts, passage to the open desert |
-| `src/interface` | `Film` (the opening: the worm eats us while the desert loads) and `teeth` (its mouth, laid over the site as it opens again), the cockpit, the line of sand that tells who hears one's noise (`SandLine`), what one aims at (`Sight`), the credits of the dunes (their text comes from `ground.json`), the `#stats` panel, `Together` (the link to send, one's name), `Wardrobe` (which Fremen one is, the colour of the cloak), `Roll` (who is here), `Names` (written over the others, with what they just said, and over the places they mean), `Talk` (what people say to one another, the eight calls, the line to write on) |
-| `src/content` | Words in both languages, list of scenes, test switches, `rooms` (where those who share a desert meet, the link they send), `calls` (what one calls out without writing), `looks` (what one may look like) |
+| `src/interface` | `Film` (the opening: the worm eats us while the desert loads) and `teeth` (its mouth, laid over the site as it opens again), the cockpit, the line of sand that tells who hears one's noise (`SandLine`), what one aims at (`Sight`), the credits of the dunes and of the planet (their text comes from `ground.json` and `planet.json`), `Chart` (the planet: names, fingers, keys), the `#stats` panel, `Together` (the link to send, one's name), `Wardrobe` (which Fremen one is, the colour of the cloak), `Roll` (who is here), `Names` (written over the others, with what they just said, and over the places they mean), `Talk` (what people say to one another, the eight calls, the line to write on) |
+| `src/content` | Words in both languages, list of scenes, test switches, `rooms` (where those who share a desert meet, the link they send), `calls` (what one calls out without writing), `looks` (what one may look like), `regions` (those of the planet, and where one lands) |
 | `src/net` | `Room`: the line to the others, that mends itself when it breaks; `Lines`: one more to each of them, straight, for the voices |
 | `src/audio` | `Sound` (one output, opened by a gesture), `Wind` (synthesised), `Voice` (the ornithopter, the steps), `Deep` (the sandworm), and in `sand` what these two are heard by, made out of real recordings (`production/web/make_sand_sound.py`); `Reel` (the sound of the film, made by `production/web/make_film_sound.py`), `Shots` (the guns, and what they strike), `Works` (the harvester), `Hand` (the fingers in the spice), `Spout` (a pocket that bursts), `Calls` (whistles, synthesised), `Speech` (one's own microphone, and the voices of the others where they are) |
 | `src/experience/core` | `Experience` (loop), `files` and `Pack` (loading), `Temporal` (pictures that complete one another), `Pace` (how many pixels this machine can draw), `Post` (glow, hot air, tone curve), `Curtain` (the eyes shut for a moment), `gently` (long work, a little at a time) |
@@ -46,6 +62,7 @@ The ornithopter is brought after everything else, while one is still in the vall
 | `src/experience/craft` | The ornithopter: skeleton, wing beat, start-up, pieces, metal and reflections, blurred wings |
 | `src/experience/harvester` | `Harvester` (its points, light and shadow), `Skeleton` (its joints), `Links` (the shoes and cutters that go round), `Rows` (where the hour wants it), `Plume` (its dust), `kit` (its materials) |
 | `src/experience/spice` | `Close` (what one sees on one's knees), `Spice` (the grains, their light, the sand under the fingers), `Lens` (the blur of a picture taken from so near), `grains` and `hops` (their shapes, those that fly), `Vein` (how much there is, and what is left), `Soil` (where the plain has some), `Pocket` (what bursts out of the sand, where and when), `Geyser` (its cloud) |
+| `src/experience/planet` | `Planet` (the ball, its regions), `Voyage` (its camera), `Atlas` (its picture) |
 | `src/experience/worm` | `Worm` (skeleton, movements, skin, shadow), `Teeth` (every one of them), `Veil` (the sand that runs down it), `Lunge` (the way it falls upon someone), `Swim` (the way it goes over the dunes), `Hide` (where its skin is, and the edges of its rings), `Hooks` (what one holds on to it by, and whoever does, seen from afar) |
 | `src/experience/company` | The others in the same desert: `Company` (who is there), `Guest` (one of them: craft, figure, shadows, hooks), `said` (what one says of oneself, ten times per second), `Memory` (what they said, and what they do between two words), `Echo` (the same for the worm), `Figure` (someone on foot or on the worm, and what the sun sees of them), `Fremen` (their body: what it does, where its feet go, how it is drawn), `Cast` (the three of them, each brought when needed), `Mirror` (oneself, while one chooses), `Shade` (their shadows) |
 | `src/experience/world` | `Desert` (all that is made of sand), `Land` (its heights), `Heave` (the sand that something moves), `spline` (the curve both of them follow between two points), `Ground` (its shape, finer near the eye), `Relief` (a coarse copy for the stones and the camera), `SandDetail` (ripples, grains), `RockDetail` (skin of the stones) |
@@ -100,6 +117,17 @@ One walks, boards the ornithopter, takes off, flies, lands and walks again (`Jou
 - On foot every dune can be climbed (`Walker`). The steeper, the slower: on the slip face, 34°, a little over one metre per second walking, more than two running. The steps get shorter and heavier, the foot sinks and the body nearly stops at each of them, the sand runs down after it and one hears its grains (`Voice.step`). Down, one goes in long leaps. Standing still, one never slides.
 - The sand carries the noise one makes (`Tremor`): steps, the more so as they are heavy and as regular as a heart beats, wings that blow on the ground, jets close to it, a landing. Far away something hears it, and is more and more sure that someone is there. Whoever stands still, breaks the rhythm of their steps or flies high is forgotten: a silent visitor never meets it.
 - The wind blows in gusts, with long calms between them, stays near the ground and falls after a landing (`Wind`). The craft covers it when it is close (`Sound.follow`).
+
+## The planet
+
+Ocrane from space (`src/experience/planet`, `interface/Chart`), behind a button of the visit. One turns it, points at one of its seven regions, goes to see it from above, and in four of them goes down to the ground and plays there.
+
+- **Made in Blender** (`production/blender/exports/planet` on the `blender` branch, copied as it is). Its relief comes from real measurements of the Earth, laid out as another world: the words their authors ask for are behind « Credits » there. Its names and what is said of each region are ours, in `content/regions`, not in `planet.json`.
+- **A scene of its own.** While one looks at it (`charted`) nothing of the desert is drawn or moves, and nothing of the planet is downloaded before one asks for it: 7.7 MB on a computer, 2.2 on a phone, then 1 to 2 for a region. `Planet` is the ball, its air, its storms and the region one is over; `Voyage` its camera; `Atlas` the picture they make, drawn with fewer points when the machine does not follow, then copied to the canvas.
+- **It stands where the words leave room**, beside them or above them: `Chart` measures them and tells `Voyage.frame`.
+- **Down to the ground** (`LANDINGS`): the craft waits on flat ground, its nose away from what the region is known for, so that one opens one's eyes on both: the rock, the dust of the harvester, a plain with nothing on it. Whoever is taken by the worm wakes up there too; back in the visit, the craft is where it always was. What stands there comes last of all, so one waits for it above the region, eight seconds at most.
+- Three regions are only looked at: there is no ground for them in the game yet.
+- With less movement asked for, no flight: one is there, and back, at once.
 
 ## The sandworm
 
@@ -367,6 +395,12 @@ npm run test:sietch
 ```
 
 The sietch, and what the spice is for: a rock nobody sees appear; one walks through its cleft, its court and its door into its hall, never into a wall; the door, its sound, the basin; nothing under the sand hears one; a craft flown straight at it from four sides, then brought down over it; the spice given at the basin, given to the harvester, the round one wins, what the others say they brought; the door under a finger. `walk`, `craft`, `camps` or `phone` runs one part.
+
+```bash
+npm run test:chart
+```
+
+The planet from space: nothing of it is downloaded before one asks; it is round and stands beside the words, whatever the window; one points, drags, comes closer, clicks on a region, goes down over it and back up; the words of those who measured it; down to the ground in the four regions that have one, and back to the visit; files that do not arrive. `computer`, `phone`, `calm` or `lost` runs one part.
 
 ```bash
 npm run test:worm

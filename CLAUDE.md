@@ -46,6 +46,7 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 - **L'épice** : sur la plaine de la moissonneuse, et dans des **poches** qui jaillissent ailleurs. À pied dessus, E (sur téléphone, la phrase elle-même) : on s'accroupit et on voit sa propre main au-dessus du sable ; clic tenu (ou le doigt sur l'image) et elle prend une poignée, lâché, elle la range. Le sable pris manque pour de bon : un trou, un bourrelet, les bords qui coulent. V rapproche, et on la voit grain par grain. Le ver l'entend. Toutes les huit minutes, une poche de 600 g jaillit au même endroit pour tout le monde : gerbe, nuage, bruit, tache dans le sable, puis un filet de poussière qu'on voit de loin ; chacun y puise jusqu'à la dernière poignée. Ce qu'on porte est à l'abri des autres une fois à bord ; touché à pied, il passe à qui a tiré (sauf même camp) ; pris par le ver, il est perdu, et ce qui est à bord aussi si le vaisseau est avalé, en vol ou posé à moins de 110 m. La liste sur Tab dit qui a combien (`docs/ARCHITECTURE.md`, « The spice »).
 - **Les deux camps** : les cinq premières couleurs de cape sont les **Veilleurs**, les cinq autres les **Moissonneurs**. Les premiers portent l'épice au bassin du Sietch, les seconds à la moissonneuse ; 2000 g et la manche est gagnée, puis une autre commence. On sort de son vaisseau près de là avec tout sur le dos, E pour donner. Les scores sont sur Tab. Le serveur n'a pas changé (`docs/ARCHITECTURE.md`, « Two sides »).
 - **Le Sietch** : le rocher de Blender, à 1,8 km au nord du milieu du désert. On entre à pied par la faille, la cour, la grande porte (E, la même pour tous), la salle et son bassin. On s'y cogne, on y est éclairé par les lampes, les pas sonnent sur la pierre, le ver n'y entend rien. Un vaisseau ne traverse pas la roche et sait se poser dans la cour. Seulement pour qui joue : la visite ne l'a pas (`docs/ARCHITECTURE.md`, « The sietch »).
+- **La planète** : un bouton de la visite, « La planète ». On la voit de l'espace, on la fait tourner, on vise ou on touche une région, on la survole ; dans quatre d'entre elles (la Longue Houle, la Plaine du Gouffre, les Champs de braise, les Falaises du Creux) on descend jouer, le vaisseau posé là et ce que la région a de connu juste derrière lui. Les trois autres (le Rempart du nord, les Murs jumeaux, la Calotte blanche) ne se voient que d'en haut. Rien n'en est téléchargé avant qu'on la demande (`docs/ARCHITECTURE.md`, « The planet »).
 - **Son corps** : à pied, on voit ses jambes, ses bras, sa cape et son ombre en regardant vers le bas. Les corps sont pleins : personne ne passe à travers quelqu'un d'autre ni à travers une coque.
 - **À plusieurs** : « Jouer à plusieurs » donne un lien ; qui l'ouvre arrive dans le même désert (huit au plus). On se voit marcher, voler, et chevaucher **le même ver** (`docs/ARCHITECTURE.md`, « The others »). Le bouton n'apparaît que si `ONLINE`, dans `src/content/rooms.ts`, contient l'adresse du serveur.
 - **Les Fremen** : chacun choisit le sien derrière « Jouer à plusieurs », avant d'entrer : la sentinelle, la porteuse d'eau ou l'ancien, et une couleur de cape parmi dix. On se voit debout dans le vrai désert devant son vaisseau, et on se fait tourner du doigt ou à la souris ; le choix est gardé pour la fois suivante. Les autres joueurs ont le corps des trois Fremen de Blender. Ils attendent, marchent, courent, tombent, s'accrochent au ver et s'y tiennent debout ; la tête suit le regard, les pieds se posent sur la pente, l'ombre est la vraie. Seul, on ne les télécharge jamais. Dans un vaisseau, on ne voit pas qui pilote : le verre ambré cache tout. Soi-même, vu de loin sur le ver, on reste la petite silhouette de `Hooks.ts`.
@@ -66,6 +67,7 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 | `src/experience/play/Gather.ts`, `Scoop.ts`, `spice/Pit.ts`, `company/Handful.ts` (nouveaux) | s'accroupir, prendre, ratisser, porter, mettre à bord, livrer ; la main ; le sable qu'elle creuse ; ce qu'elle tient. Tous les réglages en haut des fichiers |
 | `src/experience/company/Own.ts`, `Limbs.ts` (nouveaux) | son propre corps vu par ses yeux ; les corps pleins |
 | `src/experience/sietch/`, `shaders/sietch.glsl.ts`, `src/audio/Rock.ts` (nouveaux) | le Sietch : sa pierre et sa lumière, où l'on marche, le sable autour, sa porte ; ce qu'on y entend |
+| `src/experience/planet/`, `shaders/planet.glsl.ts`, `src/interface/Chart.tsx`, `src/content/regions.ts` (nouveaux) | la planète de l'espace : sa boule et ses régions, sa caméra, son image ; les noms et les doigts ; ce qu'on dit de chaque région et où l'on s'y pose |
 | `src/content/camps.ts`, `src/experience/play/Tally.ts` (nouveaux) | les deux camps, quelles capes, combien pour gagner ; les comptes sans serveur |
 | `src/audio/Hand.ts`, `Spout.ts` (nouveaux) | la main dans le sable ; le jaillissement |
 | `server/` (nouveau) | le petit serveur Cloudflare : qui est là, qui mène le ver ; il ne garde rien |
@@ -111,6 +113,12 @@ Le choix du Fremen, la couleur de la cape, la liste sur Tab et la voix sont vali
 
 Tests passés sur cette version : jeu (ordinateur, téléphone, mouvement réduit), arrivée, chargement, rythme. Images regardées aussi dans Firefox et dans WebKit pour Linux, le moteur de Safari, ver et Fremen compris : justes, aucun programme graphique en erreur. Jamais vérifié : la vitesse sur une vraie carte graphique, le vrai Safari d'un Mac ou d'un iPhone, les touches et le son ailleurs que dans Chromium.
 
+### Les noms
+
+Le propriétaire a demandé des noms à nous. Partout où un joueur lit : la planète et le jeu s'appellent **Ocrane** (« Le sable écoute »), le ver **le Gouffre**, l'épice **la braise**, l'ornithoptère **le martinet**, le Sietch **le Creux**, un Fremen **un nomade**. Dans le code, les fichiers et cette page, les anciens noms restent (`docs/ARCHITECTURE.md`, « Names »). Ne plus écrire les anciens dans `src/content/words.ts`.
+
+Les pierres du titre écrivent encore l'ancien nom : les nouvelles, OCRANE, sont prêtes sur la branche `blender` (`production/blender/exports/letters`, avec `code.patch`), à poser en un seul envoi avec leur code. À faire ensuite par le compte Blender : des formes et des couleurs à nous pour le ver, les tenues, le vaisseau.
+
 ### À valider par le propriétaire
 
 - **Vue libre**, **rappel du vaisseau**, **dunes à pied** : faits et testés.
@@ -123,6 +131,7 @@ Le ver qui sort du sable (étape 1) est validé, à garder tel quel : c'est celu
 - **Se parler à plusieurs** (appels et chat écrit) : fait et testé avec des joueurs simulés, à essayer à deux.
 - **Le ver ne prend plus personne au piège** : fait et testé, à essayer.
 - **Son corps, la main sans zoom, les corps pleins, le Sietch, les deux camps** : faits et testés avec des joueurs simulés, à essayer, seul puis à deux.
+- **Les noms à nous et la planète** : demandés par lui (« pour la planete occupe en toi pour les noms etc ») ; faits et testés, à regarder.
 - **Le rectangle autour de la moissonneuse** (vu sur son Mac) : corrigé, à regarder sur ce Mac.
 - **L'épice à bord d'un vaisseau avalé** : perdue maintenant, comme demandé.
 
@@ -140,8 +149,8 @@ Le reste du vol est validé (ailes, plané, réacteurs, atterrissage, piqué ail
 
 Le site devient un jeu en ligne léger, à sa demande. Après « Jouer à plusieurs », le chat écrit et la voix :
 
-1. Ses retours sur le Sietch et les deux camps. Pas de « Paul » jouable, et des noms à nous avant d'ouvrir à tout le monde.
-2. La planète Arrakis et ses biomes : exportée par le compte Blender sur la branche `blender` (`production/blender/exports/planet`). Rien n'est décidé : lui demander où il la veut.
+1. Ses retours sur le Sietch et les deux camps. Pas de « Paul » jouable, et des formes à nous avant d'ouvrir à tout le monde.
+2. La planète : du sol pour les trois régions qui n'en ont pas encore.
 
 ### Ce que le propriétaire a demandé, toujours valable
 
@@ -156,7 +165,7 @@ Le site devient un jeu en ligne léger, à sa demande. Après « Jouer à plusie
 
 ### Vérifier
 
-`npm run build`, puis `npx vite preview --port 4173`, puis `npm run test:play`, `test:arrival`, `test:loading`, `test:pace`, `test:worm`, `test:harvester`, `test:spice`, `test:sietch`, `test:film`, et avec le serveur en marche `test:rooms`, `test:together`, `test:voice`, `test:guns` et la fin de `test:spice` (détails dans `docs/ARCHITECTURE.md`, « Tests »). Trois navigateurs au plus en même temps sans carte graphique. Si un fichier de `public/assets/` apparaît, disparaît ou change de nom : `npm run assets:packs`. Si un nouveau ver arrive de Blender : `npm run assets:teeth`.
+`npm run build`, puis `npx vite preview --port 4173`, puis `npm run test:play`, `test:arrival`, `test:loading`, `test:pace`, `test:worm`, `test:harvester`, `test:spice`, `test:sietch`, `test:chart`, `test:film`, et avec le serveur en marche `test:rooms`, `test:together`, `test:voice`, `test:guns` et la fin de `test:spice` (détails dans `docs/ARCHITECTURE.md`, « Tests »). Trois navigateurs au plus en même temps sans carte graphique. Si un fichier de `public/assets/` apparaît, disparaît ou change de nom : `npm run assets:packs`. Si un nouveau ver arrive de Blender : `npm run assets:teeth`.
 
 ## Pour comprendre le projet
 

@@ -482,6 +482,239 @@ kbd {
 }
 
 /* with others: the link, one's name, and theirs over their heads. One stands in the desert oneself, beside the words */
+/* ---- the planet from space: the names on the left, or below it in a tall window */
+.chart {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ivory);
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: open 0.6s both ease-out;
+}
+.chart:active {
+  cursor: grabbing;
+}
+.chart:focus,
+.chart h2:focus {
+  outline: none;
+}
+.chart::backdrop {
+  background: none;
+}
+.charting :is(main, header, .shade, .chapter, .opening) {
+  visibility: hidden !important;
+}
+.chart-all,
+.chart-one {
+  position: absolute;
+  left: var(--edge);
+  bottom: clamp(28px, 4.2vh, 44px);
+  pointer-events: none;
+}
+.chart-all > *,
+.chart-one > * {
+  pointer-events: auto;
+}
+.chart h2 {
+  font: 700 clamp(44px, 5.2vw, 100px) / 0.96 var(--display);
+  text-wrap: balance;
+}
+.chart p {
+  margin-top: 12px;
+  font: 500 clamp(18px, 1.5vw, 27px) / 1.3 var(--display);
+}
+.chart ul {
+  width: max-content;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.chart li button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  padding: 0 14px 0 0;
+  border: 0;
+  background: none;
+  color: rgb(251 238 219 / 0.86);
+  font: 500 clamp(20px, 1.55vw, 28px) / 1.2 var(--display);
+  text-align: left;
+  cursor: pointer;
+}
+.chart li button:is(:hover, :focus-visible) {
+  color: var(--ivory);
+  text-decoration: underline 1px;
+  text-underline-offset: 0.28em;
+}
+/* a full mark: one can go down there; a hollow one: one only looks */
+.chart li button::before,
+.chart-key span::before {
+  content: '';
+  flex: none;
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid currentcolor;
+  border-radius: 50%;
+}
+.chart .open::before {
+  background: currentcolor;
+}
+.chart .chart-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 26px;
+  margin-top: 14px;
+  font: 400 13px/1.5 var(--cockpit);
+  color: rgb(251 238 219 / 0.82);
+}
+.chart-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+.chart .ways {
+  margin-top: 14px;
+}
+.chart-one {
+  max-width: min(60vw, 860px);
+  text-shadow: 0 0 24px rgb(18 10 5 / 0.75);
+  transition: opacity 0.8s ease-out;
+}
+/* the ground there is bright: the words keep their own shade */
+.chart-one::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -90px -160px -60px calc(-1 * var(--edge));
+  background: linear-gradient(to top, rgb(18 10 5 / 0.78), rgb(18 10 5 / 0.5) 55%, transparent);
+  mask-image: linear-gradient(to right, #000 60%, transparent);
+  pointer-events: none;
+}
+.chart .credit {
+  align-self: center;
+}
+.chart .again:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.chart .chart-says {
+  position: absolute;
+  right: var(--edge);
+  bottom: clamp(28px, 4.2vh, 44px);
+  max-width: 34ch;
+  margin: 0;
+  font: 400 14px/1.6 var(--cockpit);
+  color: rgb(251 238 219 / 0.86);
+  text-align: right;
+  text-shadow: 0 0 10px rgb(18 10 5 / 0.8);
+  pointer-events: none;
+}
+/* the place one points at */
+.chart-pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.chart-pin::before {
+  content: '';
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  margin: -11px;
+  box-sizing: border-box;
+  border: 2px solid var(--ivory);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px rgb(18 10 5 / 0.6), inset 0 0 0 1.5px rgb(18 10 5 / 0.6);
+}
+.chart-pin span {
+  position: absolute;
+  left: 20px;
+  transform: translateY(-50%);
+  padding: 3px 9px;
+  border-radius: 3px;
+  background: rgb(18 10 5 / 0.72);
+  font: 500 17px/1.4 var(--display);
+  white-space: nowrap;
+}
+@media (orientation: portrait) {
+  .chart-one {
+    right: var(--edge);
+    max-width: none;
+    bottom: 84px;
+  }
+  .chart-one::before {
+    inset: -80px calc(-1 * var(--edge)) -84px;
+    mask-image: none;
+  }
+  .chart-all {
+    right: var(--edge);
+    bottom: 74px;
+  }
+  .chart-all h2 {
+    font-size: 40px;
+  }
+  .chart-all p {
+    margin-top: 4px;
+  }
+  .chart ul {
+    display: grid;
+    grid: repeat(4, auto) / auto-flow auto;
+    justify-content: space-between;
+    width: auto;
+    margin-top: 8px;
+  }
+  .chart li button {
+    gap: 9px;
+    min-height: 44px;
+    padding: 0;
+    font-size: clamp(14px, 3.95vw, 26px);
+  }
+  .chart .chart-key {
+    margin-top: 6px;
+  }
+  .chart .chart-says {
+    left: var(--edge);
+    bottom: 22px;
+    max-width: none;
+    text-align: left;
+    font-size: 13px;
+  }
+}
+/* a phone on its side: the names in two columns */
+@media (max-height: 560px) and (orientation: landscape) {
+  .chart ul {
+    columns: 2;
+    margin-top: 6px;
+  }
+  .chart-all p {
+    margin-top: 6px;
+  }
+  .chart-all h2 {
+    font-size: 34px;
+  }
+  .chart li button {
+    min-height: 36px;
+    font-size: 16px;
+  }
+  .chart .chart-says {
+    display: none;
+  }
+}
+
 .together {
   position: fixed;
   inset: 0;

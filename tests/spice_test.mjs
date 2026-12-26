@@ -124,7 +124,7 @@ async function mouse() {
   await page.mouse.move(450, 320);
   await page.evaluate(() => window.stand(-1500, -1900, 0));
   const found = await state(page);
-  check(found.rich > 0.5 && (await told(page, 'Take some of the spice')), `on the plain of the harvester there is spice at one’s feet: ${await says(page)}`);
+  check(found.rich > 0.5 && (await told(page, 'Take some of the ember')), `on the plain of the harvester there is spice at one’s feet: ${await says(page)}`);
   await page.evaluate(() => window.live(0.05, { act: true }));
   await page.evaluate(() => window.live(2.4));
   const down = await state(page);
@@ -188,7 +188,7 @@ async function mouse() {
   check(raked.spent && raked.t >= 3 && raked.t <= 25, `after ${raked.t} s nothing is left there`);
   check(raked.loud > 0.3 && raked.noise > 0.08, `it is heard under the sand (${raked.noise.toFixed(2)})`);
   check(await told(page, 'Nothing is left here'), `one is told: ${await says(page)}`);
-  check(await told(page, 'g of spice'), 'and sees how much one carries');
+  check(await told(page, 'g of ember'), 'and sees how much one carries');
   const played = await page.evaluate(async () => {
     const heard = () => window.__PLAYED__.some((p) => p.loop && Math.abs(p.long - 5.4) < 0.2);
     for (let i = 0; i < 40 && !heard(); i++) await new Promise((r) => (window.live(0.05), setTimeout(r, 100)));
@@ -234,7 +234,7 @@ async function mouse() {
   const open = await state(page);
   check(open.open && open.age > 3 && open.wide > 8, `at its hour the sand bursts, and stains (${open.wide.toFixed(0)} m)`);
   check(burst.most > 60 && burst.high > 25, `a cloud goes up (${burst.most} pieces, ${burst.high.toFixed(0)} m)`);
-  check(await told(page, 'Spice bursts out of the sand, 1[0-9]0 m'), `one is told where: ${await says(page)}`);
+  check(await told(page, 'Ember bursts out of the sand, 1[0-9]0 m'), `one is told where: ${await says(page)}`);
   await photo(page, 'spice_pocket');
   const sounded = await page.evaluate(async () => {
     const { pocket } = window.__ARRAKIS__;
@@ -296,7 +296,7 @@ async function mouse() {
     window.live(0.05, { act: true });
   });
   const safe = await state(page);
-  check(safe.held === 0 && safe.stored > 6 && (await told(page, 'g of spice aboard. Only the worm')), `aboard, what one carried is safe (${safe.stored.toFixed(1)} g): ${await says(page)}`);
+  check(safe.held === 0 && safe.stored > 6 && (await told(page, 'g of ember aboard. Only the Maw')), `aboard, what one carried is safe (${safe.stored.toFixed(1)} g): ${await says(page)}`);
   check(await told(page, '\\d+ g aboard'), 'and one sees how much there is');
   const shot = await page.evaluate(() => {
     const J = window.__ARRAKIS__.journey;
@@ -333,7 +333,7 @@ async function mouse() {
   });
   check(eaten.far.mode === 'walking' && eaten.far.held === 0 && eaten.far.stored === 40 && eaten.far.told === 12, 'taken by the worm far from their craft: what they carried is lost, not what is aboard');
   check(eaten.mode === 'ready' && eaten.aboard === 45 && eaten.near.mode === 'walking' && eaten.near.stored === 0 && eaten.near.held === 0, 'taken with their craft: all there was in it is lost');
-  check(await told(page, 'The worm swallowed your 45 g'), `and one is told so: ${await says(page)}`);
+  check(await told(page, 'The Maw swallowed your 45 g'), `and one is told so: ${await says(page)}`);
   const read = await page.evaluate(pictures);
   check(read.most <= 16, `no shader reads more than the 16 pictures an Apple chip allows (at most ${read.most}, ${read.programs} shaders)`);
   await page.context().close();
@@ -343,8 +343,8 @@ async function mouse() {
 async function thumb() {
   const page = await solo('thumb', 'fr', 'Entrer', { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   await page.evaluate(() => window.stand(-1500, -1900, 0));
-  check(await told(page, 'Prendre de l’épice'), `the words are the button: ${await says(page)}`);
-  await page.getByRole('button', { name: 'Prendre de l’épice' }).tap();
+  check(await told(page, 'Prendre de la braise'), `the words are the button: ${await says(page)}`);
+  await page.getByRole('button', { name: 'Prendre de la braise' }).tap();
   // from now on the real hands
   const real = (seconds) => page.evaluate((s) => {
     const X = window.__ARRAKIS__;
@@ -439,12 +439,12 @@ async function share() {
       if (left > 0.004) window.live(left, (t) => window.wish(t));
     }, 60);
   });
-  const a = await visitor('Liet', `${url}?lang=en&rooms#play`, small, [0, 3]);
-  const link = await enter(a, 'Liet');
+  const a = await visitor('Nour', `${url}?lang=en&rooms#play`, small, [0, 3]);
+  const link = await enter(a, 'Nour');
   check(await ready(a), 'the spice comes to the first one');
   await lives(a);
-  const b = await visitor('Chani', link.replace('?', '?lang=en&'), small, [1, 7]);
-  await enter(b, 'Chani');
+  const b = await visitor('Ilan', link.replace('?', '?lang=en&'), small, [1, 7]);
+  await enter(b, 'Ilan');
   check(await ready(b), 'and to the second');
   await lives(b);
   const met = () => [...window.__ARRAKIS__.company.guests.values()].some((g) => g.shown);
@@ -475,7 +475,7 @@ async function share() {
   check(one[0] > 1 && two[0] > 1 && Math.abs(one[1] - two[1]) < 0.5 && Math.abs(600 - one[0] - two[0] - one[1]) < 0.5, `they share it: ${one[0].toFixed(0)} g and ${two[0].toFixed(0)} g, ${one[1].toFixed(0)} g left for both`);
   // ---- the list says who has what
   await a.keyboard.down('Tab');
-  const listed = await until(a, () => /g of spice, \d+ g in hand/.test(document.querySelector('.roll')?.textContent ?? ''), null, 5000);
+  const listed = await until(a, () => /g of ember, \d+ g in hand/.test(document.querySelector('.roll')?.textContent ?? ''), null, 5000);
   check(listed, `the list says who has what: ${await a.evaluate(() => [...document.querySelectorAll('.roll-spice')].map((e) => e.textContent).join(' | '))}`);
   await a.keyboard.up('Tab');
   // ---- a picture of the other one, down on their heels
@@ -502,7 +502,7 @@ async function share() {
   });
   const won = await until(a, (g) => Math.abs(window.__ARRAKIS__.journey.gather.stored - g) < 0.2, carried, 8000);
   check(won && (await b.evaluate(() => window.__ARRAKIS__.journey.gather.held)) === 0, `whoever is shot loses what they carried, ${carried.toFixed(1)} g, to the one who did it`);
-  check(await until(a, () => /You shot down Chani: \d+ g of spice for you/.test(document.querySelector('.news')?.textContent ?? ''), null, 6000), 'who is told');
+  check(await until(a, () => /You shot down Ilan: \d+ g of ember for you/.test(document.querySelector('.news')?.textContent ?? ''), null, 6000), 'who is told');
   await Promise.all([a.context().close(), b.context().close()]);
 }
 

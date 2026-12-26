@@ -28,6 +28,7 @@ import { Worm, wormOnSand } from '../worm/Worm';
 import { skyFragment, skyVertex } from '../shaders/sky.glsl';
 import { ArrivalScene, BLENDER_SUN, SUN_AZIMUTH } from '../scenes/arrival';
 import { heart, OrnithopterScene } from '../scenes/ornithopter';
+import { Atlas } from '../planet/Atlas';
 import { Curtain } from './Curtain';
 import { Pace } from './Pace';
 import { Post } from './Post';
@@ -45,6 +46,7 @@ import { Company, type Mark } from '../company/Company';
 import { LIGHT } from '../company/Mirror';
 import { campOf } from '../../content/camps';
 import type { Look } from '../../content/looks';
+import { LANDINGS, type Region } from '../../content/regions';
 import { Solids } from '../play/Solids';
 import { nothing, type Wish } from '../play/Controls';
 
@@ -100,6 +102,8 @@ const HIDDEN = 0.56;
 const PASS = 1;
 /** Seconds the ornithopter leaves to what comes before it: on a lost connection it does not wait for ever. */
 const POLITE = 12;
+/** Seconds one waits, above a region, for what stands there. */
+const PATIENCE = 8;
 /** One shows the others a place no farther than this, metres. */
 const AIMS = 3000;
 /** Scenes per second at most: a wild scroll, or a long wait that ends, does not throw the camera across the desert. */
@@ -222,6 +226,9 @@ export class Experience {
   private stage: Stage | null = null;
   /** the visitor on their own: where they are and what they do */
   journey: Journey | null = null;
+  /** the planet from space; nothing else is drawn while one looks at it */
+  atlas: Atlas | null = null;
+  charted = false;
   /** those who share the desert */
   company: Company | null = null;
   /** the last time one asked to see oneself, or not to */
@@ -574,6 +581,41 @@ export class Experience {
     done();
   }
 
+  private readonly survey = once(() => Atlas.load(`${import.meta.env.BASE_URL}assets/models/planet`, this.renderer, this.phone));
+
+  /** One looks at the planet from space. It comes the first time one asks for it. */
+  async chart() {
+    const atlas = (this.atlas = await this.survey());
+    if (this.playing || this.charted) return;
+    atlas.trip.calm = this.still;
+    if (this.running) await this.curtain.fall();
+    this.charted = !this.playing;
+  }
+
+  /** Back to the desert, where one was. */
+  async uncharted() {
+    if (!this.charted) return;
+    if (this.running) await this.curtain.fall();
+    this.charted = false;
+    this.temporal.reset();
+    this.pace.hold();
+  }
+
+  /** What one comes to see in a region stands there, or it takes too long. */
+  async ready(name: Region) {
+    const there = () => (name === 'spice' ? this.harvester : name === 'mesa' ? this.site : this.journey) !== null;
+    for (let t = 0; t < PATIENCE && !there(); t += 0.2) await new Promise((go) => setTimeout(go, 200));
+  }
+
+  /** Where the craft waits in a region, its nose away from what one came to see: that stands behind it. Null: where it always waits. */
+  private landing(name: Region) {
+    const spot = LANDINGS[name];
+    if (!spot || spot === 'home') return null;
+    const machine = this.harvester?.group.position;
+    const [x, z] = spot.sees ?? (machine ? [machine.x, machine.z] : [spot.x, spot.z - 1]);
+    return { x: spot.x, z: spot.z, heading: Math.atan2(spot.x - x, z - spot.z) };
+  }
+
   /** One looks at oneself, as the others will see one; null: no more. Shown out of sight, once it is there. */
   async mirror(look: Look | null) {
     const { company } = this;
@@ -593,8 +635,8 @@ export class Experience {
     this.pace.hold();
   }
 
-  /** The visitor takes over, from wherever the guided visit is, and looks like that. The craft must be there. */
-  play(look?: Look) {
+  /** The visitor takes over, from wherever the guided visit is, and looks like that; or in a region of the planet. The craft must be there. */
+  play(look?: Look, region?: Region) {
     const { journey, state } = this;
     const { company } = this;
     if (!journey || this.playing || (this.curtain.moving && !company!.mirror.on)) return;
@@ -606,8 +648,14 @@ export class Experience {
     this.goal = Math.max(this.goal, PASS); // the sun ends its climb
     const go = () => {
       this.hands?.(0); // what the hands did before does not count
+      const place = region && this.landing(region);
+      if (place) journey.place = place;
       journey.begin(this.camera, this.iris(state.progress));
-      if (this.still) {
+      if (this.charted) {
+        this.charted = false;
+        this.site?.set(true, this.renderer, this.desert.shades); // one's eyes are shut: it may appear
+      }
+      if (this.still || region) {
         journey.hurry();
         this.temporal.reset();
         this.pace.hold();
@@ -618,7 +666,7 @@ export class Experience {
       this.temporal.reset();
     };
     // with others the craft waits elsewhere: it is not seen to jump, nor is one seen to vanish
-    if ((!this.still && !journey.moves && !company!.mirror.on) || !this.running) return go();
+    if ((!this.still && !journey.moves && !company!.mirror.on && !this.charted) || !this.running) return go();
     // for those who asked their machine to move less: no flight, one opens one's eyes there
     void this.curtain.fall().then(go);
   }
@@ -711,6 +759,7 @@ export class Experience {
       s.progress += Math.abs(away) < 1e-5 ? away : this.still ? step : THREE.MathUtils.clamp(step, -HASTE * dt, HASTE * dt);
       s.free += ((this.playing ? 1 : 0) - s.free) * (1 - Math.exp(-dt * 3.4));
       this.curtain.step(dt);
+      if (this.charted) return this.orbit(dt);
       this.tick(dt);
       this.timer.begin();
       this.draw(this.clock);
@@ -719,6 +768,18 @@ export class Experience {
       const calm = Math.abs(away) < 0.002 && (s.dawn === 0 || s.dawn === 1);
       if (this.rehearsal && (calm || s.progress > 0.8 * HIDDEN)) this.turnPage();
     });
+  }
+
+  /** The planet, a moment further; what is still to come goes on coming. */
+  private orbit(dt: number) {
+    const { atlas, diagnostics: d } = this;
+    atlas!.light = this.curtain.light;
+    atlas!.draw(this.renderer, dt);
+    this.drawn = false;
+    d.frames++;
+    d.frameMs = atlas!.mean;
+    d.scale = atlas!.scale;
+    if (this.rehearsal) this.turnPage();
   }
 
   /** The journey of the visitor, a moment further. */
@@ -1091,6 +1152,7 @@ export class Experience {
     this.journey?.gather.pit?.dispose();
     this.geyser?.dispose();
     this.site?.dispose();
+    this.atlas?.dispose();
     this.stones?.dispose();
     this.crests?.dispose();
     this.desert?.dispose();

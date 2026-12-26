@@ -8,12 +8,14 @@ import { placeAt, SCREENS, shareAt } from '../content/scenes';
 import type { Call } from '../content/calls';
 import { keepLook, look as worn, type Look } from '../content/looks';
 import { invent, keepName, name as called, ROOMS } from '../content/rooms';
+import type { Region } from '../content/regions';
 import { keep, likely, NAMES, Spoken, WORDS, type Words } from '../content/words';
 import { Experience } from '../experience/core/Experience';
 import { smooth } from '../experience/animation/track';
 import { PLACES, type Message, type Named } from '../experience/company/Company';
 import { Controls, walkingKeys } from '../experience/play/Controls';
 import type { Journey } from '../experience/play/Journey';
+import { Chart } from '../interface/Chart';
 import { Cockpit, type CockpitHandle } from '../interface/Cockpit';
 import { Credits } from '../interface/Credits';
 import { Film, type FilmHandle } from '../interface/Film';
@@ -111,12 +113,15 @@ export function App() {
   const [name, setName] = useState(called);
   const [busy, setBusy] = useState(false);
   const [look, setLook] = useState(worn);
+  /** the planet from space: on its way, there, or it did not arrive */
+  const [chart, setChart] = useState<'off' | 'comes' | 'on' | 'lost'>('off');
 
   const again = () => {
     part();
     controls.current?.give();
     sound.current?.leave();
     setPlay(0);
+    setChart('off');
     setLanded(false);
     setPhase('loading');
     setAttempt((n) => n + 1);
@@ -412,8 +417,29 @@ export function App() {
     controls.current?.take();
   };
 
+  /** The planet, from space. */
+  const survey = async () => {
+    const experience = world.current;
+    if (!experience || chart === 'comes' || chart === 'on') return;
+    stroll.current?.kill();
+    setChart('comes');
+    const now = await experience.chart().then(
+      () => (experience.charted ? 'on' : 'off'),
+      (e: unknown) => {
+        console.warn(e);
+        return 'lost' as const;
+      },
+    );
+    if (world.current === experience) setChart(now);
+  };
+  /** Back from the planet to the visit. */
+  const comeBack = async () => {
+    await world.current?.uncharted();
+    setChart('off');
+  };
+
   /** `later`: only the hands and the ears; `begin` does the rest. */
-  const enter = (later = false) => {
+  const enter = (later = false, region?: Region) => {
     const experience = world.current;
     if (!experience?.journey || experience.playing || !hands.current || play !== 'ready') return;
     stroll.current?.kill();
@@ -460,12 +486,12 @@ export function App() {
     power.onSweep = (swept) => voice?.sweep(swept);
     power.onIgnite = () => voice?.ignite();
     power.onDouse = () => voice?.douse(0.12);
-    if (!later) begin();
+    if (!later) begin(region);
   };
-  const begin = () => {
+  const begin = (region?: Region) => {
     sound.current?.hear(true);
     keepLook(look); // the first time chance chose: one stays who one was
-    world.current!.play(look);
+    world.current!.play(look, region);
     setPlay('on');
   };
   const pause = () => {
@@ -504,6 +530,10 @@ export function App() {
     document.addEventListener('visibilitychange', look);
     return () => document.removeEventListener('visibilitychange', look);
   }, []);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('charting', chart === 'on');
+  }, [chart]);
 
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   /** Where the page must be scrolled for this place of the journey. */
@@ -547,13 +577,14 @@ export function App() {
       {flags.salon && together}
       {way(words.enter, () => enter())}
       {!flags.salon && together}
+      {way(chart === 'comes' ? words.chart.comes : chart === 'lost' ? words.chart.lost : words.chart.open, () => void survey())}
     </>
   );
 
   if (phase === 'unsupported') {
     return (
       <main className="still">
-        <h1 className="only-read">Dune: Arrakis</h1>
+        <h1 className="only-read">Ocrane</h1>
         <p className="signature">{words.signature}</p>
         <p className="still-note">{words.noWebgl}</p>
       </main>
@@ -565,7 +596,7 @@ export function App() {
       <canvas key={attempt} ref={canvas} className="world" aria-hidden="true" />
       <div ref={shade} className="shade" aria-hidden="true" />
       <main>
-        <h1 className="only-read">Dune: Arrakis. {words.signature}</h1>
+        <h1 className="only-read">Ocrane. {words.signature}</h1>
         <div ref={track} style={{ height: `${100 * (SCREENS + 1)}vh` }} />
         <div ref={signature} className="opening veiled">
           <p className="signature">{words.signature}</p>
@@ -619,7 +650,7 @@ export function App() {
       )}
       <header ref={header} className="veiled">
         <span className="wordmark">
-          <Inked text="Dune" />
+          <Inked text="Ocrane" />
         </span>
         <button type="button" className="tongue" lang={other} onClick={() => setLang(other)}>
           <Inked text={NAMES[other]} />
@@ -676,6 +707,19 @@ export function App() {
             setAsking(false);
             dress(null);
           }}
+        />
+      )}
+      {chart === 'on' && world.current?.atlas && (
+        <Chart
+          world={world.current}
+          lang={lang}
+          touch={touch}
+          onTravel={() => !calm() && sound.current?.travel(5)}
+          onLand={(region) => {
+            setChart('off');
+            enter(false, region);
+          }}
+          onClose={() => void comeBack()}
         />
       )}
       {flags.stats && <Stats world={world} />}

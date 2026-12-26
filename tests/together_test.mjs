@@ -65,7 +65,7 @@ async function meet() {
   await open(computer).click();
   const link = await computer.getByLabel('Link to this desert').inputValue();
   check((online ? /\?salon=[a-z0-9]{10}#play$/ : /\?salon=[a-z0-9]{10}&rooms=#play$/).test(link), `there is a link to send: ${link}`);
-  await computer.getByLabel('Your name').fill('Liet');
+  await computer.getByLabel('Your name').fill('Nour');
   // ---- one stands there oneself, and chooses
   const wears = ([who, cloak]) => {
     const { mirror } = window.__ARRAKIS__.company;
@@ -95,12 +95,12 @@ async function meet() {
   await until(phone, () => !document.querySelector('.ways button:disabled'));
   check((await phone.locator('.chapter:visible .ways button').first().textContent()) === 'Play together', 'who comes by the link is first shown the way to the others');
   await open(phone).tap();
-  await phone.getByLabel('Your name').fill('Chani');
+  await phone.getByLabel('Your name').fill('Ilan');
   check(await until(phone, wears, ['bearer', 'rust']), `they look like the last time (${lap()})`);
   await phone.screenshot({ path: join(out, 'together_phone.png') });
   await phone.getByRole('button', { name: 'Enter together' }).tap();
   check(await until(phone, () => window.__ARRAKIS__.playing), `the second one too (${lap()})`);
-  check(await until(computer, () => document.querySelector('.news')?.textContent === 'Chani is here'), 'the first one is told');
+  check(await until(computer, () => document.querySelector('.news')?.textContent === 'Ilan is here'), 'the first one is told');
   const seen = () => [...window.__ARRAKIS__.company.guests.values()].some((g) => g.shown && g.onFoot);
   check((await until(computer, seen)) && (await until(phone, seen)), `they see one another (${lap()})`);
 
@@ -116,7 +116,7 @@ async function meet() {
   check(computer.fremen.join() === 'sentinel_light,elder_light,bearer_light' && phone.fremen.join() === 'bearer_light,elder_light', `each brings those it has seen, no other: ${computer.fremen} and ${phone.fremen}`);
 
   const [a, b, fromPhone, fromComputer] = [await me(computer), await me(phone), await other(phone), await other(computer)];
-  check(fromPhone.name === 'Liet' && fromComputer.name === 'Chani', 'each knows the name of the other');
+  check(fromPhone.name === 'Nour' && fromComputer.name === 'Ilan', 'each knows the name of the other');
   check(apart(a.craft, b.craft) > 35 && apart(fromPhone.craft, a.craft) < 0.5 && apart(fromComputer.craft, b.craft) < 0.5, 'their crafts wait apart, each where its owner has it');
 
   // ---- one turns to the other and walks
@@ -126,7 +126,7 @@ async function meet() {
     const { x, z } = [...company.guests.values()][0].craft.group.position;
     journey.azimuth = Math.atan2(x - journey.walker.position.x, journey.walker.position.z - z);
   });
-  check(await until(computer, () => /^Chani/.test(document.querySelector('.names p')?.textContent ?? '')), 'a name is written over the other one');
+  check(await until(computer, () => /^Ilan/.test(document.querySelector('.names p')?.textContent ?? '')), 'a name is written over the other one');
   await computer.keyboard.down('KeyW');
   await until(computer, ([x, , z]) => { const { position: p } = window.__ARRAKIS__.journey.walker; return Math.hypot(p.x - x, p.z - z) > 3.5; }, a.feet);
   await until(phone, ([x, , z]) => { const { waist: p } = [...window.__ARRAKIS__.company.guests.values()][0].figure; return Math.hypot(p.x - x, p.z - z) > 1; }, a.feet);
@@ -145,12 +145,12 @@ async function meet() {
   const [listed, focus] = [await rows(computer), await computer.evaluate(() => document.activeElement?.tagName)];
   await computer.screenshot({ path: join(out, 'together_list.png') });
   await computer.keyboard.up('Tab');
-  check(listed.length === 2 && listed[0] === 'Liet (you) The elder, Reapers on foot' && /^Chani The water bearer, Watchers ?the other side on foot \d+ m$/.test(listed[1]), `Tab shows who is here: ${listed.join(' | ')}`);
+  check(listed.length === 2 && listed[0] === 'Nour (you) The elder, Reapers on foot' && /^Ilan The water bearer, Watchers ?the other side on foot \d+ m$/.test(listed[1]), `Tab shows who is here: ${listed.join(' | ')}`);
   check(focus === 'BODY' && (await until(computer, () => !document.querySelector('.roll'))), 'as long as it is held');
   await phone.getByRole('button', { name: 'Who is here' }).tap();
   await until(phone, () => document.querySelectorAll('.roll li').length === 2);
   await phone.screenshot({ path: join(out, 'together_list_phone.png') });
-  check((await rows(phone))[1]?.match(/^Liet The elder, Reapers ?the other side on foot/) != null, 'a thumb has a button for it');
+  check((await rows(phone))[1]?.match(/^Nour The elder, Reapers ?the other side on foot/) != null, 'a thumb has a button for it');
   await phone.getByRole('button', { name: 'Who is here' }).tap();
   check(await until(phone, () => !document.querySelector('.roll')), 'which closes it too');
 
@@ -180,15 +180,20 @@ async function meet() {
   await computer.waitForTimeout(2500);
   await computer.keyboard.up('KeyW');
   await computer.keyboard.up('Space');
-  await computer.waitForTimeout(6000);
-  const [flies, isSeen] = [await me(computer), await other(phone)];
+  // it goes on for a while, and what the other sees comes a little later: they agree once it hangs still
+  let [flies, isSeen] = [];
+  for (let t = 0; t < 40; t += 2) {
+    await computer.waitForTimeout(2000);
+    [flies, isSeen] = [await me(computer), await other(phone)];
+    if (t >= 4 && apart(flies.craft, isSeen.craft) < 4) break;
+  }
   check(flies.height > 10 && Math.hypot(...flies.craft.map((v, i) => v - isSeen.craft[i])) < 4, `it flies ${flies.height.toFixed(0)} m high, and is seen there (${Math.hypot(...flies.craft.map((v, i) => v - isSeen.craft[i])).toFixed(1)} m apart)`);
   await phone.screenshot({ path: join(out, 'together_seen.png') });
 
   // ---- a pause; one leaves
   await computer.keyboard.press('Escape');
   await computer.evaluate(() => document.exitPointerLock?.());
-  check(await until(computer, () => document.querySelector('.with')?.textContent.includes('With you: Chani')), 'a pause tells who is there, and has the link');
+  check(await until(computer, () => document.querySelector('.with')?.textContent.includes('With you: Ilan')), 'a pause tells who is there, and has the link');
   await computer.screenshot({ path: join(out, 'together_pause.png') });
   await computer.getByRole('button', { name: 'Back to the journey' }).click();
   check(await until(phone, () => window.__ARRAKIS__.company.guests.size === 0), `who leaves is gone (${lap()})`);
@@ -210,8 +215,8 @@ async function talk() {
     return page;
   };
   const [computer, phone] = await Promise.all([
-    come('talks', 'Liet', { viewport: { width: 640, height: 400 } }),
-    come('answers', 'Chani', { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true }),
+    come('talks', 'Nour', { viewport: { width: 640, height: 400 } }),
+    come('answers', 'Ilan', { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true }),
   ]);
   const some = () => [...window.__ARRAKIS__.company.guests.values()].some((g) => g.shown);
   check((await until(computer, some)) && (await until(phone, some)), `talk: two are there (${lap()})`);
@@ -226,11 +231,11 @@ async function talk() {
 
   await turn(phone, 0);
   await computer.keyboard.press('Digit1');
-  check((await reads(phone, 'Liet Come here!')) && (await reads(computer, 'You Come here!')), 'a key calls, and both read it');
-  check(await mark(phone, { has: [], not: ['.is-out'], text: 'Come here!Liet' }), 'it is written over who calls');
+  check((await reads(phone, 'Nour Come here!')) && (await reads(computer, 'You Come here!')), 'a key calls, and both read it');
+  check(await mark(phone, { has: [], not: ['.is-out'], text: 'Come here!Nour' }), 'it is written over who calls');
   await phone.screenshot({ path: join(out, 'talk_called.png') });
   await turn(phone, Math.PI);
-  check(await mark(phone, { has: ['.is-out'], not: [], text: 'Liet' }), 'out of sight, one is shown the way to them');
+  check(await mark(phone, { has: ['.is-out'], not: [], text: 'Nour' }), 'out of sight, one is shown the way to them');
   await phone.screenshot({ path: join(out, 'talk_behind.png') });
 
   // one thumb walks, the other one calls: browsers make no click of a second finger
@@ -252,7 +257,7 @@ async function talk() {
   await second('Follow me');
   const walks = await phone.evaluate(() => window.__ARRAKIS__.journey.report.speed);
   await fingers('touchEnd', []);
-  check(opened && (await reads(computer, 'Chani Follow me')) && walks > 1, `a thumb calls too, while the other one walks (${walks.toFixed(1)} km/h)`);
+  check(opened && (await reads(computer, 'Ilan Follow me')) && walks > 1, `a thumb calls too, while the other one walks (${walks.toFixed(1)} km/h)`);
   check((await phone.locator('.talk form').count()) === 0, 'and the calls are out of the way again');
 
   // ---- words of one's own: the hands that write do not walk
@@ -262,24 +267,24 @@ async function talk() {
   await computer.keyboard.type('we ride <b>at</b> dawn 1');
   await computer.screenshot({ path: join(out, 'talk_writes.png') });
   await computer.keyboard.press('Enter');
-  check(await reads(phone, 'Liet we ride <b>at</b> dawn 1'), 'one writes, and the other reads just that');
+  check(await reads(phone, 'Nour we ride <b>at</b> dawn 1'), 'one writes, and the other reads just that');
   await computer.waitForTimeout(700);
   check(apart((await me(computer)).feet, feet) < 0.05, 'whoever writes does not walk');
   await computer.keyboard.press('KeyT');
   await computer.locator('.talk input').waitFor();
   await computer.keyboard.press('Digit7');
-  check(await reads(phone, 'Liet OK'), 'nothing written: a figure is a call');
+  check(await reads(phone, 'Nour OK'), 'nothing written: a figure is a call');
 
   // ---- a place
   await computer.waitForTimeout(700);
   await computer.evaluate(() => (window.__ARRAKIS__.journey.pitch = -0.12));
   await computer.waitForTimeout(1200);
   await computer.keyboard.press('Digit3');
-  await reads(phone, 'Liet Go over there');
+  await reads(phone, 'Nour Go over there');
   const place = (page) => page.evaluate(() => [...window.__ARRAKIS__.company.places.values()][0]?.at.toArray());
   const [meant, understood] = [await place(computer), await place(phone)];
   check(meant && understood && apart(meant, understood) < 1.5 && apart(meant, [feet[0], 0, feet[2]]) > 3, `one shows a place, ${meant ? apart(meant, feet).toFixed(0) : '?'} m away, and the other sees the same one`);
-  check((await mark(computer, { has: ['.is-there'], not: [], text: 'Over there' })) && (await mark(phone, { has: ['.is-there'], not: [], text: 'Over there, says Liet' })), 'it is marked for both');
+  check((await mark(computer, { has: ['.is-there'], not: [], text: 'Over there' })) && (await mark(phone, { has: ['.is-there'], not: [], text: 'Over there, says Nour' })), 'it is marked for both');
   await computer.screenshot({ path: join(out, 'talk_there.png') });
 
   // ---- someone who shouts without end, or says what makes no sense
@@ -339,10 +344,10 @@ async function bodies() {
     });
     return address;
   };
-  const a = await visitor('Liet', `${url}?lang=en${here}#play`, small);
-  const link = await enter(a, 'Liet');
-  const b = await visitor('Chani', link.replace('?', '?lang=en&'), small, [1, 3]);
-  await enter(b, 'Chani');
+  const a = await visitor('Nour', `${url}?lang=en${here}#play`, small);
+  const link = await enter(a, 'Nour');
+  const b = await visitor('Ilan', link.replace('?', '?lang=en&'), small, [1, 3]);
+  await enter(b, 'Ilan');
   const body = () => { const g = [...window.__ARRAKIS__.company.guests.values()][0]; return g?.onFoot && !!g.figure.fremen; };
   check((await until(a, body)) && (await until(b, body)), `two people, each with a body for the other (${lap()})`);
   // the second one stands on a dune, and looks away

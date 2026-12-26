@@ -257,7 +257,7 @@ async function icon() {
     return { icons: await Promise.all(all.map((l) => size(l.href))), said: await Promise.all(manifest.icons.map(async (i) => [i.sizes, await size(new URL(i.src, document.querySelector('link[rel="manifest"]').href))])), name: manifest.name };
   });
   say(links.icons.length === 3 && links.icons.every((w) => w > 0) && links.icons.includes(48) && links.icons.includes(180), `the site has an icon in the tabs and on a phone (${links.icons.join(', ')} pixels)`);
-  say(links.said.every(([sizes, w]) => (sizes === 'any' ? w > 0 : Number.parseInt(sizes, 10) === w)) && links.name === 'Dune: Arrakis', 'and a name, with icons as large as they say');
+  say(links.said.every(([sizes, w]) => (sizes === 'any' ? w > 0 : Number.parseInt(sizes, 10) === w)) && links.name === 'Ocrane', 'and a name, with icons as large as they say');
   await page.close();
 }
 

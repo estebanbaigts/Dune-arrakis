@@ -251,7 +251,7 @@ async function camps() {
     return { camp, far, near, given, won: r.won, round: tally.round, then: [...r.scores], says: await window.told() };
   });
   check(rock.camp === 'rock' && !rock.far.gives && /1500 g à porter au bassin/.test(rock.far.says), 'a warm cloak: one is told to bring the spice to the basin of the sietch');
-  check(/Laisser l’épice au bord du bassin/.test(rock.near), 'beside the water one may leave it');
+  check(/Laisser la braise au bord du bassin/.test(rock.near), 'beside the water one may leave it');
   check(rock.given.held === 0 && rock.given.scores.join() === '1500,0' && /1500 g livrés/.test(rock.given.says), `it counts for one’s side (${rock.given.scores})`);
   check(rock.won === 'rock' && rock.round === 1 && rock.then.join() === '0,0' && /gagnent la manche/.test(rock.says), `the first with 2000 g wins, and it all begins again (${rock.won}, ${rock.then})`);
 
@@ -305,7 +305,7 @@ async function camps() {
     J.tally.hear([0, 0, 75, 900, 0]);
     return { far, says, scores: [...J.tally.totals], told: J.tally.told };
   });
-  check(machine.far > 8 && /Jeter l’épice dans la machine/.test(machine.says), `a cold cloak: the harvester takes it (${machine.far} m from its middle)`);
+  check(machine.far > 8 && /Jeter la braise dans la machine/.test(machine.says), `a cold cloak: the harvester takes it (${machine.far} m from its middle)`);
   check(machine.scores.join() === '30,490' && machine.told.length === 2 + 3 * 3, `what the others brought counts too, and one passes it on (${machine.scores}; ${machine.told.length} numbers)`);
 
   // ---- several of them, each on their own machine, with nobody who keeps the score

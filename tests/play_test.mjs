@@ -322,7 +322,7 @@ async function visit(phone) {
   if (!phone) {
     await push('Continuer la visite');
     const there = await page.waitForFunction(() => window.__ARRAKIS__.state.progress > 1.97, null, { timeout: 40000 }).then(() => true, () => false);
-    const title = await page.getByRole('heading', { name: 'L’ornithoptère' }).isVisible();
+    const title = await page.getByRole('heading', { name: 'Le martinet' }).isVisible();
     say(there && title && (await place()).seen, 'the visit goes on by itself, down to the ornithopter');
     await shot('craft');
   }
@@ -665,7 +665,7 @@ async function visit(phone) {
   // a short touch goes on without holding anything, and the page says how to come back
   if (phone) await second(button('Regarder autour'));
   else await page.keyboard.press('KeyV');
-  const back_ = page.locator('.say').getByText('Revenir derrière l’ornithoptère');
+  const back_ = page.locator('.say').getByText('Revenir derrière le martinet');
   const kept = await back_.waitFor({ timeout: PATIENCE }).then(() => true, () => false);
   if (phone) await second(back_);
   else await page.keyboard.press('KeyV');
@@ -845,12 +845,12 @@ async function visit(phone) {
         return r;
       }
   });
-  const call = page.locator('.say').getByText('Rappeler l’ornithoptère');
+  const call = page.locator('.say').getByText('Rappeler le martinet');
   await call.waitFor({ timeout: PATIENCE });
   await quicken('walking');
   if (phone) await call.tap();
   else await page.keyboard.press('KeyR');
-  const told = await page.locator('.say').getByText('L’ornithoptère arrive').waitFor({ timeout: PATIENCE }).then(() => true, () => false);
+  const told = await page.locator('.say').getByText('Le martinet arrive').waitFor({ timeout: PATIENCE }).then(() => true, () => false);
   const flew = await until(() => window.__ARRAKIS__.journey.flight.height > 15);
   const came = await page.waitForFunction(() => { const { coming, landed } = window.__ARRAKIS__.journey.report; return landed && !coming; }, null, { timeout: 120000 }).then(() => true, () => false);
   await quicken(null);
