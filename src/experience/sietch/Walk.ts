@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { bytes, json } from '../core/files';
 import { COURT_SUN, LAMPS, POOL, WELL, WELL_SUN } from '../shaders/sietch.glsl';
+import * as deck from './Deck';
 import type { Sietch } from './Sietch';
 
 interface Sheet {
@@ -48,6 +49,13 @@ const SIDES = 6;
 const HIGH = [1.25, 1.35, 1.48] as const;
 /** The desert is as flat as in Blender around the rock, and round again between these distances from its middle, metres. */
 const FLAT = [440, 740] as const;
+/**
+ * Behind the great door the sand goes on as far as the stone of the hall: its file lets it sink too soon, and one walked over a
+ * hole. How deep it is whole there, where it may sink again, under that stone; how far across; how low it lies; metres.
+ */
+const LAID = { from: [58, 64], to: [92, 112], wide: [10, 22], low: 0.1 } as const;
+/** Under the vault up there: W/m2 of its lamps, and the share of the sky from above, from below, by its mouth. */
+const VAULT = { lamps: 9, over: 0.1, under: 0.12, mouth: 0.45 } as const;
 /** One comes in from the open desert between these depths, metres. */
 const OUT = [-196, -168] as const;
 
@@ -103,9 +111,16 @@ export class Walk {
     return (at(i, j) * (1 - u) + at(i, j + 1) * u) * (1 - v) + (at(i + 1, j) * (1 - u) + at(i + 1, j + 1) * u) * v;
   }
 
-  /** Height of its floor, metres; null: one is not in there. */
-  floor(x: number, z: number) {
-    const y = this.read(this.sheets.floor, ...this.own(x, z));
+  /** Height of its floor, metres; null: one is not in there. `from`: for someone at that height, who may be on the place where craft land, or in the lift. */
+  floor(x: number, z: number, from?: number) {
+    const [a, b] = this.own(x, z);
+    if (from !== undefined && b < COURT) {
+      const high = from - this.told.level;
+      if (deck.over(a, high, b)) return this.told.level + deck.DECK.high;
+      const cage = this.sietch.hoist.holds(a, high, b);
+      if (cage !== null) return this.told.level + cage;
+    }
+    const y = this.read(this.sheets.floor, a, b);
     return y === null ? null : y + this.told.level;
   }
 
@@ -117,6 +132,12 @@ export class Walk {
     const pool = this.pool(x, z);
     const door = this.sietch.open < DOOR.opens ? Math.hypot(Math.max(Math.abs(a - DOOR.across) - DOOR.half, 0), b - DOOR.deep) - DOOR.thick : CLEAR;
     return Math.min(d, pool, door);
+  }
+
+  /** Metres to the edge of the place where craft land, or to the walls of its cave; null: they are not up there. */
+  ledge(x: number, y: number, z: number) {
+    const [a, b] = this.own(x, z);
+    return deck.over(a, y - this.told.level, b) ? deck.rim(a, b) : null;
   }
 
   /** Metres to the edge of the basin, nearly. */
@@ -136,15 +157,21 @@ export class Walk {
     return Math.abs(a - DOOR.across) < DOOR.half + 2 && Math.abs(b - DOOR.deep) < DOOR.near;
   }
 
-  /** What the rock did to the sand of the desert there, metres; the planet is round, and the rock was set on a flat one. */
-  readonly sand = (x: number, z: number) => {
+  /** What the rock did to the sand of the desert there, which `was` so high, metres; the planet is round, and the rock was set on a flat one. */
+  readonly sand = (x: number, z: number, was: number) => {
+    const round = (x * x + z * z) / (2 * this.radius);
     const flat = 1 - THREE.MathUtils.smoothstep(Math.hypot(x - this.told.place[0], z + this.told.place[1]), ...FLAT);
-    return (this.read(this.sheets.sand, x, -z) ?? 0) + (flat * (x * x + z * z)) / (2 * this.radius);
+    const more = (this.read(this.sheets.sand, x, -z) ?? 0) + flat * round;
+    const [a, b] = this.own(x, z);
+    const laid = THREE.MathUtils.smoothstep(b, ...LAID.from) * (1 - THREE.MathUtils.smoothstep(b, ...LAID.to)) * (1 - THREE.MathUtils.smoothstep(Math.abs(a - DOOR.across), ...LAID.wide));
+    return laid > 0 ? more + (this.told.level - LAID.low + round - was - more) * laid : more;
   };
 
   /** What comes to somebody who stands there. */
-  lit(x: number, z: number, sky: THREE.Vector3, glow: Glow) {
+  lit(x: number, y: number, z: number, sky: THREE.Vector3, glow: Glow) {
     const [a, b] = this.own(x, z);
+    const vault = deck.inside(a, y - this.told.level, b);
+    if (vault > 0) return this.vaulted(vault, sky, glow);
     glow[0].w = THREE.MathUtils.smoothstep(b, ...OUT) * (1 - THREE.MathUtils.smoothstep(Math.abs(a), 72, 76));
     if (glow[0].w <= 0) return;
     const { cell, light } = this.sheets;
@@ -187,6 +214,20 @@ export class Walk {
     }
     glow[1].w = Math.min(1, seen / sum);
     glow[4].set(...this.way.copy(inside ? WELL_SUN : COURT_SUN).applyMatrix3(uTurn_.value).toArray(), 0);
+  }
+  /** Under the vault behind the place where craft land: its lamps, and the sky by its mouth. */
+  private vaulted(k: number, sky: THREE.Vector3, glow: Glow) {
+    glow[0].w = 0.94 * k;
+    for (let m = 0; m < 3; m++) {
+      const [lamp, day] = [VAULT.lamps * LAMPS[m], sky.getComponent(m)];
+      glow[0].setComponent(m, lamp + VAULT.over * day);
+      glow[1].setComponent(m, 0.45 * lamp + VAULT.under * day);
+      glow[2].setComponent(m, VAULT.mouth * day);
+      glow[5].setComponent(m, 0);
+    }
+    glow[1].w = 0;
+    glow[3].set(...this.way.set(0, 0.2, 1).applyMatrix3(this.sietch.uniforms.uTurn_.value).normalize().toArray(), 0);
+    glow[4].set(...this.way.set(0, 1, 0).toArray(), 0);
   }
   private readonly way = new THREE.Vector3();
 

@@ -90,7 +90,7 @@ export class Legs {
   private over(f: Foot, off: { x: number; y: number; z: number }, place: THREE.Vector3, turn: THREE.Quaternion) {
     const [x, y, z] = f.reach.ball;
     const w = this.out(f, x + off.x, y + off.y, z + off.z, place, turn);
-    return w.y - this.land.height(w.x, w.z) - this.thick;
+    return w.y - this.land.height(w.x, w.z, place.y) - this.thick;
   }
 
   /** How far down the leg must go to find the sand, metres. */
@@ -155,7 +155,7 @@ export class Legs {
       let [tip, lie] = [0, 0];
       const w = this.out(f, ball[0] + off.x, ball[1] + off.y, ball[2] + off.z, place, turn);
       if (near > 0) {
-        const n = this.land.normal(w.x, w.z, this.n, 0.7).applyQuaternion(this.back);
+        const n = this.land.normal(w.x, w.z, this.n, 0.7, place.y).applyQuaternion(this.back);
         [tip, lie] = f.reach.lay([f.side * n.x, n.y, n.z]);
       }
       tip = near * clamp(tip, -LEAN.tip, LEAN.tip);

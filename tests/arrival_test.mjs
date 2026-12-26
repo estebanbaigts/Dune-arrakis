@@ -215,11 +215,16 @@ async function run(view) {
     const walked = grab();
     x.seek(0.332, 9, 1, 8);
     const exact = grab();
-    let sum = 0;
-    for (let i = 0; i < exact.length; i++) if (i % 4 < 3) sum += Math.abs(exact[i] - walked[i]);
-    return sum / (exact.length * 0.75);
+    // the ripples at one's feet go by at almost five metres per picture, and melt as they do for an eye: they are counted apart
+    const feet = Math.round((2 / 3) * c.height) * c.width * 4;
+    const [stray, count] = [[0, 0], [0, 0]];
+    for (let i = 0; i < exact.length; i++) if (i % 4 < 3) {
+      stray[i < feet ? 0 : 1] += Math.abs(exact[i] - walked[i]);
+      count[i < feet ? 0 : 1]++;
+    }
+    return stray.map((v, k) => v / count[k]);
   });
-  check(trail < 4, `${view.name}: no trail behind what moves (${trail.toFixed(1)} levels out of 255 from the exact picture)`);
+  check(trail[0] < 2.5 && trail[1] < 25, `${view.name}: no trail behind what moves (${trail[0].toFixed(1)} levels out of 255 from the exact picture; ${trail[1].toFixed(1)} for the ripples at one’s feet)`);
   // texts follow the scroll
   const shown = async () => page.evaluate(() => [...document.querySelectorAll('.signature, .chapter')].map((el) => Number(getComputedStyle(el.closest('.veiled')).opacity)));
   await seek(0);

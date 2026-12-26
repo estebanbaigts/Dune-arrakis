@@ -220,7 +220,7 @@ export class Guest {
     const { smoothstep, radToDeg } = THREE.MathUtils;
     const [x, , z] = c.at;
     const high = c.at[1] - c.ground;
-    const sand = this.land.height(x, z);
+    const sand = this.land.height(x, z, c.at[1]);
     p.set(x, c.at[1] + (sand - c.ground) * (1 - smoothstep(high, ...SAME)), z);
     q.set(...c.turn);
     this.body.before.copy(group.matrixWorld);

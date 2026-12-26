@@ -75,7 +75,7 @@ export class Own {
     const down = Math.max(-Math.sin(pitch), 0);
     const back = SIGHT.ahead + SIGHT.leans * down;
     this.figure.tall = EYES;
-    this.figure.step(dt, { at: [x - back * Math.sin(azimuth), z + back * Math.cos(azimuth)], speed: [walker.speed.x, walker.speed.y], azimuth, pitch, high: 0, kneels: mode === 'kneeling', perch: null }, this.land, azimuth, mode === 'kneeling' && !gather.near ? { at: gather.palm(this.v), roll: scoop.roll, curl: scoop.curl, tip: scoop.tip } : null);
+    this.figure.step(dt, { at: [x - back * Math.sin(azimuth), z + back * Math.cos(azimuth)], speed: [walker.speed.x, walker.speed.y], azimuth, pitch, high: journey.raised, kneels: mode === 'kneeling', perch: null }, this.land, azimuth, mode === 'kneeling' && !gather.near ? { at: gather.palm(this.v), roll: scoop.roll, curl: scoop.curl, tip: scoop.tip } : null);
     if (gather.grip === 'digs') this.handful.step(dt, this.figure.palm(this.m), scoop, gather.rich, this.v.y - scoop.high);
     else this.handful.hide();
   }
@@ -124,7 +124,7 @@ export class Own {
     const long = 1.9 / Math.max(sun.y, 0.08);
     for (let i = 0; i <= 4 && !shadow; i++) {
       ball.center.copy(figure.waist).addScaledVector(sun, -(i / 4) * long);
-      ball.center.y = this.land.height(ball.center.x, ball.center.z);
+      ball.center.y = this.land.height(ball.center.x, ball.center.z, figure.waist.y);
       shadow = frustum.intersectsSphere(ball);
     }
     return { self, shadow };

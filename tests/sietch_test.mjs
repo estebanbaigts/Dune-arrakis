@@ -1,7 +1,7 @@
 // The sietch, and what the spice is for. The rock comes last of all, stands where nobody watches it appear, and is as solid as it
 // looks: one walks through its cleft, its court, its great door and its hall, never through a wall; a craft never flies into it, and
 // stands down beside it or in its court. In there nothing under the sand hears one. Each side brings its spice home, and one wins.
-//   npm run build && npx vite preview --port 4173 &   then   npm run test:sietch [http://127.0.0.1:4173/] [walk|craft|camps|phone]
+//   npm run build && npx vite preview --port 4173 &   then   npm run test:sietch [http://127.0.0.1:4173/] [walk|craft|deck|camps|phone]
 // Nearly nothing is drawn: it proves what happens, never how fast it is drawn.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -224,6 +224,146 @@ async function craft() {
   await page.close();
 }
 
+/** The place high in its rock where craft land: one stands down on it, goes down into its court by the lift, and up again. */
+async function deck() {
+  const page = await visit({ viewport: { width: 900, height: 620 } }, 'fr', 'Entrer');
+  await stand(page);
+  const landed = await page.evaluate(async () => {
+    const X = window.__ARRAKIS__;
+    const J = X.journey;
+    const f = J.flight;
+    const { walk } = X.site;
+    const c = f.position;
+    J.walker.place(c.x + 5, c.z + 3);
+    window.live(0.2);
+    window.live(0.1, { act: true });
+    J.hurry();
+    window.live(12);
+    J.hurry();
+    window.live(5, { rise: 1 });
+    // from the open, as one flies: towards it, then the key that lands, a little before it
+    const [x, z] = walk.world(130, -430);
+    const [tx, tz] = walk.world(112, -152);
+    c.set(x, X.site.sietch.told.level + 78, z);
+    f.heading = J.azimuth = Math.atan2(tx - x, z - tz);
+    f.up = f.side = J.pitch = 0;
+    f.ahead = 30;
+    window.live(1, { ahead: 1 });
+    J.report.flown = 200;
+    J.report.told = 1e3; // the hour may have opened a pocket of spice: one has been told
+    window.live(0.1);
+    const says = await window.told();
+    let least = Infinity;
+    const look = () => (least = Math.min(least, J.solids.distance(c)));
+    for (let t = 0; t < 40 && Math.hypot(tx - c.x, tz - c.z) > f.halt + 2; t += 0.1) {
+      J.azimuth = Math.atan2(tx - c.x, c.z - tz);
+      window.live(0.1, { ahead: 0.8, rise: X.site.sietch.told.level + 66 > c.y ? 0.5 : 0 }, look);
+    }
+    window.live(0.1, { land: true }, look);
+    let t = 0;
+    for (; t < 40 && !f.grounded; t += 0.1) window.live(0.1, {}, look);
+    window.live(2);
+    const [a, d] = walk.own(c.x, c.z);
+    return { says, t, least, a, d, high: c.y - X.site.sietch.told.level, feet: f.stance.standing, height: f.height, noise: J.tremor.noise, heed: J.tremor.heed, mode: J.mode };
+  });
+  check(/Une plateforme dans la roche, à \d+ m/.test(landed.says), `in front of it one is told that there is a place to land (${landed.says.split('\n').find((l) => /plateforme/.test(l)) ?? landed.says})`);
+  check(landed.mode === 'ready' && Math.abs(landed.high - 45 - 2.7) < 0.5 && landed.feet === 6, `one lands on it, on all six feet (${landed.t.toFixed(0)} s, ${landed.high.toFixed(1)} m up, ${landed.feet} feet, at ${landed.a.toFixed(0)}, ${landed.d.toFixed(0)})`);
+  check(landed.least > 4, `without touching the rock (${landed.least.toFixed(1)} m at the closest)`);
+  check(landed.noise < 0.02 && landed.heed < 0.05, `nothing under the sand hears it up there (${landed.noise.toFixed(3)})`);
+
+  const cave = await page.evaluate(async () => {
+    const X = window.__ARRAKIS__;
+    const J = X.journey;
+    window.live(0.1, { act: true });
+    J.hurry();
+    for (let i = 0; i < 60 && J.mode !== 'walking'; i++) window.live(0.2);
+    const out = window.level();
+    const says = await window.told();
+    let [low, high] = [Infinity, -Infinity];
+    const look = () => ([low, high] = [Math.min(low, window.level()), Math.max(high, window.level())]);
+    // over its edge, on three sides: one stays on it
+    for (const [a, d] of [[86, -165], [112, -200], [145, -150]]) window.go(a, d, 9, look);
+    const edge = window.own();
+    const way = [window.go(124, -146, 20, look), window.go(122, -118, 20, look), window.go(112, -106, 20, look)];
+    window.live(0.2);
+    return { out, says, low, high, edge, way, door: J.report.door, deck: J.report.deck, tells: await window.told(), below: J.land.height(...X.site.walk.world(112, -170)) - X.site.sietch.told.level };
+  });
+  check(Math.abs(cave.out - 45) < 0.3 && /Au fond de la grotte/.test(cave.says), `one steps out up there, and is told where the way in is (${cave.out.toFixed(2)} m)`);
+  check(cave.low > 44.7 && cave.high < 45.3, `nobody falls off it (${cave.low.toFixed(2)} to ${cave.high.toFixed(2)} m)`);
+  check(cave.below < 20, `under it the sand is where it was (${cave.below.toFixed(1)} m)`);
+  check(cave.way.every(Boolean) && cave.door === 'descends' && /monte-charge/.test(cave.tells), `one walks to the door at the back of its cave (${cave.way}, ${cave.door})`);
+
+  // ---- through that door, and down
+  const down = await page.evaluate(async () => {
+    const X = window.__ARRAKIS__;
+    const J = X.journey;
+    const { hoist } = X.site;
+    window.live(0.1, { act: true });
+    let [dark, t, fast, off, last] = [0, 0, 0, 0, null];
+    const seen = [];
+    for (; t < 40; t += 1 / 30) {
+      window.live(1 / 30, { ahead: 1, side: 0.5 });
+      dark = Math.max(dark, 1 - J.light);
+      if (!hoist.rides) { if (seen.length) break; continue; }
+      const y = window.level();
+      if (last !== null) fast = Math.max(fast, Math.abs(y - last) * 30);
+      last = y;
+      seen.push(y);
+      off = Math.max(off, Math.abs(y - hoist.high));
+    }
+    window.live(1);
+    const [a, d] = window.own();
+    return { dark, t, fast, off, from: seen[0], to: window.level(), a, d, light: J.light, home: J.report.home, noise: J.tremor.noise, on: J.land.height(J.walker.position.x, J.walker.position.z) - X.site.sietch.told.level };
+  });
+  check(down.dark > 0.98 && down.light > 0.99, `it is dark behind it for a moment (${down.dark.toFixed(2)}, then ${(1 - down.light).toFixed(2)})`);
+  check(down.from > 38 && down.to < 0.6 && down.off < 0.02 && down.fast < 5, `the lift takes one down along the court (from ${down.from?.toFixed(1)} to ${down.to.toFixed(1)} m in ${down.t.toFixed(0)} s, ${down.fast.toFixed(1)} m/s at most)`);
+  check(down.home && Math.hypot(down.a, down.d) < 42 && down.noise < 0.02, `one is in the court (${down.a.toFixed(0)}, ${down.d.toFixed(0)})`);
+
+  // ---- and back up
+  const up = await page.evaluate(async () => {
+    const X = window.__ARRAKIS__;
+    const J = X.journey;
+    const { hoist } = X.site;
+    const out = window.go(0, 10, 20);
+    // someone else has taken it up: one calls it
+    hoist.high = hoist.goal = 38.5;
+    const back = window.go(21, 30, 20);
+    window.live(0.2);
+    const calls = { door: J.report.door, says: await window.told() };
+    window.live(0.1, { act: true });
+    window.live(8);
+    const there = { high: hoist.high, door: J.report.door, says: await window.told() };
+    window.live(0.1, { act: true });
+    const steps = [];
+    let t = 0;
+    for (; t < 40 && (hoist.rides || t < 0.5); t += 0.1) { window.live(0.1); steps.push(window.level()); }
+    window.live(2);
+    return { out, back, calls, there, t, level: window.level(), own: window.own(), light: J.light, deck: J.report.deck, stops: hoist.stops };
+  });
+  check(up.out && up.back && up.calls.door === 'calls' && /Appeler le monte-charge/.test(up.calls.says), `when it is up there one calls it (${up.calls.door})`);
+  check(up.there.high < 0.2 && up.there.door === 'rises' && /jusqu’à la plateforme/.test(up.there.says), `it comes (${up.there.high.toFixed(2)} m, ${up.there.door})`);
+  check(Math.abs(up.level - 45) < 0.1 && up.deck && up.light > 0.99 && Math.abs(up.own[0] - 112) < 1, `and takes one back to the cave (${up.level.toFixed(1)} m, ${up.own.map((v) => v.toFixed(0))}, ${up.t.toFixed(0)} s)`);
+
+  // ---- the craft left in front of its cleft: called from up there, it comes up there
+  const calls = await page.evaluate(() => {
+    const X = window.__ARRAKIS__;
+    const J = X.journey;
+    const f = J.flight;
+    const { x, z } = X.site.mouth;
+    f.position.set(x, X.site.sietch.told.level + 3, z);
+    f.park(x, z, 1);
+    window.go(120, -118, 20);
+    window.live(0.1, { call: true });
+    let [t, least] = [0, Infinity];
+    for (; t < 150 && (J.report.coming || t < 1); t += 0.1) window.live(0.1, {}, () => !f.grounded && (least = Math.min(least, J.solids.distance(f.position))));
+    window.live(1);
+    const [a, d] = X.site.walk.own(f.position.x, f.position.z);
+    return { t, least, a, d, high: f.position.y - X.site.sietch.told.level, grounded: f.grounded, feet: f.stance.standing };
+  });
+  check(calls.grounded && Math.abs(calls.high - 47.7) < 0.6 && calls.feet === 6 && calls.least > 3.5, `called from up there, it lands up there (${calls.t.toFixed(0)} s, ${calls.high.toFixed(1)} m, at ${calls.a.toFixed(0)}, ${calls.d.toFixed(0)}, ${calls.least.toFixed(1)} m from the rock at the closest)`);
+  await page.close();
+}
+
 async function camps() {
   const page = await visit({ viewport: { width: 900, height: 620 } }, 'fr', 'Entrer');
   await stand(page);
@@ -373,7 +513,7 @@ async function phone() {
   await page.close();
 }
 
-const parts = { walk, craft, camps, phone };
+const parts = { walk, craft, deck, camps, phone };
 for (const [name, part] of Object.entries(parts)) {
   if (only && only !== name) continue;
   console.log(`---- ${name}`);

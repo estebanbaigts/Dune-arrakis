@@ -81,6 +81,8 @@ const FAR = 700;
 const THERE = [9, 48];
 /** then where the sietch is */
 const THEN = [50, 86];
+/** So near the landing of its rock, metres, one is told that it is there. */
+const SHELF = 640;
 /** A pocket of spice farther than this, metres, is told of for so many seconds. */
 const POCKET = { far: 60, told: 40 };
 /** From so many grams on one is told where to bring them; on foot, no farther than that, metres. */
@@ -134,7 +136,10 @@ function lines(r: Report, kept: boolean, ahead: string, trigger: string, touch: 
   if (r.mode === 'walking') {
     if (r.gives) return [{ key: 'E', text: camps.give[r.camp], tap: 'act' }];
     const bring: Line[] = !news.length && r.spice >= BRINGS && r.brings > 0 && r.brings < WALKS ? [{ text: camps.bring[r.camp](r.spice, r.brings, way(r.toward)) }] : [];
+    if (r.door === 'busy') return [{ text: sietch.busy }];
     if (r.door && !r.near) return [...news, ...(news.length ? [] : bring), { key: 'E', text: sietch[r.door], tap: 'act' }];
+    if (r.rides) return news;
+    if (r.deck) return [...news, r.near ? { key: 'E', text: words.aboard, tap: 'act' } : r.coming ? { text: words.onItsWay(Math.round(r.away), null) } : { key: 'R', text: words.call, tap: 'call' }, { text: sietch.deck }];
     if (r.home) return news.length ? news : bring;
     if (bring.length && !r.near && !(r.rich !== null && r.rich > 0)) return [...bring, { key: 'R', text: words.call, tap: 'call' }];
     if (r.near) return [...spice, { key: 'E', text: words.aboard, tap: 'act' }];
@@ -160,6 +165,7 @@ function lines(r: Report, kept: boolean, ahead: string, trigger: string, touch: 
     const say: Line[] = [];
     if (spice.length) say.push(...spice);
     else if (r.stored >= BRINGS && r.brings > 0) say.push({ text: camps.bring[r.camp](r.stored, r.brings, way(r.toward)) });
+    else if (r.shelf > 0 && r.shelf < SHELF && r.opens && !r.perched) say.push({ text: sietch.shelf(Math.round(r.shelf / 20) * 20, way(r.shelfward)) });
     else if (r.works > FAR && !r.found && r.flown > THERE[0] && r.flown < THERE[1]) say.push({ text: words.harvester(Math.round(r.works / 100) * 100, Math.abs(r.whither) > 0.45 ? (r.whither > 0 ? 'right' : 'left') : null) });
     else if (r.rock > FAR && !r.rested && r.flown > THEN[0] && r.flown < THEN[1]) say.push({ text: sietch.far(Math.round(r.rock / 100) * 100, way(r.rockward)) });
     if (r.gliding && (r.fires < LEARNT || (!r.jets && r.height < LOW))) say.push({ key: words.space, text: r.jets ? words.douse : words.ignite, tap: 'jets' });

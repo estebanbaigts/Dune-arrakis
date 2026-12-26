@@ -14,9 +14,9 @@ export function soles(rig: Rig) {
 /**
  * How the craft stands at x, z with its nose towards `yaw` (radians, 0: south,
  * a quarter turn: east): lying along the slope under its feet, as in Blender
- * (production/blender/scripts/lib/thopter_desert.py, stand).
+ * (production/blender/scripts/lib/thopter_desert.py, stand). `from`: how high it is.
  */
-export function stand(feet: THREE.Vector3[], land: Land, x: number, z: number, yaw: number, place: THREE.Vector3, turn: THREE.Quaternion) {
+export function stand(feet: THREE.Vector3[], land: Land, x: number, z: number, yaw: number, place: THREE.Vector3, turn: THREE.Quaternion, from?: number) {
   const heading = new THREE.Quaternion().setFromAxisAngle(UP, yaw);
   const n = new THREE.Vector3();
   const w = new THREE.Vector3();
@@ -28,7 +28,7 @@ export function stand(feet: THREE.Vector3[], land: Land, x: number, z: number, y
     lift = 0;
     for (const f of feet) {
       w.copy(f).applyQuaternion(turn);
-      const h = land.height(x + w.x, z + w.z);
+      const h = land.height(x + w.x, z + w.z, from);
       s.x += w.x; s.z += w.z; s.h += h;
       s.xx += w.x * w.x; s.xz += w.x * w.z; s.zz += w.z * w.z;
       s.xh += w.x * h; s.zh += w.z * h;
@@ -44,7 +44,7 @@ export function stand(feet: THREE.Vector3[], land: Land, x: number, z: number, y
   lift = 0;
   for (const f of feet) {
     w.copy(f).applyQuaternion(turn);
-    lift += land.height(x + w.x, z + w.z) - w.y;
+    lift += land.height(x + w.x, z + w.z, from) - w.y;
   }
   place.set(x, lift / feet.length - SUNK, z);
 }

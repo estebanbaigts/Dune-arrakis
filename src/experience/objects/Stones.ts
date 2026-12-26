@@ -14,16 +14,17 @@ interface StonesMeta {
 }
 
 /** Room each letter takes along the line, relative to the others. */
-const ADVANCE = [1.02, 1.04, 1.04, 1.02, 1.06, 0.62, 0.86];
-/** Share of each stone that is under the sand: the serifs of the feet. The S stands on its curve. */
+const ADVANCE = [1.12, 1.03, 1.0, 0.88, 1.06, 0.93];
+/** Share of each stone that is under the sand: the serifs of the feet. */
 const BURIED = 0.088;
-const CURVED = { letter: 6, buried: 0.05 };
+/** Where each stone meets the slope: 0 at its lowest foot, 1 at its middle. O, C and E end in a stroke the dune would hide. */
+const LIFT = [1, 0.6, 0, 0, 0, 1];
 /** The A under which the camera passes. */
 const GATE = 3;
 /** Fallen blocks smaller than this never need the fine shape. */
 const SMALL = 0.3;
 /** How far the light shape of the gate strays from the fine one at worst, metres (optimize_letters.mjs). */
-const STRAY = 0.18;
+const STRAY = 0.23;
 
 async function download(url: string, patient = false) {
   const { scene, bytes } = await model(url, patient);
@@ -40,7 +41,7 @@ async function download(url: string, patient = false) {
 }
 
 /**
- * ARRAKIS, seven stones a hundred metres high standing on the ridges. The word
+ * OCRANE, six stones a hundred metres high standing on the ridges. The word
  * only exists from the point of arrival: each stone is placed where its letter
  * must appear, on the real ridge line, whatever the distance. A few steps
  * further it falls apart into rocks scattered along the desert.
@@ -219,12 +220,12 @@ export class Stones {
       const lowness = 1 - (here.slope - low) / Math.max(high - low, 1e-4);
       const cap = share * (1 - 0.13 * lowness);
       const halfWidth = (cap / aspect) * 0.4;
-      const curved = i === CURVED.letter;
-      const foot = curved ? here.slope : Math.min(slopeAt(x - halfWidth).slope, here.slope, slopeAt(x + halfWidth).slope);
+      const lowest = Math.min(slopeAt(x - halfWidth).slope, here.slope, slopeAt(x + halfWidth).slope);
+      const foot = lowest + LIFT[i] * (here.slope - lowest);
       const depth = here.distance * Math.cos(here.off);
       const tall = cap * 2 * tanV * depth;
       const holder = this.holders[i];
-      holder.position.set(here.x, eye.y + here.distance * foot - (curved ? CURVED.buried : BURIED) * tall, here.z);
+      holder.position.set(here.x, eye.y + here.distance * foot - BURIED * tall, here.z);
       holder.rotation.y = Math.atan2(eye.x - here.x, eye.z - here.z);
       holder.scale.setScalar(tall / this.meta.cap_height_m);
       if (i === GATE) {

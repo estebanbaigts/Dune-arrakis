@@ -166,6 +166,8 @@ void main() {
   vStone = vAt;
 #endif
   vCut = _rock.z; vLamp = lamp * lamp * 240.0 / glow(vAt, normalize(vN)); vShade = shade;
+  // the cave behind the place where craft land: Blender left it without lamps (sietch/Deck.ts)
+  vLamp = max(vLamp, step(43.5, vAt.y) * step(vAt.y, 61.0) * step(102.0, vAt.z) * smoothstep(158.0, 144.0, vAt.z) * smoothstep(27.0, 24.0, abs(vAt.x - 112.0)));
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 export const stoneFragment = /* glsl */ `
@@ -352,7 +354,13 @@ void main() {
   vec4 wide = texture(uNoise_, g / 9.0 + vThing.y * 7.0), fine = texture(uNoise_, g / 1.7 + vThing.y * 3.0);
 #ifdef CLOTH_
   float weave = texture(uGrain_, g / 0.5).b;
-  vec3 rho = mix(vKitA.rgb, vKitB.rgb, 0.30 * smoothstep(0.35, 0.7, wide.r)) * (0.75 + 0.5 * weave);
+  // dyed, faded by the sun in long runs, and woven across: a broad band with its lozenges between two thin ones, every few metres
+  float faded = 0.5 * (texture(uNoise_, vec2(g.x * 0.8 - 0.6 * g.y, 0.6 * g.x + 0.8 * g.y) / vec2(17.0, 41.0) + vThing.y * 7.0).r + texture(uNoise_, g / vec2(5.0, 23.0) + vThing.y * 3.0).g);
+  float up = vRest.y / 4.6 + vThing.y * 3.0, s_ = fract(up) - 0.5, soft = max(fwidth(up), 0.004), across_ = abs(fract(g.x / 0.9) - 0.5) * 2.0;
+  float broad = smoothstep(0.075 + soft, 0.075 - soft, abs(s_)), thin_ = smoothstep(0.012 + soft, 0.012 - soft, abs(abs(s_) - 0.115)) * min(1.0, 0.012 / soft + 0.2);
+  float lozenge = smoothstep(-0.12, 0.12, across_ + abs(s_) / 0.075 - 1.0) * smoothstep(0.30, 0.10, fwidth(g.x / 0.9));
+  vec3 rho = mix(vKitA.rgb, vKitB.rgb, 0.62 * max(broad * mix(0.75, lozenge, smoothstep(0.30, 0.10, fwidth(g.x / 0.9))), thin_));
+  rho = mix(rho, vec3(dot(rho, vec3(0.4))) + 0.5 * rho, 0.35 * smoothstep(0.42, 0.60, faded)) * (0.75 + 0.5 * weave);
   float s = high ? courtOn(vAt, n) : sunOn(vAt, n) * duneShadow(vWorld_); sunE = high ? sunE : uSunLight;
   vec3 light = rho / PI_ * (0.62 * (skyOn(n) * seen + uSunLight * SENT * back + lampOn(lamp) + sunE * max(nl, 0.0) * s) + 0.38 * (skyOn(-n) * seen + sunE * max(-nl, 0.0) * s + lampOn(lamp)));
 #else

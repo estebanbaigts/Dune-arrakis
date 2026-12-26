@@ -6,6 +6,8 @@ import {
   thingVertex, waterFragment, WELL_SUN, WELLS,
 } from '../shaders/sietch.glsl';
 import { Cast } from './Cast';
+import * as deck from './Deck';
+import { carve, Hoist } from './Hoist';
 
 type Row = number[];
 interface Told {
@@ -46,8 +48,35 @@ const OPEN = { L: 74, R: 57 };
 /** Seconds the great door takes. */
 const SWING = 7;
 const RAD = Math.PI / 180;
+/** One of the small doors of the galleries, beside the lift: its foot, across, up and deep, metres, and how it is turned; it is made once more for the back of the cave. */
+const SMALL = { at: [28.33, 38.18, 45.57], turn: 0.5562, half: 1.05, tall: 2.6 } as const;
+/** A lamp of Blender, as large as the others: where, and nothing else on it but its own light. */
+const hung = ([x, y, z]: number[]) => [5, 0, 0, x, 0, 5, 0, y, 0, 0, 5, z, 0.05, 0, 3];
 /** The middle of the hall, from where it is seen in the water. */
 const MIDDLE = new THREE.Vector3(-1, 7, -132);
+
+/** What one looks through between the court and the hall, across and up, and how deep it is: the great door, the slits over it, the way into the hall. Metres. */
+const WINDOWS = { door: [-7.6, 0, 5.8, 23, -58], slits: [-10.6, 23, 8.8, 68, -54], way: [-7.8, 0, 6, 36, -91] } as const;
+type Window = (typeof WINDOWS)[keyof typeof WINDOWS];
+/** The sky of the hall comes down through this part of the rock, over its vault: across, and deep, metres. */
+const SKY = [-30, -166, 28, -112, 38] as const;
+
+/** From `p`, does any of that box show through that window? */
+function through(p: THREE.Vector3, { min, max }: THREE.Box3, [x0, y0, x1, y1, z]: Window) {
+  const far = p.z > z ? min.z : max.z;
+  if (p.z > z ? far >= z : far <= z) return false; // it is all on this side
+  if (Math.abs(p.z - z) < 1.5) return true;
+  // as wide as it looks from there, where the window is; what comes nearer than that is as wide as it can be
+  let [u0, v0, u1, v1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const e of [min.z, max.z]) {
+    const k = (z - p.z) / ((p.z > z ? Math.min(e, z) : Math.max(e, z)) - p.z);
+    for (const x of [min.x, max.x]) [u0, u1] = [Math.min(u0, p.x + (x - p.x) * k), Math.max(u1, p.x + (x - p.x) * k)];
+    for (const y of [min.y, max.y]) [v0, v1] = [Math.min(v0, p.y + (y - p.y) * k), Math.max(v1, p.y + (y - p.y) * k)];
+  }
+  return u0 < x1 && u1 > x0 && v0 < y1 && v1 > y0;
+}
+/** The way into the hall, as something one may see. */
+const WAY = new THREE.Box3(new THREE.Vector3(-7.8, 0, -92), new THREE.Vector3(6, 36, -91));
 
 const box = (a: [number, number, number], b: [number, number, number]) => new THREE.Box3(new THREE.Vector3(...a), new THREE.Vector3(...b));
 const values = <T extends Record<string, unknown>>(o: T) => Object.fromEntries(Object.entries(o).map(([k, value]) => [k, { value }])) as { [K in keyof T]: { value: T[K] } };
@@ -108,6 +137,7 @@ export class Sietch {
   readonly uniforms;
   /** towards the sun, and what it brings, in the light it was last drawn for */
   readonly doors: Record<string, { pivot: THREE.Group; turn: number }> = {};
+  readonly hoist: Hoist;
   /** 0 shut .. 1 wide open; where it is going */
   open = 0;
   wide = 0;
@@ -121,6 +151,8 @@ export class Sietch {
   private readonly hall: THREE.Object3D[] = [];
   private readonly stones: THREE.Object3D[] = [];
   private readonly shafts: THREE.Mesh[] = [];
+  /** the lift, and the door of the cave: no shadow of theirs is drawn */
+  private readonly moving: THREE.Object3D[] = [];
   private readonly casts: Record<'near' | 'far' | 'court' | 'well', Cast>;
   private readonly cube: THREE.WebGLCubeRenderTarget;
   private readonly painted: THREE.WebGLRenderTarget[] = [];
@@ -217,7 +249,8 @@ export class Sietch {
     });
 
     // ---- the lamps nearest to each piece of stone
-    const lamps = told.lamps.map(([x, y, z, w]) => new THREE.Vector4(x, z, -y, w * 189));
+    for (const list of [told.many.lamp_0, told.many.globe_0]) list.push(...deck.lamps.map(hung));
+    const lamps = [...told.lamps, ...deck.lamps].map(([x, y, z, w]) => new THREE.Vector4(x, z, -y, w * 189));
     const lampsFor = (m: THREE.Object3D, list: THREE.Vector4[]) => {
       m.onBeforeRender = (_r, _s, _c, _g, material) => {
         const { uniforms: u } = material as THREE.ShaderMaterial;
@@ -276,6 +309,8 @@ export class Sietch {
       pivot.add(named.get(name)!);
       this.doors[name] = { pivot, turn: door.turn };
     }
+
+    this.hoist = this.lift(named.get('metal_0') as THREE.Mesh, own);
 
     // ---- what is there many times
     const strewn = (mesh: THREE.Mesh, list: Row[], material: THREE.Material) => {
@@ -356,6 +391,31 @@ export class Sietch {
     this.swing();
   }
 
+  /** The cage of the lift and its ropes, taken out of the metal of the court: they move from now on. And a door for the cave. */
+  private lift(metal: THREE.Mesh, own: THREE.Matrix4) {
+    const { root } = this;
+    const home = own.clone().multiply(metal.matrixWorld);
+    const { at: [x, y, d], turn, half, tall } = SMALL;
+    const [door] = carve(metal, home, (p) => Math.hypot(p.x - x, p.z + d) < half && p.y > y - 0.2 && p.y < y + tall);
+    const [cage, more] = carve(metal, home, (p) => Hoist.of(p) !== null);
+    metal.geometry = more;
+    const [ropes, rest] = carve(metal, home, Hoist.rope);
+    metal.geometry = rest;
+    const add = (geometry: THREE.BufferGeometry, to: THREE.Matrix4) => {
+      const [holder, o] = [new THREE.Group(), new THREE.Mesh(geometry, metal.material)];
+      o.matrixAutoUpdate = holder.matrixAutoUpdate = false;
+      o.matrix.copy(to).multiply(home);
+      holder.add(o);
+      root.add(holder);
+      this.moving.push(o);
+      return holder;
+    };
+    const M = () => new THREE.Matrix4();
+    const { across, deep, tall: large } = deck.DOOR;
+    add(door, M().makeTranslation(across, deck.DECK.high, -deep).multiply(M().makeRotationY(turn)).multiply(M().makeScale(large, large, large)).multiply(M().makeTranslation(-x, -y, d)));
+    return new Hoist(add(cage, Hoist.turned), add(ropes, M()));
+  }
+
   /** The leaves of the great door and their rams: a foot on the wall, a pin on the leaf. */
   private swing() {
     if (this.open === this.swung) return;
@@ -434,12 +494,17 @@ export class Sietch {
   private sizes(p: THREE.Vector3, always = false) {
     const away = Math.hypot(Math.max(Math.abs(p.x) - 200, 0), Math.max(p.y - 120, 0), Math.max(Math.abs(p.z) - 200, 0));
     const whole = !always && away > REACH.far;
-    const within = p.z < HALL && p.z > -190 && Math.abs(p.x) < 60;
-    const inside = always || (within && p.y < 60) || (this.open > 0.01 && p.z < 78 && p.z > -90 && Math.abs(p.x + 1) < 75 && p.y < 70);
+    const within = p.z < WINDOWS.slits[4] && p.z > -190 && Math.abs(p.x) < 60 && p.y < 72;
+    const beside = !within && p.z < 78 && p.z > -90 && Math.abs(p.x + 1) < 75 && p.y < 170;
+    const seen = (b: THREE.Box3) => through(p, b, WINDOWS.slits) || (this.open > 0.01 && through(p, b, WINDOWS.door));
+    const inside = always || within || (beside && seen(WAY));
     this.far.visible = whole;
     for (const b of this.blocks) {
-      // from the hall, one sees the court through the door, and the sky through the wells
-      b.node.visible = !whole && (b.part === 'hall' ? inside : !(within && p.y < 45) || b.part === 'court' || b.box.min.y > 38);
+      // from the hall one sees the court through the door and the slits, and the sky through the wells; and the other way round
+      const [x0, z0, x1, z1, high] = SKY;
+      const { min, max } = b.box;
+      const over = max.y > high && min.x < x1 && max.x > x0 && min.z < z1 && max.z > z0;
+      b.node.visible = !whole && (b.part === 'hall' ? always || within || (beside && seen(b.box)) : !within || over || (seen(b.box) && (p.z > WINDOWS.way[4] || through(p, b.box, WINDOWS.way))) || (p.z > -92 && min.z < WINDOWS.slits[4]));
       if (!b.node.visible) continue;
       const d = b.box.distanceToPoint(p);
       if (d > b.reach * (b.k ? 0.92 : 1.08)) b.k = 1;
@@ -448,7 +513,8 @@ export class Sietch {
     }
     for (const o of this.hall) o.visible = inside;
     for (const o of this.outer) o.visible = !whole || (o as THREE.Points).isPoints;
-    for (const o of this.stones) o.visible = !whole && !(within && p.y < 45);
+    for (const o of this.moving) o.visible = !whole;
+    for (const o of this.stones) o.visible = !whole && (!within || (p.z > WINDOWS.way[4] && this.open > 0.01));
     return { whole, within, inside };
   }
 
@@ -463,7 +529,7 @@ export class Sietch {
   update(camera: THREE.PerspectiveCamera, tall: number) {
     const u = this.uniforms;
     u.uTall.value = tall / 2;
-    const moved = this.open !== this.swung;
+    const moved = this.hoist.draw() || this.open !== this.swung;
     this.swing();
     this.eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(u.uOwn.value);
     const { inside } = this.sizes(this.eye);
@@ -479,7 +545,7 @@ export class Sietch {
     const cleft = x * ease(185, 165, p.z);
     const court = x * ease(60, 30, p.z);
     const inner = ease(-52, -72, p.z) * ease(-230, -200, p.z) * x;
-    return 1.2 * cleft * (1 - court) + 0.4 * court * (1 - inner) + 1.55 * inner;
+    return 1.2 * cleft * (1 - court) + 0.4 * court * (1 - inner) + 1.55 * inner + 0.9 * deck.inside(p.x, p.y, -p.z);
   }
 
   /** Everything the card has never seen, a piece at a time. */

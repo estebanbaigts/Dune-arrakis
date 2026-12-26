@@ -471,7 +471,7 @@ export class Company {
     for (const { shown, craft } of this.guests.values()) {
       const { x, y, z } = craft.group.position;
       if (!shown || Math.hypot(x - near.x, z - near.z) > 3 * long) continue;
-      const over = 1 - THREE.MathUtils.smoothstep(y - this.land.height(x, z), 4, 8);
+      const over = 1 - THREE.MathUtils.smoothstep(y - this.land.height(x, z, y), 4, 8);
       if (over <= 0) continue;
       const ahead = this.v.set(0, 0, 1).applyQuaternion(craft.group.quaternion);
       all.push({ x, z, heading: Math.atan2(ahead.x, -ahead.z), long: long * over, wide: wide * over });
@@ -546,6 +546,8 @@ export class Company {
     if (this.mirror.on) this.mirror.step(dt);
     for (const g of this.guests.values()) {
       g.step(dt, now);
+      // the lift of the sietch goes with whoever is in it
+      if (g.shown && g.onFoot && g.figure.raised > 0) this.site?.follow(g.figure.goes);
       this.stirs ||= g.moved;
     }
   }
@@ -560,7 +562,7 @@ export class Company {
       if (!shown) continue;
       const at = craft.group.position;
       const away = at.distanceTo(this.eye);
-      craft.settle(this.land.height(at.x, at.z));
+      craft.settle(this.land.height(at.x, at.z, at.y));
       if (away < SHADED || !craft.shadow.uCraftShadow.value) craft.update(renderer, sun);
       craft.choose(camera, focal);
       craft.blur.group.visible = craft.blur.on;

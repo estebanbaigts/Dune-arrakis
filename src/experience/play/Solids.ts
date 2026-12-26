@@ -51,6 +51,8 @@ export class Solids {
   /** the rock of the sietch; and while it is there */
   private rock: Stands | null = null;
   private stands = false;
+  /** what else of it one bumps into, and is no stone */
+  arms: ((p: THREE.Vector3) => number) | null = null;
   private balls: { x: number; y: number; z: number; r: number }[] = [];
   private readonly q = new THREE.Vector3();
   private readonly r = new THREE.Vector3();
@@ -105,7 +107,7 @@ export class Solids {
 
   /** The same, nothing but the rock of the sietch. */
   cliff(p: THREE.Vector3) {
-    return this.rock && this.stands ? this.toSurface(this.rock, p) : Infinity;
+    return this.rock && this.stands ? Math.min(this.toSurface(this.rock, p), this.arms?.(p) ?? Infinity) : Infinity;
   }
 
   /** The same, nothing but the stones, the rock and the harvester. */

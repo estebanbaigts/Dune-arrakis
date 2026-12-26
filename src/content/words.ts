@@ -225,6 +225,14 @@ export interface Words {
   sietch: {
     opens: string;
     shuts: string;
+    /** the lift of its court: from the place where craft land, back to it, when it is up there, when someone is in it */
+    descends: string;
+    rises: string;
+    calls: string;
+    busy: string;
+    /** that place: one stands on it; one flies in front of it */
+    deck: string;
+    shelf(metres: number, side: 'left' | 'right' | null): string;
     far(metres: number, side: 'left' | 'right' | null): string;
   };
   /** two sides want the spice; where each brings it */
@@ -445,6 +453,12 @@ export const WORDS: Record<Lang, Words> = {
     sietch: {
       opens: 'Open the great door',
       shuts: 'Shut the great door',
+      descends: 'Take the lift down to the court',
+      rises: 'Take the lift up to the landing',
+      calls: 'Call the lift',
+      busy: 'Someone is in the lift',
+      deck: 'At the back of the cave, a door leads down into the Hollow',
+      shelf: (metres, side) => `A landing in the rock, ${metres} m ${side ? `to your ${side}` : 'ahead'}: one can land on it`,
       far: (metres, side) => `A rock in the desert: the Hollow, where the Watchers live, ${(metres / 1000).toFixed(1)} km ${side ? `to your ${side}` : 'ahead'}`,
     },
     camps: {
@@ -680,6 +694,12 @@ export const WORDS: Record<Lang, Words> = {
     sietch: {
       opens: 'Ouvrir la grande porte',
       shuts: 'Fermer la grande porte',
+      descends: 'Prendre le monte-charge jusqu’à la cour',
+      rises: 'Prendre le monte-charge jusqu’à la plateforme',
+      calls: 'Appeler le monte-charge',
+      busy: 'Quelqu’un est dans le monte-charge',
+      deck: 'Au fond de la grotte, une porte descend dans le Creux',
+      shelf: (metres, side) => `Une plateforme dans la roche, à ${metres} m ${side ? `sur la ${side === 'left' ? 'gauche' : 'droite'}` : 'devant'} : on peut s’y poser`,
       far: (metres, side) => `Un rocher dans le désert : le Creux, refuge des Veilleurs, à ${(metres / 1000).toFixed(1).replace('.', ',')} km ${side ? `sur la ${side === 'left' ? 'gauche' : 'droite'}` : 'devant'}`,
     },
     camps: {

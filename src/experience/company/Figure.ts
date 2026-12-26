@@ -17,6 +17,8 @@ const REACH = 1.7;
 const GOES = 0.4;
 /** They turn so much of themselves towards what they look at, radians, at most. */
 const NECK = { yaw: 1.2, pitch: 0.7 };
+/** A floor so little over them is still the one they stand on, metres. */
+const STEP = 0.8;
 /** Falling: from that high over the sand, metres, they no longer stand on it. */
 const FALLS = 0.5;
 /** On a slope they lean into it: radians for a metre up in one ahead. */
@@ -49,6 +51,9 @@ export class Figure implements Body {
   readonly shadow = shadowOf();
   /** the light around them, between the walls of the sietch */
   readonly glow = glowOf();
+  /** where they say they are, and how high over the sand, metres */
+  readonly goes = new THREE.Vector3();
+  raised = 0;
   /** how high their eyes are, metres; null: as Blender made them */
   tall: number | null = null;
   /** the graphics card knows what they look like */
@@ -120,11 +125,17 @@ export class Figure implements Body {
     const goal = azimuth + turned;
     this.facing = fresh ? goal : this.facing + wrap(goal - this.facing) * (1 - Math.exp(-dt * 9));
     const [sin, cos] = [Math.sin(this.facing), Math.cos(this.facing)];
-    const h = land.height(x, z);
-    const falls = high > FALLS;
+    // there may be a floor high over the sand: they stand on that one
+    const goes = land.height(x, z) + high;
+    const from = goes + STEP;
+    const h = land.height(x, z, from);
+    const over = high > 0 ? Math.max(goes - h, 0) : 0;
+    const falls = over > FALLS;
+    this.goes.set(x, goes, z);
+    this.raised = high;
     // left of them, ahead of them: from the sand they stand on
     const size = this.tall && this.fremen ? this.tall / this.fremen.kind.eyes : 1;
-    const under = (left: number, ahead: number) => (land.height(x + size * (ahead * sin - left * cos), z - size * (ahead * cos + left * sin)) - h) / size;
+    const under = (left: number, ahead: number) => (land.height(x + size * (ahead * sin - left * cos), z - size * (ahead * cos + left * sin), from) - h) / size;
     const lean = falls || pace < GOES ? 0 : LEANS * clamp((back ? -1 : 1) * (under(0, 0.6) / 0.6), -0.3, 0.7);
     this.lean += (lean - this.lean) * (fresh ? 1 : 1 - Math.exp(-dt * 5));
     this.fremen?.step(dt, {
@@ -136,7 +147,7 @@ export class Figure implements Body {
       gathers: kneels,
       hand: hand && { ...hand, at: this.v.set(-((hand.at.x - x) * cos + (hand.at.z - z) * sin) / size, (hand.at.y - h) / size, ((hand.at.x - x) * sin - (hand.at.z - z) * cos) / size) },
     });
-    this.group.position.set(x, h + high, z);
+    this.group.position.set(x, h + (falls ? over : 0), z);
     this.group.rotation.set(0, Math.PI - this.facing, 0);
     this.group.scale.setScalar(size);
     this.stand();

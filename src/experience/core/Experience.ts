@@ -74,6 +74,8 @@ export interface Diagnostics {
   resolution: [number, number];
   scale: number;
   gpu: string;
+  /** with ?stats: what each part of a picture costs the graphics card, ms */
+  parts: Record<string, number>;
 }
 
 /** Any picture of the desert: where the eye is, what it looks at, degrees, azimuth and height of the sun. */
@@ -155,7 +157,7 @@ export class Experience {
   private read = 0;
   private readonly dark: boolean[] = [];
   readonly diagnostics: Diagnostics = {
-    ready: false, complete: false, frames: 0, frameMs: 0, rhythm: 0, gpuMs: 0, cpuMs: 0, drawCalls: 0, triangles: 0, resolution: [0, 0], scale: 1, gpu: '',
+    ready: false, complete: false, frames: 0, frameMs: 0, rhythm: 0, gpuMs: 0, cpuMs: 0, drawCalls: 0, triangles: 0, resolution: [0, 0], scale: 1, gpu: '', parts: {},
   };
 
   private readonly renderer: THREE.WebGLRenderer;
@@ -263,7 +265,8 @@ export class Experience {
     const gl = this.renderer.getContext();
     const info = gl.getExtension('WEBGL_debug_renderer_info');
     this.diagnostics.gpu = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-    this.timer = new Timer(gl as WebGL2RenderingContext);
+    this.timer = new Timer(gl as WebGL2RenderingContext, flags.stats);
+    this.diagnostics.parts = this.timer.parts;
     // no graphics card at all: do not make the visitor wait for the search
     if (/swiftshader|llvmpipe|software|basic render/i.test(this.diagnostics.gpu)) this.pace.share = 0.5;
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -761,7 +764,7 @@ export class Experience {
       this.curtain.step(dt);
       if (this.charted) return this.orbit(dt);
       this.tick(dt);
-      this.timer.begin();
+      this.timer.begin('shadows');
       this.draw(this.clock);
       this.timer.end(this.drawn);
       this.diagnostics.cpuMs += (performance.now() - begun - this.diagnostics.cpuMs) * 0.05;
@@ -813,7 +816,7 @@ export class Experience {
     this.journey!.step(dt, wish, this.camera.aspect);
     this.company!.own.step(dt, this.journey!);
     const [sin, cos] = [Math.sin(flight.heading), Math.cos(flight.heading)];
-    this.dust!.step(dt, flight.position, flight.wash, sin * flight.ahead + cos * flight.side, sin * flight.side - cos * flight.ahead);
+    this.dust!.step(dt, flight.position, this.site?.above(flight.position) ? 0 : flight.wash, sin * flight.ahead + cos * flight.side, sin * flight.side - cos * flight.ahead);
     if (this.pocket) this.geyser?.step(dt, this.pocket, this.journey!.eye);
     this.burn(dt);
   }
@@ -901,8 +904,8 @@ export class Experience {
       const near = !this.bare && (!!stage || this.playing || s.progress > HIDDEN);
       craft.group.visible = near;
       if (near) {
-        const { x, z } = craft.group.position;
-        craft.settle(desert.land.height(x, z));
+        const { x, y, z } = craft.group.position;
+        craft.settle(desert.land.height(x, z, y));
         craft.update(renderer, sun);
         craft.choose(camera, this.post.target.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))));
       }
@@ -938,11 +941,13 @@ export class Experience {
     this.drawn = false;
     for (let i = 0; i < passes; i++) this.gather(sun, u.uExposure.value);
     // the flying sand moves on its own: it is laid over the finished desert
+    this.timer.mark('air');
     this.behind.uBehind.value = this.temporal.texture;
     if (this.plume && this.harvester && this.working) this.plume.draw(renderer, camera, this.post.veils, this.shared, this.post.target.width * this.post.target.height, Math.min(passes, 8));
     renderer.setRenderTarget(this.post.veils);
     renderer.render(this.air, camera);
     u.uVeils.value = this.post.veils.texture;
+    this.timer.mark('finish');
     if (gather && gather.share > 0) this.over(gather);
     else this.post.render(renderer, this.temporal.target);
     const d = this.diagnostics;
@@ -1050,7 +1055,9 @@ export class Experience {
     e[8] += (2 * temporal.shift.x) / target.width;
     e[9] += (2 * temporal.shift.y) / target.height;
     renderer.setRenderTarget(target);
+    this.timer.mark('scene');
     renderer.render(this.solid, camera);
+    this.timer.mark('steady');
     e[8] = x;
     e[9] = y;
     temporal.resolve(renderer, target, camera, exposure);

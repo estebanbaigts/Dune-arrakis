@@ -190,7 +190,7 @@ export class Guns {
   /** How far one sees before the sand, that way, metres; `most` at the farthest. */
   private meetsSand(eye: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>, most: number) {
     const { land } = this;
-    const under = (d: number) => land.height(eye.x + way.x * d, eye.z + way.z * d) > eye.y + way.y * d;
+    const under = (d: number) => land.height(eye.x + way.x * d, eye.z + way.z * d, eye.y + way.y * d) > eye.y + way.y * d;
     for (let [d, was] = [6, 0]; d < most; was = d, d *= 1.08) {
       if (!under(d)) continue;
       let [a, b] = [was, d];
@@ -280,15 +280,15 @@ export class Guns {
       }
       const stride = Math.min(end - s, STRIDE, Math.max(bolt.clear, 0.4));
       a.copy(p).addScaledVector(way, stride);
-      if (land.height(a.x, a.z) > a.y) {
+      if (land.height(a.x, a.z, a.y) > a.y) {
         let [x, y] = [0, stride];
         for (let k = 0; k < 5; k++) {
           const m = (x + y) / 2;
-          if (land.height(p.x + way.x * m, p.z + way.z * m) > p.y + way.y * m) y = m;
+          if (land.height(p.x + way.x * m, p.z + way.z * m, a.y) > p.y + way.y * m) y = m;
           else x = m;
         }
         p.addScaledVector(way, x);
-        this.strike('sand', p, land.normal(p.x, p.z, n, 1.5), bolt.who);
+        this.strike('sand', p, land.normal(p.x, p.z, n, 1.5, a.y), bolt.who);
         return true;
       }
       p.copy(a);

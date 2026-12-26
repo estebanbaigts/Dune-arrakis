@@ -12,7 +12,7 @@ export interface Walked {
   speed: [number, number];
   azimuth: number;
   pitch: number;
-  /** how high over the sand, as they fall */
+  /** how high over the sand, as they fall, or stand on a floor up there */
   high: number;
   /** on their knees, a hand in the spice */
   kneels: boolean;
@@ -75,7 +75,7 @@ export function tell(journey: Journey, now: number, paused = false): Said {
   const go = paused ? 0 : 1;
   const ride = mode === 'riding' ? journey.hunt!.ride : null;
   const perch = ride && (ride.grip === 'climbs' || ride.grip === 'rides') ? ride.perch : null;
-  const falls = ride?.grip === 'falls' ? journey.report.height : 0;
+  const falls = ride ? (ride.grip === 'falls' ? journey.report.height : 0) : journey.raised;
   const [vx, vz] = ride ? [ride.going.x, ride.going.z] : [walker.speed.x, walker.speed.y];
   const on = mode === 'walking' || mode === 'kneeling' || mode === 'leaving' || mode === 'riding';
   return {

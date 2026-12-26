@@ -11,6 +11,7 @@ import type { Storm } from '../particles/Storm';
 import type { Worm } from '../worm/Worm';
 import { Flight, towards } from './Flight';
 import { Gather } from './Gather';
+import type { Offer } from '../sietch/Hoist';
 import type { Site } from '../sietch/Site';
 import type { Pocket } from '../spice/Pocket';
 import type { Guns } from './Guns';
@@ -158,7 +159,14 @@ export interface Report {
   flown: number;
   /** one is between the walls of the sietch; what one may do to its great door */
   home: boolean;
-  door: 'opens' | 'shuts' | null;
+  door: 'opens' | 'shuts' | Offer | null;
+  /** one is on the place high in its rock where craft land; in the lift of its court; how far that place is, metres, where it is from the gaze, radians; one is on its open side; one has landed there */
+  deck: boolean;
+  rides: boolean;
+  shelf: number;
+  shelfward: number;
+  opens: boolean;
+  perched: boolean;
   /** grams of spice one carries; taken since one knelt; what there is at one's feet: null, nothing worth kneeling for, 0, one took it all; how many times one knelt */
   spice: number;
   got: number;
@@ -195,6 +203,8 @@ const FOUND = 700;
 const ALARM = 3200;
 /** A key pressed this long too early, seconds, counts as soon as it can: stepping out just before the legs touch the sand. */
 const EARLY = 0.5;
+/** A floor at least so high over the sand is another floor, metres. */
+const RAISED_BY = 1.2;
 /** On stone, or between walls of it, nothing below hears anybody: as if they were that high, metres. */
 const STONE = 400;
 /** Seconds for which a pocket of spice has just burst; for which one says that one has put spice aboard, or lost it. How far its burst is felt, metres, and how soon that is over, seconds. */
@@ -254,7 +264,7 @@ export class Journey {
   onGive: ((grams: number) => void) | null = null;
   pocket: Pocket | null = null;
   private tellsOf = -1;
-  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, near: false, away: 0, bearing: 0, coming: false, landed: true, landing: false, gliding: false, pending: false, asks: 0, jets: false, fires: 0, looking: false, looks: 0, dives: 0, stirs: 'nothing', whence: 0, leads: 0, holds: 0, led: 0, score: 0, shots: 0, hot: false, blocked: 0, hurt: 0, down: false, mends: 0, felled: false, works: 0, whither: 0, found: false, rock: 0, rockward: 0, rested: false, flown: 0, home: false, door: null, spice: 0, got: 0, rich: null, spent: false, kneels: 0, closer: false, cup: 0, stored: 0, camp: 'rock', brings: 0, toward: 0, gives: false, given: 0, scores: [0, 0], won: null, stowed: 0, eaten: 0, pocket: 0, whereto: 0, bursts: false, onit: false, left: 0, told: 0 };
+  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, near: false, away: 0, bearing: 0, coming: false, landed: true, landing: false, gliding: false, pending: false, asks: 0, jets: false, fires: 0, looking: false, looks: 0, dives: 0, stirs: 'nothing', whence: 0, leads: 0, holds: 0, led: 0, score: 0, shots: 0, hot: false, blocked: 0, hurt: 0, down: false, mends: 0, felled: false, works: 0, whither: 0, found: false, rock: 0, rockward: 0, rested: false, deck: false, rides: false, shelf: 0, shelfward: 0, opens: false, perched: false, flown: 0, home: false, door: null, spice: 0, got: 0, rich: null, spent: false, kneels: 0, closer: false, cup: 0, stored: 0, camp: 'rock', brings: 0, toward: 0, gives: false, given: 0, scores: [0, 0], won: null, stowed: 0, eaten: 0, pocket: 0, whereto: 0, bursts: false, onit: false, left: 0, told: 0 };
   /** direction of the gaze, which leads the craft: azimuth, 0 the north, a quarter turn the east; height; radians */
   azimuth = 0;
   pitch = 0;
@@ -334,9 +344,16 @@ export class Journey {
   /** The rock the Fremen live in is there: one walks in it. */
   enter(site: Site) {
     this.site = site;
-    this.walker.walls = (x, z) => (site.on ? site.walk.wall(x, z) : null);
+    this.walker.walls = (x, z, y) => site.wall(x, z, y);
   }
   site: Site | null = null;
+
+  /** How high over the sand one stands, metres, on a floor up there; 0: on the sand, or nearly. */
+  get raised() {
+    const { x, y, z } = this.walker.position;
+    const high = y - this.land.height(x, z);
+    return high > RAISED_BY ? high : 0;
+  }
 
   /** Something lives under the sand from now on. */
   haunt(worm: Worm, storm: Storm) {
@@ -534,6 +551,7 @@ export class Journey {
       const runs = hunt?.deed === 'passes' && ride!.thumbs && ride!.ahead < 0 && Math.hypot(wish.side, wish.ahead) > PUSHED;
       walker.step(dt, dazed ? nothing() : runs ? { ...wish, fast: true } : wish, this.azimuth, this.calm, dazed);
     } else if (this.mode === 'kneeling') walker.step(dt, nothing(), this.azimuth, true);
+    this.lift(dt);
     const f = flight.position;
     const over = 1 - THREE.MathUtils.smoothstep(flight.height, ...OVERHEAD); // it may come down over one's head: it pushes one aside, gently
     Object.assign(this.hull, { x: f.x, z: f.z, heading: flight.heading, long: HULL.long * over, wide: HULL.wide * over });
@@ -548,18 +566,25 @@ export class Journey {
     const hooks = hunt?.deed === 'passes' && ride!.away < ride!.rules.near; // beside the worm the same key plants the hook
     this.asked = wish.act && !hooks ? EARLY : Math.max(0, this.asked - dt);
     const act = this.asked > 0;
-    const home = !aboard && (this.site?.holds(walker.position) ?? false);
+    const { site } = this;
+    const home = !aboard && (site?.holds(walker.position) ?? false);
+    const deck = site?.onDeck(aboard ? f : walker.position) ?? false;
+    const lift = this.mode === 'walking' ? (site?.offers(walker.position) ?? null) : null;
+    const rides = site?.hoist.rides ?? false;
     const near = away < REACH && flight.grounded && !hooks;
     if (this.mode === 'arriving' && this.travel.over) this.go('walking');
     else if (this.mode === 'leaving' && arrived) this.go('walking');
     else if (this.mode === 'walking' && act && near) this.board();
     else if (this.mode === 'walking' && act && !hooks && this.gives(walker.position)) this.give();
-    else if (this.mode === 'walking' && act && !hooks && this.site?.atDoor(walker.position)) {
+    else if (act && lift) {
+      site!.hoist.take(lift);
+      this.asked = 0;
+    } else if (this.mode === 'walking' && act && !hooks && this.site?.atDoor(walker.position)) {
       this.site.push();
       this.asked = 0;
       this.onDoor?.(this.site.wide);
     } else if (this.mode === 'walking' && act && !hooks && this.kneel(walker.position)) this.asked = 0;
-    else if (this.outside && this.mode !== 'riding' && this.mode !== 'leaving' && wish.call && !near && !harm.down && (hunt?.deed !== 'passes' || ride!.past)) this.pilot.call(home ? this.site!.mouth : walker.position, this.first());
+    else if (this.outside && this.mode !== 'riding' && this.mode !== 'leaving' && wish.call && !near && !rides && !harm.down && (hunt?.deed !== 'passes' || ride!.past)) this.pilot.call(home ? site!.mouth : walker.position, this.first(), deck ? site!.deck : null);
     else if (this.mode === 'boarding' && arrived) this.go('waking');
     else if (this.mode === 'waking' && flight.engines === 'running') this.go('ready');
     else if (this.mode === 'ready' && !flight.grounded) this.go('flying');
@@ -570,18 +595,23 @@ export class Journey {
     // ---- what the noise one makes wakes under the sand
     const { prey } = this;
     prey.at.copy(aboard ? f : walker.position);
-    prey.high = aboard ? Math.max(0, flight.height - 2.7) : home ? STONE : 0;
-    prey.walks = !home && (this.mode === 'walking' || this.mode === 'kneeling');
+    const stone = home || deck;
+    prey.high = stone ? STONE : aboard ? Math.max(0, flight.height - 2.7) : 0;
+    prey.walks = !stone && (this.mode === 'walking' || this.mode === 'kneeling');
     prey.azimuth = this.azimuth;
     if (aboard) prey.going.copy(flight.velocity);
     else prey.going.set(walker.speed.x, 0, walker.speed.y);
-    this.tremor.step(dt, prey.at, this.mode === 'walking' && !home ? walker : null, flight, this.mode === 'riding', this.gather.loud);
+    this.tremor.step(dt, prey.at, this.mode === 'walking' && !stone ? walker : null, flight, this.mode === 'riding', this.gather.loud, site?.onDeck(f));
     if (hunt?.step(dt, prey, wish)) {
-      gather.sink(aboard || engulfs(away, flight.height));
+      gather.sink(aboard || (!site?.onDeck(f) && engulfs(away, flight.height)));
+      site?.hoist.leave();
       this.wake(aspect);
     }
     else if (ride) this.mount(ride);
-    if (harm.step(dt, flight.grounded)) this.wake(aspect);
+    if (harm.step(dt, flight.grounded)) {
+      site?.hoist.leave();
+      this.wake(aspect);
+    }
 
     // ---- where the camera should be
     const riding = this.mode === 'riding';
@@ -601,7 +631,7 @@ export class Journey {
       const a = from + glide.swing * k;
       const d = THREE.MathUtils.lerp(Math.hypot(ax, az), Math.hypot(bx, bz), k);
       this.eye.set(f.x + Math.sin(a) * d, THREE.MathUtils.lerp(glide.eye.y, this.eye.y, k), f.z - Math.cos(a) * d);
-      const under = this.land.height(this.eye.x, this.eye.z) + 1.2;
+      const under = this.land.height(this.eye.x, this.eye.z, this.eye.y) + 1.2;
       this.eye.y = Math.max(this.eye.y + glide.high * Math.sin(Math.PI * k), under);
       // it keeps the craft in sight on its way
       this.m.lookAt(this.eye, flight.position, UP);
@@ -649,9 +679,11 @@ export class Journey {
     r.coming = this.pilot.coming;
     r.bearing = towards(this.azimuth, Math.atan2(dx, -dz));
     r.speed = (aboard ? flight.speed : riding ? ride!.going.length() : walker.pace) * 3.6;
-    r.height = riding ? Math.max(0, ride!.at.y - this.land.height(ride!.at.x, ride!.at.z)) : home ? 0 : prey.high;
+    r.height = riding ? Math.max(0, ride!.at.y - this.land.height(ride!.at.x, ride!.at.z)) : stone ? (aboard ? Math.max(0, flight.height - 2.7) : 0) : prey.high;
     r.home = home;
-    r.door = this.mode === 'walking' && this.site?.atDoor(walker.position) ? (this.site.wide ? 'shuts' : 'opens') : null;
+    r.door = lift ?? (this.mode === 'walking' && site?.atDoor(walker.position) ? (site.wide ? 'shuts' : 'opens') : null);
+    r.deck = deck;
+    r.rides = rides;
     r.landed = flight.grounded;
     r.landing = flight.landing;
     r.gliding = flight.gliding;
@@ -695,6 +727,12 @@ export class Journey {
     r.rich = this.mode === 'walking' ? gather.worth(walker.position.x, walker.position.z, this.azimuth) : null;
     r.stored = gather.stored;
     if (this.site?.on) {
+      const { deck: { at, air } } = this.site;
+      r.shelf = Math.max(at.distanceTo(prey.at), 1);
+      r.shelfward = towards(this.azimuth, Math.atan2(at.x - prey.at.x, prey.at.z - at.z));
+      // from its open side one sees it
+      r.opens = (at.x - prey.at.x) * (at.x - air.x) + (at.z - prey.at.z) * (at.z - air.z) > 0;
+      r.perched ||= deck && flight.grounded;
       const { x, z } = this.site.mouth;
       r.rock = Math.max(Math.hypot(x - prey.at.x, z - prey.at.z), 1);
       r.rockward = towards(this.azimuth, Math.atan2(x - prey.at.x, prey.at.z - z));
@@ -808,7 +846,7 @@ export class Journey {
     const [sin, cos] = [Math.sin(f.heading), Math.cos(f.heading)];
     const x = f.position.x + cos * side * 7.6 - sin * 1.2;
     const z = f.position.z + sin * side * 7.6 + cos * 1.2;
-    this.walker.place(x, z);
+    this.walker.place(x, z, f.position.y);
     const { depot } = this;
     if (depot && Math.hypot(depot.x - x, depot.z - z) < HOME[this.tally.camp]) this.gather.shoulder();
     this.start(GLIDE.leave, 0.8, x, z);
@@ -887,6 +925,28 @@ export class Journey {
     this.fov += (sight(aspect) - this.fov) * ease(dt, 4);
     gather.sight(eye, this.turn, this.fov, aspect);
     if (gather.grip === 'none') this.go('walking');
+  }
+
+  /** In the lift of the court one goes where it goes; through the door of the cave one is suddenly somewhere else. */
+  private lift(dt: number) {
+    const { site, walker } = this;
+    if (!site?.on) return;
+    const { hoist } = site;
+    hoist.step(dt, this.calm);
+    const { puts } = hoist;
+    if (puts) {
+      hoist.puts = null;
+      const [p, w] = [site.out(puts.place), site.out(puts.way, 0)];
+      walker.eyes(this.v, this.azimuth);
+      walker.place(p.x, p.z, p.y + 0.5);
+      walker.position.y = p.y;
+      // through the door one sees nothing; into the cage it is one step
+      if (hoist.dark < 0.9 && !this.calm) {
+        walker.eyes(this.w, this.azimuth);
+        this.late.add(this.v).sub(this.w);
+      } else [this.azimuth, this.pitch] = [Math.atan2(w.x, -w.z), hoist.rides ? -0.18 : 0];
+    }
+    if (hoist.rides) site.keep(walker.position);
   }
 
   /** Onto the worm, or off it. */
@@ -1010,7 +1070,7 @@ export class Journey {
 
   /** 0..1: how much of the light is left. */
   get light() {
-    return (1 - (this.hunt?.dark ?? 0)) * (1 - this.harm.dark);
+    return (1 - (this.hunt?.dark ?? 0)) * (1 - this.harm.dark) * (1 - (this.site?.hoist.dark ?? 0));
   }
 
   /** 0..1: how much of the sand of the air one sees stream past. */
@@ -1053,7 +1113,7 @@ export class Journey {
       const x = f.position.x + (this.eye.x - f.position.x) * s;
       const z = f.position.z + (this.eye.z - f.position.z) * s;
       const y = f.position.y + (this.eye.y - f.position.y) * s;
-      lift = Math.max(lift, (this.land.height(x, z) + 1.1 - y) / s);
+      lift = Math.max(lift, (this.land.height(x, z, f.position.y) + 1.1 - y) / s);
     }
     this.eye.y += lift;
     this.lean += ((this.calm ? 0 : LEAN * f.roll * (1 - f.power.beaten)) - this.lean) * ease(dt, 3);

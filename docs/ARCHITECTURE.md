@@ -16,7 +16,7 @@ The world has names of its own, everywhere a player reads one (`content/words.ts
 | a Fremen | un nomade | a nomad |
 | the two sides | les Veilleurs, les Moissonneurs | the Watchers, the Reapers |
 
-Not done yet: the stones of the title still spell the first name; the new ones wait on the `blender` branch (`production/blender/exports/letters`), to be put in place together with their code. The worm, the clothes and the craft keep their first shapes until Blender makes others. *Ocrane* has its A where the visit goes through the stones, the fourth letter (`GATE`, `objects/Stones.ts`).
+The stones of the title spell it too (`production/blender/exports/letters` on the `blender` branch, copied as they are). Not done yet: the worm, the clothes and the craft keep their first shapes until Blender makes others. *Ocrane* has its A where the visit goes through the stones, the fourth letter (`GATE`, `objects/Stones.ts`).
 
 ## The opening
 
@@ -232,6 +232,9 @@ The rock the Fremen of Blender live in (`production/blender/exports/sietch` on t
 - **One walks in it** by a map of its floor and its walls (`sietch_walk.bin`): no wall nearer than half a metre, one slides along it. The same map says how much light there is at each place and from where, so that people are lit by the court or by the lamps, and their shadow fades as it should (`uGlow`).
 - **A craft** goes by the distance to the rock, every four metres (`Solids.settle`): it is led along it as along the stones, finds sand to stand on when it comes down over it, the court included, and comes to the mouth of the cleft when it is called from inside.
 - **Nothing under the sand hears anyone** between its walls, and the worm keeps away from the rock.
+- **One lands on it too** (`Deck`): a flat place 45 metres up in its rock, open to the side one comes from, with a cave behind it. There is a second floor there, over the sand: `Land.height` and `Land.normal` take the height of whoever asks (`from`), and answer the floor under them; without it, the lowest one. Its edge holds whoever walks, its arms are in the way of a craft, its cave has lamps Blender did not make. A craft called from up there comes in from the open side and lands beside whoever called it. Nothing under the sand hears a craft there.
+- **A lift goes down from it** (`Hoist`): through the small door at the back of the cave, a moment of dark, then the cage of the court comes down along its rails, 38 metres in ten seconds, and back up. The cage, its ropes and the door are cut out of the metal of Blender as the rock is made ready (`carve`): its file has not changed. Whoever is in it goes with it; the others see it go with them, as each says how high they are (`said`), and nobody else may take it meanwhile.
+- **What is behind the great door is flat.** The sand of the erg went down nine metres behind it, under the floor one walks on: it is now filled to the hall (`LAID`, in `Walk`), and catches the light. From outside one sees the blocks of the hall only through its openings (`WINDOWS`, in `Sietch`), and the other way round.
 - **Its door** is the same for all: E, or the words themselves on a phone. Each says how many times it was moved and whether it is open (`o`); the highest number is right.
 - **What one hears** (`audio/Rock`): the door, made of real iron and real stone; steps on stone; drops that fall into the basin; what the hall sends back, a noise that dies away, worked out once; the wind, nearly gone. No sand flies in there.
 
@@ -288,9 +291,9 @@ A stone also hides part of the sky from the sand around it. That soft darkness i
 
 ## The word
 
-ARRAKIS only reads from the point of arrival. `Stones.place` stands each letter on the ridge line seen from there, whatever its distance, for the shape of the screen in use. The route then goes through the opening of the middle A.
+OCRANE only reads from the point of arrival. `Stones.place` stands each letter on the ridge line seen from there, whatever its distance, for the shape of the screen in use. The route then goes through the opening of the A, the fourth letter. A stone meets the slope at its lowest foot or higher (`LIFT`): O, C and E end in a stroke the dune would hide.
 
-The seven stones are sandstone worn by a simulated wind (`simulate_rock.py`, `blender` branch). `production/web/optimize_letters.mjs` keeps, of their seven million triangles, those that show from where the camera passes:
+The six stones are sandstone worn by a simulated wind (`simulate_rock.py`, `blender` branch). `production/web/optimize_letters.mjs` keeps, of their millions of triangles, those that show from where the camera passes:
 
 | File | What | Triangles | Weight |
 |---|---|---|---|
@@ -346,7 +349,7 @@ Nothing on the way is taken for granted (`files`, `download`):
 
 The list of what travels together is in `production/web/packs.json`, written by `npm run assets:packs`, which watches what the site asks for. Run it again when the route of the camera or the terrain changes; the loading test fails if it was forgotten. While developing there are no packs, files are read one by one.
 
-**Speed on real graphics hardware is hardly known**: one figure, read by the owner on their computer, 37 pictures per second at 1696 x 943 with 42 % of the points drawn, in flight among the coils of the sandworm. Tests here run on SwiftShader, a processor imitating a graphics card. They prove what is drawn, never how fast. Open the site with `#stats` on a real machine to read the figures.
+**Speed on real graphics hardware is hardly known**: a few figures, read by the owner on their computer (a Mac, M3), always with 42 % of the points drawn, the least there is: 37 pictures per second in flight among the coils of the sandworm, at 1696 x 943; 54 to 61 in the sietch, where the graphics card works 13 to 49 ms for a picture. Tests here run on SwiftShader, a processor imitating a graphics card. They prove what is drawn, never how fast. Open the site with `#stats` on a real machine to read the figures; where the browser tells, they also say what each part of a picture costs (the shadows, the scene, the steadying, the dust, the finish): asked for there only, as each question has its price.
 
 ## Tests
 
@@ -394,7 +397,7 @@ The spice: one goes down on one's heels, takes a handful with a mouse or a finge
 npm run test:sietch
 ```
 
-The sietch, and what the spice is for: a rock nobody sees appear; one walks through its cleft, its court and its door into its hall, never into a wall; the door, its sound, the basin; nothing under the sand hears one; a craft flown straight at it from four sides, then brought down over it; the spice given at the basin, given to the harvester, the round one wins, what the others say they brought; the door under a finger. `walk`, `craft`, `camps` or `phone` runs one part.
+The sietch, and what the spice is for: a rock nobody sees appear; one walks through its cleft, its court and its door into its hall, never into a wall; the door, its sound, the basin; nothing under the sand hears one; a craft flown straight at it from four sides, then brought down over it; the landing high in its rock: on all six feet there, its edge, its cave, the lift down to the court and back, the craft called from up there; the spice given at the basin, given to the harvester, the round one wins, what the others say they brought; the door under a finger. `walk`, `craft`, `deck`, `camps` or `phone` runs one part.
 
 ```bash
 npm run test:chart
@@ -421,7 +424,7 @@ npm run test:together
 npm run test:voice
 ```
 
-With the server on this machine. The first asks it for all it promises: places, names, who leads the worm, eight people and no more. The second is two real pages, a computer and a phone that comes by the link: each chooses who they are and the colour of their cloak, and the other sees just that; they see one another walk, step aboard and fly; two bodies that walk into one another, from the front, running, a little aside, and never meet; Tab shows who is here, the line breaks and mends itself, one leaves; two others call one another, write, and show a place; then a server that does not answer, and a desert that is full. `meet`, `bodies`, `talk` or `line` at the end runs one part of it alone. Through the real server: `npm run test:rooms https://dune-arrakis-rooms.desert-partage.workers.dev`, and `npm run test:together http://127.0.0.1:4173/ meet online`.
+With the server on this machine. The first asks it for all it promises: places, names, who leads the worm, eight people and no more. The second is two real pages, a computer and a phone that comes by the link: each chooses who they are and the colour of their cloak, and the other sees just that; they see one another walk, step aboard and fly; two bodies that walk into one another, from the front, running, a little aside, and never meet; one of them on the landing of the sietch, then in its lift, seen where they are; Tab shows who is here, the line breaks and mends itself, one leaves; two others call one another, write, and show a place; then a server that does not answer, and a desert that is full. `meet`, `bodies`, `talk` or `line` at the end runs one part of it alone. Through the real server: `npm run test:rooms https://dune-arrakis-rooms.desert-partage.workers.dev`, and `npm run test:together http://127.0.0.1:4173/ meet online`.
 
 The third gives two pages a file for a microphone: nothing is asked before one wants to speak; one speaks and the other hears, close by, far away, too far; who speaks is shown; the worm hears; the key, held or pressed, a pause, someone who leaves; then a browser that asks first, and one that refuses. `speak`, `asks` or `refuses` runs one part. Real voices, real microphones and real networks are not in it.
 

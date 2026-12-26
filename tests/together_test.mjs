@@ -414,6 +414,33 @@ async function bodies() {
     return least;
   });
   check(hull > 1.8, `nor through their craft (${hull.toFixed(1)} m from its heart)`);
+  // ---- the place high in the rock of the sietch, and the lift of its court
+  for (const page of [a, b]) {
+    await until(page, () => window.__ARRAKIS__.site);
+    await page.evaluate(() => { const X = window.__ARRAKIS__; X.site.set(true, X.renderer, X.desert.shades); });
+  }
+  await b.evaluate(() => {
+    const X = window.__ARRAKIS__;
+    const [x, z] = X.site.walk.world(112, -106);
+    X.journey.walker.place(x, z, X.site.deck.at.y + 1);
+    X.journey.walker.speed.set(0, 0);
+  });
+  await a.evaluate(() => { const X = window.__ARRAKIS__; const [x, z] = X.site.walk.world(0, 0); X.journey.walker.place(x, z); });
+  /** How high over the floor of its court the other one is seen; the lift. */
+  const seen = () => { const X = window.__ARRAKIS__; const { figure } = [...X.company.guests.values()][0]; return [figure.group.position.y - X.site.sietch.told.level, X.site.hoist.high, X.site.hoist.rides]; };
+  const up = await until(a, () => { const X = window.__ARRAKIS__; const { figure: f } = [...X.company.guests.values()][0]; return Math.abs(f.group.position.y - X.site.deck.at.y) < 0.1; });
+  check(up, `one stands on the landing, and is seen up there (${(await a.evaluate(seen))[0].toFixed(1)} m)`);
+  await b.evaluate(() => window.live(0.1, { act: true }));
+  const rides = [];
+  for (let i = 0; i < 240; i++) {
+    const [high, cage] = await a.evaluate(seen);
+    if (high > 2 && high < 38) rides.push(Math.abs(high - cage));
+    else if (rides.length && high < 0.3 && cage < 0.3) break;
+    await a.waitForTimeout(150);
+  }
+  const [foot, cage] = await a.evaluate(seen);
+  check(rides.length > 4 && Math.max(...rides) < 0.4, `they come down with the lift, for the other one too (${rides.length} times seen, never more than ${(100 * Math.max(...rides)).toFixed(0)} cm from its floor)`);
+  check(Math.abs(foot) < 0.6 && cage < 0.6, `and stand in the court (${foot.toFixed(2)} m, the lift at ${cage.toFixed(2)} m)`);
   await Promise.all([a.context().close(), b.context().close()]);
 }
 

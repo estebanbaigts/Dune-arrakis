@@ -70,12 +70,12 @@ export class Tremor {
     bang.at.copy(at);
   }
 
-  /** `here`: where the visitor is; `walker`: null on board; `rides`: on the worm, where nobody hears them; `rakes`: 0..1, how hard a hand rakes the sand. */
-  step(dt: number, here: THREE.Vector3, walker: Walker | null, flight: Flight, rides = false, rakes = 0) {
+  /** `here`: where the visitor is; `walker`: null on board; `rides`: on the worm, where nobody hears them; `rakes`: 0..1, how hard a hand rakes the sand; `stone`: the craft stands on rock, or flies right over it: nothing below hears it. */
+  step(dt: number, here: THREE.Vector3, walker: Walker | null, flight: Flight, rides = false, rakes = 0, stone = false) {
     // ---- how loud one is
     const feet = Math.max(walker ? this.tread(dt, walker) : 0, NOISE.hand * rakes);
     const { power } = flight;
-    const craft = Math.max(NOISE.wings * flight.wash, NOISE.jets * power.lit * (1 - step(flight.height, NOISE.low, NOISE.high)));
+    const craft = stone ? 0 : Math.max(NOISE.wings * flight.wash, NOISE.jets * power.lit * (1 - step(flight.height, NOISE.low, NOISE.high)));
     this.speech = rides ? 0 : NOISE.voice * this.voice * (walker ? 1 : NOISE.hull * (1 - step(flight.height, NOISE.low, NOISE.high)));
     const { bang } = this;
     bang.left = Math.max(0, bang.left - dt);
@@ -83,7 +83,7 @@ export class Tremor {
     this.hushed = Math.max(this.speech, guns) > HEED.deaf ? 0 : this.hushed + dt;
     const loud = Math.max(feet, craft, this.speech, guns);
     this.noise += (loud - this.noise) * ease(dt, 4);
-    const fell = flight.grounded && !this.grounded;
+    const fell = flight.grounded && !this.grounded && !stone;
     this.grounded = flight.grounded;
     if (loud > HEED.deaf || fell) this.source.copy(guns === loud && !fell ? bang.at : Math.max(feet, this.speech) > craft ? here : flight.position).setY(0);
 

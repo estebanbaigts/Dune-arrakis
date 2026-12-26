@@ -245,17 +245,17 @@ export class Land {
   }
 
   /**
-   * Other sand around there, as far as `reach`, metres: on the screen as under one's feet. `more`: what is added to it.
+   * Other sand around there, as far as `reach`, metres: on the screen as under one's feet. `more`: what is added to it, where it `was` so high.
    * What was drawn from it, in turn: `relief`, the erg from afar. Gives back what undoes it.
    */
-  shape(renderer: THREE.WebGLRenderer, relief: Relief, [x, z]: readonly [number, number], reach: number, more: (x: number, z: number) => number) {
+  shape(renderer: THREE.WebGLRenderer, relief: Relief, [x, z]: readonly [number, number], reach: number, more: (x: number, z: number, was: number) => number) {
     const { erg } = this;
     const part = erg.part(x, z, reach);
     const was = erg.cut(part);
     const own = was.slice();
-    const step = erg.scale[1];
+    const [low, step] = erg.scale;
     for (let i = part.i0, k = 0; i <= part.i1; i++)
-      for (let j = part.j0; j <= part.j1; j++, k++) own[k] = THREE.MathUtils.clamp(Math.round(was[k] + more((j + 0.5) * erg.cell - erg.extent / 2, erg.extent / 2 - (i + 0.5) * erg.cell) / step), 0, 65535);
+      for (let j = part.j0; j <= part.j1; j++, k++) own[k] = THREE.MathUtils.clamp(Math.round(was[k] + more((j + 0.5) * erg.cell - erg.extent / 2, erg.extent / 2 - (i + 0.5) * erg.cell, low + was[k] * step) / step), 0, 65535);
     const lay = (heights: Uint16Array) => {
       erg.put(renderer, part, heights);
       lean(renderer, erg, this.slopes[0], part);
@@ -265,12 +265,12 @@ export class Land {
     return () => lay(was);
   }
 
-  /** A floor of stone lies over the sand there: its height, metres, or null. */
-  floor: ((x: number, z: number) => number | null) | null = null;
+  /** A floor of stone lies over the sand there: its height, metres, or null. `from`: for someone at that height; without it, the lowest. */
+  floor: ((x: number, z: number, from?: number) => number | null) | null = null;
 
-  /** Height of what one stands on, metres: the sand, or a floor. */
-  height(x: number, z: number) {
-    return this.floor?.(x, z) ?? this.still(x, z) + this.heave.at(x, z);
+  /** Height of what one stands on, metres: the sand, or a floor; the one under `from`, where there are several. */
+  height(x: number, z: number, from?: number) {
+    return this.floor?.(x, z, from) ?? this.still(x, z) + this.heave.at(x, z);
   }
 
   /** The same, as the wind left it: whatever moves it now. */
@@ -283,8 +283,8 @@ export class Land {
   }
 
   /** Direction the sand faces, over a disc of `r` metres. */
-  normal(x: number, z: number, target: THREE.Vector3, r = 1.5) {
-    const [e, w, s, n] = [this.height(x + r, z), this.height(x - r, z), this.height(x, z + r), this.height(x, z - r)];
+  normal(x: number, z: number, target: THREE.Vector3, r = 1.5, from?: number) {
+    const [e, w, s, n] = [this.height(x + r, z, from), this.height(x - r, z, from), this.height(x, z + r, from), this.height(x, z - r, from)];
     return target.set(w - e, 2 * r, n - s).normalize();
   }
 

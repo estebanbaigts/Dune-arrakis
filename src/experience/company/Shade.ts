@@ -48,7 +48,7 @@ export class Shade {
     let t = 0;
     for (; t < FAR; ) {
       p.copy(heart).addScaledVector(sun, -t);
-      const over = p.y - land.height(p.x, p.z);
+      const over = p.y - land.height(p.x, p.z, p.y);
       if (over <= 0) break;
       t += Math.max(over * 0.6, 1);
     }
