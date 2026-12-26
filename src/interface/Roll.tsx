@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { campOf, GOAL } from '../content/camps';
 import { useWords } from '../content/words';
 import { PLACES, type Here } from '../experience/company/Company';
 import { Mouth } from './Mouth';
@@ -9,8 +10,8 @@ import { Cloth } from './Wardrobe';
 const SOON = 0.2;
 
 /** Who is in this desert: what they look like, what they do, how far they are and which way. */
-export function Roll({ name, here }: { name: string; here(): Here[] }) {
-  const { together, voice } = useWords();
+export function Roll({ name, here, scores }: { name: string; here(): Here[]; scores(): readonly [rock: number, machine: number] }) {
+  const { together, voice, spice, camps } = useWords();
   const [all, setAll] = useState(here);
   useEffect(() => {
     const id = window.setInterval(() => setAll(here()), 1000 * SOON);
@@ -19,6 +20,7 @@ export function Roll({ name, here }: { name: string; here(): Here[] }) {
   return (
     <div className="roll" role="dialog" aria-label={together.people}>
       <h2>{together.count(all.length, PLACES.length)}</h2>
+      <p className="roll-scores">{camps.scores(...scores(), GOAL)}</p>
       <ul>
         {all.map((one, i) => (
           <li key={one.id}>
@@ -29,10 +31,11 @@ export function Roll({ name, here }: { name: string; here(): Here[] }) {
               {one.open && <Mouth speaks={one.speaks} name={voice.on} />}
               {one.look && (
                 <small>
-                  {together.names[one.look.who]}
+                  {together.names[one.look.who]}, {camps.names[campOf(one.look.cloak)]}
                   {(i > 0 || one.shame) && <em className={one.shame ? 'is-traitor' : one.friend ? 'is-friend' : undefined}>{together.sides[one.shame ? 'shame' : one.friend ? 'friend' : 'foe']}</em>}
                 </small>
               )}
+              {one.stored + one.held >= 0.5 && <small className="roll-spice">{spice.owns(one.stored, one.held)}</small>}
             </span>
             <span>{together.doing[one.doing]}</span>
             <span className="roll-far">

@@ -233,7 +233,8 @@ export class SandDetail {
   };
   private readonly targets: { dispose(): void }[] = [];
   private azimuth = 0;
-  private height!: THREE.Texture;
+  /** the simulated ripples, as they came */
+  height!: THREE.Texture;
   /** paints the ripples again, for a sun that stands elsewhere */
   private ripples!: (azimuth: number) => void;
 

@@ -1,3 +1,4 @@
+import type { Camp } from './camps';
 import { createContext, useContext } from 'react';
 import type { Doing } from '../experience/company/Guest';
 import type { Call } from './calls';
@@ -9,6 +10,9 @@ export type Lang = 'fr' | 'en';
 
 type Side = 'left' | 'right' | null;
 type Rows = readonly (readonly [string, string])[];
+
+/** A distance, as one says it. */
+const road = (metres: number) => (metres < 1000 ? `${Math.round(metres / 10) * 10} m` : `${(metres / 1000).toFixed(1)} km`);
 
 export interface Words {
   signature: string;
@@ -171,6 +175,52 @@ export interface Words {
     fell(who: string, by: string | null): string;
     shame(who: string): string;
     yours: string;
+    /** what the one one shot was carrying */
+    spoils(who: string, grams: number): string;
+  };
+  /** the spice at one's feet */
+  spice: {
+    kneel: string;
+    /** what the hand does then: with a mouse, with a finger; closer to the sand, and back */
+    dig: string;
+    touch: string;
+    closer: string;
+    back: string;
+    /** and through the lens */
+    rake: string;
+    slide: string;
+    rise: string;
+    /** nothing is left of it there */
+    spent: string;
+    /** what one carries */
+    carried(grams: number): string;
+    /** a pocket of it bursts open, or did: so far, metres, on that side; what is left in it; what one has just put aboard, and has there */
+    bursts(metres: number, side: 'left' | 'right' | null, now: boolean): string;
+    left(grams: number): string;
+    stowed(grams: number): string;
+    /** the worm took it */
+    eaten(grams: number): string;
+    stored(grams: number): string;
+    /** in the list of who is here: what someone has aboard, and carries */
+    owns(stored: number, held: number): string;
+  };
+  /** the rock the Fremen live in, and its great door */
+  sietch: {
+    opens: string;
+    shuts: string;
+    far(metres: number, side: 'left' | 'right' | null): string;
+  };
+  /** two sides want the spice; where each brings it */
+  camps: {
+    names: Record<Camp, string>;
+    /** what each does with it */
+    aim: Record<Camp, string>;
+    /** so much of it is to be brought there, so far, on that side; one stands there; it is done */
+    bring: Record<Camp, (grams: number, metres: number, side: 'left' | 'right' | null) => string>;
+    give: Record<Camp, string>;
+    given(grams: number, scores: string): string;
+    scores(rock: number, machine: number, goal: number): string;
+    won(camp: Camp, ours: boolean): string;
   };
   /** what digs the spice: so far, on that side; null: ahead */
   harvester(metres: number, side: 'left' | 'right' | null): string;
@@ -295,12 +345,12 @@ export const WORDS: Record<Lang, Words> = {
       names: { sentinel: 'The sentinel', bearer: 'The water bearer', elder: 'The elder' },
       cloak: 'Colour of the cloak',
       cloaks: { natural: 'Undyed', bone: 'Ivory', ochre: 'Ochre', rust: 'Rust', wine: 'Wine', plum: 'Plum', indigo: 'Indigo', teal: 'Teal', olive: 'Olive', soot: 'Soot' },
-      side: 'Same colour, same side: spare them.',
+      side: 'Same side: spare them.',
       sides: { friend: 'your side', foe: 'the other side', shame: 'shoots their own' },
       turn: 'Drag to turn around',
       count: (here, most) => `In this desert: ${here} of ${most}`,
       you: 'you',
-      doing: { comes: 'on the way', walks: 'on foot', sits: 'aboard', flies: 'flying', rides: 'on the worm' },
+      doing: { comes: 'on the way', walks: 'on foot', gathers: 'gathering spice', sits: 'aboard', flies: 'flying', rides: 'on the worm' },
       people: 'Who is here',
       controls: [['Tab', 'hold it to see who is here']],
       controlsTouch: [['The three heads', 'see who is here']],
@@ -341,6 +391,42 @@ export const WORDS: Record<Lang, Words> = {
       fell: (who, by) => (by ? `${by} shot down ${who}` : `${who} is down`),
       shame: (who) => `${who} shoots at their own side`,
       yours: 'You shoot at your own side: everyone knows',
+      spoils: (who, grams) => `You shot down ${who}: ${Math.round(grams)} g of spice for you`,
+    },
+    spice: {
+      kneel: 'Take some of the spice',
+      dig: 'Hold the button, move the hand, let go: it is yours',
+      touch: 'Slide a finger through the sand, lift it: it is yours',
+      closer: 'See the grains',
+      back: 'Back to the hand',
+      rake: 'Rake the sand to gather the spice',
+      slide: 'Slide a finger through the sand to gather the spice',
+      rise: 'Get up',
+      spent: 'Nothing is left here. Look a little farther',
+      carried: (grams) => `${grams < 9.95 ? grams.toFixed(1) : Math.round(grams)} g of spice`,
+      bursts: (metres, side, now) => `${now ? 'Spice bursts out of the sand' : 'Spice lies open on the sand'}, ${metres < 1000 ? `${metres} m` : `${(metres / 1000).toFixed(1)} km`} ${side ? `to your ${side}` : 'ahead'}`,
+      left: (grams) => `${Math.ceil(grams)} g left here, for everyone`,
+      stowed: (grams) => `${Math.round(grams)} g of spice aboard. Only the worm can take it now`,
+      eaten: (grams) => `The worm swallowed your ${Math.round(grams)} g of spice`,
+      stored: (grams) => `${Math.round(grams)} g aboard`,
+      owns: (stored, held) => `${Math.round(stored)} g of spice${held >= 0.5 ? `, ${Math.round(held)} g in hand` : ''}`,
+    },
+    sietch: {
+      opens: 'Open the great door',
+      shuts: 'Shut the great door',
+      far: (metres, side) => `A rock in the desert: the sietch of the Fremen, ${(metres / 1000).toFixed(1)} km ${side ? `to your ${side}` : 'ahead'}`,
+    },
+    camps: {
+      names: { rock: 'Watchers', machine: 'Reapers' },
+      aim: { rock: 'They bring the spice to the basin of the sietch', machine: 'They bring the spice to the harvester' },
+      bring: {
+        rock: (grams, metres, side) => `${Math.round(grams)} g for the basin of the sietch, ${road(metres)} ${side ? `to your ${side}` : 'ahead'}`,
+        machine: (grams, metres, side) => `${Math.round(grams)} g for the harvester, ${road(metres)} ${side ? `to your ${side}` : 'ahead'}`,
+      },
+      give: { rock: 'Leave the spice at the basin', machine: 'Throw the spice into the machine' },
+      given: (grams, scores) => `${Math.round(grams)} g brought home. ${scores}`,
+      scores: (rock, machine, goal) => `Watchers ${Math.round(rock)} g, Reapers ${Math.round(machine)} g, first to ${goal} g`,
+      won: (camp, ours) => `The ${camp === 'rock' ? 'Watchers' : 'Reapers'} win this round${ours ? ': well done' : ''}. Another one begins`,
     },
     harvester: (metres, side) => `Dust in the distance: a spice harvester, ${(metres / 1000).toFixed(1)} km ${side ? `to your ${side}` : 'ahead'}`,
     aboard: 'Step aboard',
@@ -385,7 +471,7 @@ export const WORDS: Record<Lang, Words> = {
       ['Shift', 'Run, glide, back to the wings'],
       ['Space', 'Take off, climb; in a glide, light or put out the jets'],
       ['C', 'Land where you are; step down from the worm'],
-      ['E', 'Step aboard, step out; plant the hook, hold to hold on'],
+      ['E', 'Step aboard, step out; take spice; plant the hook, hold to hold on'],
       ['R', 'Call the ornithopter'],
       ['Wheel', 'Closer, farther'],
       ['Esc', 'Pause'],
@@ -480,12 +566,12 @@ export const WORDS: Record<Lang, Words> = {
       names: { sentinel: 'La sentinelle', bearer: 'La porteuse d’eau', elder: 'L’ancien' },
       cloak: 'Couleur de la cape',
       cloaks: { natural: 'Naturelle', bone: 'Ivoire', ochre: 'Ocre', rust: 'Rouille', wine: 'Vin', plum: 'Prune', indigo: 'Indigo', teal: 'Turquoise', olive: 'Olive', soot: 'Suie' },
-      side: 'Même couleur, même camp : ne tirez pas dessus.',
+      side: 'Même camp : ne vous tirez pas dessus.',
       sides: { friend: 'même camp', foe: 'autre camp', shame: 'tire sur les siens' },
       turn: 'Faites glisser pour tourner autour',
       count: (here, most) => `Dans ce désert : ${here} sur ${most}`,
       you: 'vous',
-      doing: { comes: 'en chemin', walks: 'à pied', sits: 'à bord', flies: 'en vol', rides: 'sur le ver' },
+      doing: { comes: 'en chemin', walks: 'à pied', gathers: 'ramasse l’épice', sits: 'à bord', flies: 'en vol', rides: 'sur le ver' },
       people: 'Qui est là',
       controls: [['Tab', 'maintenir pour voir qui est là']],
       controlsTouch: [['Les trois têtes', 'voir qui est là']],
@@ -526,6 +612,42 @@ export const WORDS: Record<Lang, Words> = {
       fell: (who, by) => (by ? `${by} a abattu ${who}` : `${who} est à terre`),
       shame: (who) => `${who} tire sur son camp`,
       yours: 'Vous tirez sur votre camp : tout le monde le sait',
+      spoils: (who, grams) => `Vous avez abattu ${who} : ${Math.round(grams)} g d’épice pour vous`,
+    },
+    spice: {
+      kneel: 'Prendre de l’épice',
+      dig: 'Clic tenu : la main creuse. Lâchez : c’est à vous',
+      touch: 'Glissez le doigt dans le sable, levez-le : c’est à vous',
+      closer: 'Voir les grains',
+      back: 'Revenir à la main',
+      rake: 'Passer la main dans le sable pour ramasser l’épice',
+      slide: 'Glisser le doigt dans le sable pour ramasser l’épice',
+      rise: 'Se relever',
+      spent: 'Il n’y en a plus ici. Cherchez un peu plus loin',
+      carried: (grams) => `${grams < 9.95 ? grams.toFixed(1).replace('.', ',') : Math.round(grams)} g d’épice`,
+      bursts: (metres, side, now) => `${now ? 'L’épice jaillit du sable' : 'Une poche d’épice est ouverte'}, à ${metres < 1000 ? `${metres} m` : `${(metres / 1000).toFixed(1).replace('.', ',')} km`} ${side ? `sur la ${side === 'left' ? 'gauche' : 'droite'}` : 'devant'}`,
+      left: (grams) => `Il reste ${Math.ceil(grams)} g ici, pour tout le monde`,
+      stowed: (grams) => `${Math.round(grams)} g d’épice à bord. Seul le ver peut encore les prendre`,
+      eaten: (grams) => `Le ver a avalé vos ${Math.round(grams)} g d’épice`,
+      stored: (grams) => `${Math.round(grams)} g à bord`,
+      owns: (stored, held) => `${Math.round(stored)} g d’épice${held >= 0.5 ? `, ${Math.round(held)} g sur soi` : ''}`,
+    },
+    sietch: {
+      opens: 'Ouvrir la grande porte',
+      shuts: 'Fermer la grande porte',
+      far: (metres, side) => `Un rocher dans le désert : le sietch des Fremen, à ${(metres / 1000).toFixed(1).replace('.', ',')} km ${side ? `sur la ${side === 'left' ? 'gauche' : 'droite'}` : 'devant'}`,
+    },
+    camps: {
+      names: { rock: 'Veilleurs', machine: 'Moissonneurs' },
+      aim: { rock: 'Ils portent l’épice au bassin du sietch', machine: 'Ils portent l’épice à la moissonneuse' },
+      bring: {
+        rock: (grams, metres, side) => `${Math.round(grams)} g à porter au bassin du sietch, à ${road(metres).replace('.', ',')} ${side ? `sur la ${side === 'left' ? 'gauche' : 'droite'}` : 'devant'}`,
+        machine: (grams, metres, side) => `${Math.round(grams)} g à porter à la moissonneuse, à ${road(metres).replace('.', ',')} ${side ? `sur la ${side === 'left' ? 'gauche' : 'droite'}` : 'devant'}`,
+      },
+      give: { rock: 'Laisser l’épice au bord du bassin', machine: 'Jeter l’épice dans la machine' },
+      given: (grams, scores) => `${Math.round(grams)} g livrés. ${scores}`,
+      scores: (rock, machine, goal) => `Veilleurs ${Math.round(rock)} g, Moissonneurs ${Math.round(machine)} g, premiers à ${goal} g`,
+      won: (camp, ours) => `Les ${camp === 'rock' ? 'Veilleurs' : 'Moissonneurs'} gagnent la manche${ours ? ' : bravo' : ''}. Une autre commence`,
     },
     harvester: (metres, side) => `De la poussière au loin : une moissonneuse d’épice, à ${(metres / 1000).toFixed(1).replace('.', ',')} km ${side ? `sur la ${side === 'left' ? 'gauche' : 'droite'}` : 'devant'}`,
     aboard: 'Monter à bord',
@@ -570,7 +692,7 @@ export const WORDS: Record<Lang, Words> = {
       ['Maj', 'Courir, planer, reprendre les ailes'],
       ['Espace', 'Décoller, monter ; en plané, allumer ou éteindre les réacteurs'],
       ['C', 'Se poser là où l’on est ; descendre du ver'],
-      ['E', 'Monter à bord, sortir ; planter le crochet, maintenir pour tenir'],
+      ['E', 'Monter à bord, sortir ; prendre de l’épice ; crochet, maintenir pour tenir'],
       ['R', 'Rappeler l’ornithoptère'],
       ['Molette', 'Plus près, plus loin'],
       ['Échap', 'Pause'],

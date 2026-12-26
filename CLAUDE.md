@@ -41,8 +41,12 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 - **Chevauchée** : une fois qu'il s'est montré, il repasse au ras du sable à côté de qui est à pied. Ne pas bouger tant que sa gueule n'est pas passée ; courir à son flanc ; E (sur téléphone, le bouton au crochet) au moment où passe le bord d'un grand anneau ; avancer pour grimper, tenir E quand il se secoue ; là-haut il va où l'on regarde, V le montre de loin, tenir E quand il veut replonger, C pour descendre. Chaque étape peut se rater. Au doigt, ses propres réglages : le regard suit le ver tant qu'on ne touche pas la vue, le pouce gauche à fond court, un cercle se ferme sur le bouton au crochet, qui ne s'allume que tant que le crochet tiendrait, et le ver fait demi-tour, deux fois au plus, pour qui a couru jusqu'à lui et l'a raté (`docs/ARCHITECTURE.md`, « On its back »).
 - **Vitesse** : `Flight.rush`, de 0 à 1, dit à quel point on doit la sentir (rien sur les ailes, tout en piqué). La caméra, les grains de sable qui filent, le flou, le sillage et le vent le suivent. Rien de tout cela, sauf le son, en mouvement réduit.
 
-- **Tirer** : en vol, clic gauche tenu ou F (sur téléphone, le bouton au viseur : le même pouce tire et vise). Deux canons sous le nez, huit coups par seconde ; trop chauds au bout de quatre secondes. Quatorze balles et un vaisseau fume, tourne et se pose tout seul ; il se répare en 15 secondes sur le sable. À pied, trois balles : noir, réveil près du vaisseau. **Même couleur de cape, même camp** : quatre touches sur un allié bloquent les canons 20 secondes et tout le monde le voit. Les tirs s'entendent sous le sable, là où ils tombent (`docs/ARCHITECTURE.md`, « The guns » et « They shoot at one another »).
+- **Tirer** : en vol, clic gauche tenu ou F (sur téléphone, le bouton au viseur : le même pouce tire et vise). Deux canons sous le nez, huit coups par seconde ; trop chauds au bout de quatre secondes. Quatorze balles et un vaisseau fume, tourne et se pose tout seul ; il se répare en 15 secondes sur le sable. À pied, trois balles : noir, réveil près du vaisseau. **La couleur de la cape dit le camp** : quatre touches sur un allié bloquent les canons 20 secondes et tout le monde le voit. Les tirs s'entendent sous le sable, là où ils tombent (`docs/ARCHITECTURE.md`, « The guns » et « They shoot at one another »).
 - **La moissonneuse** : à trois kilomètres au nord de l’ornithoptère, elle creuse l'épice et lève un grand panache qu'on voit de loin ; une phrase dit où elle est au premier vol. Seule l'heure dit où elle se trouve : la même pour tous, sans rien demander au serveur. On s'y cogne, elle pousse qui se tient devant, un vaisseau posé sur sa route s'écarte tout seul, les balles y font des étincelles sans l'abîmer. Quand le ver approche, ses gyrophares tournent et sa corne sonne ; il la laisse tranquille (`docs/ARCHITECTURE.md`, « The harvester »).
+- **L'épice** : sur la plaine de la moissonneuse, et dans des **poches** qui jaillissent ailleurs. À pied dessus, E (sur téléphone, la phrase elle-même) : on s'accroupit et on voit sa propre main au-dessus du sable ; clic tenu (ou le doigt sur l'image) et elle prend une poignée, lâché, elle la range. Le sable pris manque pour de bon : un trou, un bourrelet, les bords qui coulent. V rapproche, et on la voit grain par grain. Le ver l'entend. Toutes les huit minutes, une poche de 600 g jaillit au même endroit pour tout le monde : gerbe, nuage, bruit, tache dans le sable, puis un filet de poussière qu'on voit de loin ; chacun y puise jusqu'à la dernière poignée. Ce qu'on porte est à l'abri des autres une fois à bord ; touché à pied, il passe à qui a tiré (sauf même camp) ; pris par le ver, il est perdu, et ce qui est à bord aussi si le vaisseau est avalé, en vol ou posé à moins de 110 m. La liste sur Tab dit qui a combien (`docs/ARCHITECTURE.md`, « The spice »).
+- **Les deux camps** : les cinq premières couleurs de cape sont les **Veilleurs**, les cinq autres les **Moissonneurs**. Les premiers portent l'épice au bassin du Sietch, les seconds à la moissonneuse ; 2000 g et la manche est gagnée, puis une autre commence. On sort de son vaisseau près de là avec tout sur le dos, E pour donner. Les scores sont sur Tab. Le serveur n'a pas changé (`docs/ARCHITECTURE.md`, « Two sides »).
+- **Le Sietch** : le rocher de Blender, à 1,8 km au nord du milieu du désert. On entre à pied par la faille, la cour, la grande porte (E, la même pour tous), la salle et son bassin. On s'y cogne, on y est éclairé par les lampes, les pas sonnent sur la pierre, le ver n'y entend rien. Un vaisseau ne traverse pas la roche et sait se poser dans la cour. Seulement pour qui joue : la visite ne l'a pas (`docs/ARCHITECTURE.md`, « The sietch »).
+- **Son corps** : à pied, on voit ses jambes, ses bras, sa cape et son ombre en regardant vers le bas. Les corps sont pleins : personne ne passe à travers quelqu'un d'autre ni à travers une coque.
 - **À plusieurs** : « Jouer à plusieurs » donne un lien ; qui l'ouvre arrive dans le même désert (huit au plus). On se voit marcher, voler, et chevaucher **le même ver** (`docs/ARCHITECTURE.md`, « The others »). Le bouton n'apparaît que si `ONLINE`, dans `src/content/rooms.ts`, contient l'adresse du serveur.
 - **Les Fremen** : chacun choisit le sien derrière « Jouer à plusieurs », avant d'entrer : la sentinelle, la porteuse d'eau ou l'ancien, et une couleur de cape parmi dix. On se voit debout dans le vrai désert devant son vaisseau, et on se fait tourner du doigt ou à la souris ; le choix est gardé pour la fois suivante. Les autres joueurs ont le corps des trois Fremen de Blender. Ils attendent, marchent, courent, tombent, s'accrochent au ver et s'y tiennent debout ; la tête suit le regard, les pieds se posent sur la pente, l'ombre est la vraie. Seul, on ne les télécharge jamais. Dans un vaisseau, on ne voit pas qui pilote : le verre ambré cache tout. Soi-même, vu de loin sur le ver, on reste la petite silhouette de `Hooks.ts`.
 - **Qui est là** : Tab tenu (sur téléphone, un bouton) montre la liste : nom, personnage, couleur de cape, ce que chacun fait, à quelle distance et de quel côté.
@@ -58,6 +62,12 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 | `src/audio/Shots.ts`, `src/interface/Sight.ts` (nouveaux) | leurs sons ; le viseur |
 | `src/experience/harvester/`, `shaders/harvester.glsl.ts`, `plume.glsl.ts`, `dug.glsl.ts` (nouveaux) | la moissonneuse : son chemin (`Rows.ts`), ses pièces, sa lumière, sa poussière, ses traces dans le sable |
 | `src/audio/Works.ts` (nouveau) | ses moteurs, sa ferraille, sa corne |
+| `src/experience/spice/`, `shaders/spice.glsl.ts`, `lens.glsl.ts` (nouveaux) | l'épice : les grains et leur lumière, le flou de photo, ce qu'il en reste sous la main ; les poches (`Pocket.ts` : où, quand, combien) et leur nuage (`Geyser.ts`) |
+| `src/experience/play/Gather.ts`, `Scoop.ts`, `spice/Pit.ts`, `company/Handful.ts` (nouveaux) | s'accroupir, prendre, ratisser, porter, mettre à bord, livrer ; la main ; le sable qu'elle creuse ; ce qu'elle tient. Tous les réglages en haut des fichiers |
+| `src/experience/company/Own.ts`, `Limbs.ts` (nouveaux) | son propre corps vu par ses yeux ; les corps pleins |
+| `src/experience/sietch/`, `shaders/sietch.glsl.ts`, `src/audio/Rock.ts` (nouveaux) | le Sietch : sa pierre et sa lumière, où l'on marche, le sable autour, sa porte ; ce qu'on y entend |
+| `src/content/camps.ts`, `src/experience/play/Tally.ts` (nouveaux) | les deux camps, quelles capes, combien pour gagner ; les comptes sans serveur |
+| `src/audio/Hand.ts`, `Spout.ts` (nouveaux) | la main dans le sable ; le jaillissement |
 | `server/` (nouveau) | le petit serveur Cloudflare : qui est là, qui mène le ver ; il ne garde rien |
 | `src/experience/company/`, `src/net/Room.ts` (nouveaux) | les autres : ce qu'ils disent, ce qu'on en montre ; le ver mené par quelqu'un d'autre (`Echo.ts`) |
 | `src/experience/company/Fremen.ts`, `Cast.ts` (nouveaux), `Figure.ts` | leur corps : gestes, pieds, regard, matière ; lequel des trois, chargé à la demande ; où il est, et son ombre |
@@ -112,14 +122,17 @@ Le ver qui sort du sable (étape 1) est validé, à garder tel quel : c'est celu
 - **Icône, ligne de progression enlevée** : à regarder.
 - **Se parler à plusieurs** (appels et chat écrit) : fait et testé avec des joueurs simulés, à essayer à deux.
 - **Le ver ne prend plus personne au piège** : fait et testé, à essayer.
-- **Tirer depuis le vaisseau** : fait et testé avec des joueurs simulés, à essayer à deux.
-- **La moissonneuse** : faite et testée, à regarder. Sa vitesse sur une vraie carte graphique n'a jamais été mesurée.
+- **Son corps, la main sans zoom, les corps pleins, le Sietch, les deux camps** : faits et testés avec des joueurs simulés, à essayer, seul puis à deux.
+- **Le rectangle autour de la moissonneuse** (vu sur son Mac) : corrigé, à regarder sur ce Mac.
+- **L'épice à bord d'un vaisseau avalé** : perdue maintenant, comme demandé.
+
+Le tir et la moissonneuse sont validés (« Tir et moissonneuse validés »), l'épice aussi (« L'épice c'est validé »).
 
 L'intro est validée (« Intro validée ») : la sentinelle devant le ver, avalé une seule fois, noir, la gueule se rouvre sur le site. À garder telle quelle.
 
 Le jeu à plusieurs (étape 1) est essayé entre deux vraies machines : « le mode multijoueur, il marche bien ». Le serveur est en ligne sur son compte Cloudflare (`dune-arrakis-rooms`).
 
-Une vraie mesure, sur son ordinateur : 37 images par seconde en 1696 × 943 à 42 %, en vol au milieu des anneaux du ver. C'est sous les 40 à 60 demandées à cet endroit : à améliorer.
+De vraies mesures, sur son Mac (M3), en 1696 × 943 à 42 % : 37 images par seconde en vol au milieu des anneaux du ver, 36 à 40 à pied devant la moissonneuse, 22 en vol au-dessus d'elle. C'est sous les 40 à 60 demandées. Le nuage de la moissonneuse a été allégé depuis (4,6 fois moins de travail en rendu logiciel, `RAYS` dans `Plume.ts`) : à mesurer de nouveau chez lui avec `#stats`.
 
 ### Ensuite, une chose à la fois
 
@@ -127,9 +140,8 @@ Le reste du vol est validé (ailes, plané, réacteurs, atterrissage, piqué ail
 
 Le site devient un jeu en ligne léger, à sa demande. Après « Jouer à plusieurs », le chat écrit et la voix :
 
-1. L'épice : exportée par le compte Blender sur la branche `blender` (`production/blender/exports/spice`), elle attend le code qui saura la lire.
-2. Les factions, avec les personnages qui sont là. Pas de « Paul » jouable, et des noms à nous avant d'ouvrir à tout le monde.
-3. Le sietch : sa forme est validée, le compte Blender n'a pas encore exporté de fichier.
+1. Ses retours sur le Sietch et les deux camps. Pas de « Paul » jouable, et des noms à nous avant d'ouvrir à tout le monde.
+2. La planète Arrakis et ses biomes : exportée par le compte Blender sur la branche `blender` (`production/blender/exports/planet`). Rien n'est décidé : lui demander où il la veut.
 
 ### Ce que le propriétaire a demandé, toujours valable
 
@@ -144,7 +156,7 @@ Le site devient un jeu en ligne léger, à sa demande. Après « Jouer à plusie
 
 ### Vérifier
 
-`npm run build`, puis `npx vite preview --port 4173`, puis `npm run test:play`, `test:arrival`, `test:loading`, `test:pace`, `test:worm`, `test:harvester`, `test:film`, et avec le serveur en marche `test:rooms`, `test:together`, `test:voice` et `test:guns` (détails dans `docs/ARCHITECTURE.md`, « Tests »). Trois navigateurs au plus en même temps sans carte graphique. Si un fichier de `public/assets/` apparaît, disparaît ou change de nom : `npm run assets:packs`. Si un nouveau ver arrive de Blender : `npm run assets:teeth`.
+`npm run build`, puis `npx vite preview --port 4173`, puis `npm run test:play`, `test:arrival`, `test:loading`, `test:pace`, `test:worm`, `test:harvester`, `test:spice`, `test:sietch`, `test:film`, et avec le serveur en marche `test:rooms`, `test:together`, `test:voice`, `test:guns` et la fin de `test:spice` (détails dans `docs/ARCHITECTURE.md`, « Tests »). Trois navigateurs au plus en même temps sans carte graphique. Si un fichier de `public/assets/` apparaît, disparaît ou change de nom : `npm run assets:packs`. Si un nouveau ver arrive de Blender : `npm run assets:teeth`.
 
 ## Pour comprendre le projet
 

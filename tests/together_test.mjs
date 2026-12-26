@@ -1,9 +1,10 @@
 // Two people in one desert, each in a browser of their own: a computer that opens it, a phone that comes by the link.
 // Each chooses who they are and the colour of their cloak, and that is what the other sees; they wait, walk, step aboard
 // and fly; Tab shows who is here; they talk; a line that breaks mends itself; who leaves is gone.
+// Nobody walks through anybody: neither their body, bone by bone, nor their craft.
 // Then a server that does not answer, and a desert that is full.
 //   npm run build && npx vite preview --port 4173 &   and   npm --prefix server run dev &
-//   then   npm run test:together [http://127.0.0.1:4173/] [meet|line|talk] [online]
+//   then   npm run test:together [http://127.0.0.1:4173/] [meet|bodies|line|talk] [online]
 // `online`: they meet through the real server, the one the site uses (ONLINE in src/content/rooms.ts), not this machine's.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -144,12 +145,12 @@ async function meet() {
   const [listed, focus] = [await rows(computer), await computer.evaluate(() => document.activeElement?.tagName)];
   await computer.screenshot({ path: join(out, 'together_list.png') });
   await computer.keyboard.up('Tab');
-  check(listed.length === 2 && listed[0] === 'Liet (you) The elder on foot' && /^Chani The water bearer ?the other side on foot \d+ m$/.test(listed[1]), `Tab shows who is here: ${listed.join(' | ')}`);
+  check(listed.length === 2 && listed[0] === 'Liet (you) The elder, Reapers on foot' && /^Chani The water bearer, Watchers ?the other side on foot \d+ m$/.test(listed[1]), `Tab shows who is here: ${listed.join(' | ')}`);
   check(focus === 'BODY' && (await until(computer, () => !document.querySelector('.roll'))), 'as long as it is held');
   await phone.getByRole('button', { name: 'Who is here' }).tap();
   await until(phone, () => document.querySelectorAll('.roll li').length === 2);
   await phone.screenshot({ path: join(out, 'together_list_phone.png') });
-  check((await rows(phone))[1]?.match(/^Liet The elder ?the other side on foot/) != null, 'a thumb has a button for it');
+  check((await rows(phone))[1]?.match(/^Liet The elder, Reapers ?the other side on foot/) != null, 'a thumb has a button for it');
   await phone.getByRole('button', { name: 'Who is here' }).tap();
   check(await until(phone, () => !document.querySelector('.roll')), 'which closes it too');
 
@@ -300,6 +301,117 @@ async function talk() {
 }
 
 /** The server does not answer, then does; or the desert is full. */
+/** Nobody goes through anybody. The clock of each page is in our hands, but for what is said between them. */
+async function bodies() {
+  const small = { viewport: { width: 640, height: 400 } };
+  const enter = async (page, name) => {
+    await open(page).waitFor({ timeout: PATIENCE });
+    await until(page, () => !document.querySelector('.ways button:disabled') && window.__ARRAKIS__?.journey);
+    await open(page).click();
+    await page.getByLabel('Your name').fill(name);
+    const link = page.getByLabel('Link to this desert');
+    const address = (await link.count()) ? await link.inputValue() : null;
+    await page.getByRole('button', { name: 'Enter together' }).click();
+    await until(page, () => window.__ARRAKIS__.playing);
+    await until(page, () => window.__ARRAKIS__.company.own.figure.fremen);
+    // time goes by there as it really does, and nothing is drawn
+    await page.evaluate(() => {
+      const X = window.__ARRAKIS__;
+      X.stop();
+      X.journey.hurry();
+      X.journey.tremor.most = 0.3;
+      window.wish = () => ({});
+      window.look = () => {};
+      window.live = (s, wish) => {
+        for (let t = 0; t < s - 1e-6; t += 1 / 30) {
+          X.run(1 / 30, wish ?? window.wish(), 1 / 30, 0);
+          X.mingle(1 / 30);
+          X.onJourney?.(X.journey, 1 / 30); // the others are told
+          window.look();
+        }
+      };
+      let last = performance.now();
+      setInterval(() => {
+        const now = performance.now();
+        window.live(Math.min((now - last) / 1000, 0.4));
+        last = now;
+      }, 60);
+    });
+    return address;
+  };
+  const a = await visitor('Liet', `${url}?lang=en${here}#play`, small);
+  const link = await enter(a, 'Liet');
+  const b = await visitor('Chani', link.replace('?', '?lang=en&'), small, [1, 3]);
+  await enter(b, 'Chani');
+  const body = () => { const g = [...window.__ARRAKIS__.company.guests.values()][0]; return g?.onFoot && !!g.figure.fremen; };
+  check((await until(a, body)) && (await until(b, body)), `two people, each with a body for the other (${lap()})`);
+  // the second one stands on a dune, and looks away
+  const spot = await b.evaluate(() => {
+    const J = window.__ARRAKIS__.journey;
+    J.walker.place(J.flight.position.x + 60, J.flight.position.z + 40);
+    return J.walker.position.toArray();
+  });
+  await until(a, ([x, , z]) => { const { waist: w } = [...window.__ARRAKIS__.company.guests.values()][0].figure; return Math.hypot(w.x - x, w.z - z) < 0.5; }, spot);
+  await a.waitForTimeout(1200);
+  const bones = await a.evaluate(() => {
+    const all = [...window.__ARRAKIS__.company.guests.values()][0].figure.limbs();
+    const y = window.__ARRAKIS__.desert.land.height(all[0].a.x, all[0].a.z);
+    return { count: all.length, low: Math.min(...all.map((l) => Math.min(l.a.y, l.b.y) - l.r)) - y, high: Math.max(...all.map((l) => Math.max(l.a.y, l.b.y) + l.r)) - y };
+  });
+  check(bones.count === 16 && Math.abs(bones.low) < 0.12 && bones.high > 1.5 && bones.high < 2.1, `they are solid from the sole to the crown: ${bones.count} limbs, from ${bones.low.toFixed(2)} to ${bones.high.toFixed(2)} m`);
+  /** One walks for so long from there, towards the other one, and so far aside; what came of it. */
+  const walks = (from, aside, seconds, wish) => a.evaluate(([from, aside, seconds, wish]) => {
+    const X = window.__ARRAKIS__;
+    const J = X.journey;
+    const { figure } = [...X.company.guests.values()][0];
+    const { waist: w } = figure;
+    const [x, z] = [w.x, w.z];
+    J.walker.place(x + from[0] * 3, z + from[1] * 3);
+    J.walker.speed.set(0, 0);
+    J.azimuth = Math.atan2(-from[0], from[1]) + aside;
+    const gap = (one, two) => { // between two rods, by looking all along them
+      let least = Infinity;
+      const at = (l, k) => [l.a.x + (l.b.x - l.a.x) * k, l.a.y + (l.b.y - l.a.y) * k, l.a.z + (l.b.z - l.a.z) * k];
+      for (let i = 0; i <= 12; i++) for (let j = 0; j <= 12; j++) { const [p, q] = [at(one, i / 12), at(two, j / 12)]; least = Math.min(least, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])); }
+      return least - one.r - two.r;
+    };
+    let [least, touched, near] = [Infinity, 0, Infinity];
+    window.look = () => {
+      const { x, z } = J.walker.position;
+      const flat = Math.hypot(x - w.x, z - w.z);
+      near = Math.min(near, flat);
+      touched += X.company.touched;
+      if (flat < 1.2) for (const m of X.company.own.limbs(J.walker.position)) for (const t of figure.limbs()) least = Math.min(least, gap(m, t));
+    };
+    window.live(seconds, wish);
+    window.look = () => {};
+    const p = J.walker.position;
+    return { least, near, touched, past: -((p.x - x) * from[0] + (p.z - z) * from[1]), stays: Math.hypot(w.x - x, w.z - z), calm: Math.hypot(J.walker.speed.x, J.walker.speed.y) };
+  }, [from, aside, seconds, wish]);
+  const straight = await walks([1, 0], 0, 3, { ahead: 1 });
+  check(straight.touched > 5 && straight.near > 0.2 && straight.least > -0.05, `one walks straight into the other: ${straight.near.toFixed(2)} m from heart to heart, never inside them (${(100 * straight.least).toFixed(1)} cm)`);
+  check(straight.stays < 0.1, 'who stands there is not carried away');
+  const runs = await walks([-0.6, 0.8], 0, 2.5, { ahead: 1, fast: true });
+  check(runs.touched > 5 && runs.near > 0.2 && runs.least > -0.08, `running too (${runs.near.toFixed(2)} m, ${(100 * runs.least).toFixed(1)} cm)`);
+  const brush = await walks([0, 1], 0.11, 3, { ahead: 1 });
+  check(brush.past > 1 && brush.least > -0.05, `a little aside, one slides along them and goes on (${brush.past.toFixed(1)} m past)`);
+  // ---- their craft
+  const hull = await a.evaluate(() => {
+    const X = window.__ARRAKIS__;
+    const J = X.journey;
+    const { position: c } = [...X.company.guests.values()][0].craft.group;
+    let least = Infinity;
+    J.walker.place(c.x + 10, c.z + 7);
+    J.azimuth = Math.atan2(-10, 7);
+    window.look = () => (least = Math.min(least, Math.hypot(J.walker.position.x - c.x, J.walker.position.z - c.z)));
+    window.live(6, { ahead: 1 });
+    window.look = () => {};
+    return least;
+  });
+  check(hull > 1.8, `nor through their craft (${hull.toFixed(1)} m from its heart)`);
+  await Promise.all([a.context().close(), b.context().close()]);
+}
+
 async function line() {
   const page = await visitor('line', 'about:blank', { viewport: { width: 480, height: 320 } });
   let answers = 'nothing';
@@ -337,7 +449,7 @@ async function line() {
   check(await until(page, () => window.heard.at(-1) === 'Back with the others'), `it answers again: one is told too (${lap()})`);
 }
 
-const parts = { meet, line, talk };
+const parts = { meet, bodies, line, talk };
 await Promise.all(Object.entries(parts).map(([name, go]) => (!only || only === name ? go() : null)));
 check(errors.length === 0, `no error${errors.length ? `: ${[...new Set(errors)].slice(0, 4).join(' | ')}` : ''}`);
 await browser.close();

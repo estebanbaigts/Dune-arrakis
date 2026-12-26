@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GATHER, type Word } from '../../content/calls';
+import { campOf } from '../../content/camps';
 import { plainLook, tellLook, type Look } from '../../content/looks';
 import type { Note } from '../../net/Lines';
 import type { Craft } from '../craft/Craft';
@@ -8,14 +9,21 @@ import { GUESTS } from '../core/Temporal';
 import { GUNS, type Target } from '../play/Guns';
 import type { Journey } from '../play/Journey';
 import { PLACE } from '../scenes/ornithopter';
+import type { Tally } from '../play/Tally';
+import type { Site } from '../sietch/Site';
+import type { Glow } from '../sietch/Walk';
 import type { Land } from '../world/Land';
 import type { Cast } from './Cast';
 import { Guest, type Doing } from './Guest';
 import { Echo, POINTS, tellWay, type Way } from './Echo';
 import type { Bond, Hunt } from '../play/Hunt';
 import { Mirror } from './Mirror';
-import { fights, hearken, lookOf, tell, understand, utter, type Fought, type Moment, type Said } from './said';
+import { Own } from './Own';
+import type { Pocket } from '../spice/Pocket';
+import { fights, hearken, lookOf, owned, owns, sound, tell, understand, utter, type Fought, type Moment, type Riches, type Said } from './said';
 import type { Figure } from './Figure';
+import { apart, type Limb } from './Limbs';
+import type { Obstacle } from '../play/Walker';
 import { UNSEEN, type Shade } from './Shade';
 import type { Worm } from '../worm/Worm';
 
@@ -39,6 +47,10 @@ const SHOUTS = { most: 6, within: 5 };
 const BELIEVED = { far: 1.4, rate: 11, most: 12 };
 /** Whoever hits one is shown for so many seconds, even out of sight. */
 const HOSTILE = 3;
+/** Farther than this, metres, nobody can touch anybody. */
+const NEAR = 2.6;
+/** Nobody loses more spice than that at once, grams, whatever they say. */
+const MOST = 2000;
 /** Shown at the border of the picture, what is out of sight: how far from the middle, 0..1, across and up. */
 const BORDER = [0.9, 0.5] as const;
 /** The place one means is shown that high over the sand, metres. */
@@ -71,7 +83,7 @@ export interface Mark {
   mine: boolean;
   /** one hears them speak */
   speaks: boolean;
-  /** their cloak has the colour of one's own; they shot their own */
+  /** they are on one's own side; they shot their own */
   friend: boolean;
   shame: boolean;
   /** they have just hit one */
@@ -87,13 +99,16 @@ export interface Here {
   /** none: they have not said it yet */
   look: Look | null;
   doing: Doing;
+  /** grams of spice they carry, and have aboard */
+  held: number;
+  stored: number;
   /** none: oneself, or nobody knows yet */
   away: number | null;
   turn: number;
   /** their microphone is open; one hears them speak */
   open: boolean;
   speaks: boolean;
-  /** their cloak has the colour of one's own; they shot their own */
+  /** they are on one's own side; they shot their own */
   friend: boolean;
   shame: boolean;
 }
@@ -136,12 +151,22 @@ export class Company {
   readonly bodies: Body[] = [];
   /** oneself, as one chooses what the others will see */
   readonly mirror: Mirror;
+  /** and as one sees oneself, on foot */
+  readonly own: Own;
   /** what they see */
   look: Look = plainLook(0);
   /** the worm, once it is there */
   worm: Worm | null = null;
+  /** the spice one shares with them, once it is there */
+  pocket: Pocket | null = null;
+  /** the rock they live in: its door is the same for everyone */
+  site: Site | null = null;
+  /** what each side has brought home */
+  tally: Tally | null = null;
   /** says something to the others, now */
   onSay: ((what: object) => void) | null = null;
+  /** the light around whoever stands there */
+  light: ((at: THREE.Vector3, glow: Glow) => void) | null = null;
   /** someone shoots, so many times more, that way */
   onShots: ((id: number, count: number, way: Readonly<THREE.Vector3>) => void) | null = null;
   /** their bolts hit one's craft, or oneself, so many times */
@@ -149,6 +174,8 @@ export class Company {
   /** someone was brought down, by whom; someone shoots their own */
   onFall: ((who: Named, by: Named | 'me') => void) | null = null;
   onShame: ((who: Named) => void) | null = null;
+  /** one shot someone who carried spice: so many grams */
+  onSpoils: ((who: Named, grams: number) => void) | null = null;
   /** how many times one hit each of them: their craft, themselves */
   private readonly hits = new Map<number, [craft: number, body: number]>();
   /** what is still believed of what each says they hit */
@@ -196,8 +223,9 @@ export class Company {
 
   constructor(private readonly craft: Craft, private readonly land: Land, private readonly uniforms: Record<string, THREE.IUniform>, private readonly cast: Cast) {
     const { figure, shade } = (this.mirror = new Mirror(land, uniforms, this.box, cast));
-    this.solid.add(figure.group);
-    this.air.add(shade.mesh);
+    this.own = new Own(land, uniforms, this.box, cast);
+    this.solid.add(figure.group, this.own.figure.group, this.own.handful.group);
+    this.air.add(shade.mesh, this.own.shade.mesh);
   }
 
   private make() {
@@ -275,7 +303,12 @@ export class Company {
         g.open = m.m === 1;
         g.joined = m.j === 1;
         this.dress(g, lookOf(m) ?? plainLook(g.place));
-        this.fight(m.id, g, fights(m), moment);
+        if (sound(m.o, 2)) this.site?.hear(m.o);
+        if (sound(m.b)) this.tally?.hear(m.b);
+        const owns_ = owns(m);
+        this.pocket?.hear(m.id, owns_.turn, owns_.mine, owns_.known);
+        this.fight(m.id, g, fights(m), moment, owns_);
+        Object.assign(g.riches, { held: owns_.held, stored: owns_.stored });
       }
       const word = g && hearken(m);
       if (word) this.heed(m.id, g, word);
@@ -283,7 +316,7 @@ export class Company {
   }
 
   /** What someone says of their guns: they count what they do, one only takes what is new. */
-  private fight(id: number, g: Guest, said: Fought, { craft }: Moment) {
+  private fight(id: number, g: Guest, said: Fought, { craft }: Moment, { dropped }: Riches) {
     const { fought } = g;
     const more = (now: number, before: number) => (now > before ? now - before : 0); // the first time: nothing
     const shots = more(said.shots, fought.shots);
@@ -306,7 +339,12 @@ export class Company {
         this.onHit?.(a, b, id);
       }
     }
-    if (more(said.falls, fought.falls)) this.onFall?.(g, said.by === this.me ? 'me' : this.named(said.by));
+    if (more(said.falls, fought.falls)) {
+      const mine = said.by === this.me;
+      this.onFall?.(g, mine ? 'me' : this.named(said.by));
+      // nobody grows rich on their own side
+      if (mine && dropped > 0 && !this.friend(g)) this.onSpoils?.(g, Math.min(dropped, MOST));
+    }
     if (said.shame && !g.shame) this.onShame?.(g);
     Object.assign(fought, { shots: said.shots, craft: on, body, falls: said.falls });
     g.hurt = said.hurt;
@@ -325,9 +363,9 @@ export class Company {
     this.hits.set(id, hits);
   }
 
-  /** The same colour on both cloaks: they are on the same side; whoever shot their own no longer is. */
+  /** Both their cloaks have a colour of the same side; whoever shot their own is on none. */
   private friend(g: Guest) {
-    return g.look?.cloak === this.look.cloak && !g.shame;
+    return g.look !== null && campOf(g.look.cloak) === campOf(this.look.cloak) && !g.shame;
   }
 
   /** Who one may hit. */
@@ -391,6 +429,64 @@ export class Company {
     return this.joined && this.guests.get(id)?.joined === true;
   }
 
+  /** One is about to stand there: nobody goes through anybody. Moves that place aside, and takes from one's pace what goes into them. */
+  bump(at: THREE.Vector3, speed: THREE.Vector2) {
+    this.touched = this.aside(at, speed);
+  }
+  private aside(at: THREE.Vector3, speed: THREE.Vector2) {
+    let mine: readonly Limb[] | null = null;
+    let moved = false;
+    for (const g of this.guests.values()) {
+      if (!g.shown || !g.onFoot) continue;
+      const { waist } = g.figure;
+      if (Math.hypot(at.x - waist.x, at.z - waist.z) > NEAR || Math.abs(at.y + 0.9 - waist.y) > NEAR) continue;
+      mine ??= this.own.limbs(at);
+      const theirs = g.figure.limbs();
+      // from heart to heart
+      const [dx, dz] = [mine[0].a.x - theirs[0].a.x, mine[0].a.z - theirs[0].a.z];
+      const flat = Math.hypot(dx, dz);
+      const away = flat > 1e-3 ? this.a.set(dx / flat, dz / flat) : this.a.set(1, 0);
+      const aside = apart(mine, theirs, away, this.b);
+      const far = aside.length();
+      if (far < 1e-4) continue;
+      moved = true;
+      at.x += aside.x;
+      at.z += aside.y;
+      for (const { a, b } of mine) for (const p of [a, b]) [p.x, p.z] = [p.x + aside.x, p.z + aside.y];
+      const into = Math.min(0, speed.dot(aside.divideScalar(far)));
+      speed.addScaledVector(aside, -into);
+    }
+    return moved;
+  }
+  /** Everybody has moved an arm or a leg since: nothing of one's body is left in theirs. One's eyes go with it. */
+  part({ mode, walker, eye }: Journey) {
+    if (mode !== 'walking') return;
+    const { x, z } = walker.position;
+    if (!this.aside(walker.position, walker.speed)) return;
+    this.touched = true;
+    const [dx, dz] = [walker.position.x - x, walker.position.z - z];
+    this.own.carry(dx, dz);
+    [eye.x, eye.z] = [eye.x + dx, eye.z + dz];
+  }
+  /** someone is in one's way */
+  touched = false;
+  private readonly a = new THREE.Vector2();
+  private readonly b = new THREE.Vector2();
+
+  /** The craft of the others that stand on the sand, or nearly: one walks around them. */
+  hulls(near: Readonly<THREE.Vector3>, long: number, wide: number): Obstacle[] {
+    const all: Obstacle[] = [];
+    for (const { shown, craft } of this.guests.values()) {
+      const { x, y, z } = craft.group.position;
+      if (!shown || Math.hypot(x - near.x, z - near.z) > 3 * long) continue;
+      const over = 1 - THREE.MathUtils.smoothstep(y - this.land.height(x, z), 4, 8);
+      if (over <= 0) continue;
+      const ahead = this.v.set(0, 0, 1).applyQuaternion(craft.group.quaternion);
+      all.push({ x, z, heading: Math.atan2(ahead.x, -ahead.z), long: long * over, wide: wide * over });
+    }
+    return all;
+  }
+
   /** Everyone else, for their voices, and where they are: from where one stands, not from the eye. Who is silent for a while is still there: their line is kept. */
   voiced(journey: Journey): Voiced[] {
     const from = this.stands(journey);
@@ -443,10 +539,10 @@ export class Company {
     const now = this.clock();
     const word = this.utters.shift();
     if (!word && now - this.told.at < WORDS.moving - 0.004) return null;
-    const said: Said = { ...tell(journey, now, paused), l: tellLook(this.look), ...(this.open && { m: 1 as const }), ...(this.joined && { j: 1 as const }), ...this.fighting(journey) };
+    const said: Said = { ...tell(journey, now, paused), l: tellLook(this.look), ...(this.open && { m: 1 as const }), ...(this.joined && { j: 1 as const }), ...this.fighting(journey), e: owned(journey), ...(this.site?.moved && { o: this.site.told }), b: journey.tally.told };
     this.holds = said.on === 1;
     if (word) return { ...said, w: utter(word) };
-    const text = JSON.stringify([said.c, said.f, said.r, said.l, said.m, said.j, said.g, said.h, said.d]);
+    const text = JSON.stringify([said.c, said.f, said.r, said.l, said.m, said.j, said.g, said.h, said.d, said.k, said.e, said.o, said.b]);
     if (text === this.told.text && now - this.told.at < WORDS.still) return null;
     this.told = { at: now, text };
     return said;
@@ -485,10 +581,32 @@ export class Company {
     }
     const { mirror } = this;
     this.person(mirror.figure, mirror.shade, mirror.on, renderer, sun, fine);
+    this.oneself(renderer, camera, sun, fine);
     if (this.bodies.length > GUESTS) {
       const far = (b: Body) => this.v.setFromMatrixPosition(b.matrix).distanceTo(this.eye) / b.reach;
       this.bodies.sort((a, b) => far(a) - far(b));
     }
+  }
+
+  /** One's own body, when one looks down at it; its shadow, wherever that falls. */
+  private oneself(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, sun: THREE.Vector3, fine: number) {
+    const { on, figure, shade } = this.own;
+    figure.group.visible = shade.mesh.visible = false;
+    if (!on) return;
+    const seen = this.own.seen(camera, sun);
+    if (!seen.shadow) return;
+    figure.see(0, fine);
+    this.light?.(figure.waist, figure.glow.uGlow.value);
+    figure.group.visible = true;
+    const from = figure.sunward(sun);
+    figure.shade(renderer, from);
+    shade.lay(figure.waist, 1.5, from, this.land, this.eye);
+    figure.bare();
+    figure.group.visible = seen.self;
+    if (!seen.self) return;
+    this.bodies.push(figure);
+    this.stirs ||= this.own.moved;
+    this.own.moved = false;
   }
 
   private person(figure: Figure, shade: Shade, there: boolean, renderer: THREE.WebGLRenderer, sun: THREE.Vector3, fine: number) {
@@ -497,9 +615,11 @@ export class Company {
     if (!figure.group.visible) return;
     const far = figure.waist.distanceTo(this.eye);
     figure.see(far, fine);
+    this.light?.(figure.waist, figure.glow.uGlow.value);
     if (far < UNSEEN.figure) {
-      figure.shade(renderer, sun);
-      shade.lay(figure.waist, 1.5, sun, this.land, this.eye);
+      const from = figure.sunward(sun);
+      figure.shade(renderer, from);
+      shade.lay(figure.waist, 1.5, from, this.land, this.eye);
     }
     this.bodies.push(figure);
   }
@@ -507,16 +627,16 @@ export class Company {
   /** Everyone who is here, oneself first, then as they came; oneself alone as long as the line is cut. */
   roll(journey: Journey, camera: THREE.PerspectiveCamera): Here[] {
     const { mode } = journey;
-    const doing: Doing = mode === 'riding' ? 'rides' : mode === 'flying' ? 'flies' : mode === 'boarding' || mode === 'waking' || mode === 'ready' ? 'sits' : 'walks';
+    const doing: Doing = mode === 'riding' ? 'rides' : mode === 'flying' ? 'flies' : mode === 'boarding' || mode === 'waking' || mode === 'ready' ? 'sits' : mode === 'kneeling' ? 'gathers' : 'walks';
     const from = this.stands(journey);
     const ahead = camera.getWorldDirection(this.v);
     const azimuth = Math.atan2(ahead.x, -ahead.z);
-    const all: Here[] = [{ id: this.me, place: this.mine, name: '', look: this.look, doing, away: null, turn: 0, open: this.open, speaks: this.speaks(0), friend: false, shame: journey.harm.shame > 0 }];
+    const all: Here[] = [{ id: this.me, place: this.mine, name: '', look: this.look, doing, held: journey.gather.held, stored: journey.gather.stored, away: null, turn: 0, open: this.open, speaks: this.speaks(0), friend: false, shame: journey.harm.shame > 0 }];
     for (const [id, g] of this.guests) {
-      const { place, name, look, doing, shown, above, open, shame } = g;
+      const { place, name, look, doing, riches, shown, above, open, shame } = g;
       const { x, y, z } = above;
       const turn = Math.atan2(x - from.x, from.z - z) - azimuth;
-      all.push({ id, place, name, look, doing, away: shown ? Math.hypot(x - from.x, y - from.y, z - from.z) : null, turn: Math.atan2(Math.sin(turn), Math.cos(turn)), open, speaks: this.speaks(id), friend: this.friend(g), shame });
+      all.push({ id, place, name, look, doing, ...riches, away: shown ? Math.hypot(x - from.x, y - from.y, z - from.z) : null, turn: Math.atan2(Math.sin(turn), Math.cos(turn)), open, speaks: this.speaks(id), friend: this.friend(g), shame });
     }
     return all;
   }
@@ -579,6 +699,7 @@ export class Company {
   dispose() {
     for (const g of [...this.guests.values(), ...this.free]) g.dispose();
     this.mirror.dispose();
+    this.own.dispose();
     this.box.dispose();
     this.cast.dispose();
   }

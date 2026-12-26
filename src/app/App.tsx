@@ -345,6 +345,10 @@ export function App() {
       cockpit.current?.tell(what(guns, (who) => who && (who.name || together.unnamed(who.place + 1))));
     };
     company.onFall = (who, by) => tells((guns, name) => (by === 'me' ? guns.youHit(name(who)!) : guns.fell(name(who)!, name(by))));
+    company.onSpoils = (who, grams) => {
+      experience.journey!.gather.stored += grams;
+      tells((guns, name) => guns.spoils(name(who)!, grams));
+    };
     company.onShame = (who) => tells((guns, name) => guns.shame(name(who)!));
     const { harm } = experience.journey;
     harm.onFall = (by) => tells((guns, name) => guns.youFell(name(company.named(by))));
@@ -451,7 +455,8 @@ export function App() {
       heard?.deep.turn(turn);
       if (turn === 'lands') voice?.step(1.6, 1);
     };
-    walker.onStep = (strength, steep) => voice?.step(strength, steep);
+    walker.onStep = (strength, steep) => voice?.step(strength, steep, !!journey.site?.on && journey.site.inside(walker.position) > 0.3);
+    journey.onGive = () => voice?.give();
     flight.onGear = (folded) => voice?.legs(folded);
     flight.onTouch = () => heard?.land();
     power.onLock = (locked) => voice?.lock(locked);
@@ -462,7 +467,8 @@ export function App() {
   };
   const begin = () => {
     sound.current?.hear(true);
-    world.current!.play();
+    keepLook(look); // the first time chance chose: one stays who one was
+    world.current!.play(look);
     setPlay('on');
   };
   const pause = () => {

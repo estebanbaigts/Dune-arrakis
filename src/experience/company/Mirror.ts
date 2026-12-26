@@ -38,7 +38,7 @@ export class Mirror {
 
   constructor(private readonly land: Land, uniforms: Record<string, THREE.IUniform>, box: THREE.BoxGeometry, private readonly cast: Cast) {
     this.figure = new Figure(uniforms, cast.phone);
-    this.shade = new Shade({ ...uniforms, ...this.figure.shadow }, 'figure', box);
+    this.shade = new Shade({ ...uniforms, ...this.figure.shadow, ...this.figure.glow }, 'figure', box);
     const place = (from: { x: number; z: number }, around: number, away: number, target: THREE.Vector3) => target.set(from.x + Math.sin(around * DEG) * away, 0, from.z - Math.cos(around * DEG) * away);
     place(PLACE, SPOT.around, SPOT.away, this.at);
     this.at.y = land.height(this.at.x, this.at.z);
@@ -74,7 +74,7 @@ export class Mirror {
     this.turned += (this.asked - this.turned) * (1 - Math.exp(-dt * SOON));
     const { x, z } = this.at;
     const gaze = EYE.around * DEG;
-    this.figure.step(dt, { at: [x, z], speed: [0, 0], azimuth: gaze + ASIDE + this.turned, pitch: 0, high: 0, perch: null }, this.land, gaze);
+    this.figure.step(dt, { at: [x, z], speed: [0, 0], azimuth: gaze + ASIDE + this.turned, pitch: 0, high: 0, kneels: false, perch: null }, this.land, gaze);
   }
 
   /** The eye that looks at them. */

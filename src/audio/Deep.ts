@@ -241,7 +241,7 @@ export class Deep {
     this.cover = clamp(4 * volumes.mass);
     const sinks = deed === 'dives' ? clamp(clock / DIVES[1]) : 0;
     this.parts.get('song')?.source.playbackRate.setTargetAtTime((0.9 + 0.1 * clamp(hunt.pace / 108)) * (1 - SINKS * sinks), t, 0.2);
-    const here = r.mode === 'walking' || r.mode === 'arriving' || r.mode === 'riding' ? journey.walker.position : journey.flight.position;
+    const here = r.mode === 'walking' || r.mode === 'kneeling' || r.mode === 'arriving' || r.mode === 'riding' ? journey.walker.position : journey.flight.position;
     const around = hunt.takes ? 0 : 0.7 * Math.sin(Math.atan2(hunt.at.x - here.x, here.z - hunt.at.z) - journey.azimuth) * clamp(away / 400);
     this.side.pan.setTargetAtTime(around, t, 0.15);
   }

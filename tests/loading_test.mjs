@@ -23,7 +23,11 @@ const WORLD = /\/assets\/(packs|light|models|textures|sound)\//;
 /** true once the desert is there, false as soon as the page gives up */
 const ready = (page) => page.waitForFunction(() => (window.__ARRAKIS__?.diagnostics.ready ? 'yes' : document.querySelector('[role=alert]') && 'no'), null, { timeout: 60000 }).then(async (v) => (await v.jsonValue()) === 'yes', () => false);
 const complete = (page) => page.waitForFunction(() => window.__ARRAKIS__?.diagnostics.complete, null, { timeout: 60000 }).then(() => true, () => false);
-/** what digs the spice, and the sand it throws in the air, come last of all */
+/** the rock the Fremen live in comes last of all */
+const carved = (page) => page.waitForFunction(() => window.__ARRAKIS__?.site, null, { timeout: 240000 }).then(() => true, () => false);
+/** before it, the spice, seen from very near */
+const sifted = (page) => page.waitForFunction(() => window.__ARRAKIS__?.geyser, null, { timeout: 240000 }).then(() => true, () => false);
+/** before that, what digs it, and the sand that throws in the air */
 const busy = (page) => page.waitForFunction(() => window.__ARRAKIS__?.plume, null, { timeout: 240000 }).then(() => true, () => false);
 /** before them, what lives under the sand */
 const haunted = (page) => page.waitForFunction(() => window.__ARRAKIS__?.journey?.hunt, null, { timeout: 240000 }).then(() => true, () => false);
@@ -49,7 +53,7 @@ async function together(page) {
   await ready(page);
   await rest(page);
   const early = asked.filter((f) => f.startsWith('packs/opening')).length;
-  const whole = (await complete(page)) && (await open(page)) && (await haunted(page)) && (await busy(page));
+  const whole = (await complete(page)) && (await open(page)) && (await haunted(page)) && (await busy(page)) && (await sifted(page)) && (await carved(page));
   const alone = asked.filter((f) => !f.startsWith('packs/'));
   const { device, teeth } = await page.evaluate(() => ({ device: innerWidth < 600 ? 'phone' : 'computer', teeth: window.__ARRAKIS__.worm?.teeth.count }));
   check(whole && early > 0 && !alone.length, `${device}: ${early} downloads before the first picture, ${asked.length} in all${alone.length ? `, OUTSIDE OF THE PACKS (npm run assets:packs): ${alone.join(' ')}` : ''}`);

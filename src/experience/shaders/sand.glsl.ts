@@ -1,6 +1,8 @@
 import { dugPars } from './dug.glsl';
 import { heavePars } from './ground.glsl';
 import { lightPars } from './light.glsl';
+import { pitLight } from './pit.glsl';
+import { sietchPars } from './sietch.glsl';
 
 // The sand of the erg: real-time version of MAT_ErgSand
 // (production/blender/scripts/lib/sand_shader.py): same palette, same masks,
@@ -94,6 +96,9 @@ float opposition(vec3 v) {
 
 export const sandFragment = /* glsl */ `
 ${lightPars}
+#if !defined(PIT) && !defined(SIETCH)
+#define HERE
+#endif
 ${sandPars}
 uniform sampler2DArray uLand;  // first G bare reg, B spice, A share of the sky seen; then R crest, G trough, B slip face
 uniform sampler2DArray uRipples;   // first the ripples: slope east, slope north, skyline towards the sun, height; then the
@@ -110,7 +115,9 @@ uniform vec3 uShelterFrame;    // centre (east, south), half-width
 uniform vec3 uGateFrame;
 varying vec3 vWorld;
 uniform sampler2D uFineSlopes; // rise per metre, east and north: the erg, then the country around it
+#ifdef HERE                    // sixteen pictures at most in a shader: nobody digs, and there is no sietch, that far from the middle of the desert
 uniform sampler2D uFarSlopes;
+#endif
 uniform vec2 uSeam;
 varying vec4 vWind;            // the wind of Blender (ground.glsl.ts)
 uniform sampler2DArray uBounce;    // light the dunes send to one another (lighting/Bounce.ts), before and now
@@ -121,6 +128,18 @@ uniform mat4 uCraftMatrix;
 uniform vec4 uCraftSoft;
 uniform vec4 uCraftAt;                        // its heart, and how far its shadow reaches around it
 uniform vec4 uCraftHull[6];                   // balls that stand for its hull: what they hide of the sky
+uniform vec4 uPocket;                         // a pocket of spice that burst open: where, how far it goes, how much of it there is, 0..1
+// which part of the sand is spice there: the same edge as in spice/Pocket.ts, and the tongues the wind draws
+float pocketAt(vec2 p, float footprint) {
+  vec2 d = p - uPocket.xy;
+  float r = length(d) / uPocket.z;
+  if (uPocket.w <= 0.0 || r > 1.6) return 0.0;
+  float a = atan(d.y, d.x);
+  r *= 1.0 + 0.10 * sin(3.0 * a + uPocket.x) + 0.07 * sin(5.0 * a + uPocket.y);
+  float tongues = textureLod(uNoise, vec2(p.x / 61.0, p.y / 17.0), max(log2(footprint * 4.0), 0.0)).r - 0.5;
+  float veins = textureLod(uNoise, vec2(p.x / 23.0, p.y / 9.0) + 0.37, max(log2(footprint * 11.0), 0.0)).g - 0.5;
+  return uPocket.w * (1.0 - smoothstep(0.6, 1.0, r + 0.9 * tongues * smoothstep(0.3, 0.8, r))) * clamp(0.92 + 0.9 * veins * r, 0.0, 1.0);
+}
 float craftShadow(vec3 p, vec3 n) {
   vec3 q = uCraftAt.xyz - p;
   float along = dot(q, uSunDir), blur = max(along - 1.5, 0.0) * uSunRadius, r = uCraftAt.w + blur;
@@ -179,14 +198,24 @@ float heapShadow(vec2 xz, float own) {
 }
 
 ${dugPars}
+#ifdef PIT
+${pitLight}
+#endif
+#ifdef SIETCH                  // around the sietch, and in its shade
+${sietchPars}
+#endif
 const float RIPPLE = 0.085;    // wavelength, metres
 const float MEGA = 38.0;       // the same wind, on ripples a stride long
 
 float shelter(vec2 xz, float footprint) {
+#ifdef SIETCH
+  return 1.0;                  // it is far from the standing stones
+#else
   vec2 q = (xz - uGateFrame.xy) / uGateFrame.z;
   if (max(abs(q.x), abs(q.y)) < 1.0) return textureLod(uShelter, vec3(0.5 + vec2(0.5, -0.5) * q, 1.0), log2(max(footprint * 512.0 / uGateFrame.z, 1.0))).r;
   q = (xz - uShelterFrame.xy) / uShelterFrame.z;
   return max(abs(q.x), abs(q.y)) < 1.0 ? textureLod(uShelter, vec3(0.5 + vec2(0.5, -0.5) * q, 0.0), log2(max(footprint * 512.0 / uShelterFrame.z, 1.0))).r : 1.0;
+#endif
 }
 
 // The simulated tile, laid in patches that never line up: from one patch to
@@ -236,7 +265,9 @@ void main() {
   // each picture is only read where it is seen: most of the time that is one out of two
   vec2 lean = vec2(0.0);
   if (beyond < 1.0) lean = texture2D(uFineSlopes, at0).rg;
+#ifdef HERE
   if (beyond > 0.0) lean = mix(lean, texture2D(uFarSlopes, at1).rg, beyond);
+#endif
   px *= uSharp;
   py *= uSharp;
   vec4 heap = vec4(0.0);                                 // what something has just moved: ground.glsl.ts
@@ -260,14 +291,32 @@ void main() {
   }
   float cast_;
   vec4 dug = dugAt(vWorld.xz, footprint, cast_);          // what the harvester did there
-  masks.b *= dug.z;
+  masks.b = max(masks.b * dug.z, pocketAt(vWorld.xz, footprint));
   float bare = masks.g, asleep = (1.0 - heap.w) * (1.0 - 0.92 * dug.w);
+#ifdef PIT
+  Pit pit = pitOf(vWorld.xz);                            // what a hand did there
+  masks.b *= 1.0 - 0.72 * pit.taken;
+  asleep *= 1.0 - pit.stirred;
+#endif
+#ifdef SIETCH
+  vec4 walls = sietchAround(vWorld);                     // share of the sky, and what comes from the walls
+  asleep *= sietchWind(vWorld);
+#endif
   float steep = 1.0 - smoothstep(0.855, 0.918, n0.y);
 
   // ---- relief finer than the mesh. Every layer melts into its own average
   // before a pixel is too coarse for it
   vec3 n = dug.w > 0.0 ? tilt(n0, dug.xy) : n0;
   float past = cast_;                                      // sun that gets past the neighbouring crests
+#ifdef PIT
+  n = tilt(n, pit.lean);
+  past *= pit.sun;
+  if (pit.stirred > 0.01) {                                // it lies in crumbs, a few millimetres wide
+    vec2 k = 110.0 / uSwellTile;
+    vec2 crumbs = textureGrad(uRipples, vec3(p * k + 0.71, 2.0), px * k, py * k).rg + 0.8 * textureGrad(uRipples, vec3(vec2(p.y, -p.x) * 2.7 * k, 2.0), px * 2.7 * k, py * 2.7 * k).rg;
+    n = tilt(n, crumbs * 0.34 * pit.stirred);
+  }
+#endif
   float megaSeen = 1.0 - smoothstep(0.16, 0.5, along / (RIPPLE * MEGA));
   float even = 0.60 * smoothstep(0.950, 0.990, n0.y) * (1.0 - max(relief.r, relief.b)) * asleep, mega = even * vWind.z;
   vec2 swellAt = p / uSwellTile;
@@ -346,12 +395,23 @@ void main() {
   float nv = max(dot(n, v), 0.02);
   // a slope that turns its back to the sun has no need to look for what hides it
   float sun = dot(n0, uSunDir) < -0.32 ? 0.0 : past * sandShadow(vWorld);
+#ifdef SIETCH
+  vec2 suns = sietchSuns(vWorld, n0);
+  sun *= suns.x;
+#else
   if (sun > 0.0) sun *= stoneShadow(vWorld, n0);
+#endif
   if (sun > 0.0) sun *= craftShadow(vWorld, n0);
   if (sun > 0.0) sun *= wormShadow(vWorld, n0) * cloudShadow(vWorld);
   if (sun > 0.0 && heaving()) sun *= heapShadow(vWorld.xz, heap.x);
   float open = masks.a * mix(shelter(vWorld.xz, footprint), 1.0, beyond) * craftOpen(vWorld, n0);
   open *= (1.0 - 0.44 * (0.5 - crest)) * banks;          // hollows see less of the sky
+#ifdef PIT
+  open *= 1.0 - 0.5 * smoothstep(0.0, 0.08, -pit.high);
+#endif
+#ifdef SIETCH
+  open *= walls.x;
+#endif
   float coat = 0.21 * coatAlbedo(nv, 0.45) * (1.0 - 0.85 * masks.b); // spice does not shine as sand does
   // dry sand never shines like water: seen from low down its grains hide their flat faces from one another
   float face_ = smoothstep(0.06, 0.50, facing);
@@ -363,6 +423,10 @@ void main() {
   vec4 sent = texture(uBounce, vec3(at0, uBounceAt.y));
   if (uBounceAt.z < 1.0) sent = mix(texture(uBounce, vec3(at0, uBounceAt.x)), sent, uBounceAt.z);
   sent *= 1.0 - beyond;
+#ifdef SIETCH
+  sent.xyz *= 1.0 - min(suns.y * 2.0, 1.0);
+  around += walls.yzw;
+#endif
   vec3 sandy = vec3(0.565, 0.378, 0.214) / PI;
   around += sandy * (13.0 * uSunE * max(dot(sent.xyz, n), 0.0) + around * sent.w) * open;
   vec3 light = (rho * mix(1.0, eonAlbedo(nv), 0.8) * (1.0 - coat) + COAT * coat) * around / PI;
@@ -377,6 +441,9 @@ void main() {
       light += uSunE * sun * spark * 1.6 * smoothstep(0.975, 0.998, dot(face, h));
     }
   }
+#ifdef SIETCH
+  light += rho / PI * uSunE * COURT_ * suns.y * max(dot(uOwnTurn * n, COURT_SUN_), 0.0) * (1.0 - coat);
+#endif
   float d;
   vec3 col = throughAir(light, vWorld, d);
   gl_FragColor = vec4(clamp(col, 0.0, 6e4), packDistance(d));

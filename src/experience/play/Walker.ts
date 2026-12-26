@@ -20,8 +20,9 @@ const GAIT = {
 const EFFORT = { from: 0.24, to: 0.6, surge: 0.5, short: 0.28, low: 0.03 };
 const LEAP = { from: 0.34, to: 0.6, surge: 0.25, longer: 1.3, low: 0.05 };
 export const EYES = 1.7;
-/** room between one's heart and a stone, metres */
+/** room between one's heart and a stone, metres; between the walls of the sietch, whose place is known better */
 const BODY = 1.15;
+const ELBOW = 0.5;
 
 /** Something one cannot walk through: an ellipse on the ground. Axes in radians, metres. */
 export interface Obstacle {
@@ -54,6 +55,10 @@ export class Walker {
   /** `steep`: 0..1, how much of the sand runs down after the foot */
   onStep: ((strength: number, steep: number) => void) | null = null;
   obstacles: Obstacle[] = [];
+  /** how far the nearest wall is, metres; null: one is not between walls */
+  walls: ((x: number, z: number) => number | null) | null = null;
+  /** the others: they are not walked through either */
+  others: ((at: THREE.Vector3, speed: THREE.Vector2) => void) | null = null;
   private readonly chest = new THREE.Vector3();
   private readonly way = new THREE.Vector3();
 
@@ -101,6 +106,7 @@ export class Walker {
     p.x += this.speed.x * surge * dt;
     p.z += this.speed.y * surge * dt;
     for (const o of this.obstacles) this.keepOut(o);
+    this.others?.(p, this.speed);
     const h = this.land.height(p.x, p.z);
     p.y += (h - p.y) * ease(dt, 16);
     p.y = Math.max(p.y, h - 0.06);
@@ -128,12 +134,27 @@ export class Walker {
   /** Along the stones, not through them. */
   private touch() {
     const { x, y, z } = this.position;
+    const wall = this.walls?.(x, z) ?? null;
+    if (wall !== null) return this.brush(wall - ELBOW, x, z);
     const d = this.solids.distance(this.chest.set(x, y + 1.1, z)) - BODY;
     if (d > 3) return;
     const out = this.solids.outward(this.chest, this.way);
     const flat = Math.hypot(out.x, out.z);
     if (flat < 0.05) return;
-    const [ox, oz] = [out.x / flat, out.z / flat];
+    this.slide(d, out.x / flat, out.z / flat);
+  }
+
+  /** Along a wall, `d` metres from it. */
+  private brush(d: number, x: number, z: number) {
+    if (d > 3) return;
+    const far = (dx: number, dz: number) => this.walls!(x + dx, z + dz) ?? 0;
+    const [ox, oz] = [far(0.4, 0) - far(-0.4, 0), far(0, 0.4) - far(0, -0.4)];
+    const flat = Math.hypot(ox, oz);
+    if (flat > 1e-3) this.slide(d, ox / flat, oz / flat);
+  }
+
+  /** Never faster towards it than one can stop. `ox`, `oz`: away from it. */
+  private slide(d: number, ox: number, oz: number) {
     const into = -(this.speed.x * ox + this.speed.y * oz);
     const most = d > 0 ? d * 4 : Math.max(-2, d * 3);
     if (into <= most) return;

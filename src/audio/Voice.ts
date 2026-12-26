@@ -15,6 +15,8 @@ const BEATS = 15;
 const STEPS = { count: 12, every: 0.6, loud: 0.34 };
 /** On the steep side of a dune: how much deeper a step sounds, and how loud the sand that runs down after it. */
 const SLIP = { deep: 0.16, loud: 0.17 };
+/** The same foot on stone: louder, faster, and where it rings, Hz. */
+const STONE = { loud: 1.25, rate: 1.42, rings: 1900 } as const;
 /**
  * What speed makes of the air: it howls, higher and higher, between these two pitches, and throws sand at the hull, whose
  * hiss starts there: Hz. Between which speeds, metres per second.
@@ -47,6 +49,7 @@ export class Voice {
   private far!: BiquadFilterNode;
   private side!: StereoPannerNode;
   private master!: GainNode;
+  private stone!: BiquadFilterNode;
   private ground!: GainNode;
   /** the recording of the start-up: when its first second would have been, and when it was last put back in step */
   private wake: { source: AudioBufferSourceNode; gain: GainNode; since: number; from: number } | null = null;
@@ -91,6 +94,11 @@ export class Voice {
     this.far.connect(this.side);
     this.craft = gain(this.far, 1);
     this.ground = gain(this.master, 1);
+    this.stone = c.createBiquadFilter();
+    Object.assign(this.stone, { type: 'peaking' });
+    this.stone.frequency.value = STONE.rings;
+    this.stone.gain.value = 9;
+    this.stone.connect(this.ground);
   }
 
   /** The visitor goes into the open desert; pauses, or goes back to the guided visit. */
@@ -174,10 +182,22 @@ export class Voice {
     return { source, gain };
   }
 
-  /** `steep`: 0..1, how much sand runs down after the foot. */
-  step(strength: number, steep = 0) {
+  /** What stands around one sends one's steps back there. */
+  answer(hall: AudioNode) {
+    this.stone.connect(hall);
+  }
+
+  /** A pouch one empties. */
+  give() {
+    this.once('slide', this.ground, 0.55, 1.25);
+  }
+
+  /** `steep`: 0..1, how much sand runs down after the foot; `stone`: one walks on stone, with a little sand on it. */
+  step(strength: number, steep = 0, stone = false) {
     this.foot = (this.foot + 1 + Math.floor(Math.random() * (STEPS.count - 1))) % STEPS.count;
-    this.once('steps', this.ground, STEPS.loud * strength, (0.94 + 0.12 * Math.random()) * (1 - SLIP.deep * steep), this.foot * STEPS.every, STEPS.every - 0.02);
+    const at = this.foot * STEPS.every;
+    if (stone) return void this.once('steps', this.stone, STEPS.loud * STONE.loud * strength, STONE.rate * (0.95 + 0.1 * Math.random()), at, STEPS.every - 0.02);
+    this.once('steps', this.ground, STEPS.loud * strength, (0.94 + 0.12 * Math.random()) * (1 - SLIP.deep * steep), at, STEPS.every - 0.02);
     if (steep > 0.1) this.once('slide', this.ground, SLIP.loud * steep, 0.85 + 0.3 * Math.random());
   }
 
@@ -235,7 +255,7 @@ export class Voice {
 
     // ---- from where one stands
     const rides = r.mode === 'riding';
-    const aboard = r.mode !== 'walking' && r.mode !== 'arriving' && !rides;
+    const aboard = r.mode !== 'walking' && r.mode !== 'kneeling' && r.mode !== 'arriving' && !rides;
     const { position: p, velocity: v } = f;
     const here = journey.walker.position;
     const [x, y, z] = [p.x - here.x, p.y - here.y, p.z - here.z];

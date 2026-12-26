@@ -71,8 +71,16 @@ export async function sandOf(base: string, renderer: THREE.WebGLRenderer, shared
   const land = stack(renderer, pictures, shared.uSkyView.value as THREE.Texture, Math.min(8, renderer.capabilities.getMaxAnisotropy()));
   const palette = Object.fromEntries(Object.entries(PALETTE).map(([k, v]) => [k, { value: new THREE.Vector3(...v) }]));
   return {
+    /** the masks, as they came */
+    masks: pictures[0].image as HTMLImageElement,
     ground: (own: Record<string, THREE.IUniform>) =>
       new THREE.ShaderMaterial({ uniforms: { ...shared, ...palette, uLand: { value: land }, ...own }, vertexShader: groundVertex, fragmentShader: sandFragment }),
+    /** where someone digs: the same sand, and what a hand did to it */
+    pit: (own: Record<string, THREE.IUniform>, vertexShader: string) =>
+      new THREE.ShaderMaterial({ uniforms: { ...shared, ...palette, uLand: { value: land }, ...own }, defines: { PIT: 1 }, vertexShader, fragmentShader: sandFragment }),
+    /** around the sietch, and in its shade: `own`, what the rock says of its light */
+    court: (own: Record<string, THREE.IUniform>) =>
+      new THREE.ShaderMaterial({ uniforms: { ...shared, ...palette, uLand: { value: land }, ...own }, defines: { SIETCH: 1 }, vertexShader: groundVertex, fragmentShader: sandFragment }),
     horizon: new THREE.ShaderMaterial({ uniforms: { ...shared, ...palette }, vertexShader: horizonVertex, fragmentShader: horizonFragment }),
   };
 }

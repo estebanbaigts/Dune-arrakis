@@ -24,8 +24,8 @@ export function pictures() {
   const { programs } = window.__ARRAKIS__.renderer.info;
   for (const { program } of programs) {
     const [v, f] = [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].map((type) => gl.getShaderSource(gl.getAttachedShaders(program).find((s) => gl.getShaderParameter(s, gl.SHADER_TYPE) === type)));
-    // several of a kind may be given at once, or as an array
-    const given = [...f.matchAll(/^\s*((?:flat|centroid)\s+)?(?:varying|in)\s+((?:highp|mediump|lowp)\s+)?(\w+)\s+([^;]+);/gm)].flatMap((m) => m[4].split(',').map((one) => [m[0], m[1], m[2], m[3], ...one.trim().match(/^(\w+)\s*(\[[^\]]+\])?$/).slice(1)]));
+    // several of a kind may be given at once, several kinds on a line, or an array
+    const given = [...f.replace(/;[ \t]*(?=(?:flat|centroid|varying|in)\s)/g, ';\n').matchAll(/^\s*((?:flat|centroid)\s+)?(?:varying|in)\s+((?:highp|mediump|lowp)\s+)?(\w+)\s+([^;]+);/gm)].flatMap((m) => m[4].split(',').map((one) => [m[0], m[1], m[2], m[3], ...one.trim().match(/^(\w+)\s*(\[[^\]]+\])?$/).slice(1)]));
     const zero = (t) => ({ float: '0.0', int: '0', uint: '0u' })[t] ?? `${t}(0)`;
     const empty = `#version 300 es\nprecision highp float; precision highp int;\n${given.map((m) => `${m[1] ?? ''}out ${m[2] ?? ''}${m[3]} ${m[4]}${m[5] ?? ''};`).join('\n')}\nvoid main() { ${given.map((m) => (m[5] ? '' : `${m[4]} = ${zero(m[3])};`)).join(' ')} gl_Position = vec4(0.0); }`;
     most = Math.max(most, link(empty, f), link(v, '#version 300 es\nprecision highp float; out vec4 o; void main() { o = vec4(1.0); }'));

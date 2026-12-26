@@ -23,14 +23,18 @@ export interface Wish {
   hold: boolean;
   /** asked for since the last picture: that the craft come by itself */
   call: boolean;
-  /** the guns shoot for as long as one asks */
+  /** the guns shoot for as long as one asks; down on one's heels, the hand is in the sand */
   fire: boolean;
+  /** asked for since the last picture, down on one's heels: closer to the sand, or back */
+  near: boolean;
   /** they play with two thumbs, on the picture itself */
   thumbs: boolean;
+  /** the point of the picture under their finger, or under a mouse that is not ours, -1..1, up; none: null */
+  point: { x: number; y: number } | null;
 }
 
 /** Nothing at all. */
-export const nothing = (): Wish => ({ side: 0, ahead: 0, rise: 0, fast: false, swap: false, jets: false, land: false, turn: 0, tilt: 0, look: false, zoom: 0, act: false, hold: false, call: false, fire: false, thumbs: false });
+export const nothing = (): Wish => ({ side: 0, ahead: 0, rise: 0, fast: false, swap: false, jets: false, land: false, turn: 0, tilt: 0, look: false, zoom: 0, act: false, hold: false, call: false, fire: false, near: false, thumbs: false, point: null });
 
 export type Hold = 'up' | 'down' | 'fast' | 'hook' | 'fire';
 
@@ -71,6 +75,8 @@ export class Controls {
   refused = false;
   /** a finger has touched the picture */
   touch = false;
+  /** on one's knees, the whole picture is for the hand: nothing walks, any finger is the one that rakes */
+  private low = false;
   /** where the left thumb landed and where it is, pixels of the window */
   stick: { x0: number; y0: number; x: number; y: number } | null = null;
   /** the mouse was given back: the visitor wants to stop for a moment */
@@ -90,6 +96,7 @@ export class Controls {
   private tilt = 0;
   private zoom = 0;
   private act = false;
+  private near = false;
   private call = false;
   private swap = false;
   private jets = false;
@@ -133,7 +140,8 @@ export class Controls {
       if (e.code === JETS) this.jets = true;
       if (e.code === LAND) this.land = true;
       if (e.code === CALL) this.call = true;
-      if (e.code === LOOK) this.look(true, e);
+      if (e.code === LOOK && this.low) this.near = true;
+      else if (e.code === LOOK) this.look(true, e);
       if (!this.onKey?.(e.code, e.timeStamp)) return;
       this.seized.add(e.code);
       e.preventDefault();
@@ -202,7 +210,7 @@ export class Controls {
   }
 
   /** A line of the interface, tapped: step aboard or out, call the craft, lock the wings or let them beat, light the jets or put them out, look around or ahead. */
-  press(what: 'act' | 'call' | 'swap' | 'jets' | 'look') {
+  press(what: 'act' | 'call' | 'swap' | 'jets' | 'look' | 'near') {
     if (what === 'look') this.around.kept = !this.around.kept;
     else this[what] = true;
   }
@@ -230,6 +238,15 @@ export class Controls {
     return this.around.kept;
   }
 
+  get kneels() {
+    return this.low;
+  }
+  set kneels(on: boolean) {
+    if (on === this.low) return;
+    this.low = on;
+    this.stick = this.thumb = null;
+  }
+
   /** Eyes ahead again: one steps aboard, or out. */
   ahead() {
     this.around.held = this.around.kept = false;
@@ -244,7 +261,7 @@ export class Controls {
     this.dragging = this.right = this.left = false;
     this.ahead();
     this.turn = this.tilt = this.zoom = 0;
-    this.act = this.call = this.swap = this.jets = this.land = false;
+    this.act = this.call = this.swap = this.jets = this.land = this.near = false;
   }
 
   /** A finger or a button of the mouse goes down on the picture. */
@@ -259,7 +276,7 @@ export class Controls {
     }
     this.touch = true;
     e.preventDefault();
-    if (!this.stick && e.clientX < innerWidth * 0.45) {
+    if (!this.low && !this.stick && e.clientX < innerWidth * 0.45) {
       this.walker = e.pointerId;
       this.stick = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
     } else this.thumb ??= { id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -317,10 +334,10 @@ export class Controls {
 
   /** What was asked during the last `dt` seconds. */
   read(dt: number): Wish {
-    const { swap, jets, land, turn, tilt, zoom, act, call } = this;
-    const w: Wish = { ...nothing(), swap, jets, land, turn, tilt, zoom, act, call, look: this.right || this.around.held || this.around.kept, thumbs: this.touch };
+    const { swap, jets, land, turn, tilt, zoom, act, call, near } = this;
+    const w: Wish = { ...nothing(), swap, jets, land, turn, tilt, zoom, act, call, near, look: this.right || this.around.held || this.around.kept, thumbs: this.touch };
     this.turn = this.tilt = this.zoom = 0;
-    this.act = this.call = this.swap = this.jets = this.land = false;
+    this.act = this.call = this.swap = this.jets = this.land = this.near = false;
     for (const code of this.held) {
       const k = KEYS[code];
       if (!k) continue;
@@ -341,8 +358,13 @@ export class Controls {
         w.ahead -= y * k;
       }
     }
+    if (this.low) {
+      w.fire ||= this.dragging;
+      if (this.thumb) w.point = { x: (2 * this.thumb.x) / innerWidth - 1, y: 1 - (2 * this.thumb.y) / innerHeight };
+      else if (!this.touch && !this.locked && this.at.inside) w.point = { x: this.at.x, y: -this.at.y };
+    }
     // the mouse stays with the page around us: the gaze turns when it comes near a border
-    if (this.refused && !this.touch && this.at.inside && this.at.free && !this.dragging) {
+    if (!this.low && this.refused && !this.touch && this.at.inside && this.at.free && !this.dragging) {
       const pull = (v: number) => Math.sign(v) * Math.max(0, (Math.abs(v) - EDGE.from) / (1 - EDGE.from)) ** 1.6;
       w.turn += pull(this.at.x) * EDGE.speed * dt;
       w.tilt -= pull(this.at.y) * EDGE.speed * 0.55 * dt;

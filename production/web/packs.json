@@ -78,5 +78,27 @@
   ],
   "phone": [],
   "computer": []
+ },
+ "grains": {
+  "both": [
+   "models/spice/spice.glb",
+   "models/spice/grains.bin"
+  ],
+  "phone": [],
+  "computer": []
+ },
+ "sietch": {
+  "both": [
+   "textures/rock/sietch_strata.png",
+   "textures/rock/sietch_beds.png",
+   "models/sietch/sietch_walk.json",
+   "models/sietch/sietch_walk.bin"
+  ],
+  "phone": [
+   "models/sietch/sietch_light.glb"
+  ],
+  "computer": [
+   "models/sietch/sietch.glb"
+  ]
  }
 }

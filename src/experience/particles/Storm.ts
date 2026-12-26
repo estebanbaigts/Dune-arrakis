@@ -16,6 +16,12 @@ const HOLD = 4.9;
 const PUSH = { worth: 0.95, over: 0.28 };
 /** The cloud seen from the sun, to know what is in the shade of what: boxes across and up, and how wide each one is, metres. */
 const SHADE = { across: 44, up: 26, wide: 62, tall: 46, thick: 0.62 };
+/** What makes a storm smaller than that of the worm: how many pieces at once, how large its boxes are beside those, the pictures of dust of another one. */
+export interface Lesser {
+  most: number;
+  size: number;
+  volutes: Volutes;
+}
 
 /** A swelling so high, metres, throws all it can: one piece of each kind for so many metres of its way. */
 const WAKE = { full: 120, every: { spray: 5.5, roll: 7.5, hang: 14, jets: 13 } };
@@ -40,6 +46,8 @@ const GATHER = 1200;
 const CLEAR = 1.15;
 /** From how far the grains of a jet are drawn as large as they get, metres: nearer, there are more of them, and finer. */
 const FINE = 1500;
+/** The same for the jets of a lesser one, thrown much nearer to the eye: so much finer. */
+const FINER = 0.26;
 
 /** What a piece is: a billow, a jet of grains, a clod, a sheet of sand that falls. */
 const BILLOW = 0;
@@ -125,9 +133,9 @@ export class Storm {
   private readonly shade = new Float32Array(SHADE.across * SHADE.up);
   private turnOf = 0;
 
-  constructor(renderer: THREE.WebGLRenderer, shared: Record<string, THREE.IUniform>, private readonly land: Land, readonly phone: boolean) {
-    this.volutes = new Volutes(renderer, phone);
-    const n = phone ? MOST.phone : MOST.computer;
+  constructor(renderer: THREE.WebGLRenderer, shared: Record<string, THREE.IUniform>, private readonly land: Land, readonly phone: boolean, private readonly lesser: Lesser | null = null) {
+    this.volutes = lesser?.volutes ?? new Volutes(renderer, phone);
+    const n = lesser?.most ?? (phone ? MOST.phone : MOST.computer);
     const piece = (): Piece => ({
       kind: BILLOW, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, slow: 0, sink: 0, small: 0, large: 0, soon: 1, turn: 0, spin: 0, which: 0, flat: 1, rolls: 0, sand: 0, spice: 0, thick: 0,
       tie: null, bx: 0, by: 0, bz: 0, least: 0, fast: 0, open: 0, grains: 0, age: 1, life: 1, away: 0, deep: 0, wide: 0, shade: 1, alpha: 0, fine: 0,
@@ -519,7 +527,7 @@ export class Storm {
         more[o] = p.grains;
         more[o + 1] = 0.95 * (1 - smooth(0.15, 0.9, p.age));
         more[o + 2] = p.which;
-        more[o + 3] = p.fine ||= THREE.MathUtils.clamp(p.away / FINE, 0.12, 1);
+        more[o + 3] = p.fine ||= THREE.MathUtils.clamp(p.away / FINE, 0.12, 1) * (this.lesser ? FINER : 1);
       } else {
         one[o] = p.x;
         one[o + 1] = p.y;
@@ -593,7 +601,9 @@ export class Storm {
 
   /** From the sun's side to the other, each piece takes some of the light from those behind it. */
   private shadow(sun: THREE.Vector3, heart: THREE.Vector3) {
-    const { across, up, wide, tall, thick } = SHADE;
+    const { across, up, thick } = SHADE;
+    const size = this.lesser?.size ?? 1;
+    const [wide, tall] = [SHADE.wide * size, SHADE.tall * size];
     const { shade } = this;
     shade.fill(0);
     const flat = Math.hypot(sun.x, sun.z);
@@ -606,7 +616,7 @@ export class Storm {
         const [a, b] = ends(p);
         // most of its sand is where it starts
         [x, y, z] = [a[0] + 0.3 * (b[0] - a[0]), a[1] + 0.3 * (b[1] - a[1]), a[2] + 0.3 * (b[2] - a[2])];
-        r = 45;
+        r = 45 * size;
       }
       [x, y, z] = [x - heart.x, y - heart.y, z - heart.z];
       const [s, t] = [(x * ex + z * ez) / wide + across / 2, (x * ux + y * uy + z * uz) / tall + 5];
@@ -630,7 +640,7 @@ export class Storm {
 
   dispose() {
     this.geometry.dispose();
-    this.volutes.dispose();
+    if (!this.lesser) this.volutes.dispose();
     (this.mesh.material as THREE.Material).dispose();
   }
 }

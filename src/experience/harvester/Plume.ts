@@ -7,11 +7,13 @@ import {
 } from '../shaders/plume.glsl';
 import type { Post } from './Rows';
 
-/** Rays, steps along each, how long these are beside those of the film, share of the dust after which its light is worked out again. */
+/** Rays at most, steps along each, how long these are beside those of the film, share of the dust after which its light is worked out again. */
 const FINE = {
   computer: { rays: 2.2e5, steps: 110, rough: 2.4, lit: 0.05 },
   phone: { rays: 6e4, steps: 72, rough: 3.6, lit: 0.1 },
 } as const;
+/** A machine that draws a coarser desert to keep up has fewer rays too: so many for a pixel of the desert, and never fewer than that. */
+const RAYS = { pixel: 0.25, least: 3.2e4 } as const;
 /** Rays for a point of the veils it is laid on, along a side. */
 const SHARE = 1;
 /** Farther than this it is lost in the haze, metres. */
@@ -298,9 +300,9 @@ export class Plume {
 
   /**
    * What stands between the eye and the finished desert, before it is laid
-   * over it. `veils`: the picture it will be laid on; `times`: more for a picture that stays.
+   * over it. `veils`: the picture it will be laid on; `pixels`: those of the desert; `times`: more for a picture that stays.
    */
-  draw(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, veils: THREE.WebGLRenderTarget, shared: Record<string, THREE.IUniform>, times = 1) {
+  draw(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, veils: THREE.WebGLRenderTarget, shared: Record<string, THREE.IUniform>, pixels: number, times = 1) {
     const { see, from, passes, v, mesh, fresh, before, steady } = this;
     const u = passes.march.uniforms;
     mesh.visible = false;
@@ -339,7 +341,7 @@ export class Plume {
     (u.uSkyLight.value as THREE.Vector3).copy(shared.uHaze.value as THREE.Vector3).multiplyScalar(base * SKY);
 
     const [wide, tall] = [part.z * veils.width * SHARE, part.w * veils.height * SHARE];
-    const less = Math.min(1, Math.sqrt(this.fine.rays / (wide * tall)));
+    const less = Math.min(1, Math.sqrt(Math.min(this.fine.rays, Math.max(RAYS.pixel * pixels, RAYS.least)) / (wide * tall)));
     const [w, h] = [Math.max(2, Math.round(wide * less)), Math.max(2, Math.round(tall * less))];
     if (fresh.width !== w || fresh.height !== h) fresh.setSize(w, h);
     u.uFocal.value = Math.max(h / part.w, 540) / 2 / tan;

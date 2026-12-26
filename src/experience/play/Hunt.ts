@@ -77,6 +77,8 @@ const RINGS = 45;
  * less their business.
  */
 const SHARED = { hears: 2600, passes: 900, tells: 1100, taken: 110, high: 60, far: [5200, 7500] } as const;
+/** What stands so far from the one it takes, metres, and so high, goes down with them. */
+export const engulfs = (away: number, high: number) => away < SHARED.taken && high < SHARED.high;
 /** Seconds: what we show of it may differ by so much from what they say; came later than that, one has missed the blast. */
 const APART = 0.3;
 const MISSED = 2;
@@ -839,7 +841,7 @@ export class Hunt {
         } else if (ride.upon && ride.out > 0.5) this.snap();
       }
     } else if (deed === 'takes') {
-      if (this.clock < TAKE.dark[0] && this.clock > TAKE.strikes && Math.hypot(told.prey[0] - prey.at.x, told.prey[1] - prey.at.z) < SHARED.taken && prey.high < SHARED.high) {
+      if (this.clock < TAKE.dark[0] && this.clock > TAKE.strikes && engulfs(Math.hypot(told.prey[0] - prey.at.x, told.prey[1] - prey.at.z), prey.high)) {
         this.mine = true; // it takes both
         this.catches++;
         return this.take(dt, prey);

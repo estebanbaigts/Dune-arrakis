@@ -12,6 +12,12 @@ import { Harvester } from '../harvester/Harvester';
 import { Plume } from '../harvester/Plume';
 import { harvesterOnSand } from '../harvester/Rows';
 import { Stones } from '../objects/Stones';
+import { Site } from '../sietch/Site';
+import { Close } from '../spice/Close';
+import { Pit } from '../spice/Pit';
+import { Geyser } from '../spice/Geyser';
+import { Pocket } from '../spice/Pocket';
+import { Soil } from '../spice/Soil';
 import { Bolts } from '../particles/Bolts';
 import { Crests } from '../particles/Crests';
 import { Dust } from '../particles/Dust';
@@ -32,10 +38,12 @@ import { gently } from './gently';
 import { flags } from '../../content/flags';
 import { Guns } from '../play/Guns';
 import { Harm } from '../play/Harm';
+import type { Gather } from '../play/Gather';
 import { Journey } from '../play/Journey';
 import { Cast } from '../company/Cast';
 import { Company, type Mark } from '../company/Company';
 import { LIGHT } from '../company/Mirror';
+import { campOf } from '../../content/camps';
 import type { Look } from '../../content/looks';
 import { Solids } from '../play/Solids';
 import { nothing, type Wish } from '../play/Controls';
@@ -171,12 +179,25 @@ export class Experience {
   /** what lives under the sand, and what the sand knows of it */
   private readonly trace = wormOnSand();
   private readonly dug = harvesterOnSand();
+  private readonly spilt = Pocket.onSand();
+  /** where one digs in the sand: how far the ground makes room for it */
+  private readonly dent = { uPit: { value: new THREE.Vector4(0, 0, 0, 0) } };
   worm: Worm | null = null;
   storm: Storm | null = null;
   /** what digs the spice; and the hour it works by, seconds since the first day: the same for everyone */
   harvester: Harvester | null = null;
   /** the sand it throws in the air */
   plume: Plume | null = null;
+  /** what one sees on one's knees */
+  close: Close | null = null;
+  /** the spice that bursts out of the sand, and where */
+  pocket: Pocket | null = null;
+  geyser: Geyser | null = null;
+  /** the rock the Fremen live in */
+  site: Site | null = null;
+  /** nothing but that was drawn last */
+  private knelt = false;
+  private sifted = 0;
   hour = () => Date.now() / 1000;
   private readonly bodies: Body[] = [];
   private toiled = -1;
@@ -291,7 +312,7 @@ export class Experience {
     Object.assign(shared, this.detail.uniforms, this.rock.uniforms);
     step(0.6);
     this.stones = await Stones.load(`${base}/models/letters`, shared, phone ? 1024 : 2048);
-    Object.assign(shared, this.stones.shadowUniforms, this.print, this.trace, this.dug);
+    Object.assign(shared, this.stones.shadowUniforms, this.print, this.trace, this.dug, this.spilt, this.dent);
     this.desert = await Desert.load(base, renderer, land, shades, shared, phone);
     step(0.8);
     this.post.uniforms.uLut.value = light.lut;
@@ -370,6 +391,10 @@ export class Experience {
     const lit = { ...shared, uMirror: { value: craft.around } };
     this.company = new Company(craft, land, lit, new Cast(`${base}/models/fremen`, renderer, camera, this.solid, lit, this.phone));
     this.fight(journey, this.company);
+    this.company.tally = journey.tally;
+    const { company } = this;
+    journey.walker.others = (at, speed) => company.bump(at, speed);
+    journey.hulls = (near, long, wide) => company.hulls(near, long, wide);
     this.solid.add(craft.group, this.company.solid);
     this.air.add(craft.blur.group, dust.mesh, smoke.mesh, bolts.mesh, shiver.mesh, rush.group, this.company.air);
     this.limit = Infinity;
@@ -378,10 +403,10 @@ export class Experience {
     this.populate(); // will be asked for again
   }
 
-  /** The worm, then the harvester. */
+  /** The worm, then the harvester, then the spice from very near, then the sietch. */
   private populate() {
     const lost = (e: unknown) => console.warn(e);
-    void this.haunt().catch(lost).then(this.toil).catch(lost);
+    void this.haunt().catch(lost).then(this.toil).catch(lost).then(this.sift).catch(lost).then(this.settle).catch(lost);
   }
 
   /** One shoots, and is shot at. */
@@ -440,6 +465,57 @@ export class Experience {
     this.air.add(plume.mesh);
     this.plume = plume;
   });
+
+  /** The spice, grain by grain, and where there is some: until then nobody kneels. */
+  private readonly sift = once(async () => {
+    const { renderer, journey, desert } = this;
+    ahead('grains', () => {});
+    const close = await Close.load(`${import.meta.env.BASE_URL}assets/models/spice`, this.detail.height, this.craft!.around, this.phone);
+    await close.compile(renderer);
+    await this.rehearse(this.camera, () => close.rehearse(renderer, this.light));
+    const pit = new Pit(this.dent.uPit, desert.pit, this.phone);
+    await renderer.compileAsync(pit.mesh, this.camera, this.solid);
+    this.solid.add(pit.mesh);
+    journey!.gather.pit = pit;
+    const soil = new Soil(desert.masks, desert.land.uniforms.uErgExtent.value);
+    this.close = close;
+    const pocket = new Pocket(desert.land);
+    pocket.step(this.hour());
+    const { gather } = journey!;
+    gather.soil = (x, z) => Math.max(soil.at(x, z, this.harvester ? this.harvester.post.along : null), pocket.shareAt(x, z));
+    // what is in a pocket is shared; the plain of the harvester has more than anyone can take
+    gather.onTake = (grams, x, z) => (pocket.holds(x, z) ? pocket.take(grams) : soil.at(x, z) > 0 ? grams : 0);
+    this.pocket = journey!.pocket = this.company!.pocket = pocket;
+    if (!this.storm) return;
+    const geyser = new Geyser(renderer, this.shared, desert.land, this.phone, this.storm.volutes);
+    await renderer.compileAsync(geyser.storm.mesh, this.camera, this.air);
+    this.air.add(geyser.storm.mesh);
+    this.geyser = geyser;
+  });
+
+  /** The sietch, last of all: it is far behind the dunes. */
+  private readonly settle = once(async () => {
+    const { renderer, camera, shared, desert, journey, phone } = this;
+    ahead('sietch', () => {});
+    const site = await Site.load(`${import.meta.env.BASE_URL}assets`, shared, renderer, desert, this.relief, journey!.solids, phone);
+    const { sietch } = site;
+    await renderer.compileAsync(sietch.root, camera, this.solid);
+    await this.rehearse(camera.clone(), (show) => site.rehearse(renderer, this.light.uniforms.uSunDir.value, show));
+    await journey!.solids.settle(site);
+    this.solid.add(sietch.root);
+    this.company!.light = site.light;
+    journey!.enter(site);
+    this.site = this.company!.site = site;
+  });
+
+  /** It stands there for those who play. Nobody sees it appear: it waits until one looks elsewhere. */
+  private stand() {
+    const { site, camera } = this;
+    if (!site || this.stage || site.on === this.playing) return;
+    if (this.playing && this.running && (this.journey!.mode === 'arriving' || site.seen(camera))) return;
+    site.set(this.playing, this.renderer, this.desert.shades);
+    this.temporal.reset();
+  }
 
   /**
    * The first time it draws something, a graphics card stops for a moment. So
@@ -517,11 +593,15 @@ export class Experience {
     this.pace.hold();
   }
 
-  /** The visitor takes over, from wherever the guided visit is. The craft must be there. */
-  play() {
+  /** The visitor takes over, from wherever the guided visit is, and looks like that. The craft must be there. */
+  play(look?: Look) {
     const { journey, state } = this;
     const { company } = this;
     if (!journey || this.playing || (this.curtain.moving && !company!.mirror.on)) return;
+    if (look) company!.look = look;
+    journey.tally.camp = campOf(company!.look.cloak);
+    // one's own body first: it is what one sees next
+    void company!.own.wear(company!.look).catch((e: unknown) => console.warn(e));
     this.populate(); // it may have been lost on the way
     this.goal = Math.max(this.goal, PASS); // the sun ends its climb
     const go = () => {
@@ -581,6 +661,7 @@ export class Experience {
     const back = () => {
       this.playing = this.paused = false;
       this.journey!.home();
+      this.journey!.tally.rest();
       this.company!.rest();
       this.dust!.clear();
       this.goal = this.state.progress = place();
@@ -645,9 +726,16 @@ export class Experience {
     if (!this.playing) return void (this.company?.mirror.on && this.company.step(dt));
     const journey = this.journey!;
     if (!this.paused) this.go(dt, this.hands?.(dt) ?? nothing());
-    this.company!.step(dt);
+    this.mingle(dt);
+    this.site?.step(dt, this.still);
     if (this.paused && this.company!.self) this.burn(dt); // the others go on
     this.onJourney?.(journey, dt);
+  }
+
+  /** The others, a moment further, and nobody in anybody. */
+  mingle(dt: number) {
+    this.company!.step(dt);
+    if (!this.paused) this.company!.part(this.journey!);
   }
 
   /** What flies, smokes and burns, a moment further. */
@@ -660,9 +748,12 @@ export class Experience {
 
   private go(dt: number, wish: Wish) {
     const { flight } = this.journey!;
+    this.pocket?.step(this.hour());
     this.journey!.step(dt, wish, this.camera.aspect);
+    this.company!.own.step(dt, this.journey!);
     const [sin, cos] = [Math.sin(flight.heading), Math.cos(flight.heading)];
     this.dust!.step(dt, flight.position, flight.wash, sin * flight.ahead + cos * flight.side, sin * flight.side - cos * flight.ahead);
+    if (this.pocket) this.geyser?.step(dt, this.pocket, this.journey!.eye);
     this.burn(dt);
   }
 
@@ -735,9 +826,15 @@ export class Experience {
       else if (s.progress > PASS) this.second.pose(s.progress - PASS, camera);
       else this.arrival!.pose(s.progress, camera);
     }
+    const gather = this.playing && !stage ? this.journey!.gather : null;
+    if (gather?.near && this.close) return this.kneel(gather, time);
+    if (this.knelt) this.temporal.reset(); // one had lost sight of the desert
+    this.knelt = false;
     const sun = this.light.uniforms.uSunDir.value;
     this.detail.aim(this.light.azimuth);
+    this.stand();
     desert.land.heave.update(renderer);
+    this.site?.draw(renderer, camera, sun, this.post.target.height);
     desert.update(renderer, camera, sun, !this.running);
     if (craft) {
       const near = !this.bare && (!!stage || this.playing || s.progress > HIDDEN);
@@ -759,36 +856,79 @@ export class Experience {
     this.worm?.shade(renderer, sun, camera.position);
     this.work(sun);
     this.storm?.update(camera.position, sun);
+    if (this.pocket) this.spilt.uPocket.value.copy(this.pocket.stain);
+    if (!this.playing) this.spilt.uPocket.value.w = 0;
+    this.geyser?.storm.update(camera.position, sun);
+    if (this.geyser && !this.playing) this.geyser.storm.mesh.visible = false;
     this.stones.group.visible = !this.bare;
     this.stones.updateShadow(renderer, sun);
     this.stones.detail(camera, this.canvas.height);
     const moving = this.still ? 0 : time;
-    desert.blow(moving, camera, !this.bare);
+    desert.blow(moving, camera, this.bare ? 0 : 1 - (this.site?.shelter(camera.position) ?? 0));
     this.crests.show(!stage && !this.bare && flags.wind ? 1 - s.free : 0, moving);
     const u = this.post.uniforms;
     if (craft) for (const side of [0, 1]) craft.exhaust(side, camera, u.uJets.value[side], u.uHeats.value[side]);
     u.uTime.value = moving;
     this.hasten(moving);
-    const iris = this.playing ? this.journey!.iris : seen ? LIGHT.exposure : this.iris(s.progress);
-    u.uExposure.value = 2 ** (stage ? stage.exposure ?? this.light.exposure : this.light.exposure + iris);
+    this.expose(this.playing ? this.journey!.iris + (this.site?.iris(camera.position) ?? 0) : seen ? LIGHT.exposure : this.iris(s.progress));
     if (this.playing) this.journey!.guns!.draw(u.uExposure.value);
-    u.uVeil.value = Math.min(1, s.dawn * 3.2) * this.curtain.light * (this.playing ? this.journey!.light : 1);
     u.uHeat.value = this.still ? 0 : 0.35 + 0.5 * Math.min(1, s.progress);
     renderer.info.reset();
     this.drawn = false;
     for (let i = 0; i < passes; i++) this.gather(sun, u.uExposure.value);
     // the flying sand moves on its own: it is laid over the finished desert
     this.behind.uBehind.value = this.temporal.texture;
-    if (this.plume && this.harvester && this.working) this.plume.draw(renderer, camera, this.post.veils, this.shared, Math.min(passes, 8));
+    if (this.plume && this.harvester && this.working) this.plume.draw(renderer, camera, this.post.veils, this.shared, this.post.target.width * this.post.target.height, Math.min(passes, 8));
     renderer.setRenderTarget(this.post.veils);
     renderer.render(this.air, camera);
-    this.post.render(renderer, this.temporal.target);
+    u.uVeils.value = this.post.veils.texture;
+    if (gather && gather.share > 0) this.over(gather);
+    else this.post.render(renderer, this.temporal.target);
     const d = this.diagnostics;
-    d.frames++;
     if (this.drawn) d.drawCalls = Math.round(renderer.info.render.calls / passes);
     if (this.drawn) d.triangles = Math.round(renderer.info.render.triangles / passes);
-    this.onFrame?.(s);
+    this.drew();
+  }
+
+  private drew() {
+    this.diagnostics.frames++;
+    this.onFrame?.(this.state);
     if (this.onTone && !this.reading && performance.now() - this.read > 130) void this.readTone();
+  }
+
+  /** How open the eye is, stops; how much of the light is left. */
+  private expose(iris: number) {
+    const { stage, light } = this;
+    const u = this.post.uniforms;
+    u.uExposure.value = 2 ** (stage ? stage.exposure ?? light.exposure : light.exposure + iris);
+    u.uVeil.value = Math.min(1, this.state.dawn * 3.2) * this.curtain.light * (this.playing ? this.journey!.light : 1);
+  }
+
+  /** On one's knees nothing is left of the desert but what one saw last, and it fades: the grains take all the work there is. */
+  private kneel(gather: Gather, time: number) {
+    const { renderer, journey, canvas, diagnostics: d } = this;
+    renderer.info.reset();
+    const dt = this.knelt ? Math.min(Math.max(time - this.sifted, 0), 0.1) : 0;
+    this.sifted = time;
+    this.knelt = true;
+    this.close!.draw(renderer, dt, gather, this.light, { quake: Math.min(journey!.quake, 1), width: canvas.width, height: canvas.height, scale: this.pace.scale });
+    this.post.uniforms.uTime.value = this.still ? 0 : time;
+    this.expose(journey!.iris);
+    this.over(gather);
+    this.drawn = true;
+    d.drawCalls = renderer.info.render.calls;
+    d.triangles = renderer.info.render.triangles;
+    this.drew();
+  }
+
+  /** The grains over the desert, the desert over the grains. */
+  private over(gather: Gather) {
+    const { renderer, close, post } = this;
+    const u = post.uniforms;
+    const both = close!.over(renderer, gather, this.temporal.texture, post.veils.texture);
+    u.uVeils.value = close!.nothing; // it is in the picture already
+    u.uFlow.value.w = 0;
+    post.render(renderer, both);
   }
 
   /** The harvester, where the hour wants it. */
@@ -830,7 +970,7 @@ export class Experience {
     const craft = this.craft?.group.visible ? this.craft : null;
     const worm = this.worm?.group.visible ? this.worm : null;
     const harvester = this.harvester?.group.visible ? this.harvester : null;
-    const stirs = (harvester !== null && harvester.stirred !== this.toiled) || (craft !== null && craft.stirred !== this.stirred) || (this.journey?.hunt?.stirs ?? false) || (this.company?.stirs ?? false);
+    const stirs = (harvester !== null && harvester.stirred !== this.toiled) || (craft !== null && craft.stirred !== this.stirred) || (this.journey?.hunt?.stirs ?? false) || (this.company?.stirs ?? false) || (this.site?.stirs ?? false);
     this.toiled = harvester?.stirred ?? -1;
     this.bodies.length = 0;
     if (harvester) this.bodies.push(harvester);
@@ -947,6 +1087,10 @@ export class Experience {
     this.storm?.dispose();
     this.harvester?.dispose();
     this.plume?.dispose();
+    this.close?.dispose();
+    this.journey?.gather.pit?.dispose();
+    this.geyser?.dispose();
+    this.site?.dispose();
     this.stones?.dispose();
     this.crests?.dispose();
     this.desert?.dispose();

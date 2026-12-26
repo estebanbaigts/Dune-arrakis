@@ -35,11 +35,18 @@ export class Cast {
     model.dress(kind);
     const { renderer, camera, solid } = this;
     await renderer.compileAsync(model.group, camera, solid);
-    // the first time it draws something, a graphics card stops for a moment: in a picture nobody sees, a piece at a time
+    await this.show(model);
+    return kind;
+  }
+
+  /** The first time it draws something, a graphics card stops for a moment: in a picture nobody sees, a piece at a time. */
+  private async show(model: Figure) {
+    const { renderer } = this;
     const eye = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
     eye.position.set(0, 1, 5);
     eye.updateMatrixWorld();
     const small = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
+    const { visible } = model.group;
     model.group.visible = true;
     for (const mesh of model.group.children) {
       mesh.visible = true;
@@ -49,8 +56,16 @@ export class Cast {
       await breathe();
     }
     model.shade(renderer, new THREE.Vector3(0.6, 0.5, 0.6).normalize());
+    model.group.visible = visible;
     small.dispose();
-    return kind;
+  }
+
+  /** Someone who is drawn like nobody else, oneself: known to the graphics card before one sees them. */
+  async ready(figure: Figure) {
+    const { renderer, camera, solid } = this;
+    await renderer.compileAsync(figure.group, camera, solid);
+    await this.show(figure);
+    figure.ready = true;
   }
 
   dispose() {

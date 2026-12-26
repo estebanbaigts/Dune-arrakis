@@ -17,7 +17,7 @@ export class Desert {
   readonly ground: Ground;
   readonly drift: Drift;
 
-  private constructor(readonly land: Land, readonly shades: Shades, ground: Ground, private readonly far: THREE.ShaderMaterial, shared: Record<string, THREE.IUniform>, phone: boolean) {
+  private constructor(readonly land: Land, readonly shades: Shades, readonly masks: HTMLImageElement, ground: Ground, readonly pit: Awaited<ReturnType<typeof sandOf>>['pit'], readonly court: Awaited<ReturnType<typeof sandOf>>['court'], private readonly far: THREE.ShaderMaterial, shared: Record<string, THREE.IUniform>, phone: boolean) {
     this.ground = ground;
     this.drift = new Drift(shared, phone ? 2 : 3);
     this.solid.add(ground.mesh);
@@ -26,7 +26,7 @@ export class Desert {
   /** `shared`: the light, the land, its shades, and all that casts a shadow on it. */
   static async load(base: string, renderer: THREE.WebGLRenderer, land: Land, shades: Shades, shared: Record<string, THREE.IUniform>, phone: boolean) {
     const sand = await sandOf(`${base}/textures/erg`, renderer, shared);
-    return new Desert(land, shades, new Ground(land, sand.ground, phone ? 16 : 32), sand.horizon, shared, phone);
+    return new Desert(land, shades, sand.masks, new Ground(land, sand.ground, phone ? 16 : 32), sand.pit, sand.court, sand.horizon, shared, phone);
   }
 
   /** Mountains and dunes seventeen kilometres away and beyond: hidden from the point of arrival, they come after it. */
@@ -47,10 +47,10 @@ export class Desert {
     this.ground.update(camera);
   }
 
-  /** The sand that runs in the wind: seen from close to the ground only. */
-  blow(time: number, camera: THREE.PerspectiveCamera, on = true) {
+  /** The sand that runs in the wind, `much` of it, 0..1: seen from close to the ground only. */
+  blow(time: number, camera: THREE.PerspectiveCamera, much = 1) {
     const { x, y, z } = camera.position;
-    const near = flags.wind && on ? 1 - THREE.MathUtils.smoothstep(y - this.land.height(x, z), 28, 75) : 0;
+    const near = flags.wind ? much * (1 - THREE.MathUtils.smoothstep(y - this.land.height(x, z), 28, 75)) : 0;
     this.drift.group.visible = near > 0;
     this.drift.uniforms.uStrength.value = near;
     if (near > 0) this.drift.update(time, camera);
