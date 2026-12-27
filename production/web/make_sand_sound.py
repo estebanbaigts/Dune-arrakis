@@ -1,4 +1,4 @@
-"""What the sandworm, the sand, the spice and its pockets, the guns, the arms one carries and the harvester are heard by, made out of real recordings: steps in sand, an avalanche, thunder, a
+"""What the sandworm, the sand, the spice and its pockets, the guns and the harvester are heard by, made out of real recordings: steps in sand, an avalanche, thunder, a
 cannon, the deepest voices there are, iron on iron. Sand slowed down three times is a mass of sand three times larger:
 that is most of what this does. Needs numpy and ffmpeg. The recordings are fetched once, into a folder of their own:
 
@@ -629,117 +629,6 @@ def spout():
     return end(hold(x / np.abs(x).max() * db(4)), 1.2)
 
 
-def breaker():
-    """An arm in one's hands, three short barrels: dry, a cough out of wood and iron. Fifteen of them a second must stay fifteen."""
-    s = 0.9
-    x = np.zeros((int(s * SR), 2))
-    crack = band(np.concatenate([slow(sources["cannon"], 2.7), np.zeros(SR)]), 260, 13000, 2)
-    put(x, crack / np.abs(crack).max() * path([(0, 0), (0.018, -2), (0.055, -15), (0.2, -42), (1, -70)], len(crack)), 0, 1.4)
-    put(x, blow(0.4, (1.5, 1.05), [(0, 0), (0.035, -4), (0.1, -18), (0.35, -60)], 90, 3200), 0, 0.9)
-    put(x, push(fall(0.22, [(0, 230), (0.035, 118), (0.2, 74)], [(0, -40), (0.002, 0), (0.045, -7), (0.2, -60)]), 2.0), 0, 0.6)
-    iron(x, ("clank", 2.1, 0.022, -16), ("clink", 1.9, 0.04, -21))
-    x += answer(x, 0.8, 200, 3200, 0.02) * db(-17)
-    return end(hold(x / np.abs(x).max() * db(4)), 0.35)
-
-
-def needle():
-    """One round, very fast: a whip, the weight behind it, and the dunes that give it back a long time."""
-    s = 4.2
-    x = np.zeros((int(s * SR), 2))
-    crack = band(np.concatenate([slow(sources["cannon"], 2.2), np.zeros(SR)]), 180, 15000, 2)
-    put(x, crack / np.abs(crack).max() * path([(0, 0), (0.02, -1), (0.09, -12), (0.4, -36), (1, -70)], len(crack)), 0, 1.6)
-    put(x, blow(1.4, (0.95, 0.62), [(0, 0), (0.07, -3), (0.35, -17), (1.3, -60)], 40, 1900), 0, 1.2)
-    put(x, push(fall(0.6, [(0, 165), (0.07, 70), (0.6, 40)], [(0, -40), (0.003, 0), (0.12, -7), (0.58, -60)]), 2.3), 0, 0.95)
-    # ---- the air it went through closes behind it
-    n = int(0.12 * SR)
-    whip = band(rng.standard_normal(n), 2600, 15000)
-    put(x, whip / np.abs(whip).max() * path([(0, -50), (0.004, 0), (0.02, -14), (0.12, -60)], n), 0.004, 0.55)
-    x += answer(x, 3.6, 90, 1500, 0.12) * db(-9)
-    return end(hold(x / np.abs(x).max() * db(4)), 1.2)
-
-
-def rattle():
-    """The small one: a light tick of a shot, its wheel of teeth goes on by one. Sixteen a second."""
-    s = 0.6
-    x = np.zeros((int(s * SR), 2))
-    crack = band(np.concatenate([slow(sources["cannon"], 3.6), np.zeros(SR)]), 420, 14000, 2)
-    put(x, crack / np.abs(crack).max() * path([(0, 0), (0.012, -3), (0.036, -17), (0.14, -44), (1, -70)], len(crack)), 0, 1.3)
-    put(x, blow(0.24, (2.0, 1.5), [(0, 0), (0.02, -5), (0.06, -19), (0.2, -60)], 140, 4200), 0, 0.7)
-    put(x, push(fall(0.14, [(0, 310), (0.022, 165), (0.13, 110)], [(0, -40), (0.002, 0), (0.03, -8), (0.12, -60)]), 1.8), 0, 0.42)
-    iron(x, ("clink", 2.6, 0.016, -11), ("clink", 3.3, 0.034, -15), ("clank", 3.0, 0.03, -18))
-    x += answer(x, 0.5, 260, 3600, 0.012) * db(-19)
-    return end(hold(x / np.abs(x).max() * db(3)), 0.2)
-
-
-def latch():
-    """What one does to an arm with one's hands: a piece of iron slides, and holds."""
-    s = 0.7
-    x = np.zeros((int(s * SR), 2))
-    slid = band(slow(sources["scrape"], 1.5)[: int(0.13 * SR)], 900, 9000)
-    put(x, slid / np.abs(slid).max() * path([(0, -40), (0.05, -13), (0.11, -8), (0.13, -40)], len(slid)), 0, 0.5)
-    iron(x, ("clank", 2.3, 0.1, -2), ("clink", 1.7, 0.106, -7), ("clink", 2.4, 0.15, -17))
-    put(x, blow(0.2, (1.8, 1.4), [(0, 0), (0.02, -6), (0.07, -22), (0.18, -60)], 120, 1800), 0.1, 0.6)
-    return end(hold(x / np.abs(x).max() * db(-1)), 0.25)
-
-
-def sling():
-    """An arm comes off one's back: cloth, a strap, and the iron that knocks once."""
-    s = 0.8
-    x = np.zeros((int(s * SR), 2))
-    cloth = band(rain(s, "steps", (0.7, 1.4), 90, (0.05, 0.18), False, 0.5, 6, lambda u: 0.02 + 0.5 * u), 300, 6000)
-    put(x, cloth * path([(0, -30), (0.12, -4), (0.32, -2), (0.7, -45)], len(cloth))[:, None], 0, 0.5)
-    iron(x, ("clank", 1.7, 0.36, -13), ("clink", 1.5, 0.4, -20))
-    return end(hold(x / np.abs(x).max() * db(-2)), 0.25)
-
-
-def home():
-    """What holds the rounds is struck home: something heavy, stopped dead by iron."""
-    s = 0.8
-    x = np.zeros((int(s * SR), 2))
-    put(x, push(fall(0.16, [(0, 190), (0.03, 96), (0.15, 62)], [(0, -40), (0.002, 0), (0.04, -8), (0.15, -60)]), 2.4), 0.012, 0.8)
-    put(x, blow(0.25, (1.5, 1.1), [(0, 0), (0.02, -5), (0.08, -22), (0.22, -60)], 90, 2600), 0.01, 0.9)
-    iron(x, ("clank", 1.35, 0.01, -3), ("clank", 1.9, 0.016, -8), ("clink", 1.25, 0.024, -12), ("clink", 2.2, 0.07, -21))
-    x += answer(x, 0.4, 200, 3000, 0.01) * db(-20)
-    return end(hold(x / np.abs(x).max() * db(3)), 0.3)
-
-
-def rack():
-    """Iron pulled along iron, against a spring, to where it stops."""
-    s = 0.6
-    x = np.zeros((int(s * SR), 2))
-    slid = band(slow(sources["scrape"], 1.15)[: int(0.17 * SR)], 500, 8000)
-    put(x, slid / np.abs(slid).max() * path([(0, -36), (0.02, -14), (0.13, -4), (0.17, -40)], len(slid)), 0, 0.75)
-    for i in range(7):
-        iron(x, ("clink", 2.9 + 0.12 * i, 0.012 + 0.018 * i, -24 + 1.2 * i))
-    iron(x, ("clank", 1.75, 0.145, -4), ("clink", 1.6, 0.15, -10))
-    return end(hold(x / np.abs(x).max() * db(1)), 0.2)
-
-
-def wakes():
-    """The ember in it takes: a breath drawn in, a low note that climbs, and holds."""
-    s = 1.1
-    n = int(s * SR)
-    x = np.zeros((n, 2))
-    put(x, push(fall(1.0, [(0, 62), (0.28, 148), (1.0, 156)], [(0, -50), (0.2, -8), (0.3, 0), (0.6, -14), (0.98, -60)]), 1.8), 0, 0.5)
-    put(x, push(fall(0.9, [(0, 124), (0.26, 447), (0.9, 466)], [(0, -60), (0.2, -20), (0.28, -12), (0.5, -26), (0.88, -60)]), 1.2), 0, 0.4)
-    air = band(rain(s, "steps", (1.6, 2.6), 300, (0.01, 0.05), False, 0.9, 7, lambda u: 0.42 * u ** 0.6), 1200, 12000)
-    put(x, air * path([(0, -34), (0.26, -6), (0.34, -9), (0.8, -50)], len(air))[:, None], 0, 0.35)
-    return end(hold(x / np.abs(x).max() * db(-1)), 0.35)
-
-
-def whirl():
-    """A wheel of teeth set spinning by hand: a tick for each, closer and closer, then slower."""
-    s = 0.95
-    x = np.zeros((int(s * SR), 2))
-    at = 0.0
-    for i in range(22):
-        k = i / 21
-        level = -4 - 9 * k
-        iron(x, ("clink", 2.5 + 0.5 * np.sin(1.7 * i), at, level), ("clank", 3.1, at + 0.003, level - 6))
-        at += 0.019 + 0.045 * k ** 2.2
-    return end(hold(x / np.abs(x).max() * db(1)), 0.25)
-
-
 SOUNDS = {
     "steps": (steps, 96, False), "slide": (slide, 80, False), "song": (song, 64, True), "mass": (mass, 160, True), "burst": (burst, 192, False),
     "roar": (roar, 128, False), "call": (call, 112, False), "shut": (shut, 160, False), "pour": (pour, 144, True),
@@ -748,8 +637,6 @@ SOUNDS = {
     "works": (works, 128, True), "horn": (horn, 96, False), "rake": (rake, 112, True), "amber": (amber, 96, True),
     "spout": (spout, 128, False),
     "gate": (gate, 96, False),
-    "breaker": (breaker, 112, False), "needle": (needle, 112, False), "rattle": (rattle, 96, False), "latch": (latch, 96, False), "sling": (sling, 96, False),
-    "home": (home, 96, False), "rack": (rack, 96, False), "wakes": (wakes, 96, False), "whirl": (whirl, 96, False),
 }
 
 

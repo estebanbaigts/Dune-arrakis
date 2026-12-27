@@ -118,7 +118,9 @@ async function alone(who, lang, device, word) {
   return page;
 }
 const drawn = (page) => until(page, () => window.__ARRAKIS__.journey.arms.drawn && window.__ARRAKIS__.journey.arms.out === 1, null, 5000);
-const heard = (page, since, long) => page.evaluate(([n, long]) => window.__PLAYED__.slice(n).filter((d) => Math.abs(d - long) < 0.07).length, [since, long]);
+/** The sounds of the arms, by how long they last, seconds: no two alike. */
+const SOUNDS = { shot: 0.856, cloth: 0.556, free: 0.108, slide: 0.22, home: 0.339, back: 0.234, snap: 0.461, wakes: 1.069, shell: 0.311, thud: 0.659 };
+const heard = (page, since, what) => page.evaluate(([n, long]) => window.__PLAYED__.slice(n).filter((d) => Math.abs(d - long) < 0.006).length, [since, SOUNDS[what]]);
 
 /** Alone, with a mouse and keys. */
 async function mouse() {
@@ -167,7 +169,9 @@ async function mouse() {
   await page.waitForTimeout(700);
   const burst = await state(page);
   check(burst.shots === 3 && burst.rounds === 27, `one press, three shots (${burst.shots})`);
-  check((await heard(page, played, 0.9)) >= 3, 'three blows');
+  check((await heard(page, played, 'shot')) >= 3, 'three blows');
+  await page.waitForTimeout(500);
+  check((await heard(page, played, 'shell')) >= 1, 'and what is left of the rounds falls in the sand');
   check(await until(page, () => window.__ARRAKIS__.journey.guns.smoke.puffs.length > 0, null, 3000), 'the sand jumps where they end');
   await page.keyboard.down('KeyF');
   check(await until(page, () => window.__ARRAKIS__.journey.arms.shots >= 9, null, 4000), 'the F key does the same, again and again as long as it is held');
@@ -185,6 +189,7 @@ async function mouse() {
   check(await until(page, () => window.__ARRAKIS__.journey.arms.aim === 0, null, 3000), 'let go, it comes down');
 
   const some = (await state(page)).rounds;
+  const before = await page.evaluate(() => window.__PLAYED__.length);
   await page.keyboard.press('KeyQ');
   check(await until(page, () => window.__ARRAKIS__.journey.arms.loading !== null, null, 2000), `Q loads it again, before it is empty (${some} left)`);
   await page.mouse.down();
@@ -192,6 +197,9 @@ async function mouse() {
   check((await state(page)).rounds === some, 'nothing leaves it meanwhile');
   await page.mouse.up();
   check(await until(page, () => window.__ARRAKIS__.journey.arms.rounds.breaker === 30 && window.__ARRAKIS__.journey.arms.loading === null, null, 6000), 'thirty again');
+  const missed = [];
+  for (const what of Object.keys(SOUNDS)) if (what !== 'shot' && what !== 'shell' && !(await heard(page, before, what))) missed.push(what);
+  check(!missed.length, `each thing one does to it is heard, and what one throws away as it falls${missed.length ? `: not ${missed.join(', ')}` : ''}`);
 
   await page.keyboard.press('KeyG');
   check(await until(page, () => window.__ARRAKIS__.journey.arms.kind === 'needle' && window.__ARRAKIS__.journey.arms.out === 1, null, 6000), 'G, and one holds the next one');

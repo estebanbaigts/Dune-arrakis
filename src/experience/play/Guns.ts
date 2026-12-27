@@ -232,7 +232,8 @@ export class Guns {
     this.volleys.set(id, v);
   }
 
-  private heard(at: Readonly<THREE.Vector3>, who: number): Sounded {
+  /** How one hears what happens there; `who`: 0, in one's own hands. */
+  heard(at: Readonly<THREE.Vector3>, who = -1): Sounded {
     const v = this.v.subVectors(at, this.eye);
     const away = v.length();
     return { away, side: away > 1 ? v.dot(this.right) / away : 0, mine: who === 0 };

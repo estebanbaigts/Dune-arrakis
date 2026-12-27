@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Wish } from '../play/Controls';
 import type { Guns, Sounded, Target } from '../play/Guns';
 import { KINDS, RULES, type ArmKind } from './kinds';
+import type { Fallen } from './Litter';
 import { LOADING } from './Loading';
 
 /** With a mouse, with a thumb, whoever is so near to where one looks is aimed at: radians beyond their own shape. A thumb is also drawn to them, by that share. */
@@ -76,6 +77,8 @@ export class Arms {
 
   onShot: ((kind: ArmKind, heard: Sounded) => void) | null = null;
   onHandle: ((what: Handled, kind: ArmKind) => void) | null = null;
+  /** what falls out of them, one's own or not, touches the sand */
+  onFalls: ((what: Fallen, heard: Sounded) => void) | null = null;
   /** heard under the sand, from where one stands: how loud */
   onNoise: ((loud: number) => void) | null = null;
   /** where the muzzle of someone else is */

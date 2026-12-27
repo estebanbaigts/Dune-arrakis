@@ -14,6 +14,9 @@ const LIES = { shells: 14, stores: 24, sinks: 2.5 } as const;
 const HITS = { back: 0.32, across: 0.5, stops: 0.35 } as const;
 const COLD = 1.3;
 
+/** What falls: what is left of a round, what held them. */
+export type Fallen = 'shell' | 'store';
+
 interface Thing {
   readonly at: THREE.Vector3;
   readonly goes: THREE.Vector3;
@@ -25,11 +28,15 @@ interface Thing {
   /** how far its middle is from the sand once it lies there, metres */
   thick: number;
   lies: boolean;
+  /** it has touched the sand once */
+  fell: boolean;
 }
 
 /** What falls out of the arms: what is left of each round, still hot, and what held them, thrown away. It lies on the sand for a while. */
 export class Litter {
   readonly group = new THREE.Group();
+  /** it touches the sand for the first time, there */
+  onFalls: ((what: Fallen, at: Readonly<THREE.Vector3>) => void) | null = null;
   private readonly shells: Thing[] = [];
   private readonly stores: (Thing & { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; there: boolean })[] = [];
   private readonly mesh: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -94,7 +101,7 @@ export class Litter {
     one.spin.set(7 * (Math.random() - 0.3), 4 * (Math.random() - 0.5), 8 * (Math.random() - 0.3));
     one.age = 0;
     one.thick = 0.018;
-    one.lies = false;
+    one.lies = one.fell = false;
     one.there = true;
   }
 
@@ -105,7 +112,7 @@ export class Litter {
     shells.length = kept;
     const sink = (one: Thing, lasts: number) => (one.lies ? 0.05 * Math.max(0, (one.age - lasts + LIES.sinks) / LIES.sinks) : 0);
     shells.forEach((one, i) => {
-      this.fall(one, dt, land);
+      this.fall(one, dt, land, 'shell');
       m.compose(v.copy(one.at).setY(one.at.y - sink(one, LIES.shells)), one.turn, s.setScalar(one.size));
       mesh.setMatrixAt(i, m);
       this.lit.array[i] = Math.exp(-COLD * one.age);
@@ -117,14 +124,14 @@ export class Litter {
       one.there &&= (one.age += dt) < LIES.stores;
       one.mesh.visible = one.there;
       if (!one.there) continue;
-      this.fall(one, dt, land);
+      this.fall(one, dt, land, 'store');
       const heart = one.mesh.userData.heart as THREE.Vector3;
       one.mesh.matrix.compose(v.copy(one.at).setY(one.at.y - 1.6 * sink(one, LIES.stores)), q.copy(one.turn), s.setScalar(1)).multiply(m.makeTranslation(-heart.x, -heart.y, -heart.z));
     }
     this.group.updateMatrixWorld(true);
   }
 
-  private fall(one: Thing, dt: number, land: Land) {
+  private fall(one: Thing, dt: number, land: Land, what: Fallen) {
     if (one.lies) return;
     const { at, goes, spin, turn, thick } = one;
     goes.y -= G * dt;
@@ -134,6 +141,8 @@ export class Litter {
     const floor = land.height(at.x, at.z) + thick;
     if (at.y > floor) return;
     at.y = floor;
+    if (!one.fell) this.onFalls?.(what, at);
+    one.fell = true;
     goes.set(goes.x * HITS.across, -goes.y * HITS.back, goes.z * HITS.across);
     spin.multiplyScalar(0.45);
     if (goes.length() > HITS.stops) return;
@@ -158,4 +167,4 @@ export class Litter {
   }
 }
 
-const thing = (): Thing => ({ at: new THREE.Vector3(), goes: new THREE.Vector3(), turn: new THREE.Quaternion(), spin: new THREE.Vector3(), size: 1, age: 0, thick: 0.005, lies: false });
+const thing = (): Thing => ({ at: new THREE.Vector3(), goes: new THREE.Vector3(), turn: new THREE.Quaternion(), spin: new THREE.Vector3(), size: 1, age: 0, thick: 0.005, lies: false, fell: false });

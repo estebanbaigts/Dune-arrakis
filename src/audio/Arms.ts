@@ -1,49 +1,50 @@
 import { raw } from '../experience/core/files';
-import type { Arms as Carried, Handled } from '../experience/arms/Arms';
+import type { Arms as Carried } from '../experience/arms/Arms';
 import type { ArmKind } from '../experience/arms/kinds';
+import type { Fallen } from '../experience/arms/Litter';
 import type { Sounded } from '../experience/play/Guns';
-import breaker from './sand/breaker.mp3';
-import home from './sand/home.mp3';
-import latch from './sand/latch.mp3';
-import needle from './sand/needle.mp3';
-import rack from './sand/rack.mp3';
-import rattle from './sand/rattle.mp3';
-import sling from './sand/sling.mp3';
-import wakes from './sand/wakes.mp3';
-import whirl from './sand/whirl.mp3';
+import away from './arms/away.mp3';
+import back from './arms/back.mp3';
+import breaker from './arms/shot_breaker.mp3';
+import cloth from './arms/cloth.mp3';
+import draw from './arms/draw.mp3';
+import empty from './arms/empty.mp3';
+import free from './arms/free.mp3';
+import home from './arms/home.mp3';
+import latch from './arms/latch.mp3';
+import needle from './arms/shot_needle.mp3';
+import rack from './arms/rack.mp3';
+import rattle from './arms/shot_rattle.mp3';
+import shell from './arms/shell.mp3';
+import slide from './arms/slide.mp3';
+import snap from './arms/snap.mp3';
+import thud from './arms/thud.mp3';
+import wakes from './arms/wakes.mp3';
+import whirl from './arms/whirl.mp3';
 
-// Real iron, a real cannon played faster, sand: production/web/make_sand_sound.py.
+// Real shots, the pump of a real gun, a ratchet, a vise, a match: arms/SOURCES.md, production/web/take_arms_sound.mjs.
 
-const FILES = { breaker, needle, rattle, latch, sling, home, rack, wakes, whirl } as const;
+const FILES = { away, back, breaker, cloth, draw, empty, free, home, latch, needle, rack, rattle, shell, slide, snap, thud, wakes, whirl } as const;
 type Name = keyof typeof FILES;
 /** How loud each is in one's own hands, and in those of others next to one's ear; metres at which half of that is lost: how far each carries. */
 const LOUD: Record<ArmKind, { own: number; other: number; half: number }> = {
-  breaker: { own: 0.4, other: 0.6, half: 70 },
-  needle: { own: 0.62, other: 0.95, half: 190 },
-  rattle: { own: 0.3, other: 0.46, half: 42 },
+  breaker: { own: 0.5, other: 0.75, half: 70 },
+  needle: { own: 0.9, other: 1.35, half: 190 },
+  rattle: { own: 0.34, other: 0.52, half: 42 },
 };
-/** What one's hands do to it: which sounds, seconds after, how loud, how much faster, and higher, than they were made. */
-const HANDS: Record<Handled, readonly (readonly [Name, after: number, loud: number, rate: number])[]> = {
-  draw: [['sling', 0, 0.4, 1]],
-  away: [['sling', 0, 0.3, 0.86]],
-  cloth: [['sling', 0, 0.16, 1.25]],
-  // what holds it lets go; it slides out; a full one is struck home
-  free: [['latch', 0, 0.36, 1.25]],
-  slide: [['rack', 0, 0.26, 0.8]],
-  home: [['home', 0, 0.62, 1]],
-  // pulled back, let go; the ember wakes; the wheel is set spinning
-  back: [['rack', 0, 0.42, 1]],
-  snap: [['home', 0, 0.42, 1.5], ['latch', 0.01, 0.4, 1.35]],
-  wakes: [['wakes', 0, 0.3, 1]],
-  whirl: [['whirl', 0, 0.42, 1]],
-  empty: [['latch', 0, 0.24, 1.9]],
-  // the lever: up and back, home and down
-  cycle: [['latch', 0.27, 0.3, 1.3], ['rack', 0.42, 0.4, 1.12], ['home', 0.8, 0.34, 1.6], ['latch', 0.92, 0.36, 1.1], ['wakes', 0.7, 0.2, 1.2]],
+/** What one's hands do to it: each thing has its own sound, already as loud as it is next to the others; louder or softer all at once. */
+const HANDS = 0.9;
+/** The lever of the needle after a shot: up, back and home, the ember that wakes, down; seconds after it. */
+const CYCLE: readonly (readonly [Name, after: number])[] = [['latch', 0.32], ['rack', 0.5], ['wakes', 0.84], ['home', 0.96]];
+/** What falls in the sand: how loud next to one's ear, metres at which half of that is lost; seconds between two of them at least. */
+const FALLS: Record<Fallen, { name: Name; loud: number; half: number; apart: number }> = {
+  shell: { name: 'shell', loud: 1.6, half: 3, apart: 0.05 },
+  store: { name: 'thud', loud: 1.6, half: 4, apart: 0.1 },
 };
 /** Far away one hears it late, metres per second, and dull: what the air lets through, Hz, from right here to that far, metres. */
 const AIR = { speed: 343, through: [16000, 420], far: 1500 } as const;
 /** No more than this at once. */
-const MOST = 22;
+const MOST = 28;
 
 /** The arms people carry: each shot from where it is, and as late as it is far; one's own hands. */
 export class Arms {
@@ -52,6 +53,8 @@ export class Arms {
   private readonly sounds = new Map<Name, AudioBuffer>();
   private loading: Promise<void> | null = null;
   private playing = 0;
+  /** when the last one fell, by the clock of the sound */
+  private readonly fell: Record<Fallen, number> = { shell: -1, store: -1 };
 
   connect(c: AudioContext, out: AudioNode) {
     this.context = c;
@@ -73,8 +76,14 @@ export class Arms {
       const { own, other, half } = LOUD[kind];
       this.play(kind, heard.mine ? own : other, 0.95 + 0.1 * Math.random(), heard, half);
     };
-    arms.onHandle = (what) => {
-      for (const [name, after, loud, rate] of HANDS[what]) this.play(name, loud, rate * (0.97 + 0.06 * Math.random()), HERE, 1, after);
+    const hand = (name: Name, after = 0) => this.play(name, HANDS, 0.97 + 0.06 * Math.random(), HERE, 1, after);
+    arms.onHandle = (what) => (what === 'cycle' ? CYCLE.forEach(([name, after]) => hand(name, after)) : hand(what));
+    arms.onFalls = (what, heard) => {
+      const { name, loud, half, apart } = FALLS[what];
+      const now = this.context?.currentTime ?? 0;
+      if (now - this.fell[what] < apart) return;
+      this.fell[what] = now;
+      this.play(name, loud * (0.6 + 0.4 * Math.random()), 0.92 + 0.16 * Math.random(), heard, half);
     };
   }
 

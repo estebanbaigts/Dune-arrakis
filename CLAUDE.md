@@ -67,7 +67,8 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 | `src/audio/Shots.ts`, `src/interface/Sight.ts` (nouveaux) | leurs sons ; le viseur |
 | `src/experience/arms/`, `shaders/arms.glsl.ts` (nouveaux) | les armes à pied : tous les réglages dans `kinds.ts` ; ce qu'on en fait (`Arms.ts`), leur forme (`Forge.ts`, `Shapes.ts`), comment on les tient (`Bearing.ts`), comment on les recharge, geste par geste (`Loading.ts`), ce qui tombe dans le sable (`Litter.ts`) |
 | `src/experience/particles/Blaze.ts`, `shaders/blaze.glsl.ts` (nouveaux) | la flamme au bout du canon, dessinée à la finesse de l'écran |
-| `src/audio/Arms.ts`, `src/interface/Reticle.tsx` (nouveaux) | leurs sons ; le viseur, la lunette, les balles qui restent |
+| `src/audio/Arms.ts`, `src/audio/arms/`, `src/interface/Reticle.tsx` (nouveaux) | leurs sons, ceux de Blender ; le viseur, la lunette, les balles qui restent |
+| `production/web/take_arms_sound.mjs` (nouveau) | reprend ces sons sur la branche `blender` quand elle en a de nouveaux |
 | `src/experience/harvester/`, `shaders/harvester.glsl.ts`, `plume.glsl.ts`, `dug.glsl.ts` (nouveaux) | la moissonneuse : son chemin (`Rows.ts`), ses pièces, sa lumière, sa poussière, ses traces dans le sable |
 | `src/audio/Works.ts` (nouveau) | ses moteurs, sa ferraille, sa corne |
 | `src/experience/spice/`, `shaders/spice.glsl.ts`, `lens.glsl.ts` (nouveaux) | l'épice : les grains et leur lumière, le flou de photo, ce qu'il en reste sous la main ; les poches (`Pocket.ts` : où, quand, combien) et leur nuage (`Geyser.ts`) |
@@ -134,7 +135,7 @@ Les pierres du titre écrivent OCRANE : celles de la branche `blender` (`product
 Ce qu'il a validé avec l'ancien ver vaut pour le Gouffre : on le voit venir de loin, il plonge, plus un bruit, puis l'explosion ; de vrais bruits de sable ; il n'apparaît que si on fait du bruit ; une jauge dit qu'il approche ; trop près, on meurt.
 
 - **Les trois tenues** (les Spires, les Voiles, les Muets ; en anglais « the Spires », « the Sails », « the Silent ») : posées dans le jeu, avec leurs mains à quinze os et la récolte à genoux de Blender : à regarder. Dans les fichiers et le code, elles s'appellent encore `sentinel`, `bearer`, `elder`.
-- **Les trois armes à pied** : faites et testées avec des joueurs simulés, à essayer, seul puis à deux. Leurs noms sont proposés, pas décidés.
+- **Les trois armes à pied** : faites et testées avec des joueurs simulés, à essayer, seul puis à deux. Leurs noms sont proposés, pas décidés. Leurs sons sont ceux de Blender (vrais tirs, vraies culasses, la douille et le chargeur qui tombent dans le sable) : à écouter.
 - **L'intro et l'icône avec le Gouffre** : la même histoire que celle qu'il avait validée avec le ver, retournée avec le Gouffre et la nouvelle tenue des Spires ; son refait. À regarder et à écouter.
 - **Ligne de progression enlevée** : à regarder.
 - **Se parler à plusieurs** (appels et chat écrit) : fait et testé avec des joueurs simulés, à essayer à deux.

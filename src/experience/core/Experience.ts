@@ -497,6 +497,7 @@ export class Experience {
     journey.muzzle = () => (company.own.armed ? arm.muzzle(this.spat) : null);
     arms.muzzle = (id, target) => company.guests.get(id)?.muzzle(target) ?? false;
     company.onArms = (id, kind, count, way) => arms.volley(id, kind, count, way);
+    litter.onFalls = (what, at) => arms.onFalls?.(what, journey.guns!.heard(at));
     journey.bear(arms);
     this.onArms?.(arms);
   });
