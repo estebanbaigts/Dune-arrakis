@@ -272,8 +272,9 @@ export interface Words {
   resume: string;
   leave: string;
   above(metres: number): string;
-  /** the size of the finished picture, and the share of it drawn anew each time */
-  drawn(wide: number, tall: number, share: number): string;
+  /** the compass: the eight directions, from the north, the way the clock turns; how a decimal is written */
+  compass: readonly string[];
+  comma: string;
   teach(keys: string): { walk: string; fly: string };
   teachTouch: { walk: string; fly: string };
   controls(keys: string): Rows;
@@ -489,7 +490,8 @@ export const WORDS: Record<Lang, Words> = {
     resume: 'Carry on',
     leave: 'Back to the journey',
     above: (metres) => `${metres} m above the sand`,
-    drawn: (wide, tall, share) => `${wide} × ${tall} at ${share}%`,
+    compass: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
+    comma: '.',
     teach: (keys) => ({
       walk: `${keys} to walk, the mouse to look around, Shift to run`,
       fly: `${keys} to fly, the mouse to steer, Space to climb, C to land, Shift to glide`,
@@ -728,7 +730,8 @@ export const WORDS: Record<Lang, Words> = {
     resume: 'Reprendre',
     leave: 'Revenir à la visite',
     above: (metres) => `${metres} m au-dessus du sable`,
-    drawn: (wide, tall, share) => `${wide} × ${tall} à ${share} %`,
+    compass: ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'],
+    comma: ',',
     teach: (keys) => ({
       walk: `${keys} pour marcher, la souris pour regarder, Maj pour courir`,
       fly: `${keys} pour voler, la souris pour diriger, Espace pour monter, C pour se poser, Maj pour planer`,

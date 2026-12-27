@@ -46,6 +46,7 @@ import { flags } from '../../content/flags';
 import { Guns } from '../play/Guns';
 import { Harm } from '../play/Harm';
 import type { Gather } from '../play/Gather';
+import { bearings } from '../play/Bearings';
 import { Journey } from '../play/Journey';
 import { Cast } from '../company/Cast';
 import { Company, type Mark } from '../company/Company';
@@ -765,6 +766,11 @@ export class Experience {
   /** Where the others are in the picture. */
   marks(): Mark[] {
     return this.playing ? this.company!.marks(this.camera) : [];
+  }
+
+  /** For the compass: which way one looks, and where what one may go to is. */
+  bearings() {
+    return this.playing ? bearings(this.journey!, this.camera, this) : null;
   }
 
   /** Who is here, and what they do. */

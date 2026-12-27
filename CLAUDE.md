@@ -107,6 +107,7 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 | `src/experience/particles/Storm.ts`, `Volutes.ts`, `shaders/storm.glsl.ts`, `volute.glsl.ts` (nouveaux) | la poussière, les jets, les blocs |
 | `src/audio/Deep.ts`, `src/audio/sand/` | ce qu'on en entend, et les pas dans le sable |
 | `production/web/make_sand_sound.py` (nouveau) | fabrique ces sons à partir de vrais enregistrements libres |
+| `src/interface/Compass.ts`, `src/experience/play/Bearings.ts` (nouveaux) | la boussole en haut de l'écran ; où est chaque chose, et à quelle distance |
 | `src/interface/SandLine.ts` (nouveau) | la ligne de sable qui montre le bruit et son approche, puis les anneaux qui passent |
 | `src/experience/particles/Shiver.ts`, `shaders/shiver.glsl.ts` | les grains qui sautent sous les pieds |
 | `src/experience/play/Legs.ts`, `craft/Reach.ts` (nouveaux) | les six pattes : où chaque pied se plante, comment la patte se plie pour l'atteindre |
@@ -134,6 +135,7 @@ Les pierres du titre écrivent OCRANE : celles de la branche `blender` (`product
 
 Ce qu'il a validé avec l'ancien ver vaut pour le Gouffre : on le voit venir de loin, il plonge, plus un bruit, puis l'explosion ; de vrais bruits de sable ; il n'apparaît que si on fait du bruit ; une jauge dit qu'il approche ; trop près, on meurt.
 
+- **Le nouveau HUD**, morceau par morceau, d'après la maquette qu'il a validée : la **boussole** est faite, à essayer (les images par seconde et la résolution ne s'affichent plus en jeu, seulement avec `#stats`). Ensuite : les jauges et le score, puis les messages un par un, puis la carte (touche M).
 - **Les trois tenues** (les Spires, les Voiles, les Muets ; en anglais « the Spires », « the Sails », « the Silent ») : posées dans le jeu, avec leurs mains à quinze os et la récolte à genoux de Blender : à regarder. Dans les fichiers et le code, elles s'appellent encore `sentinel`, `bearer`, `elder`.
 - **Les trois armes à pied** : faites et testées avec des joueurs simulés, à essayer, seul puis à deux. Leurs noms sont proposés, pas décidés. Leurs sons sont ceux de Blender (vrais tirs, vraies culasses, la douille et le chargeur qui tombent dans le sable) : à écouter.
 - **L'intro et l'icône avec le Gouffre** : la même histoire que celle qu'il avait validée avec le ver, retournée avec le Gouffre et la nouvelle tenue des Spires ; son refait. À regarder et à écouter.

@@ -662,7 +662,8 @@ export function App() {
           }}
         />
       )}
-      <header ref={header} className="veiled">
+      {/* while one plays, the top of the picture belongs to the compass; the name and the language come back in the pause */}
+      <header ref={header} className={play === 'on' ? 'veiled away' : 'veiled'}>
         <span className="wordmark">
           <Inked text="Ocrane" />
         </span>

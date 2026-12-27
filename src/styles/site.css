@@ -61,6 +61,9 @@ h2 {
   opacity: 0;
   visibility: hidden;
 }
+.away {
+  display: none;
+}
 
 header {
   position: fixed;
@@ -179,12 +182,19 @@ header {
   -webkit-touch-callout: none;
 }
 .cockpit {
+  /* held upright, a phone has no room for the compass between its buttons: it hangs lower, and all that is under it */
+  --sky: 0px;
   position: fixed;
   inset: 0;
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
   animation: open 1.6s 1.4s both ease-out;
+}
+@media (max-width: 620px) and (orientation: portrait) {
+  .cockpit {
+    --sky: 48px;
+  }
 }
 @keyframes open {
   from {
@@ -194,32 +204,16 @@ header {
 .cockpit button {
   pointer-events: auto;
 }
-.fps {
+/* the horizon, at the top: where one looks, and where what one may go to is */
+.compass {
   position: absolute;
-  top: calc(clamp(18px, 3.1vh, 36px) + env(safe-area-inset-top));
   left: 50%;
+  top: calc(clamp(8px, 1.5vh, 18px) + var(--sky) + env(safe-area-inset-top));
+  width: clamp(300px, 48vw, 620px);
+  height: 62px;
   transform: translateX(-50%);
-  padding: 3px 10px;
-  border-radius: 3px;
-  background: rgb(18 10 5 / 0.42);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.fps span + span {
-  margin-left: 1.1em;
-}
-.fps:empty {
-  visibility: hidden;
-}
-@media (max-width: 520px) {
-  .fps {
-    padding: 3px 7px;
-    font-size: 11px;
-  }
-  .fps span + span {
-    margin-left: 0.8em;
-  }
+  /* the sky is as light as its ink around the sun: a dark edge holds it */
+  filter: drop-shadow(0 0 1px rgb(18 10 5 / 0.95)) drop-shadow(0 0 2px rgb(18 10 5 / 0.8)) drop-shadow(0 0 7px rgb(18 10 5 / 0.45));
 }
 
 .say {
@@ -274,7 +268,7 @@ kbd {
 .sand-line {
   position: absolute;
   left: 50%;
-  top: calc(clamp(18px, 3.1vh, 36px) + 30px + env(safe-area-inset-top));
+  top: calc(clamp(8px, 1.5vh, 18px) + 58px + var(--sky) + env(safe-area-inset-top));
   width: clamp(320px, 34vw, 560px);
   height: 64px;
   transform: translateX(-50%);
@@ -370,11 +364,10 @@ kbd {
 }
 .halt {
   position: absolute;
-  left: 50%;
-  top: calc(52px + env(safe-area-inset-top));
+  left: calc(var(--edge) + env(safe-area-inset-left));
+  top: calc(clamp(8px, 1.5vh, 18px) + env(safe-area-inset-top));
   width: 44px;
   height: 44px;
-  margin-left: -22px;
   border: 0;
   background: none;
   grid-auto-flow: column;
@@ -401,7 +394,7 @@ kbd {
   pointer-events: auto;
 }
 /* its words take the place of the others */
-.is-paused :is(.reticle, .glass, .rounds, .say, .flight, .sand-line, .names, .news, .talk, .sight) {
+.is-paused :is(.reticle, .glass, .rounds, .say, .flight, .compass, .sand-line, .names, .news, .talk, .sight) {
   visibility: hidden;
 }
 .pause h2 {
@@ -1266,7 +1259,7 @@ kbd {
 .news {
   position: absolute;
   right: var(--edge);
-  top: calc(clamp(18px, 3.1vh, 36px) + 52px + env(safe-area-inset-top));
+  top: calc(clamp(18px, 3.1vh, 36px) + 52px + 1.8 * var(--sky) + env(safe-area-inset-top));
   max-width: 44vw;
   text-align: right;
   font: 500 clamp(18px, 1.5vw, 24px) / 1.2 var(--display);
@@ -1276,7 +1269,7 @@ kbd {
 .talk {
   position: absolute;
   right: var(--edge);
-  top: calc(clamp(18px, 3.1vh, 36px) + 92px + env(safe-area-inset-top));
+  top: calc(clamp(18px, 3.1vh, 36px) + 92px + 1.8 * var(--sky) + env(safe-area-inset-top));
   display: grid;
   justify-items: end;
   grid-template-columns: minmax(0, 1fr);
@@ -1406,16 +1399,11 @@ kbd {
   stroke-linejoin: round;
 }
 
-/* its hand is free of the other bubble */
+/* beside the pause */
 .people {
   position: absolute;
-  right: calc(var(--edge) + 60px);
-  top: calc(clamp(18px, 3.1vh, 36px) + 92px + env(safe-area-inset-top));
-}
-@media (max-height: 480px) {
-  .people {
-    top: calc(64px + env(safe-area-inset-top));
-  }
+  left: calc(var(--edge) + 52px + env(safe-area-inset-left));
+  top: calc(clamp(8px, 1.5vh, 18px) - 3px + env(safe-area-inset-top));
 }
 .people svg {
   width: 27px;
@@ -1429,7 +1417,7 @@ kbd {
 .bubble.speak {
   position: absolute;
   right: calc(var(--edge) + 120px);
-  top: calc(clamp(18px, 3.1vh, 36px) + 92px + env(safe-area-inset-top));
+  top: calc(clamp(18px, 3.1vh, 36px) + 92px + 1.8 * var(--sky) + env(safe-area-inset-top));
 }
 @media (max-height: 480px) {
   .bubble.speak {
@@ -1696,7 +1684,6 @@ button:focus-visible {
   max-width: 24ch;
 }
 .is-touch .sand-line {
-  top: calc(84px + env(safe-area-inset-top));
   width: min(80vw, 360px);
 }
 

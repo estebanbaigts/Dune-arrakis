@@ -6,7 +6,7 @@ const CLOSE = 12;
 /** What is written at the border keeps this far from it, pixels. */
 const INSIDE = 74;
 /** Words and buttons that are there already: nobody's name is written over them. Where they are is read again every so many milliseconds. */
-const TAKEN = 'header > *, .cockpit :is(button, .say-line, .teach, .flight, .news, .talk-key, .fps span)';
+const TAKEN = '.cockpit :is(.compass, button, .say-line, .teach, .flight, .news, .talk-key)';
 const READ = 400;
 
 interface Shown {

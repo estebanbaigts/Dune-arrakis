@@ -171,11 +171,38 @@ async function life() {
   });
   check(near.length === 4 && near.every((n) => n.join() === 'false,false,true,true,false'), `their names are only written from close by (${near.map((n) => n.map(Number).join('')).join(' ')})`);
 
+  // ---- the compass: each thing where it really is, seen from one's craft; of the others, those closer than 1500 m, by their side
+  const strip = await page.evaluate(() => {
+    const X = window.__ARRAKIS__;
+    const [[id, g]] = [...X.company.crew.all].filter(([, g]) => g.shown);
+    const off = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    const { position } = J.flight;
+    const kept = position.clone();
+    const seen = (away) => {
+      position.set(g.above.x + away, g.above.y, g.above.z);
+      J.walker.position.copy(position);
+      return X.bearings();
+    };
+    const [near, far] = [seen(700), seen(2600)];
+    const one = near.points.find((p) => /friend|foe|traitor/.test(p.kind) && Math.abs(p.away - 700) < 5);
+    // seen again from the first place, for what does not move
+    const { points } = seen(700);
+    const wrong = [['harvester', X.harvester.heart], ['sietch', X.site.mouth], ['spice', X.pocket.at]].map(([kind, at]) => {
+      const p = points.find((q) => q.kind === kind);
+      return p ? off(p.azimuth, Math.atan2(at.x - position.x, position.z - at.z)) + Math.abs(p.away - Math.hypot(at.x - position.x, at.z - position.z)) : 99;
+    });
+    const farther = far.points.some((p) => /friend|foe|traitor/.test(p.kind) && p.away >= 1500);
+    position.copy(kept);
+    return { id, kind: one?.kind, west: one ? off(one.azimuth, -Math.PI / 2) : 9, side: g.look.camp, mine: X.company.look.camp, wrong, farther };
+  });
+  check(strip.wrong.every((w) => w < 0.01), `the compass has the harvester, the sietch and the pocket where they are (${strip.wrong.map((w) => w.toFixed(4)).join(', ')})`);
+  check(strip.west < 0.05 && !strip.farther && strip.kind === (strip.side === strip.mine ? 'friend' : 'foe'), `and one of the others to the west, as a ${strip.kind}; nobody farther than 1500 m`);
+
   // ---- a name over a button of the page, one in the open sky, and one over a button too that says something
   const names = await page.evaluate(async () => {
     const X = window.__ARRAKIS__;
     const { width, height } = document.querySelector('.cockpit .names').getBoundingClientRect();
-    const r = document.querySelector('header .tongue').getBoundingClientRect();
+    const r = document.querySelector('.cockpit .compass').getBoundingClientRect();
     const [x, y] = [(r.x + r.width / 2) / width, (r.bottom + 6) / height];
     const one = { place: 0, away: 300, says: null, there: false, mine: false, speaks: false, friend: false, shame: false, hostile: false, turn: null };
     const marks = [{ ...one, id: 1, name: 'Over', x, y }, { ...one, id: 2, name: 'Sky', x: 0.3, y: 0.4 }, { ...one, id: 3, name: 'Says', x, y, says: { text: 'Here' } }];

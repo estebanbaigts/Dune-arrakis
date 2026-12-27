@@ -9,6 +9,7 @@ import { GOAL, type Camp } from '../content/camps';
 import type { Call } from '../content/calls';
 import type { Heard } from '../experience/company/Company';
 import type { Mic } from '../audio/Speech';
+import { Compass } from './Compass';
 import { Credits } from './Credits';
 import { Microphone } from './Mouth';
 import { Names } from './Names';
@@ -245,7 +246,6 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const [soft, setSoft] = useState(false);
   /** the sentence that tells the controls: until they have been used for a while */
   const [taught, setTaught] = useState({ walk: false, fly: false });
-  const [pace, setPace] = useState<string[]>([]);
   const speed = useRef<HTMLSpanElement>(null);
   const height = useRef<HTMLSpanElement>(null);
   const spice = useRef<HTMLSpanElement>(null);
@@ -254,6 +254,8 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const resume = useRef<HTMLButtonElement>(null);
   const trace = useRef<HTMLCanvasElement>(null);
   const sand = useRef<SandLine | null>(null);
+  const strip = useRef<HTMLCanvasElement>(null);
+  const compass = useRef<Compass | null>(null);
   const memory = useRef({ key: '', wait: 0, used: { walk: 0, fly: 0 } });
   const names = useRef<HTMLDivElement>(null);
   const over = useRef<Names | null>(null);
@@ -306,6 +308,8 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
       controls.kneels = r.mode === 'kneeling';
       controls.armed = r.armed !== null && r.mode === 'walking';
       reticle.current?.update(journey);
+      // not over one's own hand, nor over someone who is dying
+      if (strip.current) (compass.current ??= new Compass(strip.current)).update(r.felled || r.mode === 'kneeling' ? null : world.bearings(), words.compass, words.comma);
       if (trace.current) (sand.current ??= new SandLine(trace.current, journey.calm)).update(journey, dt);
       if (names.current) (over.current ??= new Names(names.current)).update(world.marks(), words);
       if (aim.current) (sight.current ??= new Sight(aim.current)).update(world, journey, dt, world.company?.empty ?? true);
@@ -347,21 +351,6 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
     },
   }));
 
-  // what this machine really draws: pictures per second, their size, and how long the graphics card works on one where it says so
-  useEffect(() => {
-    let frames = world.diagnostics.frames;
-    let since = performance.now();
-    const id = window.setInterval(() => {
-      const now = performance.now();
-      const d = world.diagnostics;
-      const fps = Math.round(((d.frames - frames) * 1000) / (now - since));
-      setPace([`${fps} fps`, words.drawn(d.resolution[0], d.resolution[1], Math.round(d.scale * 100)), ...(d.gpuMs > 0 ? [`GPU ${d.gpuMs.toFixed(d.gpuMs < 10 ? 1 : 0)} ms`] : [])]);
-      frames = d.frames;
-      since = now;
-    }, 700);
-    return () => window.clearInterval(id);
-  }, [world, words]);
-
   useEffect(() => {
     if (paused) setRoll(false);
     if (paused) resume.current?.focus({ preventScroll: true });
@@ -375,11 +364,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   return (
     <div className={`cockpit${touch ? ' is-touch' : ''}${paused ? ' is-paused' : ''}`}>
       <Reticle ref={reticle} touch={touch} onLoad={() => controls.press('load')} />
-      <p className="fps" aria-hidden="true">
-        {pace.map((x, i) => (
-          <span key={i}>{x}</span>
-        ))}
-      </p>
+      <canvas ref={strip} className="compass" aria-hidden="true" />
       <div className="say" aria-live="polite">
         {said.map((l, i) =>
           touch && l.tap ? (
