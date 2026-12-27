@@ -1,4 +1,4 @@
-// The opening: nothing is asked, a film starts by itself, the worm swallows us while the desert loads, all is dark, then
+// The opening: nothing is asked, a film starts by itself, the Gouffre swallows us while the desert loads, all is dark, then
 // its mouth opens again and throws us out under the rising sun. On a computer, on a phone; with a slow line, with a browser that does not want to play it, without the
 // film at all; for those who asked for less movement; and when the desert itself is missing. Then what a browser shows of
 // the site in its tabs, and what a phone puts among its other icons.

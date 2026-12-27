@@ -1,4 +1,4 @@
-// In the page of the built site: the desert and the worm of the game, with a camera, a sun and a hazard of the film's own.
+// In the page of the built site: the desert and the Gouffre of the game, with a camera, a sun and a hazard of the film's own.
 // Everything moves by hand, a step at a time: a picture takes as long as it takes.
 window.stage = (() => {
   const x = window.__ARRAKIS__;
@@ -6,6 +6,9 @@ window.stage = (() => {
   const { hunt } = journey;
   const { land } = x.desert;
   const DEG = Math.PI / 180;
+  /** what its arms lie on */
+  const lies = (hunt.gouffre.lies ??= hunt.gouffre.land);
+  const { trail } = x.storm;
   const STILL = { side: 0, ahead: 0, rise: 0, fast: false, swap: false, jets: false, land: false, turn: 0, tilt: 0, look: false, zoom: 0, act: false, hold: false, call: false, thumbs: false };
   // the same hazard for every shape of the film
   let seed = 7;
@@ -86,10 +89,10 @@ window.stage = (() => {
     x.draw(x.clock, passes);
   };
   const LINEAR = Float32Array.from({ length: 256 }, (_, i) => (i / 255) ** 2.2);
-  /** What is nearer than 700 m is the worm: 1 - exp(-700 / 1500), as the engine packs a distance, in half precision. */
+  /** What is nearer than 700 m is a part of it: 1 - exp(-700 / 1500), as the engine packs a distance, in half precision. */
   const NEAR = 13816;
   let far = null;
-  /** Adds the picture to the others the open shutter has seen, in light; `matte`: only the worm, and where it is. */
+  /** Adds the picture to the others the open shutter has seen, in light; `matte`: only its mouth, and where that is. */
   const add = (sum, matte) => {
     const gl = x.renderer.getContext();
     const p = new Uint8Array(4 * w * h);
@@ -102,7 +105,10 @@ window.stage = (() => {
     for (let i = 0, k = 0; i < p.length; i += 4, k += 3) {
       if (matte) {
         // the sign only says that it moves by itself
-        if ((far[i + 3] & 0x7fff) > NEAR) continue;
+        if ((far[i + 3] & 0x7fff) > NEAR) {
+          for (let c = 0; c < 3; c++) matte[k + c] += dark;
+          continue;
+        }
         for (let c = 0; c < 3; c++) matte[k + c]++;
       }
       for (let c = 0; c < 3; c++) sum[k + c] += LINEAR[p[i + c]];
@@ -136,6 +142,8 @@ window.stage = (() => {
       company.clock = () => clock;
       if (!company.guests.size) {
         company.hear({ t: 'hi', you: 1, place: 0, who: [[2, 0, 'x']], worm: 0 });
+      }
+      if (!craft) {
         company.told.at = -1e9;
         craft = company.tell(journey).c.slice();
       }
@@ -154,7 +162,7 @@ window.stage = (() => {
     },
     nobody() { stand = null; },
     /** It comes under the sand from that side, so many metres away, metres per second. */
-    comes(X, Z, from, away, pace) {
+    comes(X, Z, from, away, pace, dust = 0.3) {
       const { heave } = land;
       hunt.rest();
       heave.end();
@@ -166,6 +174,9 @@ window.stage = (() => {
       heave.begin(X + Math.sin(from) * 1500, Z - Math.cos(from) * 1500);
       heave.swelling.high = 140;
       hunt.turnTo('comes');
+      hunt.gouffre.land = lies;
+      hunt.shown = 1; // the point of its shell stands out of the sand already, and out of the dust
+      x.storm.trail = (s, length, pace) => trail.call(x.storm, s, dust * length, pace);
       keep = () => {
         hunt.tremor.heed = 1;
         hunt.tremor.source.set(X, 0, Z);
@@ -173,20 +184,61 @@ window.stage = (() => {
       };
       keep();
     },
-    /** It bursts out of the sand on that side, so many metres away, and throws itself on whoever stands there. */
-    takes(X, Z, from, away) {
+    /** It goes under: 0..1, how much of that is done. */
+    sinks(k) {
+      hunt.shown = Math.min(hunt.shown, 1 - k);
+      land.heave.swelling.high = Math.min(land.heave.swelling.high, 84 * (1 - k));
+      if (k > 0.3) x.storm.trail = () => {};
+    },
+    /**
+     * It comes out of the sand on that side, so many metres away, turned towards whoever stands there. `tells`: seconds of the
+     * shot → which movement, which second of it, and the one it comes out of, as `Gouffre.pose` takes them.
+     */
+    rises(X, Z, from, away, tells) {
+      const { heave } = land;
       keep = null;
       hunt.rest();
-      x.storm.clear();
-      land.heave.end();
+      heave.end();
       journey.mode = 'walking';
       journey.walker.place(X, Z);
       journey.azimuth = from;
-      hunt.corner = () => from;
       const [ox, oz] = [X + Math.sin(from) * away, Z - Math.cos(from) * away];
-      land.heave.begin(ox, oz);
-      hunt.seize({ at: journey.walker.position, high: 0, walks: true, azimuth: from, going: { x: 0, y: 0, z: 0 } });
-      hunt.out.set(ox, land.height(ox, oz), oz);
+      heave.begin(ox, oz);
+      hunt.open(ox, oz, from + Math.PI);
+      hunt.gouffre.land = lies;
+      hunt.turnTo('stands');
+      hunt.dust.cry = () => {}; // nothing hides its mouth
+      let t = 0;
+      hunt.stand = (dt) => {
+        t += dt;
+        const { gouffre, out } = hunt;
+        gouffre.place(out.x, out.y, out.z, from + Math.PI);
+        hunt.solids.beast = gouffre;
+        heave.whirl.even = heave.whirl.much = 1;
+        hunt.at.copy(out).setY(0);
+        hunt.move(...tells(t).slice(0, 2), dt, tells(t)[2]);
+      };
+    },
+    /** It hangs in the sky, over everything that could be taken for a part of it. */
+    hangs(X, Z, from, high) {
+      this.rises(X, Z, from, 0, () => ['Watch', 0]);
+      const { gouffre } = hunt;
+      const y = land.height(X, Z) + high;
+      gouffre.land = () => y - 320; // no sand under its arms: they hang out of the picture
+      hunt.stand = () => {};
+      hunt.solids.beast = gouffre;
+      land.heave.end();
+      return (act, second) => {
+        gouffre.place(X, y, Z, from + Math.PI);
+        gouffre.pose(act, second);
+      };
+    },
+    /** One of its bones: where it is, and where it points. */
+    bone(name) {
+      let it = null;
+      hunt.gouffre.group.traverse((o) => { if (o.name === name) it = o; });
+      const e = it.matrixWorld.elements;
+      return { at: [e[12], e[13], e[14]], looks: [e[8], e[9], e[10]] };
     },
   };
 })();

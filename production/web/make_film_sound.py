@@ -1,4 +1,4 @@
-"""What is heard of the film of the opening (make_film.mjs), out of the sounds the worm already has on the site
+"""What is heard of the film of the opening (make_film.mjs), out of the sounds the Gouffre already has on the site
 (make_sand_sound.py): sound.mp3 follows the picture, shot after shot, and falls silent with it; out.mp3 is its mouth that
 opens again. Needs numpy and ffmpeg:
 
@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SAND = ROOT / "src/audio/sand"
 FILM = ROOT / "src/assets/film"
 # seconds of each shot, as in film/shots.js, up to its last whole picture; a little of the echo follows the last one
-SHOTS = [np.ceil(long * 24 - 1e-6) / 24 for long in (2.9, 1.9, 1.4, 3.0, 1.72)]
+SHOTS = [np.ceil(long * 24 - 1e-6) / 24 for long in (2.9, 1.9, 1.4, 3.4, 2.1)]
 ECHO = 0.6
 
 
@@ -112,14 +112,25 @@ def film():
     a.put(norm(cloth) * a.level((0, -80), (face - 0.05, -80), (face + 0.05, -21), (bursts - 0.02, -21), (burst, -80)), side=-0.25)
     breath = band(a.noise(), 500, 1900) * np.exp(-((t - face - 0.85) / 0.24) ** 2)
     a.put(norm(breath), level=-23)
-    # the desert bursts; its voice; its jaws
+    # the desert opens
     a.put(load("burst"), burst, -1)
     a.put(thud(1.8, 26, 2.6, 0.1, 0.55), burst, -2)
-    roar, shut = norm(load("roar")), norm(load("shut"))
-    a.put(speed(roar, 0.8), bursts + 1.15, -6, -0.15, 0.2)
-    a.put(roar, takes - 0.05, -2, 0.1, 0.05)
-    a.put(speed(roar, 0.55), takes + 0.3, -7, 0, 0.1)
-    a.put(norm(band(a.noise(), 300, 2600)) * a.level((0, -80), (takes + 0.2, -50), (dark - 0.05, -9), (dark, -7), (dark + 0.12, -60)))
+    # it screws itself out of it: a hill that grinds, a blow at each turn, sand that runs off its edges
+    turning = np.clip((t - burst) / 0.5, 0, 1) * (0.62 + 0.38 * np.sin(2 * np.pi * 1.9 * (t - burst)))
+    a.put(band(mass, 40, 1500) * turning * a.level((0, -80), (burst, -80), (burst + 0.3, -9), (takes - 0.3, -7), (takes, -11), (takes + 0.6, -30)), side=-0.1)
+    a.put(norm(band(loop("pour", 9, a.n), 900, 9000)) * a.level((0, -80), (burst + 0.3, -80), (burst + 0.9, -15), (takes, -13), (takes + 0.7, -40)), side=0.25)
+    for k in range(5):
+        a.put(thud(0.7, 29, 1.2, 0.05, 0.17), burst + 0.62 + 0.53 * k, -9 + 0.6 * k, (-1) ** k * 0.2)
+    # its voice, far under it at first; then its mouth, for us
+    roar, call, shut = norm(load("roar")), norm(load("call")), norm(load("shut"))
+    a.put(speed(call, 0.72), bursts + 1.25, -8, -0.15, 0.25)
+    a.put(speed(roar, 0.62), bursts + 1.9, -8, 0.1, 0.3)
+    a.put(speed(roar, 0.8), takes - 0.02, -2, 0.05, 0.05)
+    a.put(speed(roar, 1.05), takes + 0.75, -6, -0.1, 0.1)
+    # its beak that opens, one leaf after the other
+    for k in range(4):
+        a.put(norm(speed(load("slip"), 0.55 + 0.05 * k)), takes + 0.3 + 0.17 * k, -12, (-1) ** k * 0.4)
+    a.put(norm(band(a.noise(), 300, 2600)) * a.level((0, -80), (takes + 0.6, -50), (dark - 0.08, -9), (dark, -7), (dark + 0.12, -60)))
     # it shuts its mouth on us
     a.put(shut, dark - 0.25, -5)
     a.put(thud(1.6, 34, 0, 1, 0.3), dark - 0.02, -4)
@@ -140,7 +151,7 @@ def out():
     a.put(norm(burst * np.exp(-np.arange(len(burst)) / SR / 0.6)), opens, -4)
     a.put(norm(speed(load("shut"), 1.15)[int(0.9 * SR):]), opens - 0.02, -8, 0.1)
     a.put(norm(speed(load("roar"), 1.12)), opens + 0.05, -4, -0.1, 0.03)
-    # the air one is thrown through, and its teeth that go by, on one side and on the other
+    # the air one is thrown through, and what stands around its mouth that goes by, on one side and on the other
     a.put(norm(band(a.noise(), 380, 3800)) * a.level((0, -80), (opens, -40), (0.9, -10), (1.38, -4), (1.6, -11), (2.4, -28), (3.4, -60)))
     n = int(0.16 * SR)
     for k in range(9):

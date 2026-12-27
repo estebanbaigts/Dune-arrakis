@@ -58,7 +58,7 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 - **Qui est là** : Tab tenu (sur téléphone, un bouton) montre la liste : nom, personnage, couleur des tissus, ce que chacun fait, à quelle distance et de quel côté.
 - **Se parler** : huit appels (touches 1 à 8 ; sur téléphone, la bulle), chacun avec son sifflement, et un petit chat écrit (T). « Va là-bas » montre l'endroit qu'on regarde ; « Viens », « Suis-moi » et « Attends-moi » montrent où est celui qui appelle. Le serveur n'a pas changé : il fait passer sans savoir.
 - **La voix** : B tenu pour parler, un appui pour laisser le micro ouvert ; sur téléphone, un bouton micro. On s'entend de près (tout jusqu'à 12 m, plus rien à 260 m), du côté où est l'autre. Le ver entend aussi : parler sans arrêt le réveille en 25 secondes environ. Micro fermé au départ, et refermé dès qu'on met en pause ou qu'on s'en va. La voix va directement d'un navigateur à l'autre, sans passer par le serveur ; quelques réseaux ne le permettent pas (`docs/ARCHITECTURE.md`, « They speak »).
-- **Intro** : plus de choix de langue (celle du navigateur, l'autre reste en haut de la page). Un film part tout seul pendant le chargement, tourné dans le moteur du site avec l'ancien ver et la sentinelle du jeu : il arrive derrière elle, le sable saute sur ses bottes, silence, elle lève les yeux, il explose, il nous avale, noir complet ; puis d'un coup sa gueule se rouvre et nous projette dehors, et ce qu'on voit entre ses dents est le vrai site en direct (`docs/ARCHITECTURE.md`, « The opening »). Le son suit l'image dès le premier geste, aucun navigateur ne le permet avant. La ligne de progression en bas à droite n'existe plus. Le site a son icône : un soleil dont le cœur est une gueule.
+- **Intro** : plus de choix de langue (celle du navigateur, l'autre reste en haut de la page). Un film part tout seul pendant le chargement, tourné dans le moteur du site avec le Gouffre et la sentinelle du jeu : il arrive derrière elle, sa pointe hors du sable, le sable saute sur ses bottes, silence, elle lève les yeux, il se visse hors du désert, plus haut que tout, il se penche, son bec s'ouvre et nous avale, noir complet ; puis d'un coup sa gueule se rouvre et nous projette dehors, et ce qu'on voit entre ses dents est le vrai site en direct (`docs/ARCHITECTURE.md`, « The opening »). Le son suit l'image dès le premier geste, aucun navigateur ne le permet avant. La ligne de progression en bas à droite n'existe plus. Le site a son icône : un soleil à neuf rayons, ses neuf bras, dont le cœur est sa gueule avec la braise au fond.
 
 | Fichier | Rôle |
 |---|---|
@@ -135,7 +135,8 @@ Ce qu'il a validé avec l'ancien ver vaut pour le Gouffre : on le voit venir de 
 
 - **Les trois tenues** (les Spires, les Voiles, les Muets ; en anglais « the Spires », « the Sails », « the Silent ») : posées dans le jeu, avec leurs mains à quinze os et la récolte à genoux de Blender : à regarder. Dans les fichiers et le code, elles s'appellent encore `sentinel`, `bearer`, `elder`.
 - **Les trois armes à pied** : faites et testées avec des joueurs simulés, à essayer, seul puis à deux. Leurs noms sont proposés, pas décidés.
-- **Icône, ligne de progression enlevée** : à regarder.
+- **L'intro et l'icône avec le Gouffre** : la même histoire que celle qu'il avait validée avec le ver, retournée avec le Gouffre et la nouvelle tenue des Spires ; son refait. À regarder et à écouter.
+- **Ligne de progression enlevée** : à regarder.
 - **Se parler à plusieurs** (appels et chat écrit) : fait et testé avec des joueurs simulés, à essayer à deux.
 - **Le camp séparé de la couleur** : en jouant à deux, il a tiré sur une amie en rouge, lui en blanc, et ils étaient du même camp ; on choisit maintenant son camp en clair. Fait et testé, à essayer à deux.
 - **Son corps, la main sans zoom, les corps pleins, le Sietch, les deux camps** : faits et testés avec des joueurs simulés, à essayer, seul puis à deux.
@@ -150,7 +151,7 @@ Ce qu'il a validé avec l'ancien ver vaut pour le Gouffre : on le voit venir de 
 
 Le tir et la moissonneuse sont validés (« Tir et moissonneuse validés »), l'épice aussi (« L'épice c'est validé »).
 
-L'intro est validée (« Intro validée ») : la sentinelle devant le ver, avalé une seule fois, noir, la gueule se rouvre sur le site. À garder telle quelle.
+L'intro a été validée avec l'ancien ver (« Intro validée ») : la sentinelle devant lui, avalé une seule fois, noir, la gueule se rouvre sur le site. Ce déroulé est à garder tel quel.
 
 Le jeu à plusieurs (étape 1) est essayé entre deux vraies machines : « le mode multijoueur, il marche bien ». Le serveur est en ligne sur son compte Cloudflare (`dune-arrakis-rooms`).
 
@@ -163,7 +164,7 @@ Le reste du vol est validé (ailes, plané, réacteurs, atterrissage, piqué ail
 Le site devient un jeu en ligne léger, à sa demande. Après « Jouer à plusieurs », le chat écrit et la voix :
 
 1. Ses retours sur le Sietch et les deux camps. Pas de « Paul » jouable, et des formes à nous avant d'ouvrir à tout le monde.
-2. L'intro et l'icône avec le Gouffre à la place du ver (il a dit oui : remplacé partout, intro comprise ; le compte Blender a fait un film, branche `blender`), puis enlever ce qui reste de l'ancien ver.
+2. Enlever ce qui reste de l'ancien ver : `Ride.ts`, `src/experience/worm/`, ses phrases, son bouton, son essai (plus rien ne s'en sert, l'intro non plus).
 3. La planète : du sol pour les trois régions qui n'en ont pas encore.
 
 ### Ce que le propriétaire a demandé, toujours valable
