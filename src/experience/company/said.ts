@@ -4,6 +4,7 @@ import { readLook } from '../../content/looks';
 import type { Flown } from '../play/Flight';
 import type { Note } from '../../net/Lines';
 import type { Flight } from '../play/Flight';
+import type { Harm } from '../play/Harm';
 import type { Journey, Report } from '../play/Journey';
 import type { Walker } from '../play/Walker';
 
@@ -21,6 +22,8 @@ export interface Walked {
   kneels: boolean;
   /** they go as the wind does: lower, one foot dragged after the other */
   soft?: boolean;
+  /** they had too much, and fall */
+  dies?: boolean;
   /** on the worm: how far behind its first joint, metres, how far round it, radians; 0..1, on their feet */
   perch: [number, number, number] | null;
 }
@@ -59,6 +62,8 @@ export interface Said {
   /** they are on their knees; they go as the wind does */
   k?: 1;
   q?: 1;
+  /** shot on foot, they fall */
+  x?: 1;
   /** grams of spice they carry, and have aboard; which pocket, what they took of it, what they know was taken in all; what they lost the last time they were shot */
   e?: number[];
   /** what each side brought home: how many times one won, which one the last time, then for each who brought some, as far as they know: their number, and how much for each side */
@@ -78,7 +83,7 @@ const short = (digits: number) => (x: number) => Number(x.toFixed(digits));
 const [fine, sharp] = [short(2), short(4)];
 
 /** Whoever says something of themselves: someone who plays, or someone the game plays (folk/Flyer.ts). */
-export type Teller = Pick<Journey, 'mode' | 'azimuth' | 'pitch' | 'hunt' | 'raised'> & Partial<Pick<Journey, 'soft'>> & { flight: Pick<Flight, 'tell'>; walker: Pick<Walker, 'position' | 'speed'>; report: Pick<Report, 'height'>; gather: { grip: string } };
+export type Teller = Pick<Journey, 'mode' | 'azimuth' | 'pitch' | 'hunt' | 'raised'> & Partial<Pick<Journey, 'soft'>> & { flight: Pick<Flight, 'tell'>; walker: Pick<Walker, 'position' | 'speed'>; report: Pick<Report, 'height'>; gather: { grip: string }; harm: Pick<Harm, 'out' | 'fate'> };
 
 /** `paused`: nothing of them moves. */
 export function tell(journey: Teller, now: number, paused = false): Said {
@@ -98,6 +103,7 @@ export function tell(journey: Teller, now: number, paused = false): Said {
     ...(on ? { f: [walker.position.x, walker.position.z, vx * go, vz * go, journey.azimuth, journey.pitch, falls].map(fine) } : {}),
     ...(mode === 'kneeling' && (journey.gather.grip === 'digs' || journey.gather.grip === 'stoops' || journey.gather.grip === 'rakes') ? { k: 1 as const } : {}),
     ...(journey.soft && on ? { q: 1 as const } : {}),
+    ...(on && journey.harm.out !== null && journey.harm.fate === 'foot' ? { x: 1 as const } : {}),
     ...(perch ? { r: [fine(perch[0]), sharp(perch[1]), fine(perch[2])], on: 1 as const } : {}),
   };
 }
@@ -130,7 +136,7 @@ export const lookOf = ({ l }: Partial<Said>) => readLook(l);
 
 /** What came from the others is only believed when it looks like it. */
 export function understand(m: Partial<Said>): Moment | null {
-  const { T, c, f, r, k, q } = m;
+  const { T, c, f, r, k, q, x } = m;
   if (typeof T !== 'number' || !Number.isFinite(T) || !sound(c, LONG) || (f !== undefined && !sound(f, 7)) || (r !== undefined && !sound(r, 3))) return null;
   if (Math.abs(Math.hypot(c[7], c[8], c[9], c[10]) - 1) > 0.05) return null;
   const has = (i: number) => (c[23] & (1 << i)) !== 0;
@@ -141,7 +147,7 @@ export function understand(m: Partial<Said>): Moment | null {
       clock: c[11], gait: [c[12], c[13]], legs: [c[14], c[15], c[16]], load: c[17], lift: c[18], spin: c[19], nose: c[20], thrust: c[21], hold: c[22],
       stands: has(0), lands: has(1), locked: has(2), jets: has(3), swept: has(4),
     },
-    foot: f ? { at: [f[0], f[1]], speed: [f[2], f[3]], azimuth: f[4], pitch: f[5], high: f[6], kneels: k === 1, soft: q === 1, perch: r ? [r[0], r[1], r[2]] : null } : null,
+    foot: f ? { at: [f[0], f[1]], speed: [f[2], f[3]], azimuth: f[4], pitch: f[5], high: f[6], kneels: k === 1, soft: q === 1, dies: x === 1, perch: r ? [r[0], r[1], r[2]] : null } : null,
   };
 }
 

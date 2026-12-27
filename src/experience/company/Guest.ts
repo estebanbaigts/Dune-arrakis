@@ -14,7 +14,7 @@ import { Legs } from '../play/Legs';
 import type { Land } from '../world/Land';
 import type { Hooks, Planted } from '../worm/Hooks';
 import type { Worm } from '../worm/Worm';
-import { Figure, STILL } from './Figure';
+import { DIES, Figure, STILL } from './Figure';
 import { Memory } from './Memory';
 import type { Armed, Walked } from './said';
 import { Shade } from './Shade';
@@ -54,6 +54,11 @@ export class Guest {
   camp: Camp | null = null;
   /** nobody plays them but the game */
   bot = false;
+  /** their name is written */
+  named = false;
+  /** shot on foot: seconds since they fall; and somebody must see the sand they fall on */
+  dying: number | null = null;
+  dropped = false;
   /** and their body was asked for */
   asked = false;
   /** their microphone is open */
@@ -161,6 +166,11 @@ export class Guest {
     return this.stands ? 'sits' : 'flies';
   }
 
+  /** Their craft is on the sand. */
+  get stood() {
+    return this.stands;
+  }
+
   /** Where their name is written: over their head, or over their craft. */
   get above() {
     return this.onFoot ? this.figure.top : this.p.setFromMatrixPosition(this.craft.group.matrixWorld).setY(this.craft.group.position.y + 4.2);
@@ -180,10 +190,17 @@ export class Guest {
     if (word.foot) {
       if (!this.onFoot) this.figure.appear();
       this.perched = this.cling(dt, word.foot);
-      if (!this.perched) this.figure.step(dt, word.foot, this.land, word.foot.azimuth, null, STILL, this.bear(dt, word.foot));
+      const was = this.dying;
+      this.dying = word.foot.dies && !this.perched ? (was ?? 0) + dt : null;
+      if (this.dying !== null) {
+        this.dropped ||= was !== null && was < DIES.lies && this.dying >= DIES.lies;
+        this.carried.out = 0;
+        this.figure.die(dt, word.foot, this.land, this.dying);
+      } else if (!this.perched) this.figure.step(dt, word.foot, this.land, word.foot.azimuth, null, STILL, this.bear(dt, word.foot));
       this.shoulder(dt);
     } else {
       this.perched = false;
+      this.dying = null;
       this.figure.arm?.hide();
     }
     if (!this.perched) this.irons?.rest();
@@ -194,7 +211,7 @@ export class Guest {
     if (word.foot) this.walks.set(word.foot.speed[0], 0, word.foot.speed[1]);
     this.stands = word.craft.stands;
     const now_ = `${word.foot?.at}|${word.foot?.azimuth}`;
-    this.moved ||= (this.armed?.drawn ?? false) || this.perched || this.kneels || now_ !== this.last;
+    this.moved ||= this.dying !== null || (this.armed?.drawn ?? false) || this.perched || this.kneels || now_ !== this.last;
     this.last = now_;
   }
 

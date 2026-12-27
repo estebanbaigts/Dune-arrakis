@@ -107,7 +107,7 @@ const CLOSES = { from: 1.5, size: 1.8 };
 /** What the visitor can do now; `kept`: they go on looking around without holding anything; `ahead`: the key one walks with, `trigger`: the one that shoots. */
 function lines(r: Report, kept: boolean, ahead: string, trigger: string, touch: boolean, words: Words): Line[] {
   if (kept && r.looking && r.mode !== 'riding' && !r.armed) return [{ key: 'V', text: words.ahead, tap: 'look' }, ...lines(r, false, ahead, trigger, touch, words)];
-  if (r.felled) return [{ text: words.guns.felled }];
+  if (r.felled) return [{ text: words.guns.felled[r.felled] }];
   if (r.down && r.mode === 'flying') return [{ text: words.guns.down }];
   if (r.stirs !== 'nothing' && r.mode !== 'boarding' && r.mode !== 'waking') {
     const { worm } = words;
@@ -136,7 +136,7 @@ function lines(r: Report, kept: boolean, ahead: string, trigger: string, touch: 
     return [{ text: r.stirs === 'listens' && r.height > 45 ? worm.under : worm[r.stirs] }, ...(r.stirs === 'listens' ? wind(r, words, true) : []), ...can];
   }
   if (r.mode === 'kneeling') return [{ text: r.spent ? words.spice.spent : r.onit && r.got > KNOWS ? words.spice.left(r.left) : words.spice[r.closer ? (touch ? 'slide' : 'rake') : touch ? 'touch' : 'dig'] }, { key: 'V', text: r.closer ? words.spice.back : words.spice.closer, tap: 'near' }, rise(words)];
-  const spice: Line[] = r.eaten ? [{ text: words.spice.eaten(r.eaten) }] : r.stowed ? [{ text: words.spice.stowed(r.stowed) }] : r.pocket > POCKET.far && r.told < POCKET.told ? [{ text: words.spice.bursts(r.pocket < 1000 ? Math.round(r.pocket / 50) * 50 : Math.round(r.pocket / 100) * 100, Math.abs(r.whereto) > 0.45 ? (r.whereto > 0 ? 'right' : 'left') : null, r.bursts) }] : [];
+  const spice: Line[] = r.eaten ? [{ text: words.spice.eaten(r.eaten) }] : r.burnt ? [{ text: words.spice.burnt(r.burnt) }] : r.stowed ? [{ text: words.spice.stowed(r.stowed) }] : r.pocket > POCKET.far && r.told < POCKET.told ? [{ text: words.spice.bursts(r.pocket < 1000 ? Math.round(r.pocket / 50) * 50 : Math.round(r.pocket / 100) * 100, Math.abs(r.whereto) > 0.45 ? (r.whereto > 0 ? 'right' : 'left') : null, r.bursts) }] : [];
   const way = (angle: number) => (Math.abs(angle) > 0.45 ? (angle > 0 ? 'right' : 'left') : null);
   const { camps, sietch } = words;
   // what one's side has won, or what one has just brought it
@@ -144,6 +144,7 @@ function lines(r: Report, kept: boolean, ahead: string, trigger: string, touch: 
   if (news.length) spice.splice(0, 1, ...news);
   if (r.mode === 'walking') {
     if (r.peace) return [{ text: words.arms.peace }];
+    if (r.woke) return [...(r.eaten || r.burnt ? spice : []), { text: words.guns.woke[r.woke] }, ...(r.near ? [{ key: 'E', text: words.aboard, tap: 'act' } as const] : [])];
     if (r.gives) return [{ key: 'E', text: camps.give[r.camp], tap: 'act' }];
     const bring: Line[] = !news.length && r.spice >= BRINGS && r.brings > 0 && r.brings < WALKS ? [{ text: camps.bring[r.camp](r.spice, r.brings, way(r.toward)) }] : [];
     if (r.door === 'busy') return [{ text: sietch.busy }];

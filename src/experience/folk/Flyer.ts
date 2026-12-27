@@ -89,6 +89,8 @@ export interface Around {
   prey(who: Flyer): Quarry | null;
   /** someone brings so much home */
   brings(who: Flyer, grams: number): void;
+  /** from where one who died comes back, and which way */
+  afar(): { from: THREE.Vector3; heading: number };
   /** someone calls out */
   calls(who: Flyer, call: Call, at: Readonly<THREE.Vector3> | null): void;
 }
@@ -247,11 +249,14 @@ export class Flyer {
     const { flight, harm, wish } = this;
     Object.assign(wish, nothing());
     this.landBolts(dt, a);
-    if (harm.step(dt, flight.grounded)) {
-      // whoever fell comes round in their craft
+    if (harm.step(dt, flight.grounded, !this.outside)) {
+      // whoever died comes back from far away, with nothing
       harm.wake();
-      this.mode = 'ready';
+      Object.assign(this.gather, { grip: 'none', held: 0, stored: 0 });
+      this.mode = 'flying';
       this.go('seeks');
+      const { from, heading } = a.afar();
+      this.comes(from, heading, a.land);
     }
     flight.broken = harm.down;
     flight.bystander = this.outside ? this.walker.position : (a.others.find((o) => o.real && !o.flies)?.at ?? null);

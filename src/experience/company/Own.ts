@@ -21,6 +21,9 @@ const OVER = 0.02;
 /** One sees nothing of oneself higher in the picture than so far under the horizon, radians. */
 const BELOW = 0.62;
 
+const NOWHERE: Readonly<THREE.Vector3> = new THREE.Vector3();
+/** One's eye must be out of one's hood before one sees it, metres. */
+const OUT = 0.9;
 /** Around one's eyes, metres; around the whole of someone whose body has not come yet. */
 const [HEAD, ALONE] = [0.15, 0.24];
 
@@ -28,6 +31,10 @@ const [HEAD, ALONE] = [0.15, 0.24];
 export class Own {
   readonly figure: Figure;
   readonly shade: Shade;
+  /** the whole of oneself, as others see one, for whoever dies on foot: their eye leaves them; it is there now */
+  readonly whole: Figure;
+  readonly under: Shade;
+  parted = false;
   /** what is in one's hand */
   readonly handful: Handful;
   /** one is on foot */
@@ -47,6 +54,8 @@ export class Own {
   constructor(private readonly land: Land, private readonly uniforms: Record<string, THREE.IUniform>, box: THREE.BoxGeometry, private readonly cast: Cast) {
     this.figure = new Figure(uniforms, cast.phone, true);
     this.shade = new Shade({ ...uniforms, ...this.figure.shadow, ...this.figure.glow }, 'figure', box);
+    this.whole = new Figure(uniforms, cast.phone);
+    this.under = new Shade({ ...uniforms, ...this.whole.shadow, ...this.whole.glow }, 'figure', box);
     this.handful = new Handful({ ...uniforms, ...this.figure.shadow }, cast.phone);
   }
 
@@ -58,10 +67,13 @@ export class Own {
       const kind = await this.cast.call(look.who);
       if (this.look !== look) return; // one has changed one's mind
       this.figure.wear(look.cloak);
+      this.whole.wear(look.cloak);
       if (this.figure.kind === kind) return;
       kind.approach();
       this.figure.dress(kind);
+      this.whole.dress(kind);
       await this.cast.ready(this.figure);
+      await this.cast.ready(this.whole);
     } catch (e) {
       if (this.look === look) this.look = null; // will be asked for again
       throw e;
@@ -71,6 +83,7 @@ export class Own {
   /** One may carry one of those from now on. */
   equip(armoury: Armoury) {
     const { figure, uniforms } = this;
+    this.whole.arm = new Arm(armoury, { ...uniforms, ...this.whole.shadow, ...this.whole.glow });
     figure.arm = new Arm(armoury, { ...uniforms, ...figure.shadow, ...figure.glow });
     return figure.arm;
   }
@@ -94,7 +107,8 @@ export class Own {
     const { scoop } = gather;
     const pitch = mode === 'kneeling' ? -0.9 : journey.pitch;
     const was = this.on;
-    this.on = this.figure.ready && (mode === 'walking' || mode === 'kneeling');
+    this.on = this.figure.ready && (mode === 'walking' || mode === 'kneeling') && !journey.parts && !journey.rises;
+    this.fall(dt, journey);
     this.bear(dt, journey);
     if (!this.on) return this.handful.hide();
     if (!was) this.figure.appear();
@@ -108,6 +122,23 @@ export class Own {
     this.figure.step(dt, { at: [x - back * Math.sin(azimuth), z + back * Math.cos(azimuth)], speed: [walker.speed.x, walker.speed.y], azimuth, pitch, high: journey.raised, kneels: mode === 'kneeling', soft: journey.soft, perch: null }, this.land, azimuth, mode === 'kneeling' && !gather.near ? { at: gather.palm(this.v), roll: scoop.roll, curl: scoop.curl, tip: scoop.tip } : null, STILL, this.armed ? this.bearing : null);
     if (gather.grip === 'digs') this.handful.step(dt, this.figure.palm(this.m), scoop, gather.rich, this.v.y - scoop.high);
     else this.handful.hide();
+  }
+
+  /** One dies on foot: seen from where one's eye goes. */
+  private fall(dt: number, { parts, harm, walker, eye, azimuth, raised, arms }: Journey) {
+    const { whole } = this;
+    const was = this.parted;
+    this.parted = parts && whole.ready && Math.hypot(eye.x - walker.position.x, eye.z - walker.position.z) > OUT;
+    if (!this.parted) return whole.arm?.hide();
+    if (!was) whole.appear();
+    this.moved = true;
+    const { x, z } = walker.position;
+    whole.die(dt, { at: [x, z], speed: [0, 0], azimuth, pitch: 0, high: raised, kneels: false, perch: null }, this.land, harm.out!);
+    const { arm } = whole;
+    if (!arm || !arms?.ready) return;
+    arm.show(arms.kind, 0);
+    arm.put(whole.back());
+    arm.move(dt, { kind: arms.kind, out: 0, aim: 0, low: 1, loading: null, since: Infinity, shots: arms.shots, charge: arms.charge }, NOWHERE, false, 0, false);
   }
 
   /** One's own body as it would be if one stood there; and one's eyes, which are a little ahead of it. */
@@ -162,6 +193,8 @@ export class Own {
   }
 
   dispose() {
+    this.whole.dispose();
+    this.under.dispose();
     this.figure.dispose();
     this.shade.dispose();
     this.handful.dispose();

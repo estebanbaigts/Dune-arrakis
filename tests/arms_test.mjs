@@ -514,8 +514,9 @@ async function duel() {
   check(shot.shots === 2, `after ${shot.shots} shots, sixty metres away`);
   const told = await Promise.all([news(a, 'You shot down Chani'), news(b, 'Liet shot you down')]);
   check(told.every(Boolean), `both are told (${told.join(', ')})`);
-  check(await until(b, () => window.__ARRAKIS__.journey.harm.out === null && window.__ARRAKIS__.journey.report.away < 25, null, 9000), 'they open their eyes beside their craft');
-  const [x, z] = await b.evaluate(() => { const { position: p } = window.__ARRAKIS__.journey.flight; return [p.x, p.z]; });
+  check(await until(b, () => window.__ARRAKIS__.journey.harm.out === null && window.__ARRAKIS__.journey.report.away < 40, null, 12000), 'they open their eyes, their craft beside them');
+  // out in the open, wherever they woke
+  const [x, z] = await b.evaluate(() => { const J = window.__ARRAKIS__.journey; J.flight.park(J.place.x, J.place.z, J.place.heading); return [J.place.x, J.place.z]; });
   // their craft, now, which one of the others would bring down in fourteen
   await a.evaluate(([x, z]) => {
     const J = window.__ARRAKIS__.journey;

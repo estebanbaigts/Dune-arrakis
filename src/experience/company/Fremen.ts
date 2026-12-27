@@ -216,7 +216,15 @@ export interface Doing {
   hand?: Held | null;
   /** on their feet: where their free hand goes, the left one unless a jar is in it: metres to that side, up, ahead of them; how much of it, 0..1 */
   raise?: { at: THREE.Vector3; much: number } | null;
+  /** they had too much, 0..1 both: how far their knees have given way; how far they lie, on their face, as if that were upright */
+  dies?: { knees: number; lies: number } | null;
 }
+
+/**
+ * Someone who lies on their face: where their hands are, metres to their left, up along their body, ahead of them, that is
+ * under them; how far their feet stretch, how far their head is turned, radians; where what they carried lies.
+ */
+const LIES = { hands: [new THREE.Vector3(0.44, 1.62, 0.07), new THREE.Vector3(-0.4, 0.78, 0.05)], feet: 1.05, head: 0.62, held: new THREE.Vector3(-0.62, 0.9, 0.02) } as const;
 
 interface Leg {
   thigh: THREE.Bone;
@@ -344,13 +352,14 @@ export class Fremen {
   }
 
   /** A moment further. */
-  step(dt: number, { acts: does, pace = 0, look = [0, 0], bend = 0, low = 0, under = null, gathers = false, hand = null, raise = null, bears = null }: Doing) {
+  step(dt: number, { acts: does, pace = 0, look = [0, 0], bend = 0, low = 0, under = null, gathers = false, hand = null, raise = null, bears = null, dies = null }: Doing) {
     const { acts, kind, fresh } = this;
     const { smoothstep, lerp } = THREE.MathUtils;
     this.fresh = false;
     this.pace += (pace - this.pace) * (fresh ? 1 : 1 - Math.exp(-dt * 10));
     this.squat += ((gathers ? 1 : 0) - this.squat) * (fresh ? 1 : 1 - Math.exp(-dt * SQUAT.soon));
     if (this.squat < 2e-3 && !gathers) this.squat = 0;
+    if (dies) this.squat = dies.knees;
     this.at += dt;
     let want = does;
     if (!want) {
@@ -416,8 +425,9 @@ export class Fremen {
       for (const leg of this.legs) leg.down = false;
     }
     if (raise && raise.much > 0) this.raise(raise.at, raise.much);
-    this.carry(under);
-    if (under && squat > 0) this.rake(under, squat, hand);
+    if (dies) this.lie(dies.lies);
+    else this.carry(under);
+    if (under && squat > 0 && !dies) this.rake(under, squat, hand);
     if (bears) this.bear(bears);
     if (squat > 0) this.drape(bend + SQUAT.bends * squat, under);
     this.fingers.follow();
@@ -455,6 +465,17 @@ export class Fremen {
     const at_ = V[0].subVectors(fingers.hollow(0, V[1]), grip.hollow).add(held.position);
     if (squat > 0 && under) at_.lerp(V[2].set(SET[0], under(SET[0], SET[1]) + kind.hangs, SET[1]), Math.min(1, 1.6 * squat));
     held.position.copy(at_);
+  }
+
+  /** Nothing holds their arms, their feet nor their head any more; what they carried lies beside them. */
+  private lie(k: number) {
+    const { arms, legs, named: { neck, head }, held, grip } = this;
+    this.bones.updateMatrixWorld(true);
+    arms.forEach(({ upper, fore, hand }, i) => reach(upper, fore, hand, V[5].copy(LIES.hands[i]).lerp(at(hand, V[6]), 1 - k)));
+    for (const { foot } of legs) foot.rotateX(LIES.feet * k);
+    neck.rotateY(0.5 * LIES.head * k);
+    head.rotateY(LIES.head * k);
+    if (grip.staff) held.position.lerp(V[5].copy(LIES.held).setY(this.kind.carries ? held.position.y : LIES.held.y), k);
   }
 
   /** They turn their shoulder to it. */

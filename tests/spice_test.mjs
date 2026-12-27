@@ -307,7 +307,7 @@ async function mouse() {
     window.live(6);
     J.gather.held = 12;
     J.harm.fall();
-    window.live(4);
+    window.live(8); // one sees oneself fall, wakes up and gets up
     return { held: J.gather.held, stored: J.gather.stored, mode: J.mode };
   });
   check(shot.mode === 'walking' && shot.held === 0 && shot.stored > 6, 'whoever is shot on foot loses what they carried, not what is aboard');

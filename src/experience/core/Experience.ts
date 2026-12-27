@@ -434,6 +434,7 @@ export class Experience {
       if (worth !== 1 && journey.arms) journey.arms.struck = 0;
       if (friend && journey.harm.betray()) guns.blocked = Harm.blocked;
     };
+    company.onDrop = (at, id) => guns.drops(at, id);
     company.onShots = (id, count, way) => guns.volley(id, count, way);
     company.onHit = (craft, body, by) => this.paused || journey.hit(craft, body, by); // whoever stopped the game is left alone
   }
@@ -871,8 +872,8 @@ export class Experience {
   /** What flies, smokes and burns, a moment further. */
   private burn(dt: number) {
     const { flight, harm, guns } = this.journey!;
-    guns!.smoulder(dt, 0, this.craft!.group, flight.velocity, harm.hurt);
-    for (const [id, g] of this.company!.everyone()) if (g.shown) guns!.smoulder(dt, id, g.craft.group, g.going, g.hurt);
+    guns!.smoulder(dt, 0, this.craft!.group, flight.velocity, harm.hurt, flight.grounded);
+    for (const [id, g] of this.company!.everyone()) if (g.shown) guns!.smoulder(dt, id, g.craft.group, g.going, g.hurt, g.stood);
     this.journey!.arms?.advance(dt);
     this.litter?.step(dt);
     guns!.advance(dt);

@@ -26,6 +26,11 @@ const STEP = 0.8;
 const FALLS = 0.5;
 /** On a slope they lean into it: radians for a metre up in one ahead. */
 const LEANS = 0.3;
+/**
+ * Someone who had too much, seconds since: their knees have given way; they fall forward from there on, and lie on their
+ * face; how far they bounce, radians; how thick they are, metres.
+ */
+export const DIES = { knees: 0.42, falls: 0.3, lies: 0.98, bounce: 0.07, thick: 0.13 } as const;
 /** From one picture to the next nobody goes farther, metres: they were put somewhere else. */
 const LEAP = 4;
 /** A boot in dry sand: how deep, metres, as they walk, how much deeper as they run, and where it is steep, how deep as they go like the wind; the ball of a foot from the middle of its sole; one that slid farther than that leaves nothing that can be told. */
@@ -47,6 +52,8 @@ export const STILL: Manner = { bow: 0, raise: null };
 
 const UP: Readonly<THREE.Vector3> = new THREE.Vector3(0, 1, 0);
 const ONE: Readonly<THREE.Vector3> = new THREE.Vector3(1, 1, 1);
+const LEFT: Readonly<THREE.Vector3> = new THREE.Vector3(1, 0, 0);
+const AHEAD: Readonly<THREE.Vector3> = new THREE.Vector3(0, 0, 1);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** What must be known of them to lay their shadow: what the sun sees, their waist, how far they reach around it. */
@@ -184,6 +191,34 @@ export class Figure implements Body {
     this.group.position.set(x, h + (falls ? over : 0), z);
     this.group.rotation.set(0, Math.PI - this.facing, 0);
     this.group.scale.setScalar(size);
+    this.stand();
+  }
+
+  /** They had too much, `t` seconds ago: their knees give way, they fall on their face, and lie as the sand lies. */
+  die(dt: number, { at: [x, z], azimuth, high }: Walked, land: Land, t: number) {
+    const { clamp, smoothstep } = THREE.MathUtils;
+    if (Number.isNaN(this.facing)) this.facing = azimuth;
+    const k = clamp((t - DIES.falls) / (DIES.lies - DIES.falls), 0, 1);
+    const lies = k * k;
+    const knees = smoothstep(t, 0, DIES.knees) * (1 - lies);
+    const after = t - DIES.lies;
+    const bounce = after > 0 ? DIES.bounce * Math.exp(-8 * after) * Math.abs(Math.sin(13 * after)) : 0;
+    const [sin, cos] = [Math.sin(this.facing), Math.cos(this.facing)];
+    const from = land.height(x, z) + high + STEP;
+    const h = land.height(x, z, from);
+    this.goes.set(x, h, z);
+    this.raised = high;
+    const size = this.tall && this.fremen ? this.tall / this.fremen.kind.eyes : 1;
+    const under = (left: number, ahead: number) => (land.height(x + size * (ahead * sin - left * cos), z - size * (ahead * cos + left * sin), from) - h) / size;
+    const slope = Math.atan(under(0, 1.4) / 1.4);
+    const aside = Math.atan((under(0.4, 0.9) - under(-0.4, 0.9)) / 0.8);
+    this.fremen?.step(dt, { under: (left, ahead) => under(left, ahead) * (1 - lies), dies: { knees, lies } });
+    const { group } = this;
+    group.position.set(x, h + DIES.thick * lies, z);
+    group.quaternion.setFromAxisAngle(UP, Math.PI - this.facing)
+      .multiply(this.q.setFromAxisAngle(AHEAD, aside * lies))
+      .multiply(this.q.setFromAxisAngle(LEFT, (Math.PI / 2 - slope) * lies - bounce));
+    group.scale.setScalar(size);
     this.stand();
   }
 

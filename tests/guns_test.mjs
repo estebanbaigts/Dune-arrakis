@@ -286,16 +286,25 @@ async function fight() {
   check(hit.falls === 1 && shot.falls === 0 && !shot.down, `after ${shot.shots} shots`);
   const both = await Promise.all([news(a, 'You shot down Ilan'), news(b, 'Nour shot you down')]);
   check(both[0] && both[1], `both are told${both[0] && both[1] ? '' : ` (${JSON.stringify(await Promise.all([a, b].map((p) => p.evaluate(() => window.__TOLD__))))})`}`);
-  check(await until(b, () => /comes down by itself/.test(document.querySelector('.say').textContent), null, 6000), 'whoever is hit is told what happens');
+  check(await until(b, () => /it goes down/.test(document.querySelector('.say').textContent), null, 6000), 'whoever is hit is told what happens');
   await b.evaluate(() => (window.wish = () => ({ rise: 1, ahead: 1 })));
-  check(await until(b, () => window.__ARRAKIS__.journey.flight.grounded, null, 40000), 'it lands by itself, whatever one asks');
+  const from = await b.evaluate(() => window.__ARRAKIS__.journey.flight.position.toArray());
+  check(await until(b, () => window.__ARRAKIS__.journey.harm.out !== null, null, 40000), 'it falls, whatever one asks, and hits the sand');
   check(await until(a, () => [...window.__ARRAKIS__.company.guests.values()][0].hurt > 0.3, null, 5000), 'the other one sees it smoke');
   const down = await b.evaluate(() => {
     const { harm, flight } = window.__ARRAKIS__.journey;
-    return { left: harm.left, height: flight.position.y - flight.ground };
+    return { fate: harm.fate, lies: flight.height, stands: flight.grounded, up: window.__ARRAKIS__.craft.group.matrixWorld.elements[5] };
   });
-  check(await until(b, () => /being repaired/.test(document.querySelector('.say').textContent), null, 6000), `on the sand it mends (${down.left.toFixed(0)} s)`);
-  check((await until(b, () => !window.__ARRAKIS__.journey.harm.down, null, 30000)) && (await until(b, () => window.__ARRAKIS__.journey.report.height > 6, null, 20000)), 'then it leaves again');
+  down.lies = (await until(b, () => window.__ARRAKIS__.journey.flight.height < 1.6, null, 3000)) ? await b.evaluate(() => window.__ARRAKIS__.journey.flight.height) : down.lies;
+  check(down.fate === 'craft' && down.stands && down.lies < 1.6 && down.up < 0.95, `it lies there as it fell, on its side (its heart ${down.lies.toFixed(1)} m over the sand)`);
+  check(await until(b, () => /Your swift has crashed/.test(document.querySelector('.say').textContent), null, 4000), 'and they know');
+  const woke = (await until(b, () => window.__ARRAKIS__.journey.report.woke, null, 12000)) && (await b.evaluate((from) => {
+    const { report, walker, flight, harm, place, site } = window.__ARRAKIS__.journey;
+    const due = report.woke === 'hollow' ? site.haven.craft : place;
+    return { mode: report.mode, where: report.woke, off: Math.hypot(flight.position.x - due.x, flight.position.z - due.z), far: Math.hypot(walker.position.x - from[0], walker.position.z - from[2]), craft: flight.position.distanceTo(walker.position), up: window.__ARRAKIS__.craft.group.matrixWorld.elements[5], whole: harm.hurt === 0 && !harm.down };
+  }, from));
+  check(woke && woke.mode === 'walking' && woke.off < 1.5 && woke.craft < 40 && woke.whole, `they open their eyes in the sietch or where it all began, a craft that nothing hurt beside them (${JSON.stringify(woke)})`);
+  check(await until(b, () => /You open your eyes/.test(document.querySelector('.say').textContent), null, 6000), 'and are told where');
   await Promise.all([a.context().close(), b.context().close()]);
 }
 
@@ -316,9 +325,16 @@ async function foot() {
   });
   check((await state(b)).mode === 'walking', 'one of them lands, steps out, and walks away');
   await hunts(a, true);
-  check(await until(b, () => window.__ARRAKIS__.journey.harm.out !== null, null, 40000), 'three bolts, and it gets dark');
+  check(await until(b, () => window.__ARRAKIS__.journey.harm.out !== null, null, 40000), 'three bolts, and they fall');
+  const [fell, parts] = await b.evaluate(() => { const J = window.__ARRAKIS__.journey; return [J.walker.position.toArray(), J.parts]; });
   await a.evaluate(() => (window.fires = false));
-  check((await until(b, () => window.__ARRAKIS__.journey.harm.out === null && window.__ARRAKIS__.journey.harm.safe > 0, null, 9000)) && (await b.evaluate(() => window.__ARRAKIS__.journey.report.away)) < 25, 'they open their eyes beside their craft, and nothing hurts for a while');
+  check(parts && (await until(b, () => { const X = window.__ARRAKIS__; return X.company.own.parted && X.journey.eye.distanceTo(X.journey.walker.position) > 3; }, null, 6000)), 'their eye leaves their body, and sees it fall');
+  check(await until(a, () => { const [g] = window.__ARRAKIS__.company.guests.values(); return g.dying > 0.98 && Math.abs(g.figure.group.matrixWorld.elements[5]) < 0.5; }, null, 6000), 'the other one sees them lie on the sand');
+  check((await until(b, () => window.__ARRAKIS__.journey.harm.out === null && window.__ARRAKIS__.journey.harm.safe > 0, null, 9000)) && (await b.evaluate((fell) => {
+    const { report, walker: { position: p } } = window.__ARRAKIS__.journey;
+    return report.away < 40 && Math.hypot(p.x - fell[0], p.z - fell[2]) > 60;
+  }, fell)), 'they open their eyes elsewhere, their craft beside them, and nothing hurts for a while');
+  check(await until(a, () => { const [g] = window.__ARRAKIS__.company.guests.values(); return g.dying === null; }, null, 6000), 'the other one sees them on their feet again');
   check((await state(a)).blocked === 0, 'to shoot at the other side costs nothing');
   await Promise.all([photo(a, 'guns_foot_a'), photo(b, 'guns_foot_b')]);
   await Promise.all([a.context().close(), b.context().close()]);

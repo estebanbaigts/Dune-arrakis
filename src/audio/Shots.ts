@@ -18,6 +18,8 @@ const ENDS: Record<Struck, readonly [Name, loud: number, rate: number]> = {
   craft: ['clang', 0.85, 1],
   body: ['thud', 0.6, 1.5],
   wreck: ['wreck', 1.1, 1],
+  crash: ['thud', 1.5, 0.45],
+  falls: ['thud', 0.8, 0.8],
 };
 /** How loud one's own guns are, and those of the others next to one's ear; metres at which half of that is lost. */
 const LOUD = { own: 0.42, other: 0.75, half: 130 } as const;

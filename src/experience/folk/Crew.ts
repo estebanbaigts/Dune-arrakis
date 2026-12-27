@@ -47,6 +47,14 @@ interface Others {
   hulls(near: Readonly<THREE.Vector3>, long: number, wide: number): Obstacle[];
 }
 
+/** Somewhere far from that eye, and the way to it. */
+function afar({ x, z }: Readonly<THREE.Vector3>) {
+  const [r, t] = [any(...COMES.from), 2 * Math.PI * Math.random()];
+  const from = new THREE.Vector3(x + r * Math.sin(t), 0, z - r * Math.cos(t));
+  if (Math.hypot(from.x, from.z) > 8000) from.multiplyScalar(0.5);
+  return { from, heading: Math.atan2(x - from.x, from.z - z) };
+}
+
 /**
  * Those the game plays in the open desert. One machine leads them, the one that came first of those that do not wait: it
  * says what they do along with what it says of whoever plays on it, so the server knows nothing of them, and all the others
@@ -220,11 +228,8 @@ export class Crew {
       if (this.minds.has(FIRST + slot)) continue;
       this.next = COMES.each;
       const flyer = this.hire(slot);
-      const [r, t] = [any(...COMES.from), 2 * Math.PI * Math.random()];
-      const { x, z } = journey.eye;
-      const from = new THREE.Vector3(x + r * Math.sin(t), 0, z - r * Math.cos(t));
-      if (Math.hypot(from.x, from.z) > 8000) from.multiplyScalar(0.5);
-      flyer.comes(from, Math.atan2(x - from.x, from.z - z), this.land);
+      const { from, heading } = afar(journey.eye);
+      flyer.comes(from, heading, this.land);
       return;
     }
   }
@@ -265,6 +270,7 @@ export class Crew {
       hulls: (near) => company.hulls(near, 7.4, 2.3),
       prey: (who) => this.prey(who, others),
       brings: (who, grams) => grams >= 0.5 && tally.bring(grams, who.camp, COUNTED + who.slot),
+      afar: () => afar(journey.eye),
       calls: (who, call, at) => this.calls(who, call, at),
     };
     // a pocket that has just opened: whoever sees it first tells their own

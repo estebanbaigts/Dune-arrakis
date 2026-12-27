@@ -1,22 +1,25 @@
 /** Hits that bring a craft down; that are too much for someone on foot. */
 const BEARS = { craft: 14, body: 3 } as const;
 /**
- * It mends by itself, seconds: after so long without a hit, that long for all of it; once it was brought down, on the
- * sand, that long before it can leave. What someone took on foot is forgotten after so long.
+ * It mends by itself, seconds: after so long without a hit, that long for all of it; brought down as it stood there with
+ * nobody in it, that long before it can leave. What someone took on foot is forgotten after so long.
  */
 const MENDS = { waits: 8, all: 25, down: 15, body: 10 } as const;
 /** Nothing hurts for so many seconds: once one wakes up, once the craft is mended. */
 const SAFE = { wakes: 6, mended: 3 } as const;
 /** To hit one's own so many times within so many seconds is no accident: the guns refuse to shoot, and everyone sees who did it, for so many seconds. */
 const BETRAYS = { hits: 4, within: 20, blocked: 20, shame: 60 } as const;
-/** Someone on foot who took too much, seconds: it gets dark, they wake up elsewhere; how fast it is light again. */
-const FALLS = { dark: [0.04, 0.45], wakes: 2, light: 1.5 } as const;
+/**
+ * Someone who dies, seconds since: it gets dark, they wake up elsewhere. On foot they fall first; aboard, the craft has hit
+ * the sand, and burns; those who asked for less movement see neither. How fast it is light again.
+ */
+const DIES = { foot: { dark: [2.6, 3.5], wakes: 4.3 }, craft: { dark: [2.3, 3.2], wakes: 4 }, calm: { dark: [0.04, 0.45], wakes: 2 }, light: 1.5 } as const;
 
 /** What the bolts of the others do to one's craft and to oneself, and what it costs to shoot at one's own. */
 export class Harm {
   /** 0..1: how much of the craft is broken */
   hurt = 0;
-  /** it cannot fly; seconds on the sand before it can */
+  /** it cannot fly: it falls, and whoever is in it dies as it hits the sand; empty, seconds before it can */
   down = false;
   left = 0;
   /** how many times one was brought down, and by whom the last time */
@@ -26,9 +29,12 @@ export class Harm {
   safe = 0;
   /** seconds for which everyone sees that one shot one's own */
   shame = 0;
-  /** 0..1: how dark it is, for someone who fell; seconds since they did, null: they did not */
+  /** 0..1: how dark it is, for someone who dies; seconds since they began to, null: they do not; how */
   dark = 0;
   out: number | null = null;
+  fate: 'foot' | 'craft' = 'foot';
+  /** they asked their machine to move less */
+  calm = false;
   /** 0..1: how hard the last hits shook one */
   jolt = 0;
   /** what one took on foot */
@@ -40,6 +46,8 @@ export class Harm {
   /** the craft was brought down, or oneself on foot, by whom; one shot one's own once too often */
   onFall: ((by: number) => void) | null = null;
   onShame: (() => void) | null = null;
+  /** the craft has hit the sand, and oneself with it */
+  onCrash: (() => void) | null = null;
 
   /** Everything as new. */
   rest() {
@@ -86,9 +94,9 @@ export class Harm {
     this.onFall?.(by);
   }
 
-  /** Someone on foot falls: it gets dark. */
+  /** Someone on foot falls. */
   fall() {
-    this.out = 0;
+    [this.out, this.fate] = [0, 'foot'];
   }
 
   /** One has just hit one of one's own. True: once too often. */
@@ -105,8 +113,8 @@ export class Harm {
 
   static readonly blocked = BETRAYS.blocked;
 
-  /** `grounded`: the craft is on the sand. True: whoever fell wakes up. */
-  step(dt: number, grounded: boolean) {
+  /** `grounded`: the craft is on the sand; `aboard`: one is in it. True: whoever died wakes up. */
+  step(dt: number, grounded: boolean, aboard = false) {
     this.clock += dt;
     this.since += dt;
     this.bruised += dt;
@@ -114,7 +122,13 @@ export class Harm {
     this.shame = Math.max(0, this.shame - dt);
     this.jolt *= Math.exp(-5 * dt);
     if (this.bruised > MENDS.body) this.body = 0;
-    if (this.down) {
+    if (this.down && aboard) {
+      this.hurt = 1;
+      if (grounded && this.out === null) {
+        [this.out, this.fate, this.jolt] = [0, 'craft', 1];
+        this.onCrash?.();
+      }
+    } else if (this.down) {
       if (grounded) this.left = Math.max(0, this.left - dt);
       this.hurt = Math.max(this.left / MENDS.down, 0.01);
       if (this.left === 0) {
@@ -124,12 +138,13 @@ export class Harm {
       }
     } else if (this.since > MENDS.waits) this.hurt = Math.max(0, this.hurt - dt / MENDS.all);
     if (this.out === null) {
-      this.dark = Math.max(0, this.dark - dt / FALLS.light);
+      this.dark = Math.max(0, this.dark - dt / DIES.light);
       return false;
     }
     this.out += dt;
-    const t = Math.min(Math.max((this.out - FALLS.dark[0]) / (FALLS.dark[1] - FALLS.dark[0]), 0), 1);
+    const { dark, wakes } = DIES[this.calm ? 'calm' : this.fate];
+    const t = Math.min(Math.max((this.out - dark[0]) / (dark[1] - dark[0]), 0), 1);
     this.dark = Math.max(this.dark, t * t * (3 - 2 * t));
-    return this.out > FALLS.wakes;
+    return this.out > wakes;
   }
 }

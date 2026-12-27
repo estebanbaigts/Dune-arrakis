@@ -29,14 +29,22 @@ const STRIDE = 9;
 const LATE = 4;
 /** A craft smokes from that much harm on, 0..1; puffs per second, then and at the end; where, in its axes, metres. */
 const SMOKES = { from: 0.28, rate: [5, 17], at: new THREE.Vector3(0, 0.9, -2.6) } as const;
+/**
+ * It burns, as it falls and then on the sand: puffs per second, so that they never come apart behind it; how large, how much
+ * larger each second, metres, how thick; how many flames per second, how large, how bright, along how much of its hull, metres.
+ */
+const BURNS = { rate: [34, 20], size: [1.4, 1.7], grow: [3.2, 3.6], thick: 0.8, flames: [30, 26], wide: [1.3, 2.6], light: 0.5, along: [1.2, 3.6] } as const;
 
 /** What someone on foot shoots is that much smaller, and throws up that much less. */
 const SMALL = 0.42;
 /** What it throws up out of the sand: a thin jet, soon gone. How many puffs, how fast the first and the last leave, metres per second, how wide, how much wider each second, how thick, for how long. */
 const JET = { puffs: { computer: 6, phone: 3 }, slow: 0.9, fast: 5.2, wide: 0.1, grow: 0.75, thick: 0.6, lasts: 0.5 } as const;
 
-/** What a bolt meets; the last: a craft has had enough. */
-export type Struck = 'sand' | 'stone' | 'iron' | 'worm' | 'craft' | 'body' | 'wreck';
+/** A craft that hits the sand: how many puffs, how fast the sand runs away from it, metres per second. */
+const CRASH = { puffs: { computer: 34, phone: 14 }, runs: 17 } as const;
+
+/** What a bolt meets; the last ones: a craft has had enough, and hits the sand; someone falls. */
+export type Struck = 'sand' | 'stone' | 'iron' | 'worm' | 'craft' | 'body' | 'wreck' | 'crash' | 'falls';
 
 /** Someone else one may hit. */
 export interface Target {
@@ -92,7 +100,7 @@ export class Guns {
   private readonly volleys = new Map<number, { left: number; wait: number; way: THREE.Vector3 }>();
   private turns = 0;
   /** how much smoke each craft still owes; it burns */
-  private readonly smokes = new Map<number, { due: number; burns: boolean }>();
+  private readonly smokes = new Map<number, { due: number; burns: boolean; flew: boolean }>();
   /** where one is, what is to the right */
   private readonly eye = new THREE.Vector3();
   private readonly right = new THREE.Vector3(1, 0, 0);
@@ -286,7 +294,7 @@ export class Guns {
     way.divideScalar(long);
 
     // ---- who is close to it, and how far along its way it meets them
-    let [hit, what, at] = [null as Target | null, 'craft' as Exclude<Struck, 'wreck'>, Infinity];
+    let [hit, what, at] = [null as Target | null, 'craft' as Exclude<Struck, 'wreck' | 'crash' | 'falls'>, Infinity];
     for (const t of targets) {
       if (t.id === bolt.who) continue;
       if (t.waist) {
@@ -361,7 +369,7 @@ export class Guns {
   }
 
   /** What one sees of it, and who hears it. */
-  private strike(what: Exclude<Struck, 'wreck'>, at: Readonly<THREE.Vector3>, out: Readonly<THREE.Vector3>, who: number, going: Readonly<THREE.Vector3> = NOWHERE, arm: ArmKind | null = null) {
+  private strike(what: Exclude<Struck, 'wreck' | 'crash' | 'falls'>, at: Readonly<THREE.Vector3>, out: Readonly<THREE.Vector3>, who: number, going: Readonly<THREE.Vector3> = NOWHERE, arm: ArmKind | null = null) {
     const small = arm ? SMALL : 1;
     const { bolts, smoke, phone } = this;
     const r = Math.random;
@@ -417,31 +425,51 @@ export class Guns {
     this.onStrike?.('craft', this.heard(at, 1));
   }
 
-  /** A craft that was hit smokes, the more so as it was hit more; it burns as it comes down. `id`: 0 one's own. */
-  smoulder(dt: number, id: number, craft: THREE.Object3D, going: Readonly<THREE.Vector3>, hurt: number) {
+  /** A craft that was hit smokes, the more so as it was hit more; it burns as it falls, and bursts as it hits the sand. `id`: 0 one's own; `stands`: it is on the sand. */
+  smoulder(dt: number, id: number, craft: THREE.Object3D, going: Readonly<THREE.Vector3>, hurt: number, stands: boolean) {
     if (hurt < SMOKES.from) return void this.smokes.delete(id);
     const k = (hurt - SMOKES.from) / (1 - SMOKES.from);
-    const owes = this.smokes.get(id) ?? { due: 0, burns: false };
+    const owes = this.smokes.get(id) ?? { due: 0, burns: false, flew: false };
     this.smokes.set(id, owes);
     const burns = hurt > 0.99;
     if (burns && !owes.burns) this.bursts(craft, going);
-    owes.burns = burns;
-    let due = owes.due + dt * (this.phone ? 0.75 : 1) * THREE.MathUtils.lerp(SMOKES.rate[0], SMOKES.rate[1], k);
+    if (burns && owes.flew && stands) this.crashes(craft);
+    Object.assign(owes, { burns, flew: !stands });
+    const on = Number(stands);
+    const rate = (this.phone ? 0.6 : 1) * (burns ? BURNS.rate[on] : THREE.MathUtils.lerp(SMOKES.rate[0], SMOKES.rate[1], k));
+    let due = owes.due + dt * rate;
     due = Math.min(due, 5);
     const r = () => 2 * Math.random() - 1;
     for (; due >= 1; due--) {
       const at = this.p.copy(SMOKES.at);
       at.x += 0.5 * r();
       at.z += 1.2 * r();
-      at.applyMatrix4(craft.matrixWorld).addScaledVector(going, -Math.random() * dt);
+      at.applyMatrix4(craft.matrixWorld).addScaledVector(going, -Math.min((due - 1) / rate, dt)); // each where it was when its turn came: no gap in the trail
+      if (burns) {
+        this.smoke.toss({
+          x: at.x, y: at.y, z: at.z, vx: 0.3 * going.x + 1.4 * r(), vy: 0.3 * going.y + 1.5 + 2.5 * on, vz: 0.3 * going.z + 1.4 * r(),
+          size: BURNS.size[on] * (this.phone ? 1.6 : 1) * (0.8 + 0.5 * Math.random()), grow: BURNS.grow[on] * (0.7 + 0.6 * Math.random()), thick: BURNS.thick * (this.phone ? 1.2 : 1), life: 1.9 + 1.7 * Math.random(), rises: 2.2 + 2 * on, soot: true,
+        });
+        continue;
+      }
       const size = 0.7 + 0.5 * Math.random();
       this.smoke.toss({
         x: at.x, y: at.y, z: at.z, vx: 0.35 * going.x + r(), vy: 0.35 * going.y + 1.5, vz: 0.35 * going.z + r(),
         size, grow: 2.4 + 2 * k * Math.random(), thick: (0.3 + 0.42 * k) * (this.phone ? 1.25 : 1), life: 1.8 + 1.8 * Math.random(), rises: 2.2, soot: true,
       });
-      if (burns && Math.random() < 0.7) this.bolts.flash(at, 0.9 + 0.7 * Math.random(), 0.22 + 0.2 * Math.random(), 0.13, going);
     }
     owes.due = due;
+    if (!burns) return;
+    // flames all along its back, blown away by the fall
+    for (let n = dt * BURNS.flames[on] * (this.phone ? 0.6 : 1) + Math.random(); n >= 1; n--) {
+      const at = this.p.copy(SMOKES.at);
+      at.x += 0.9 * r();
+      at.z += BURNS.along[on] * r() + 0.4;
+      at.applyMatrix4(craft.matrixWorld);
+      const way = this.n.copy(going).multiplyScalar(0.72);
+      way.y += 3 + 4 * Math.random();
+      this.bolts.flash(at, BURNS.wide[on] * (0.5 + 0.7 * Math.random()), BURNS.light * (0.5 + 0.6 * Math.random()), 0.16 + 0.22 * Math.random(), way);
+    }
   }
 
   /** It has had enough: something in it blows up. */
@@ -458,6 +486,40 @@ export class Guns {
         size: 1.2, grow: 4 + 2 * Math.random(), thick: 0.75, life: 1.6 + 1.6 * Math.random(), rises: 2.5, soot: true,
       });
     this.onStrike?.('wreck', this.heard(at, 1));
+  }
+
+  /** It hits the sand: fire, iron, and all the sand it throws up around it. */
+  private crashes(craft: THREE.Object3D) {
+    const { bolts, smoke, phone } = this;
+    const at = this.p.copy(craft.position);
+    at.y = this.land.height(at.x, at.z, at.y) + 0.8;
+    const r = () => 2 * Math.random() - 1;
+    bolts.flash(at, 17, 1, 0.3);
+    bolts.flash(at, 9, 0.9, 0.9);
+    bolts.strike(at, UP, phone ? 18 : 46, 46);
+    const many = phone ? CRASH.puffs.phone : CRASH.puffs.computer;
+    for (let i = 0; i < many; i++) {
+      // a crown of sand that runs away over the ground, and a pillar of soot in the middle of it
+      const soot = i % 3 === 0;
+      const a = (2 * Math.PI * (i + Math.random())) / many;
+      const out = soot ? 3 * Math.random() : CRASH.runs * (0.6 + 0.6 * Math.random());
+      smoke.toss({
+        x: at.x + (soot ? 1.5 * r() : 3 * Math.sin(a)), y: at.y + 0.5 * r(), z: at.z + (soot ? 1.5 * r() : 3 * Math.cos(a)),
+        vx: out * Math.sin(a), vy: soot ? 9 + 8 * Math.random() : 3 + 6 * Math.random(), vz: out * Math.cos(a),
+        size: 1.8, grow: soot ? 5 : 6 + 3 * Math.random(), thick: soot ? 0.85 : 0.7, life: (soot ? 2.6 : 1.7) + 1.6 * Math.random(), rises: soot ? 3 : 0.3, soot,
+      });
+    }
+    const heard = this.heard(at, 1);
+    this.onStrike?.('wreck', heard);
+    this.onStrike?.('crash', heard);
+  }
+
+  /** Someone falls on the sand, there. */
+  drops(at: Readonly<THREE.Vector3>, who: number) {
+    const r = () => 2 * Math.random() - 1;
+    for (let i = this.phone ? 3 : 7; i > 0; i--)
+      this.smoke.toss({ x: at.x + 0.5 * r(), y: at.y + 0.08, z: at.z + 0.5 * r(), vx: 0.9 * r(), vy: 0.3 + 0.4 * Math.random(), vz: 0.9 * r(), size: 0.22, grow: 0.8, thick: 0.4, life: 0.9 + 0.7 * Math.random(), rises: 0.05, soot: false });
+    this.onStrike?.('falls', this.heard(at, who));
   }
 
   /** What the arms people carry spit, over the finished picture (Bolts.over). */

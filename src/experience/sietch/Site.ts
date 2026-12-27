@@ -36,6 +36,8 @@ export class Site implements Machine {
   readonly basin: THREE.Vector3;
   /** where craft land high in its rock */
   readonly deck: Deck;
+  /** up there, where whoever died opens their eyes, and where their craft stands; which way both look, radians */
+  readonly haven: { one: THREE.Vector3; craft: THREE.Vector3; heading: number };
   private undo: (() => void) | null = null;
   private readonly sun = new THREE.Vector2();
   private readonly view = new THREE.Frustum();
@@ -61,6 +63,8 @@ export class Site implements Machine {
     this.basin = place(walk.world(POOL[0], POOL[1]));
     const up = ([a, d]: readonly [number, number]) => place(walk.world(a, d)).setY(sietch.told.level + deck.DECK.high);
     this.deck = { at: up([deck.DECK.across, deck.DECK.deep]), air: up(deck.AIR), places: deck.PLACES.map(up) };
+    const [one, craft] = [up(deck.WAKES.one), up(deck.WAKES.craft)];
+    this.haven = { one, craft, heading: Math.atan2(this.deck.air.x - this.deck.at.x, this.deck.at.z - this.deck.air.z) };
     solids.arms = (p) => (p.y < this.deck.at.y - 2 || p.distanceTo(this.deck.at) > 60 ? Infinity : deck.arms(...this.within(p)));
     this.ball = new THREE.Sphere(sietch.root.position.clone().setY(sietch.told.level + ROCK.tall / 2), Math.hypot(ROCK.wide, ROCK.tall / 2));
     this.home.copy(sietch.uniforms.uOwn.value);

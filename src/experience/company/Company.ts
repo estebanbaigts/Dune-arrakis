@@ -50,9 +50,10 @@ const SHOUTS = { most: 6, within: 5 };
 const BELIEVED = { far: 1.4, rate: 11, most: 12 };
 /** Whoever hits one is shown for so many seconds, even out of sight. */
 const HOSTILE = 3;
-/** Those the game plays get their body once they are on foot that close, metres; farther than that, their name is not written. */
+/** Those the game plays get their body once they are on foot that close, metres. */
 const BROUGHT = 700;
-const NAMED = 1500;
+/** Their name is only written from close by, and never through a dune: on foot, in their craft, as they shoot at one, metres; once it is, a little farther. */
+const NAMED = { foot: 40, craft: 220, hostile: 600, kept: 1.15 } as const;
 /** Farther than this, metres, nobody can touch anybody. */
 const NEAR = 2.6;
 /**
@@ -240,6 +241,8 @@ export class Company {
   private told = { at: -Infinity, text: '' };
   private readonly v = new THREE.Vector3();
   private readonly eye = new THREE.Vector3();
+  /** someone was shot on foot, and falls on the sand there */
+  onDrop: ((at: Readonly<THREE.Vector3>, id: number) => void) | null = null;
   /** what is to the right of the picture */
   private readonly right = new THREE.Vector3(1, 0, 0);
 
@@ -247,8 +250,8 @@ export class Company {
     const { figure, shade } = (this.mirror = new Mirror(land, uniforms, this.box, cast));
     this.own = new Own(land, uniforms, this.box, cast);
     this.crew = new Crew(this, craft, land, cast.phone);
-    this.solid.add(figure.group, this.own.figure.group, this.own.handful.group);
-    this.air.add(shade.mesh, this.own.shade.mesh);
+    this.solid.add(figure.group, this.own.figure.group, this.own.whole.group, this.own.handful.group);
+    this.air.add(shade.mesh, this.own.shade.mesh, this.own.under.mesh);
   }
 
   /** Nobody else is there at all. */
@@ -285,6 +288,7 @@ export class Company {
   equip(armoury: Armoury) {
     this.armoury = armoury;
     for (const one of [this.own, ...this.guests.values(), ...this.free, ...this.crew.all.values(), ...this.crew.free]) this.solid.add(one.equip(armoury).group);
+    this.solid.add(this.own.whole.arm!.group);
   }
   private armoury: Armoury | null = null;
 
@@ -647,9 +651,11 @@ export class Company {
     const now = this.clock();
     this.stirs = this.mirror.on;
     if (this.mirror.on) this.mirror.step(dt);
-    for (const [, g] of this.everyone()) {
+    for (const [id, g] of this.everyone()) {
       g.from.copy(this.eye);
       g.step(dt, now);
+      if (g.dropped) this.onDrop?.(g.figure.waist, id);
+      g.dropped = false;
       // the lift of the sietch goes with whoever is in it
       if (g.shown && g.onFoot && g.figure.raised > 0) this.site?.follow(g.figure.goes);
       this.stirs ||= g.moved;
@@ -681,6 +687,10 @@ export class Company {
     const { mirror } = this;
     this.person(mirror.figure, mirror.shade, mirror.on, renderer, sun, fine);
     this.oneself(renderer, camera, sun, fine);
+    const { whole, under, parted } = this.own;
+    this.person(whole, under, parted, renderer, sun, fine);
+    if (parted && whole.arm?.group.visible) this.bodies.push(whole.arm);
+    this.stirs ||= parted;
     if (this.folk) this.stirs = this.folk.draw(this.lived, renderer, camera, sun, fine, this.light, this.bodies) || this.stirs;
     this.lived = 0;
     if (this.bodies.length > GUESTS) {
@@ -752,7 +762,7 @@ export class Company {
     const marks: Mark[] = [];
     const now = this.clock();
     for (const [id, g] of this.everyone()) {
-      if (!g.shown || (g.bot && now >= g.hostile && g.above.distanceTo(camera.position) > NAMED)) continue;
+      if (!g.shown || (g.bot && !(g.named = this.close(g, camera.position, now)))) continue;
       const said = this.spoken.get(id);
       const speaks = this.speaks(id);
       this.mark(marks, camera, g.above, speaks || now < g.hostile || (said !== undefined && now < said.shown), { id, place: g.place, name: g.name, says: said && now < said.over ? said.word : null, there: false, mine: false, speaks, friend: this.friend(g), foe: g.look !== null && g.look.camp !== this.look.camp, shame: g.shame, hostile: now < g.hostile });
@@ -762,6 +772,21 @@ export class Company {
       else this.mark(marks, camera, at, true, { id: -id, place, name, says: null, there: true, mine: id === this.me, speaks: false, friend: false, foe: false, shame: false, hostile: false });
     }
     return marks;
+  }
+
+  /** One of those the game plays is near enough, and in sight, for their name to be written. */
+  private close(g: Guest, eye: Readonly<THREE.Vector3>, now: number) {
+    const at = g.above;
+    const far = now < g.hostile ? NAMED.hostile : g.onFoot ? NAMED.foot : NAMED.craft;
+    const away = at.distanceTo(eye);
+    if (away > far * (g.named ? NAMED.kept : 1)) return false;
+    if (now < g.hostile) return true;
+    for (let i = 1; i < 12; i++) {
+      const k = i / 12;
+      const y = THREE.MathUtils.lerp(eye.y, at.y, k);
+      if (this.land.height(THREE.MathUtils.lerp(eye.x, at.x, k), THREE.MathUtils.lerp(eye.z, at.z, k), y) > y) return false;
+    }
+    return true;
   }
 
   private mark(marks: Mark[], camera: THREE.PerspectiveCamera, at: Readonly<THREE.Vector3>, called: boolean, who: Pick<Mark, 'id' | 'place' | 'name' | 'says' | 'there' | 'mine' | 'speaks' | 'friend' | 'foe' | 'shame' | 'hostile'>) {

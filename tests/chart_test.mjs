@@ -156,11 +156,16 @@ const parts = {
       check(there && !g.charted && g.mode === 'walking' && g.near < 25 && g.upright > 0.96, `${title}: one stands beside the craft, ${Math.round(g.rock)} m from the rock, ${Math.round(g.machine)} m from the machine`);
       if (name === 'mesa') {
         const again = await page.evaluate(() => {
-          const J = window.__ARRAKIS__.journey;
+          const X = window.__ARRAKIS__;
+          const J = X.journey;
+          X.site.set(false, X.renderer, X.desert.shades);
           J.wake(1.6);
-          return Math.hypot(J.flight.position.x - 225, J.flight.position.z + 1475);
+          const start = Math.hypot(J.flight.position.x - 225, J.flight.position.z + 1475);
+          X.site.set(true, X.renderer, X.desert.shades);
+          J.wake(1.6);
+          return [start, J.flight.position.distanceTo(J.site.haven.craft), J.raised, J.report.away];
         });
-        check(again < 1, 'whoever is taken there wakes up there');
+        check(again[0] < 1 && again[1] < 4 && again[2] > 30, `whoever dies wakes up in the sietch, up there, or there if it is not to be seen (${again.map((n) => n.toFixed(1)).join(', ')})`);
       }
       await page.keyboard.press('Escape');
       await press(page.getByRole('button', { name: 'Back to the journey' }));

@@ -60,5 +60,7 @@ export const THRESHOLD = [DOOR.across, DOOR.deep - OUT] as const;
 export const atDoor = (across: number, high: number, deep: number) => high > DECK.high - STEP && Math.hypot(across - DOOR.across, deep - DOOR.deep) < NEAR;
 /** Where a craft that is called up there comes down: the first with room, the farthest from whoever calls. */
 export const PLACES = [[0, -5], [0, 4], [-5, -3], [5, -3]].map(([p, q]) => [DECK.across + p, DECK.deep + q] as const);
+/** Whoever died opens their eyes under its vault, looking out; their craft stands ahead of them, its nose to the open: across, deep. */
+export const WAKES = { one: [DECK.across - 7, DECK.deep + 19], craft: [DECK.across + 1, DECK.deep - 6] } as const;
 /** It comes in from the open, over that place: across, deep. */
 export const AIR = [DECK.across + 14, DECK.deep - 120] as const;

@@ -88,9 +88,10 @@ export class Gather {
   held = 0;
   stored = 0;
   dropped = 0;
-  /** what was put aboard the last time, or what the worm took, and seconds since */
+  /** what was put aboard the last time, or what the worm took, or what burnt with the craft, and seconds since */
   stowed = 0;
   eaten = 0;
+  burnt = 0;
   since = Infinity;
   /** grams taken since one knelt; what there was then; nothing is left of it */
   taken = 0;
@@ -252,7 +253,7 @@ export class Gather {
   stow() {
     if (this.held < 0.05) return;
     this.stored += this.held;
-    Object.assign(this, { stowed: this.held, eaten: 0, since: 0, held: 0 });
+    Object.assign(this, { stowed: this.held, eaten: 0, burnt: 0, since: 0, held: 0 });
   }
 
   /** Out of the craft, close to home: one takes all of it on one's back. */
@@ -280,7 +281,14 @@ export class Gather {
     const eaten = this.held + (aboard ? this.stored : 0);
     if (aboard) this.stored = 0;
     this.held = 0;
-    if (eaten >= 0.5) Object.assign(this, { stowed: 0, eaten, since: 0 });
+    if (eaten >= 0.5) Object.assign(this, { stowed: 0, eaten, burnt: 0, since: 0 });
+  }
+
+  /** The craft has burnt, with all there was in it. */
+  burn() {
+    const burnt = this.held + this.stored;
+    this.stored = this.held = 0;
+    if (burnt >= 0.5) Object.assign(this, { stowed: 0, eaten: 0, burnt, since: 0 });
   }
 
   /** On one's feet at once; `lost`: with nothing left of what one carried. */

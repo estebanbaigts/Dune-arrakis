@@ -187,10 +187,11 @@ export interface Words {
     hold: string;
     hot: string;
     blocked(seconds: number): string;
-    /** the craft was brought down; on the sand, it mends; one was hit on foot */
+    /** the craft was brought down; empty, on the sand, it mends; one was hit on foot; it hit the sand; one opens one's eyes again, there */
     down: string;
     mends(seconds: number): string;
-    felled: string;
+    felled: Record<'foot' | 'craft', string>;
+    woke: Record<'hollow' | 'start', string>;
     /** what is said to everyone: by whom, null: nobody knows; someone shoots their own, or one does */
     youFell(by: string | null): string;
     youHit(who: string): string;
@@ -237,6 +238,8 @@ export interface Words {
     stowed(grams: number): string;
     /** the worm took it */
     eaten(grams: number): string;
+    /** it burnt with the craft */
+    burnt(grams: number): string;
     stored(grams: number): string;
     /** in the list of who is here: what someone has aboard, and carries */
     owns(stored: number, held: number): string;
@@ -447,9 +450,10 @@ export const WORDS: Record<Lang, Words> = {
       hold: 'Hold the sight to fire',
       hot: 'The guns are too hot',
       blocked: (seconds) => `You shot at your own side. Guns blocked, ${seconds} s.\nOne changes sides in the pause`,
-      down: 'It is hit: it comes down by itself',
+      down: 'It is hit: it goes down',
       mends: (seconds) => `The swift is being repaired, ${seconds} s`,
-      felled: 'You were hit',
+      felled: { foot: 'You were hit', craft: 'Your swift has crashed' },
+      woke: { hollow: 'You open your eyes in the Hollow.\nA swift waits for you', start: 'You open your eyes where it all began.\nA swift waits for you' },
       youFell: (by) => (by ? `${by} shot you down` : 'You were shot down'),
       youHit: (who) => `You shot down ${who}`,
       fell: (who, by) => (by ? `${by} shot down ${who}` : `${who} is down`),
@@ -485,6 +489,7 @@ export const WORDS: Record<Lang, Words> = {
       left: (grams) => `${Math.ceil(grams)} g left here, for everyone`,
       stowed: (grams) => `${Math.round(grams)} g of ember aboard. Only the Maw can take it now`,
       eaten: (grams) => `The Maw swallowed your ${Math.round(grams)} g of ember`,
+      burnt: (grams) => `${Math.round(grams)} g of ember burnt with your swift`,
       stored: (grams) => `${Math.round(grams)} g aboard`,
       owns: (stored, held) => `${Math.round(stored)} g of ember${held >= 0.5 ? `, ${Math.round(held)} g in hand` : ''}`,
     },
@@ -707,9 +712,10 @@ export const WORDS: Record<Lang, Words> = {
       hold: 'Maintenir le viseur pour tirer',
       hot: 'Les canons sont trop chauds',
       blocked: (seconds) => `Vous avez tiré sur votre camp. Canons bloqués, ${seconds} s.\nOn change de camp en pause`,
-      down: 'Le martinet est touché : il se pose tout seul',
+      down: 'Le martinet est touché : il tombe',
       mends: (seconds) => `Le martinet se répare, ${seconds} s`,
-      felled: 'Un tir vous a eu',
+      felled: { foot: 'Un tir vous a eu', craft: 'Votre martinet s’est écrasé' },
+      woke: { hollow: 'Vous rouvrez les yeux au Creux.\nUn martinet vous attend', start: 'Vous rouvrez les yeux là où tout commence.\nUn martinet vous attend' },
       youFell: (by) => (by ? `Tir de ${by} : vous êtes à terre` : 'Vous êtes à terre'),
       youHit: (who) => `Vous avez abattu ${who}`,
       fell: (who, by) => (by ? `${by} a abattu ${who}` : `${who} est à terre`),
@@ -745,6 +751,7 @@ export const WORDS: Record<Lang, Words> = {
       left: (grams) => `Il reste ${Math.ceil(grams)} g ici, pour tout le monde`,
       stowed: (grams) => `${Math.round(grams)} g de braise à bord. Seul le Gouffre peut encore les prendre`,
       eaten: (grams) => `Le Gouffre a avalé vos ${Math.round(grams)} g de braise`,
+      burnt: (grams) => `${Math.round(grams)} g de braise ont brûlé avec le martinet`,
       stored: (grams) => `${Math.round(grams)} g à bord`,
       owns: (stored, held) => `${Math.round(stored)} g de braise${held >= 0.5 ? `, ${Math.round(held)} g sur soi` : ''}`,
     },

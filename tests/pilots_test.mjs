@@ -149,6 +149,28 @@ async function life() {
   check(all.some((s) => s.shots > 20), 'they fight one another');
   check(told.letters < 2600, `what is said of them is short (${told.letters} letters at most)`);
   console.log(`     ${told.ms.toFixed(2)} ms for each step, with everything else`);
+  // ---- their names: from close by only, and closer still on foot
+  const near = await page.evaluate(() => {
+    const X = window.__ARRAKIS__;
+    const eye = X.camera.clone();
+    const from = (id, g, away) => {
+      const at = g.above.clone();
+      eye.position.set(at.x, at.y + 0.8 * away, at.z + 0.6 * away);
+      eye.lookAt(at);
+      eye.updateMatrixWorld(true);
+      return X.company.marks(eye).some((m) => m.id === id);
+    };
+    const out = [];
+    for (const [id, g] of X.company.crew.all) {
+      if (!g.shown) continue;
+      g.named = false;
+      const most = g.onFoot ? 40 : 220;
+      out.push([from(id, g, 6 * most), from(id, g, 1.05 * most), from(id, g, 0.8 * most), from(id, g, 1.05 * most), from(id, g, 1.3 * most)]);
+    }
+    return out;
+  });
+  check(near.length === 4 && near.every((n) => n.join() === 'false,false,true,true,false'), `their names are only written from close by (${near.map((n) => n.map(Number).join('')).join(' ')})`);
+
   // ---- a name over a button of the page, one in the open sky, and one over a button too that says something
   const names = await page.evaluate(async () => {
     const X = window.__ARRAKIS__;
@@ -233,17 +255,18 @@ async function fight() {
     let landed = null;
     let again = null;
     let sees = 0;
+    let back = 0;
     window.pass(80, (s) => {
       if (landed === null && foe.flight.grounded) landed = s;
-      if (landed !== null && again === null && !foe.harm.down && !foe.flight.grounded) again = s;
+      if (landed !== null && again === null && !foe.harm.down && !foe.flight.grounded) [again, back] = [s, foe.flight.position.distanceTo(J.eye)];
       sees = Math.max(sees, crew.all.get(foe.id)?.hurt ?? 0);
     }, () => ({ rise: 0 }));
-    return { t, shots: J.guns.shots - shots, down, mine, landed, again, sees, who: foe.told.name };
+    return { t, shots: J.guns.shots - shots, down, mine, landed, again, back, sees, who: foe.told.name };
     function X_ME() { return window.__ARRAKIS__.company.self; }
   });
   check(won.down && won.mine, `one can shoot ${won.who} down: ${won.shots} shots, ${won.t.toFixed(0)} s`);
-  check(won.sees > 0.9 && won.landed !== null, `they smoke and come down (${won.landed?.toFixed(0)} s)`);
-  check(won.again !== null, `they mend, and leave again (${won.again?.toFixed(0)} s)`);
+  check(won.sees > 0.9 && won.landed !== null, `they smoke, fall, and hit the sand (${won.landed?.toFixed(0)} s)`);
+  check(won.again !== null && won.back > 600, `another craft of theirs comes, from far away (${won.again?.toFixed(0)} s, ${won.back.toFixed(0)} m)`);
 
   // on their knees, shot at: what they carry is lost, they wake up in their craft
   const spilt = await page.evaluate(() => {
