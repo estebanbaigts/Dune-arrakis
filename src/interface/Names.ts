@@ -66,10 +66,11 @@ export class Names {
     for (const m of marks) {
       seen.add(m.id);
       let s = this.shown.get(m.id);
-      if (!s) this.shown.set(m.id, (s = this.make(m.there)));
+      if (!s) this.shown.set(m.id, (s = this.make(m.there !== null)));
       const one = m.name || together.unnamed(m.place + 1);
       // over a place, only who means it
-      const name = !m.there ? one : m.mine ? talk.mine : talk.there(one);
+      const what = m.there && (talk.spots[m.there] ?? talk.spots.there!);
+      const name = !what ? one : m.mine ? what : talk.there(what, one);
       const says = m.says ? (m.says.call ? talk.calls[m.says.call] : m.says.text) : '';
       const metres = far(m.away) + (m.turn === null && (m.friend || m.foe || m.shame) ? `, ${together.sides[m.shame ? 'shame' : m.friend ? 'friend' : 'foe']}` : '');
       const text = `${says}|${name}|${metres}|${m.turn !== null}`;

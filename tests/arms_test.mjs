@@ -127,7 +127,7 @@ async function mouse() {
   const page = await alone('mouse', 'en', { viewport: { width: 900, height: 620 } }, 'Enter');
   await until(page, () => document.pointerLockElement);
   await until(page, () => /Take your weapon/.test(document.querySelector('.say').textContent), null, 60000); // a pocket of spice that has just burst open is told of first
-  check(/XTake your weapon in hand/.test(await says(page)) && /RCall/.test(await says(page)), `one is told how, and the craft can still be called: ${await says(page)}`);
+  check(/1 2 3Take your weapon in hand/.test(await says(page)) && /RCall/.test(await says(page)), `one is told how, and the craft can still be called: ${await says(page)}`);
   check((await state(page)).drawn === false, 'until then it is on one\u2019s back');
   await page.mouse.move(450, 300);
   await page.mouse.down();
@@ -135,8 +135,8 @@ async function mouse() {
   check((await state(page)).shots === 0, 'and nobody shoots');
   await page.mouse.up();
   const played = await page.evaluate(() => window.__PLAYED__.length);
-  await page.keyboard.press('KeyX');
-  check(await drawn(page), 'X, and it is in one\u2019s hands');
+  await page.keyboard.press('Digit1');
+  check((await drawn(page)) && (await page.evaluate(() => window.__ARRAKIS__.journey.arms.kind)) === 'breaker', '1, and the first one is in one\u2019s hands');
   await page.waitForTimeout(150);
   check((await page.locator('.reticle.is-out').count()) === 1 && /The Breaker\s*30/.test(await page.locator('.rounds').textContent()), `where it shoots, and what is in it: ${await page.locator('.rounds').textContent()}`);
   check(/Fire/.test(await says(page)) && /Hold to aim/.test(await says(page)), `one is told what to do with it: ${await says(page)}`);
@@ -201,13 +201,24 @@ async function mouse() {
   for (const what of Object.keys(SOUNDS)) if (what !== 'shot' && what !== 'shell' && !(await heard(page, before, what))) missed.push(what);
   check(!missed.length, `each thing one does to it is heard, and what one throws away as it falls${missed.length ? `: not ${missed.join(', ')}` : ''}`);
 
-  await page.keyboard.press('KeyG');
-  check(await until(page, () => window.__ARRAKIS__.journey.arms.kind === 'needle' && window.__ARRAKIS__.journey.arms.out === 1, null, 6000), 'G, and one holds the next one');
+  await page.keyboard.press('Digit2');
+  check(await until(page, () => window.__ARRAKIS__.journey.arms.kind === 'needle' && window.__ARRAKIS__.journey.arms.out === 1, null, 6000), '2, and one holds the second one');
   await page.mouse.wheel(0, 120);
   check(await until(page, () => window.__ARRAKIS__.journey.arms.kind === 'rattle' && window.__ARRAKIS__.journey.arms.out === 1, null, 6000), 'the wheel does it too');
   await page.waitForTimeout(500);
   await page.mouse.wheel(0, -120);
   check(await until(page, () => window.__ARRAKIS__.journey.arms.kind === 'needle' && window.__ARRAKIS__.journey.arms.out === 1, null, 6000), 'and back');
+  const holds = (kind) => until(page, (k) => window.__ARRAKIS__.journey.arms.kind === k && window.__ARRAKIS__.journey.arms.out === 1, kind, 6000);
+  await page.keyboard.press('Digit3');
+  check(await holds('rattle'), '3, and one holds the third one');
+  await page.keyboard.press('Digit3');
+  check(await until(page, () => !window.__ARRAKIS__.journey.arms.drawn && window.__ARRAKIS__.journey.arms.out === 0, null, 6000), '3 again, and it is on one\u2019s back');
+  await page.keyboard.press('Digit2');
+  check(await holds('needle'), '2, and from there one takes the second one at once');
+  await page.keyboard.press('KeyX');
+  await page.keyboard.press('KeyG');
+  await page.waitForTimeout(600);
+  check(await holds('needle'), 'the keys of before do nothing any more');
   await page.keyboard.press('KeyV');
   check(await until(page, () => window.__ARRAKIS__.journey.arms.glass > 0.9, null, 3000), 'V, once: one looks through the glass, without holding anything');
   await page.waitForTimeout(150);
@@ -322,7 +333,7 @@ async function each() {
 async function places() {
   const page = await alone('places', 'fr', { viewport: { width: 640, height: 400 } }, 'Entrer');
   await until(page, () => window.__ARRAKIS__.site, null, PATIENCE);
-  await page.keyboard.press('KeyX');
+  await page.keyboard.press('Digit1');
   await drawn(page);
   await page.keyboard.press('KeyR');
   check(await until(page, () => window.__ARRAKIS__.journey.report.coming, null, 4000), 'R still calls the craft, the arm in one\u2019s hands');

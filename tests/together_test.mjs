@@ -241,9 +241,26 @@ async function talk() {
   }, by);
   const mark = (page, what) => until(page, (w) => [...document.querySelectorAll('.names p')].some((p) => w.has.every((c) => p.matches(c)) && w.not.every((c) => !p.matches(c)) && p.textContent.includes(w.text)), what);
 
+  // the wheel: its key is held, the mouse points, the key is let go
+  const ROUND = ['there', 'foe', 'worm', 'still', 'wait', 'yes', 'board', 'follow', 'come', 'spice'];
+  const point = async (page, call) => {
+    const { width, height } = page.viewportSize();
+    const a = (ROUND.indexOf(call) * 2 * Math.PI) / ROUND.length;
+    await page.mouse.move(width / 2, height / 2);
+    return () => page.mouse.move(width / 2 + 80 * Math.sin(a), height / 2 - 80 * Math.cos(a));
+  };
+  const pick = async (page, call, shot) => {
+    const go = await point(page, call);
+    await page.keyboard.down('KeyN');
+    await page.locator('.wheel').waitFor();
+    await go();
+    if (shot) await page.waitForTimeout(300), await page.screenshot({ path: join(out, shot) });
+    await page.keyboard.up('KeyN');
+  };
+
   await turn(phone, 0);
-  await computer.keyboard.press('Digit1');
-  check((await reads(phone, 'Nour Come here!')) && (await reads(computer, 'You Come here!')), 'a key calls, and both read it');
+  await pick(computer, 'come', 'talk_wheel.png');
+  check((await reads(phone, 'Nour Come here!')) && (await reads(computer, 'You Come here!')), 'the wheel calls, and both read it');
   check(await mark(phone, { has: [], not: ['.is-out'], text: 'Come here!Nour' }), 'it is written over who calls');
   await phone.screenshot({ path: join(out, 'talk_called.png') });
   await turn(phone, Math.PI);
@@ -270,7 +287,32 @@ async function talk() {
   const walks = await phone.evaluate(() => window.__ARRAKIS__.journey.report.speed);
   await fingers('touchEnd', []);
   check(opened && (await reads(computer, 'Ilan Follow me')) && walks > 1, `a thumb calls too, while the other one walks (${walks.toFixed(1)} km/h)`);
-  check((await phone.locator('.talk form').count()) === 0, 'and the calls are out of the way again');
+  check((await phone.locator('.wheel').count()) === 0, 'and the wheel is out of the way again');
+  // touched, its key leaves it open: a click chooses, and shoots at nobody; the gaze stays where it is meanwhile
+  const gaze = () => computer.evaluate(() => window.__ARRAKIS__.journey.azimuth);
+  await computer.waitForTimeout(700);
+  const go = await point(computer, 'yes');
+  const looked = await gaze();
+  // both at once: without a graphics card a short press becomes a long one
+  const touchN = () => computer.evaluate(() => { for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyN', key: 'n', bubbles: true })); });
+  await touchN();
+  await computer.waitForTimeout(400);
+  const stays = (await computer.locator('.wheel').count()) === 1;
+  await go();
+  await computer.mouse.down();
+  await computer.mouse.up();
+  check(stays && (await reads(phone, 'Nour OK')) && (await computer.locator('.wheel').count()) === 0, `a touch of its key leaves it open (${stays}), and a click chooses`);
+  const moved = Math.abs((await gaze()) - looked);
+  check(moved < 1e-6, `one still looks the same way (${moved.toFixed(4)})`);
+  await computer.waitForTimeout(700);
+  await point(computer, 'yes');
+  const lines = await phone.locator('.talk-lines li').count();
+  await touchN();
+  await computer.waitForTimeout(350);
+  await touchN();
+  await computer.keyboard.press('Digit1');
+  await computer.waitForTimeout(700);
+  check((await computer.locator('.wheel').count()) === 0 && (await phone.locator('.talk-lines li').count()) === lines, 'nothing chosen, nothing said; and the figures are for the weapons');
 
   // ---- words of one's own: the hands that write do not walk
   const feet = (await me(computer)).feet;
@@ -284,20 +326,24 @@ async function talk() {
   check(apart((await me(computer)).feet, feet) < 0.05, 'whoever writes does not walk');
   await computer.keyboard.press('KeyT');
   await computer.locator('.talk input').waitFor();
-  await computer.keyboard.press('Digit7');
-  check(await reads(phone, 'Nour OK'), 'nothing written: a figure is a call');
+  await computer.keyboard.type('7');
+  await computer.keyboard.press('Enter');
+  check(await reads(phone, 'Nour 7'), 'a figure is written like the rest');
 
   // ---- a place
   await computer.waitForTimeout(700);
   await computer.evaluate(() => (window.__ARRAKIS__.journey.pitch = -0.12));
   await computer.waitForTimeout(1200);
-  await computer.keyboard.press('Digit3');
+  await pick(computer, 'there');
   await reads(phone, 'Nour Go over there');
   const place = (page) => page.evaluate(() => [...window.__ARRAKIS__.company.places.values()][0]?.at.toArray());
   const [meant, understood] = [await place(computer), await place(phone)];
   check(meant && understood && apart(meant, understood) < 1.5 && apart(meant, [feet[0], 0, feet[2]]) > 3, `one shows a place, ${meant ? apart(meant, feet).toFixed(0) : '?'} m away, and the other sees the same one`);
   check((await mark(computer, { has: ['.is-there'], not: [], text: 'Over there' })) && (await mark(phone, { has: ['.is-there'], not: [], text: 'Over there, says Nour' })), 'it is marked for both');
   await computer.screenshot({ path: join(out, 'talk_there.png') });
+  await computer.waitForTimeout(700);
+  await pick(computer, 'foe');
+  check((await reads(phone, 'Nour Enemy there')) && (await mark(phone, { has: ['.is-there'], not: [], text: 'Enemy, says Nour' })) && (await mark(computer, { has: ['.is-there'], not: [], text: 'Enemy' })), 'an enemy too, by its own name');
 
   // ---- someone who shouts without end, or says what makes no sense
   const before = await phone.evaluate(() => {

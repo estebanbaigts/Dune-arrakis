@@ -1318,16 +1318,9 @@ kbd {
   gap: 10px;
   width: 100%;
 }
-.talk-calls {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-.talk-calls button,
 .talk-write button {
   display: flex;
   align-items: center;
-  gap: 9px;
   min-height: 44px;
   padding: 4px 12px;
   border: 1px solid rgb(251 238 219 / 0.42);
@@ -1335,17 +1328,7 @@ kbd {
   background: rgb(18 10 5 / 0.62);
   color: var(--ivory);
   font: 500 17px/1.1 var(--display);
-  text-align: left;
   cursor: pointer;
-}
-.talk-calls button:is(:hover, :active) {
-  border-color: var(--ivory);
-  background: rgb(196 98 34 / 0.62);
-}
-.talk-calls kbd {
-  min-width: 25px;
-  padding: 4px 6px 5px;
-  font-size: 12px;
 }
 .talk-write {
   display: flex;
@@ -1375,9 +1358,104 @@ kbd {
   .talk.is-open .talk-lines {
     display: none;
   }
-  .talk-calls {
-    grid-template-columns: repeat(4, 1fr);
+}
+/* everything one may say without speaking, around the middle of the picture */
+.wheel {
+  --wide: min(470px, 100vw - 20px, 100dvh - 20px);
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: var(--wide);
+  height: var(--wide);
+  transform: translate(-50%, -50%);
+  font: 400 max(11px, calc(var(--wide) * 0.0315)) / 1.12 var(--cockpit);
+  text-align: center;
+  animation: open 0.1s both ease-out;
+}
+/* over what else is written; held upright, under the button that closes it */
+.talk:has(.wheel) {
+  z-index: 1;
+}
+@media (max-width: 620px) and (orientation: portrait) {
+  .wheel.is-touched {
+    top: calc(50% + 48px);
   }
+}
+.wheel > svg {
+  position: absolute;
+  inset: 0;
+}
+.wheel path {
+  fill: rgb(18 10 5 / 0.66);
+  stroke: rgb(251 238 219 / 0.24);
+  stroke-width: 1;
+}
+.wheel path.is-on {
+  fill: rgb(196 98 34 / 0.88);
+  stroke: var(--ivory);
+}
+.wheel > button {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  width: 21%;
+  height: 22%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ivory);
+  font: inherit;
+  text-wrap: balance;
+  transform: translate(-50%, -50%);
+}
+.talk .wheel:not(.is-touched) button {
+  pointer-events: none;
+}
+.wheel > button svg {
+  width: 13px;
+}
+.wheel > button path {
+  fill: var(--amber);
+  stroke: none;
+}
+.wheel > button.is-on {
+  font-weight: 700;
+}
+.wheel > button.is-on path {
+  fill: var(--ivory);
+}
+.wheel.is-touched > button:active {
+  color: var(--amber);
+}
+.wheel-heart {
+  position: absolute;
+  inset: 30%;
+  display: grid;
+  place-content: center;
+  gap: 10px;
+  text-wrap: balance;
+  text-shadow: 0 0 3px rgb(18 10 5 / 0.8), 0 0 10px rgb(18 10 5 / 0.7);
+}
+.wheel-heart button {
+  min-height: 48px;
+  padding: 6px 14px;
+  border: 1.5px solid rgb(251 238 219 / 0.55);
+  border-radius: 24px;
+  background: rgb(18 10 5 / 0.6);
+  color: var(--ivory);
+  font: inherit;
+}
+.wheel-key kbd {
+  display: inline-block;
+  min-width: 25px;
+  margin-right: 4px;
+  padding: 4px 6px 5px;
+  font-size: 12px;
+}
+.cockpit:has(.wheel) :is(.reticle, .rounds, .sight, .names, .say, .thumbs) {
+  visibility: hidden;
 }
 .bubble {
   display: grid;
@@ -1409,9 +1487,241 @@ kbd {
   width: 27px;
   stroke-width: 1.7;
 }
-.cockpit:has(.talk.is-open) :is(.people, .bubble.speak),
+.cockpit:has(.talk.is-open) :is(.people, .plan-button, .bubble.speak),
 .is-paused :is(.people, .bubble.speak) {
   visibility: hidden;
+}
+/* the map: its button, beside the others; on a computer, its key */
+.plan-button {
+  position: absolute;
+  left: calc(var(--edge) + 108px + env(safe-area-inset-left));
+  top: calc(clamp(8px, 1.5vh, 18px) - 3px + env(safe-area-inset-top));
+}
+.plan-button svg {
+  stroke-width: 1.7;
+}
+.plan-key {
+  position: absolute;
+  left: var(--edge);
+  top: clamp(14px, 2.2vh, 26px);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-shadow: 0 0 3px rgb(18 10 5 / 0.7), 0 0 10px rgb(18 10 5 / 0.6);
+  cursor: pointer;
+}
+.plan-key kbd {
+  display: inline-block;
+  margin-right: 6px;
+}
+.is-mapped > :not(.plan) {
+  visibility: hidden;
+}
+.plan {
+  --side: min(100dvh - 56px, 54vw);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: var(--side) minmax(0, 400px);
+  justify-content: center;
+  align-items: center;
+  gap: clamp(28px, 7vw, 100px);
+  padding: 0 calc(var(--edge) + env(safe-area-inset-right)) 0 calc(var(--edge) + env(safe-area-inset-left));
+  background: rgb(18 10 5 / 0.86);
+  font: 400 15px/1.35 var(--cockpit);
+  pointer-events: auto;
+  animation: open 0.18s both ease-out;
+}
+.plan:focus {
+  outline: none;
+}
+.plan canvas {
+  width: var(--side);
+  height: var(--side);
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px rgb(251 238 219 / 0.22), 0 18px 60px rgb(0 0 0 / 0.5);
+  cursor: crosshair;
+  touch-action: none;
+}
+.plan-side {
+  display: grid;
+  gap: clamp(14px, 3.6vh, 34px);
+  max-height: 100dvh;
+  padding: 14px 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+/* the cross is beside it */
+.plan h2 {
+  margin-right: 64px;
+  font: 500 clamp(30px, 6.8vh, 56px) / 1.05 var(--display);
+}
+.plan h3 {
+  margin: 0 0 8px;
+  color: rgb(251 238 219 / 0.72);
+  font: 700 11px/1.2 var(--cockpit);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.plan ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plan li button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.plan li button:is(:hover, [aria-pressed='true']) {
+  color: var(--amber);
+}
+.plan li button[aria-pressed='true'] {
+  font-weight: 700;
+}
+.plan li svg {
+  flex: none;
+  width: 22px;
+}
+.plan-far {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  opacity: 0.85;
+}
+.plan-round p {
+  position: relative;
+  display: flex;
+  margin-top: 6px;
+  padding-bottom: 8px;
+}
+.plan-round p::after,
+.plan-round i {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  border-radius: 2px;
+  background: rgb(251 238 219 / 0.18);
+}
+.plan-round i {
+  z-index: 1;
+  background: var(--amber);
+  transform-origin: left;
+}
+.plan-round .is-ours > i {
+  background: var(--ally);
+}
+.plan .plan-to {
+  font: 500 24px/1.2 var(--display);
+}
+.plan-goal p + p {
+  min-height: 1.35em;
+  margin-top: 5px;
+  opacity: 0.85;
+}
+.plan-forget {
+  margin-left: 0.6em;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--amber);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.plan dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 9px 14px;
+  margin: 0;
+}
+.plan dl div {
+  display: contents;
+}
+.plan dt kbd {
+  display: inline-block;
+  padding: 4px 8px 5px;
+  font-size: 13px;
+}
+.plan dd {
+  align-self: center;
+  margin: 0;
+}
+.plan-close {
+  position: absolute;
+  right: calc(var(--edge) + env(safe-area-inset-right));
+  top: calc(clamp(12px, 3vh, 28px) + env(safe-area-inset-top));
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 1.5px solid rgb(251 238 219 / 0.55);
+  border-radius: 50%;
+  background: rgb(18 10 5 / 0.6);
+  cursor: pointer;
+}
+.plan-close svg {
+  width: 23px;
+  fill: none;
+  stroke: var(--ivory);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .plan {
+    --side: calc(100dvh - 20px);
+    grid-template-columns: var(--side) minmax(0, 1fr);
+    gap: 26px;
+    padding-right: calc(var(--edge) + 62px + env(safe-area-inset-right));
+    font-size: 14px;
+  }
+  .plan-side {
+    gap: 10px;
+  }
+  .plan h2 {
+    font-size: 28px;
+  }
+  .plan-goal {
+    order: -1;
+  }
+  .plan h2 {
+    order: -2;
+  }
+  .plan .plan-to {
+    font-size: 20px;
+  }
+}
+@media (orientation: portrait) {
+  .plan {
+    --side: min(100vw - 2 * var(--edge), 56dvh);
+    grid-template: auto auto minmax(0, 1fr) / var(--side);
+    align-items: start;
+    gap: 0;
+    padding-top: calc(74px + env(safe-area-inset-top));
+  }
+  .plan-side {
+    max-height: 100%;
+    grid-row: span 2;
+  }
+  .plan h2 {
+    position: absolute;
+    top: calc(24px + env(safe-area-inset-top));
+    font-size: 34px;
+  }
 }
 /* one's own microphone: amber as long as it is open, and it swells as one speaks */
 .bubble.speak {
