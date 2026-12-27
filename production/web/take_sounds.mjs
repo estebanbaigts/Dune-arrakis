@@ -1,7 +1,7 @@
 // The real recordings of Blender (production/blender/exports/<whose>/sounds, on the blender branch): what the arms one
-// carries, and the martinet, are heard by. As they are, only packed smaller. To run again when they change, after
+// carries, the martinet, and the two machines of the sand are heard by. As they are, only packed smaller. To run again when they change, after
 // `git fetch origin blender`.
-//   node production/web/take_sounds.mjs arms|martinet [branch]
+//   node production/web/take_sounds.mjs arms|martinet|lame|rafale [branch]
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -12,10 +12,14 @@ const RATE = 48000;
 const MARGIN = 0.25;
 /** The wings of the craft beat much faster than those of the film: its one stroke, that many times faster, that often a second, for one turn of so many seconds; what makes no two of them the same: were they, one would hear a note, not wings. */
 const WINGS = { from: 0.22, to: 0.62, quick: 3, every: 15, turn: 4, loud: 0.16, late: 0.004, high: 0.25 };
-/** kbit/s, in one ear as in the other: where each comes from is worked out as one hears it. */
+/** What was not made to be played over and over, and is: its last seconds melt into its first ones, that long. */
+const MELTS = 0.5;
+/** Which are finer than the others, 128 kbit/s in place of 96, in one ear as in the other: where each comes from is worked out as one hears it; which are played over and over; which are not taken: nothing plays them; from which second to which a long one is of use; what is made out of them. */
 const WHOSE = {
   arms: { fine: /^shot_/ },
   martinet: { fine: /^(turbine|gun|blow|wing)/, turns: /^turbine_(idle|flight)$/, make: { wings: ({ wing_beat }) => around(flutter(wing_beat)) } },
+  lame: { fine: /^(idle|engine|ride|start)$/, turns: /^(idle|engine)$/, not: /^(pass|guns|threat|leave|jump)$/, cut: { start: [0, 4], stop: [8, 9.5] }, make: { ride: ({ ride }) => around(melt(ride)) } },
+  rafale: { fine: /^(idle|flight|start|wind)$/, turns: /^(idle|wind|glide)$/, not: /^(pass|guns|leave)$/, cut: { start: [1.4, 7], stop: [11, 15] }, make: { flight: ({ flight }) => around(melt(flight)), skates: ({ skates }) => around(melt(skates)) } },
 };
 
 const [whose, branch = 'origin/blender'] = process.argv.slice(2);
@@ -36,6 +40,17 @@ function around(turn) {
   const n = Math.round(MARGIN * RATE);
   const out = new Float32Array(turn.length + 2 * n);
   for (let i = 0; i < out.length; i++) out[i] = turn[(i - n + turn.length) % turn.length];
+  return out;
+}
+
+/** One turn out of a recording that has a beginning and an end. */
+function melt(samples) {
+  const n = Math.round(MELTS * RATE);
+  const out = samples.slice(0, samples.length - n);
+  for (let i = 0; i < n; i++) {
+    const k = ((i + 0.5) / n) * (Math.PI / 2);
+    out[i] = Math.sin(k) * samples[i] + Math.cos(k) * samples[samples.length - n + i];
+  }
   return out;
 }
 
@@ -69,10 +84,14 @@ function pack(name, samples) {
 
 mkdirSync(to, { recursive: true });
 const files = git('ls-tree', '--name-only', branch, `${from}/`).toString().trim().split('\n').map((f) => basename(f));
-const names = files.filter((f) => f.endsWith('.wav')).map((f) => f.replace('.wav', ''));
+const names = files.filter((f) => f.endsWith('.wav')).map((f) => f.replace('.wav', '')).filter((n) => !rule.not?.test(n));
 const made = Object.entries(rule.make ?? {});
 for (const old of readdirSync(to)) if (old.endsWith('.mp3') && ![...names, ...made.map(([n]) => n)].includes(old.replace('.mp3', ''))) rmSync(join(to, old));
 writeFileSync(join(to, 'SOURCES.md'), git('show', `${branch}:${from}/SOURCES.md`));
-const all = Object.fromEntries(names.map((name) => [name, read(git('show', `${branch}:${from}/${name}.wav`))]));
-for (const [name, samples] of Object.entries(all)) pack(name, rule.turns?.test(name) ? around(samples) : samples);
+const all = Object.fromEntries(names.map((name) => {
+  const samples = read(git('show', `${branch}:${from}/${name}.wav`));
+  const [a, b] = rule.cut?.[name] ?? [0, Infinity];
+  return [name, samples.slice(a * RATE, b * RATE)];
+}));
+for (const [name, samples] of Object.entries(all)) if (!rule.make?.[name]) pack(name, rule.turns?.test(name) ? around(samples) : samples);
 for (const [name, make] of made) pack(name, make(all));

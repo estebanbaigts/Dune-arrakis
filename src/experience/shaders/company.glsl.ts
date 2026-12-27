@@ -66,12 +66,24 @@ void main() {
 }`;
 export const fremenCastFragment = /* glsl */ `void main() { gl_FragColor = vec4(1.0); }`;
 
+/** What a picture of its relief does to a surface. */
+export const reliefPars = /* glsl */ `
+uniform sampler2D uRelief;     // normals
+// the relief says how the surface turns along the picture painted on it: which way that is, two pixels tell
+vec3 relief(vec3 n, vec3 p, vec2 at) {
+  vec3 px = dFdx(p), py = dFdy(p), t = texture2D(uRelief, at).xyz * 2.0 - 1.0;
+  vec2 ax = dFdx(at), ay = dFdy(at);
+  vec3 a = cross(py, n), b = cross(n, px), along = a * ax.x + b * ay.x, up = a * ax.y + b * ay.y;
+  float size = max(dot(along, along), dot(up, up));
+  if (size <= 0.0) return n;
+  return normalize((along * t.x + up * t.y) * inversesqrt(size) + n * t.z);
+}`;
+
 /** Cloth, hide, metal and skin, as Blender painted them, in the light of the site: docs/MATERIALS.md of the branch blender, "Fremen". */
 export const fremenFragment = /* glsl */ `
 ${skinPars}
 uniform vec4 uGouffreAt;
 uniform sampler2D uColour;
-uniform sampler2D uRelief;     // normals
 uniform sampler2D uShine;      // open air seen, roughness, metal
 uniform vec4 uDye;             // the colour of their cloak, and whether it is dyed at all
 uniform float uGives;          // how much of the light the cloth gave back before
@@ -86,15 +98,7 @@ uniform float uNeck;           // one does not see one's own head, nor what hang
 varying float vHigh;
 varying float vHead;
 #endif
-// the relief says how the surface turns along the picture painted on it: which way that is, two pixels tell
-vec3 relief(vec3 n, vec3 p, vec2 at) {
-  vec3 px = dFdx(p), py = dFdy(p), t = texture2D(uRelief, at).xyz * 2.0 - 1.0;
-  vec2 ax = dFdx(at), ay = dFdy(at);
-  vec3 a = cross(py, n), b = cross(n, px), along = a * ax.x + b * ay.x, up = a * ax.y + b * ay.y;
-  float size = max(dot(along, along), dot(up, up));
-  if (size <= 0.0) return n;
-  return normalize((along * t.x + up * t.y) * inversesqrt(size) + n * t.z);
-}
+${reliefPars}
 void main() {
 #ifdef OWN
   if (vHigh > uNeck || vHead > 0.4) discard;
@@ -173,7 +177,7 @@ float sunOver(vec3 p, vec3 n, vec3 d, float pixel) {
   for (int i = 0; i < 4; i++) s += sunAt(p + way * (0.25 * float(i) - 0.375), n, 0.5 * pixel);
   return 0.25 * s;
 }
-#ifdef CRAFT
+#if defined CRAFT || defined RIDE
 uniform vec4 uCraftHull[6];
 float openTo(vec3 p, vec3 n, float pixel) {
   float hidden = 0.0;

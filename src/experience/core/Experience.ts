@@ -14,6 +14,7 @@ import { SHUTTER } from '../craft/Blur';
 import { Craft, onSand } from '../craft/Craft';
 import { Harvester } from '../harvester/Harvester';
 import { Plume } from '../harvester/Plume';
+import { Garage } from '../rides/Garage';
 import { harvesterOnSand } from '../harvester/Rows';
 import { Stones } from '../objects/Stones';
 import { Site } from '../sietch/Site';
@@ -27,6 +28,7 @@ import { Crests } from '../particles/Crests';
 import { Dust } from '../particles/Dust';
 import { Rush } from '../particles/Rush';
 import { Shiver } from '../particles/Shiver';
+import { Spray } from '../particles/Spray';
 import { Storm } from '../particles/Storm';
 import { Gouffre, type Link } from '../gouffre/Gouffre';
 import { loadHeight, pixels } from '../world/paint';
@@ -423,7 +425,7 @@ export class Experience {
   /** The Gouffre, then the harvester, then the spice from very near, then the sietch. */
   private populate() {
     const lost = (e: unknown) => console.warn(e);
-    void this.haunt().catch(lost).then(this.equip).catch(lost).then(this.toil).catch(lost).then(this.sift).catch(lost).then(this.settle).catch(lost);
+    void this.haunt().catch(lost).then(this.equip).catch(lost).then(this.supply).catch(lost).then(this.toil).catch(lost).then(this.sift).catch(lost).then(this.settle).catch(lost);
   }
 
   /** One shoots, and is shot at. */
@@ -507,6 +509,26 @@ export class Experience {
   /** the arms are there */
   onArms: ((arms: Arms) => void) | null = null;
 
+  /** The two machines of the sand one may ride. They are set down beside the craft while nobody looks there. */
+  private readonly supply = once(async () => {
+    const { renderer, camera, shared, phone, craft, journey, light } = this;
+    ahead('rides', () => {});
+    const { uCraftShadow, uCraftMatrix, uCraftSoft, uCraftAt } = craft!.shadow;
+    const lit = { ...shared, uMirror: { value: craft!.around }, uHullShadow: uCraftShadow, uHullMatrix: uCraftMatrix, uHullSoft: uCraftSoft, uHullAt: uCraftAt };
+    const garage = await Garage.load(`${import.meta.env.BASE_URL}assets/models/rides`, lit, this.desert.land, journey!.solids, phone);
+    await garage.compile(renderer, camera, this.solid, this.air);
+    await renderer.compileAsync(this.desert.carve(phone).group, camera, this.solid);
+    await this.rehearse(camera.clone(), (show) => garage.rehearse(renderer, light.uniforms.uSunDir.value, camera.position, show));
+    this.solid.add(garage.solid);
+    const spray = new Spray(shared, this.desert.land, phone);
+    await renderer.compileAsync(spray.group, camera, this.air);
+    this.air.add(garage.air, spray.group);
+    this.spray = spray;
+    this.garage = garage;
+  });
+  garage: Garage | null = null;
+  private spray: Spray | null = null;
+
   /** What digs the spice, three kilometres away: after all the rest. Without it the plain is empty. */
   private readonly toil = once(async () => {
     const { renderer, camera, shared, phone } = this;
@@ -568,6 +590,7 @@ export class Experience {
     const { sietch } = site;
     await renderer.compileAsync(sietch.root, camera, this.solid);
     if (site.trodden) await renderer.compileAsync(site.trodden, camera, this.solid);
+    if (site.carved) await renderer.compileAsync(site.carved, camera, this.solid);
     await this.rehearse(camera.clone(), (show) => site.rehearse(renderer, this.light.uniforms.uSunDir.value, show));
     await journey!.solids.settle(site);
     this.solid.add(sietch.root);
@@ -896,6 +919,20 @@ export class Experience {
     if (this.pocket) this.geyser?.step(dt, this.pocket, this.journey!.eye);
     this.burn(dt);
     this.desert.prints?.step(dt);
+    const { furrows } = this.desert;
+    if (furrows && this.garage) {
+      furrows.step(dt);
+      const { eye } = this.journey!;
+      for (const { drive } of this.garage.mounts) {
+        if (drive.v !== 0) furrows.press(drive);
+        if (drive.v !== 0 || drive.runs) this.spray!.throw(drive, dt, eye);
+      }
+      for (const drive of this.company!.driven()) {
+        if (drive.v !== 0) furrows.press(drive);
+        this.spray!.throw(drive, dt, eye);
+      }
+      this.spray!.step(dt);
+    }
   }
 
   /** There at once, or as far as the visit may go: a page opened again in the middle of it. */
@@ -988,6 +1025,18 @@ export class Experience {
       }
       craft.blur.group.visible = near && craft.blur.on;
       this.dust!.mesh.visible = near;
+    }
+    if (this.garage) {
+      const { garage } = this;
+      const journey = this.journey!;
+      if (!journey.garage && (!this.playing || stage || journey.elsewhere)) {
+        journey.supply(garage);
+        this.company!.garage = garage;
+      }
+      if ((this.playing || stage) && journey.garage) garage.draw(renderer, camera.position, sun, company?.own.rides ? company.own.whole : null);
+      else garage.hide();
+      this.spray!.draw();
+      this.spray!.group.visible = this.playing && !stage;
     }
     if (company) {
       company.solid.visible = company.air.visible = (this.playing || seen !== null) && !stage;
@@ -1116,10 +1165,11 @@ export class Experience {
     const craft = this.craft?.group.visible ? this.craft : null;
     const gouffre = this.gouffre?.group.visible ? this.gouffre : null;
     const harvester = this.harvester?.group.visible ? this.harvester : null;
-    const stirs = (harvester !== null && harvester.stirred !== this.toiled) || (craft !== null && craft.stirred !== this.stirred) || (this.journey?.hunt?.stirs ?? false) || (this.company?.stirs ?? false) || (this.site?.stirs ?? false);
+    const stirs = (harvester !== null && harvester.stirred !== this.toiled) || (craft !== null && craft.stirred !== this.stirred) || (this.journey?.hunt?.stirs ?? false) || (this.company?.stirs ?? false) || (this.garage?.stirs ?? false) || (this.site?.stirs ?? false);
     this.toiled = harvester?.stirred ?? -1;
     this.bodies.length = 0;
     if (harvester) this.bodies.push(harvester);
+    if (this.garage) this.bodies.push(...this.garage.bodies);
     if (this.company?.solid.visible) this.bodies.push(...this.company.bodies);
     let strays = 0;
     if (craft) {
@@ -1234,6 +1284,8 @@ export class Experience {
     this.gouffre?.dispose();
     this.storm?.dispose();
     this.harvester?.dispose();
+    this.garage?.dispose();
+    this.spray?.dispose();
     this.plume?.dispose();
     this.close?.dispose();
     this.journey?.gather.pit?.dispose();

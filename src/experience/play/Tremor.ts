@@ -5,10 +5,10 @@ import type { Walker } from './Walker';
 /**
  * What the sand carries, 0..1: steps, from the lightest to the heaviest; how much of them is left when they do not come
  * as regularly as a heart beats, how much two intervals may differ, and how fast steps make a rhythm; the wings that
- * blow on the sand; a hand that rakes it; the jets, and the guns, between these heights, metres; what a bolt that meets the sand makes; one's own voice, and what the hull of a craft lets out of it. One who goes as the
+ * blow on the sand; the engine of a machine that goes over it; a hand that rakes it; the jets, and the guns, between these heights, metres; what a bolt that meets the sand makes; one's own voice, and what the hull of a craft lets out of it. One who goes as the
  * wind does: their steps, and how much of the noise of their hand is left; less than anything can hear (BEARS in Hunt.ts).
  */
-const NOISE = { soft: 0.035, gently: 0.09, walk: 0.3, run: 0.9, stray: 0.25, even: 0.2, learn: 0.17, wings: 0.34, hand: 0.45, jets: 0.8, low: 12, high: 90, guns: 0.9, bolt: 1, voice: 0.7, hull: 0.4 };
+const NOISE = { soft: 0.035, gently: 0.09, walk: 0.3, run: 0.9, stray: 0.25, even: 0.2, learn: 0.17, wings: 0.34, ride: 0.72, hand: 0.45, jets: 0.8, low: 12, high: 90, guns: 0.9, bolt: 1, voice: 0.7, hull: 0.4 };
 /** Seconds for which the sand still carries a shot, or a bolt that met it. */
 const BANG = 0.3;
 /**
@@ -71,13 +71,13 @@ export class Tremor {
     bang.at.copy(at);
   }
 
-  /** `here`: where the visitor is; `walker`: null on board; `rakes`: 0..1, how hard a hand rakes the sand; `stone`: the craft stands on rock, or flies right over it: nothing below hears it; `soft`: one goes as the wind does. */
-  step(dt: number, here: THREE.Vector3, walker: Walker | null, flight: Flight, rakes = 0, stone = false, soft = false) {
+  /** `here`: where the visitor is; `walker`: null on board; `rakes`: 0..1, how hard a hand rakes the sand; `stone`: the craft stands on rock, or flies right over it: nothing below hears it; `soft`: one goes as the wind does; `roars`: 0..1, how loud the engine is under whoever rides. */
+  step(dt: number, here: THREE.Vector3, walker: Walker | null, flight: Flight, rakes = 0, stone = false, soft = false, roars = 0) {
     // ---- how loud one is
-    const feet = Math.max(walker ? this.tread(dt, walker, soft) : 0, NOISE.hand * rakes * (soft ? NOISE.gently : 1));
+    const feet = Math.max(walker ? this.tread(dt, walker, soft) : 0, NOISE.hand * rakes * (soft ? NOISE.gently : 1), NOISE.ride * roars);
     const { power } = flight;
     const craft = stone ? 0 : Math.max(NOISE.wings * flight.wash, NOISE.jets * power.lit * (1 - step(flight.height, NOISE.low, NOISE.high)));
-    this.speech = NOISE.voice * this.voice * (walker ? 1 : NOISE.hull * (1 - step(flight.height, NOISE.low, NOISE.high)));
+    this.speech = NOISE.voice * this.voice * (walker || roars ? 1 : NOISE.hull * (1 - step(flight.height, NOISE.low, NOISE.high)));
     const { bang } = this;
     bang.left = Math.max(0, bang.left - dt);
     const guns = bang.left > 0 ? bang.loud : 0;

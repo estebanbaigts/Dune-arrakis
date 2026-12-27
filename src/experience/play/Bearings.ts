@@ -5,8 +5,8 @@ import type { Site } from '../sietch/Site';
 import type { Pocket } from '../spice/Pocket';
 import type { Journey } from './Journey';
 
-/** What one may want to go to: the spice that lies open, one's own craft, the harvester, the sietch, the others. */
-export type Sought = 'spice' | 'craft' | 'harvester' | 'sietch' | 'friend' | 'foe' | 'traitor';
+/** What one may want to go to: the spice that lies open, one's own craft, one's machine of the sand, the harvester, the sietch, the others. */
+export type Sought = 'spice' | 'craft' | 'ride' | 'harvester' | 'sietch' | 'friend' | 'foe' | 'traitor';
 
 /** Where one of them is: its azimuth as the gaze has it (0 the north, a quarter turn the east), radians; metres. */
 export interface Point {
@@ -21,8 +21,9 @@ export interface Bearings {
   points: Point[];
 }
 
-/** One's own craft closer than that, metres, is seen: it needs no mark. */
+/** One's own craft closer than that, metres, is seen: it needs no mark. A machine of the sand has one between these two, on foot. */
 const SEEN = 25;
+const RIDES = [6, 420] as const;
 /** The others farther than that, metres, are on the list only. */
 const OTHERS = 1500;
 
@@ -42,6 +43,10 @@ export function bearings(journey: Journey, camera: THREE.PerspectiveCamera, ther
   };
   if (pocket?.open && pocket.left > 0) mark('spice', pocket.at);
   if (!aboard && Math.hypot(flight.position.x - me.x, flight.position.z - me.z) > SEEN) mark('craft', flight.position);
+  if (mode === 'walking') {
+    const [one] = (journey.garage?.mounts ?? []).map(({ ride }) => ({ at: ride.heart, away: Math.hypot(ride.heart.x - me.x, ride.heart.z - me.z) })).sort((a, b) => a.away - b.away);
+    if (one && one.away > RIDES[0] && one.away < RIDES[1]) mark('ride', one.at);
+  }
   // as long as neither is there, the report says nothing of how far it is
   if (harvester && report.works > 0) mark('harvester', harvester.heart);
   if (site?.on && report.rock > 0) mark('sietch', site.mouth);

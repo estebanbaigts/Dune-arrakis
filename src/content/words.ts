@@ -2,6 +2,7 @@ import type { ArmKind } from '../experience/arms/kinds';
 import type { Camp } from './camps';
 import { createContext, useContext } from 'react';
 import type { Doing } from '../experience/company/Guest';
+import type { Kind } from '../experience/rides/Drive';
 import type { Call } from './calls';
 import { flags } from './flags';
 import type { Cloak, Who } from './looks';
@@ -62,7 +63,7 @@ export interface Words {
     /** from far away, on that side */
     comes(side: Side): string;
     /** on foot, in a craft on the ground, in a craft that flies low */
-    nears: { walk: string; stand: string; fly: string };
+    nears: { walk: string; ride: string; stand: string; fly: string };
     /** it has gone under: one that is near hears every step, one that flies high only sees it go */
     listens: string;
     under: string;
@@ -73,7 +74,7 @@ export interface Words {
     /** the sand goes down under someone's feet: too late */
     knows: string;
     /** what to remember, in the dark, once it took one; the last: one stood where it came out */
-    took: { walk: string; stand: string; fly: string; rises: string };
+    took: { walk: string; ride: string; stand: string; fly: string; rises: string };
   };
   /** with others, in the same desert */
   together: {
@@ -241,6 +242,14 @@ export interface Words {
   };
   /** what digs the spice: so far, on that side; null: ahead */
   harvester(metres: number, side: 'left' | 'right' | null): string;
+  /** the machines of the sand: their names; they are there, beside the craft; one gets on, and off; back behind it once one has looked around */
+  rides: {
+    names: Record<Kind, string>;
+    there: string;
+    on: Record<Kind, string>;
+    off: string;
+    ahead: string;
+  };
   aboard: string;
   stepOut: string;
   space: string;
@@ -275,8 +284,8 @@ export interface Words {
   /** the compass: the eight directions, from the north, the way the clock turns; how a decimal is written */
   compass: readonly string[];
   comma: string;
-  teach(keys: string): { walk: string; fly: string };
-  teachTouch: { walk: string; fly: string };
+  teach(keys: string): { walk: string; fly: string; ride: string };
+  teachTouch: { walk: string; fly: string; ride: string };
   controls(keys: string): Rows;
   controlsTouch: Rows;
   /** what wakes up on board; the moments are in STARTUP */
@@ -324,13 +333,13 @@ export const WORDS: Record<Lang, Words> = {
     onItsWay: (metres, side) => `The swift is coming, ${metres} m ${side ? `to your ${side}` : 'away'}`,
     worm: {
       comes: (side) => `Something is coming under the sand${side ? `, from your ${side}` : ''}`,
-      nears: { walk: 'It is following your steps. Stand still', stand: 'It is following the beat of the wings. Take off', fly: 'It is following the noise. Climb' },
+      nears: { walk: 'It is following your steps. Stand still', ride: 'It is following the noise of the engine. Stop here', stand: 'It is following the beat of the wings. Take off', fly: 'It is following the noise. Climb' },
       listens: 'Not a sound',
       under: 'It has gone under',
       hears: 'It heard. Not a sound',
       strays: 'It has lost the trail',
       knows: 'It has heard you',
-      took: { walk: 'It comes to steady steps.\nStop, and it loses the trail', stand: 'It comes to wings that beat close to the sand', fly: 'It comes to wings that beat close to the sand', rises: 'The sand was turning under your feet.\nWhen it turns, get out of it' },
+      took: { walk: 'It comes to steady steps.\nStop, and it loses the trail', ride: 'It comes to an engine at full speed.\nStop, and it loses the trail', stand: 'It comes to wings that beat close to the sand', fly: 'It comes to wings that beat close to the sand', rises: 'The sand was turning under your feet.\nWhen it turns, get out of it' },
     },
     together: {
       title: 'Play together',
@@ -363,7 +372,7 @@ export const WORDS: Record<Lang, Words> = {
       turn: 'Drag to turn around',
       count: (here, most) => `In this desert: ${here} of ${most}`,
       you: 'you',
-      doing: { comes: 'on the way', walks: 'on foot', gathers: 'gathering ember', sits: 'aboard', flies: 'flying' },
+      doing: { comes: 'on the way', walks: 'on foot', gathers: 'gathering ember', rides: 'riding', sits: 'aboard', flies: 'flying' },
       bot: 'played by the game',
       people: 'Who is here',
       controls: [['Tab', 'hold it to see who is here']],
@@ -464,6 +473,13 @@ export const WORDS: Record<Lang, Words> = {
       won: (camp, ours) => `The ${camp === 'rock' ? 'Watchers' : 'Reapers'} win this round${ours ? ': well done' : ''}. Another one begins`,
     },
     harvester: (metres, side) => `Dust in the distance: an ember harvester, ${(metres / 1000).toFixed(1)} km ${side ? `to your ${side}` : 'ahead'}`,
+    rides: {
+      names: { lame: 'The Blade', rafale: 'The Gale' },
+      there: 'Two machines wait beside it: the Blade and the Gale',
+      on: { lame: 'Get on the Blade', rafale: 'Get on the Gale' },
+      off: 'Get off',
+      ahead: 'Look ahead again',
+    },
     aboard: 'Step aboard',
     stepOut: 'Step out',
     space: 'Space',
@@ -495,13 +511,15 @@ export const WORDS: Record<Lang, Words> = {
     teach: (keys) => ({
       walk: `${keys} to walk, the mouse to look around, Shift to run`,
       fly: `${keys} to fly, the mouse to steer, Space to climb, C to land, Shift to glide`,
+      ride: `${keys[0]} to go, ${keys[2]} to brake, the mouse to steer`,
     }),
     teachTouch: {
       walk: 'Left thumb to walk, right thumb to look around',
       fly: 'Left thumb to fly, right thumb to steer',
+      ride: 'Left thumb up to go, down to brake, right thumb to steer',
     },
     controls: (keys) => [
-      [keys, 'Walk, fly'],
+      [keys, 'Walk, fly, ride: go, brake, turn'],
       ['Mouse', 'Look, steer; in a glide, down to dive, up to glide again'],
       ['Click or F', 'Hold to fire'],
       ['V or right click', 'Hold to look around; on foot, to aim'],
@@ -509,13 +527,13 @@ export const WORDS: Record<Lang, Words> = {
       ['Shift', 'Run, glide, back to the wings'],
       ['Space', 'Take off, climb; in a glide, light or put out the jets'],
       ['C', 'Land where you are; on foot, the wind step: not a sound'],
-      ['E', 'Step aboard, step out; take ember'],
+      ['E', 'Step aboard, step out; get on a machine, get off; take ember'],
       ['R', 'Call the swift'],
       ['Wheel', 'Closer, farther'],
       ['Esc', 'Pause'],
     ],
     controlsTouch: [
-      ['Left thumb', 'Walk, fly'],
+      ['Left thumb', 'Walk, fly, ride: go, brake, turn'],
       ['Right thumb', 'Look, steer; in a glide, down to dive'],
       ['Sight', 'Hold to fire, slide from it to aim'],
       ['Eye', 'Slide from it to look around without steering; on foot, tap to aim'],
@@ -564,13 +582,13 @@ export const WORDS: Record<Lang, Words> = {
     onItsWay: (metres, side) => `Le martinet arrive, ${metres} m${side ? `, sur la ${side === 'left' ? 'gauche' : 'droite'}` : ''}`,
     worm: {
       comes: (side) => `Quelque chose vient sous le sable${side ? `, sur la ${side === 'left' ? 'gauche' : 'droite'}` : ''}`,
-      nears: { walk: 'Il suit vos pas. Ne bougez plus', stand: 'Il suit le battement des ailes. Décollez', fly: 'Il suit le bruit. Prenez de la hauteur' },
+      nears: { walk: 'Il suit vos pas. Ne bougez plus', ride: 'Il suit le bruit du moteur. Arrêtez-vous', stand: 'Il suit le battement des ailes. Décollez', fly: 'Il suit le bruit. Prenez de la hauteur' },
       listens: 'Plus un bruit',
       under: 'Il a plongé',
       hears: 'Il a entendu. Plus un bruit',
       strays: 'Il a perdu la trace',
       knows: 'Il vous a entendu',
-      took: { walk: 'Il vient aux pas réguliers.\nArrêtez-vous, et il perd la trace', stand: 'Il vient aux ailes qui battent près du sable', fly: 'Il vient aux ailes qui battent près du sable', rises: 'Le sable tournait sous vos pieds.\nQuand il tourne, sortez-en' },
+      took: { walk: 'Il vient aux pas réguliers.\nArrêtez-vous, et il perd la trace', ride: 'Il vient au bruit des moteurs.\nArrêtez-vous, et il perd la trace', stand: 'Il vient aux ailes qui battent près du sable', fly: 'Il vient aux ailes qui battent près du sable', rises: 'Le sable tournait sous vos pieds.\nQuand il tourne, sortez-en' },
     },
     together: {
       title: 'Jouer à plusieurs',
@@ -603,7 +621,7 @@ export const WORDS: Record<Lang, Words> = {
       turn: 'Faites glisser pour tourner autour',
       count: (here, most) => `Dans ce désert : ${here} sur ${most}`,
       you: 'vous',
-      doing: { comes: 'en chemin', walks: 'à pied', gathers: 'ramasse la braise', sits: 'à bord', flies: 'en vol' },
+      doing: { comes: 'en chemin', walks: 'à pied', gathers: 'ramasse la braise', rides: 'roule', sits: 'à bord', flies: 'en vol' },
       bot: 'joué par le jeu',
       people: 'Qui est là',
       controls: [['Tab', 'maintenir pour voir qui est là']],
@@ -704,6 +722,13 @@ export const WORDS: Record<Lang, Words> = {
       won: (camp, ours) => `Les ${camp === 'rock' ? 'Veilleurs' : 'Moissonneurs'} gagnent la manche${ours ? ' : bravo' : ''}. Une autre commence`,
     },
     harvester: (metres, side) => `De la poussière au loin : une moissonneuse de braise, à ${(metres / 1000).toFixed(1).replace('.', ',')} km ${side ? `sur la ${side === 'left' ? 'gauche' : 'droite'}` : 'devant'}`,
+    rides: {
+      names: { lame: 'La Lame', rafale: 'La Rafale' },
+      there: 'Deux machines attendent à côté : la Lame et la Rafale',
+      on: { lame: 'Monter sur la Lame', rafale: 'Monter sur la Rafale' },
+      off: 'Descendre',
+      ahead: 'Regarder devant',
+    },
     aboard: 'Monter à bord',
     stepOut: 'Sortir',
     space: 'Espace',
@@ -735,13 +760,15 @@ export const WORDS: Record<Lang, Words> = {
     teach: (keys) => ({
       walk: `${keys} pour marcher, la souris pour regarder, Maj pour courir`,
       fly: `${keys} pour voler, la souris pour diriger, Espace pour monter, C pour se poser, Maj pour planer`,
+      ride: `${keys[0]} pour avancer, ${keys[2]} pour freiner, la souris pour tourner`,
     }),
     teachTouch: {
       walk: 'Pouce gauche pour marcher, pouce droit pour regarder',
       fly: 'Pouce gauche pour voler, pouce droit pour diriger',
+      ride: 'Pouce gauche vers le haut pour avancer, vers le bas pour freiner, pouce droit pour tourner',
     },
     controls: (keys) => [
-      [keys, 'Marcher, voler'],
+      [keys, 'Marcher, voler ; sur une machine : avancer, freiner, tourner'],
       ['Souris', 'Regarder, diriger ; en plané, vers le bas pour plonger, vers le haut pour planer'],
       ['Clic ou F', 'Maintenir pour tirer'],
       ['V ou clic droit', 'Maintenir pour regarder autour ; à pied, pour viser'],
@@ -749,13 +776,13 @@ export const WORDS: Record<Lang, Words> = {
       ['Maj', 'Courir, planer, reprendre les ailes'],
       ['Espace', 'Décoller, monter ; en plané, allumer ou éteindre les réacteurs'],
       ['C', 'Se poser là où l’on est ; à pied, le pas du vent : sans un bruit'],
-      ['E', 'Monter à bord, sortir ; prendre de la braise'],
+      ['E', 'Monter à bord, sortir ; monter sur une machine, en descendre ; prendre de la braise'],
       ['R', 'Rappeler le martinet'],
       ['Molette', 'Plus près, plus loin'],
       ['Échap', 'Pause'],
     ],
     controlsTouch: [
-      ['Pouce gauche', 'Marcher, voler'],
+      ['Pouce gauche', 'Marcher, voler ; sur une machine : avancer, freiner, tourner'],
       ['Pouce droit', 'Regarder, diriger ; en plané, vers le bas pour plonger'],
       ['Viseur', 'Maintenir pour tirer, glisser depuis lui pour viser'],
       ['Œil', 'Glisser depuis lui pour regarder autour sans tourner ; à pied, toucher pour viser'],

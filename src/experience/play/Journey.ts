@@ -16,6 +16,8 @@ import { Gather } from './Gather';
 import type { Offer } from '../sietch/Hoist';
 import type { Site } from '../sietch/Site';
 import type { Folk } from '../folk/Folk';
+import { NOTHING, type Ask, type Kind } from '../rides/Drive';
+import type { Garage, Mount } from '../rides/Garage';
 import type { Pocket } from '../spice/Pocket';
 import type { Guns } from './Guns';
 import { Harm } from './Harm';
@@ -69,6 +71,19 @@ const RAISED = 0.06;
  * someone who looks elsewhere, seconds; how much wider the picture opens, degrees, in a wide one and in a tall one.
  */
 const LURE = { speed: 1.3, held: 2.6, up: 0.56, above: 60, alone: [1.2, 2.6], wide: 16, tall: 10 } as const;
+/**
+ * On a machine of the sand. The eye: how far behind it, metres, and how much farther at its best speed; how high over it, and
+ * over that for each metre behind; how much of a slope it leans with and how soon, per second; how fast it follows what the springs do; how far the machine leaps
+ * ahead of it, seconds; how wide the picture is, degrees, in a wide one and in a tall one, and how much wider at its best speed.
+ * How far under the horizon it looks as one gets on, radians. Its way there and back, seconds. How hard the machine turns
+ * towards what one looks at, for each radian; how soon the gaze goes back over its nose once the keys turn it, per second.
+ * One gets off once it goes no faster than that, metres per second; it brakes by itself until then. From this speed on one
+ * feels it, all of it at the other one, metres per second, and how much.
+ */
+const RIDE = {
+  back: { lame: 5.1, rafale: 6.5 }, more: 1.7, up: { lame: 1.15, rafale: 1.5 }, over: { lame: 0.12, rafale: 0.16 }, leans: 0.55, soon: 2.4, springs: 9, leap: 0.04, wide: [47, 15], tall: [60, 9], down: { lame: -0.16, rafale: -0.26 },
+  glide: { on: 1.15, off: 0.95 }, turns: 1.8, home: 1.6, off: 1.4, rush: [13, 38], feels: 0.5, told: 40,
+} as const;
 /** share of its speed a craft that is being taken loses, per second */
 const TAKEN = 1.7;
 /**
@@ -102,7 +117,7 @@ const ORBIT = { low: -1.2, high: 0.62 };
  */
 const AROUND = { high: 1.2, from: 12, to: 40, back: 6, aside: [0.2, 1], open: 0.55, close: 0.25, above: 0.6, shower: 0.5 } as const;
 
-export type Mode = 'arriving' | 'walking' | 'boarding' | 'waking' | 'ready' | 'flying' | 'leaving' | 'kneeling';
+export type Mode = 'arriving' | 'walking' | 'boarding' | 'waking' | 'ready' | 'flying' | 'leaving' | 'kneeling' | 'riding';
 
 /** What the interface and the sound need to know. */
 export interface Report {
@@ -110,6 +125,12 @@ export interface Report {
   /** km/h, metres over the sand */
   speed: number;
   height: number;
+  /** which machine of the sand one is close enough to get on; which one one rides; how many times one got on */
+  mounts: Kind | null;
+  saddle: Kind | null;
+  ridden: number;
+  /** one of them is there, not far */
+  rideable: boolean;
   /** close enough to the craft to step aboard, and how far it is, metres; where it is from the gaze, radians */
   near: boolean;
   away: number;
@@ -223,6 +244,8 @@ const ALARM = 3200;
 const EARLY = 0.5;
 /** A floor at least so high over the sand is another floor, metres. */
 const RAISED_BY = 1.2;
+/** One does not see something appear farther than that, metres, or so far from what one looks at, radians. */
+const ELSEWHERE = { far: 500, turned: 1.9 } as const;
 /** On stone, or between walls of it, nothing below hears anybody: as if they were that high, metres. */
 const STONE = 400;
 /** Seconds for which a pocket of spice has just burst; for which one says that one has put spice aboard, or lost it. How far its burst is felt, metres, and how soon that is over, seconds. */
@@ -270,6 +293,8 @@ export class Journey {
   readonly tremor = new Tremor();
   hunt: Hunt | null = null;
   machine: Harvester | null = null;
+  /** the two machines of the sand one may ride, once they are there */
+  garage: Garage | null = null;
   /** what the craft shoots with, once it is there; what the bolts of the others do */
   guns: Guns | null = null;
   readonly harm = new Harm();
@@ -286,7 +311,7 @@ export class Journey {
   onGive: ((grams: number) => void) | null = null;
   pocket: Pocket | null = null;
   private tellsOf = -1;
-  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, near: false, away: 0, bearing: 0, coming: false, landed: true, landing: false, gliding: false, pending: false, asks: 0, soft: false, softs: 0, jets: false, fires: 0, looking: false, looks: 0, dives: 0, stirs: 'nothing', whence: 0, score: 0, shots: 0, hot: false, blocked: 0, hurt: 0, down: false, mends: 0, felled: null, woke: null, works: 0, whither: 0, found: false, rock: 0, rockward: 0, rested: false, deck: false, rides: false, shelf: 0, shelfward: 0, opens: false, perched: false, flown: 0, home: false, door: null, spice: 0, got: 0, rich: null, spent: false, kneels: 0, closer: false, cup: 0, stored: 0, camp: 'rock', brings: 0, toward: 0, gives: false, given: 0, scores: [0, 0], won: null, stowed: 0, eaten: 0, burnt: 0, pocket: 0, whereto: 0, bursts: false, onit: false, left: 0, told: 0, arms: false, armed: null, rounds: 0, loads: false, aims: false, peace: false, drill: { draws: 0, swaps: 0, loads: 0, aims: 0 }, volley: 0 };
+  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, mounts: null, saddle: null, ridden: 0, rideable: false, near: false, away: 0, bearing: 0, coming: false, landed: true, landing: false, gliding: false, pending: false, asks: 0, soft: false, softs: 0, jets: false, fires: 0, looking: false, looks: 0, dives: 0, stirs: 'nothing', whence: 0, score: 0, shots: 0, hot: false, blocked: 0, hurt: 0, down: false, mends: 0, felled: null, woke: null, works: 0, whither: 0, found: false, rock: 0, rockward: 0, rested: false, deck: false, rides: false, shelf: 0, shelfward: 0, opens: false, perched: false, flown: 0, home: false, door: null, spice: 0, got: 0, rich: null, spent: false, kneels: 0, closer: false, cup: 0, stored: 0, camp: 'rock', brings: 0, toward: 0, gives: false, given: 0, scores: [0, 0], won: null, stowed: 0, eaten: 0, burnt: 0, pocket: 0, whereto: 0, bursts: false, onit: false, left: 0, told: 0, arms: false, armed: null, rounds: 0, loads: false, aims: false, peace: false, drill: { draws: 0, swaps: 0, loads: 0, aims: 0 }, volley: 0 };
   /** direction of the gaze, which leads the craft: azimuth, 0 the north, a quarter turn the east; height; radians */
   azimuth = 0;
   pitch = 0;
@@ -318,7 +343,8 @@ export class Journey {
   readonly eye = new THREE.Vector3();
   private readonly turn = new THREE.Quaternion();
   readonly travel: Travel;
-  /** the camera on its way from one place around the craft to another; `turn`: how far it looked away from the craft; `swing`: how far it goes round it, radians */
+  /** the camera on its way from one place around the craft, or a machine of the sand, to another: around that point; `turn`: how far it looked away from the craft; `swing`: how far it goes round it, radians */
+  private pivot: Readonly<THREE.Vector3>;
   private readonly glide = { eye: new THREE.Vector3(), turn: new THREE.Quaternion(), fov: 50, t: 0, time: 1, high: 0, swing: 0 };
   /** the camera shows the craft waking up, until the visitor looks around themselves */
   private guided = true;
@@ -360,6 +386,7 @@ export class Journey {
   constructor(craft: Craft, private readonly land: Land, readonly solids: Solids) {
     this.walker = new Walker(land, solids);
     this.flight = new Flight(craft, land, solids);
+    this.pivot = this.flight.position;
     this.pilot = new Pilot(this.flight, land, solids);
     this.travel = new Travel(land);
     this.home();
@@ -397,6 +424,22 @@ export class Journey {
     this.machine = machine;
   }
 
+  /** One does not see what stands beside the craft on its flat. */
+  get elsewhere() {
+    const { place, eye } = this;
+    const [dx, dz] = [place.x - eye.x, place.z - eye.z];
+    return Math.hypot(dx, dz) > ELSEWHERE.far || Math.abs(towards(this.azimuth + this.aside.azimuth, Math.atan2(dx, -dz))) > ELSEWHERE.turned;
+  }
+
+  /** The two machines of the sand are there: they wait beside the craft. */
+  supply(garage: Garage) {
+    this.garage = garage;
+    garage.shut = (at) => this.site?.holds(at) ?? false;
+    const { position: f, heading } = this.flight;
+    const p = this.walker.position;
+    garage.park(this.place, this.place.heading, Math.sign(towards(heading, Math.atan2(p.x - f.x, f.z - p.z))) || 1);
+  }
+
   /** The craft has guns from now on. */
   arm(guns: Guns) {
     this.guns = guns;
@@ -431,7 +474,7 @@ export class Journey {
 
   /** One is not in the craft. */
   private get outside() {
-    return this.mode === 'walking' || this.mode === 'leaving' || this.mode === 'kneeling';
+    return this.mode === 'walking' || this.mode === 'leaving' || this.mode === 'kneeling' || this.mode === 'riding';
   }
 
   /** All as the guided visit shows it. */
@@ -503,6 +546,9 @@ export class Journey {
       this.flight.park(craft.x, craft.z, heading, craft.y);
       this.walker.place(one.x, one.z, one.y);
       [this.azimuth, this.pitch] = [heading, 0];
+      // out there, in front of the cleft
+      const { mouth, gate } = site!;
+      if (!this.garage?.settle(mouth, Math.atan2(mouth.x - gate.x, gate.z - mouth.z), this.hulls?.(mouth, HULL.long, HULL.wide) ?? [])) this.garage?.home();
     } else {
       this.park();
       const { position: f, heading } = this.flight;
@@ -558,6 +604,7 @@ export class Journey {
     const a = heading + side * Math.min(Math.max(Math.abs(off), mix(wide.least, tall.least)), mix(wide.most, tall.most));
     const d = mix(wide.away, tall.away);
     this.walker.place(f.x + Math.sin(a) * d, f.z - Math.cos(a) * d);
+    this.garage?.park(f, heading, side);
   }
 
   private go(mode: Mode) {
@@ -567,12 +614,12 @@ export class Journey {
   }
 
   /** The camera leaves where it is for wherever it should be `time` seconds later: at x, z, or close to it. For those who asked for less movement, it is there at once. */
-  private start(time: number, high: number, x: number, z: number) {
+  private start(time: number, high: number, x: number, z: number, round_: Readonly<THREE.Vector3> = this.flight.position) {
     const { eye } = this;
-    const f = this.flight.position;
+    const f = (this.pivot = round_);
     const round = Math.abs(towards(Math.atan2(eye.x - f.x, f.z - eye.z), Math.atan2(x - f.x, f.z - z)));
     this.glide.eye.copy(this.eye);
-    this.m.lookAt(this.eye, this.flight.position, UP);
+    this.m.lookAt(this.eye, f, UP);
     this.glide.turn.setFromRotationMatrix(this.m).invert().multiply(this.turn);
     this.glide.fov = this.fov;
     this.glide.t = 0;
@@ -584,6 +631,8 @@ export class Journey {
   step(dt: number, wish: Wish, aspect: number) {
     const { flight, walker, glide, hunt, harm, guns, gather, arms } = this;
     const aboard = this.mode === 'boarding' || this.mode === 'waking' || this.mode === 'ready' || this.mode === 'flying';
+    if (this.mode === 'riding' && (hunt?.takes || harm.out !== null)) this.thrown();
+    const riding = this.mode === 'riding';
     if (hunt?.takes) {
       // nothing one does helps any more, but one may look
       wish = { ...nothing(), turn: wish.turn, tilt: wish.tilt };
@@ -598,7 +647,7 @@ export class Journey {
     harm.calm = this.calm;
     flight.broken = harm.down;
     // ---- the gaze; on the way to the craft it is handed over little by little; on board one may look around without leading
-    const around = aboard && wish.look;
+    const around = (aboard || riding) && wish.look;
     if ((wish.turn || wish.tilt) && !around) this.guided = false;
     const mine = around || this.mode === 'kneeling' ? 0 : this.mode === 'arriving' ? this.travel.given : 1;
     if (arms && this.mode === 'walking') {
@@ -609,7 +658,7 @@ export class Journey {
       arms.thrown.turn = arms.thrown.tilt = 0;
     }
     this.azimuth = wrap(this.azimuth + wish.turn * mine);
-    const [low, high] = aboard ? [ORBIT.low, ORBIT.high] : [LOOK.low, LOOK.high];
+    const [low, high] = aboard || riding ? [ORBIT.low, ORBIT.high] : [LOOK.low, LOOK.high];
     this.pitch = Math.min(Math.max(this.pitch + wish.tilt * mine, low), high);
     this.glance(dt, aboard && hunt?.takes && !this.calm ? this.drawn(dt, hunt.lure, wish) : around ? wish : null);
     this.distance = Math.min(Math.max(this.distance * Math.exp(0.08 * wish.zoom), 0.55), 2.4);
@@ -625,6 +674,8 @@ export class Journey {
       else if (wish.fast && this.mode === 'walking') this.soft = false; // whoever runs is heard
     }
     gather.scoop.soft = this.soft;
+    if (riding) this.drive(dt, wish);
+    else this.garage?.step(dt, NOTHING, aboard ? flight.position : walker.position, [], hunt !== null && hunt.deed !== 'away');
     if (this.mode === 'walking') walker.step(dt, wish, this.azimuth, this.calm, this.soft);
     else if (this.mode === 'kneeling') walker.step(dt, nothing(), this.azimuth, true, this.soft);
     if (hunt) this.swept(dt, hunt, aboard);
@@ -632,7 +683,7 @@ export class Journey {
     const f = flight.position;
     const over = 1 - THREE.MathUtils.smoothstep(flight.height, ...OVERHEAD); // it may come down over one's head: it pushes one aside, gently
     Object.assign(this.hull, { x: f.x, z: f.z, heading: flight.heading, long: HULL.long * over, wide: HULL.wide * over });
-    walker.obstacles = [...(over > 0 ? [this.hull] : []), ...(this.hulls?.(walker.position, HULL.long, HULL.wide) ?? [])];
+    walker.obstacles = [...(over > 0 ? [this.hull] : []), ...(this.hulls?.(walker.position, HULL.long, HULL.wide) ?? []), ...(this.garage?.obstacles() ?? [])];
     const dx = f.x - walker.position.x;
     const dz = f.z - walker.position.z;
     const away = Math.hypot(dx, dz);
@@ -647,9 +698,11 @@ export class Journey {
     const deck = site?.onDeck(aboard ? f : walker.position) ?? false;
     const lift = this.mode === 'walking' ? (site?.offers(walker.position) ?? null) : null;
     const rides = site?.hoist.rides ?? false;
-    const near = away < REACH && flight.grounded;
+    const mount = this.mode === 'walking' ? (this.garage?.near(walker.position) ?? null) : null;
+    const near = away < REACH && flight.grounded && !mount && !riding;
     if (this.mode === 'arriving' && this.travel.over) this.go('walking');
     else if (this.mode === 'leaving' && arrived) this.go('walking');
+    else if (this.mode === 'walking' && act && mount) this.mount(mount);
     else if (this.mode === 'walking' && act && near) this.board();
     else if (this.mode === 'walking' && act && this.gives(walker.position)) this.give();
     else if (act && lift) {
@@ -673,11 +726,11 @@ export class Journey {
     prey.at.copy(aboard ? f : walker.position);
     const stone = home || deck;
     prey.high = stone ? STONE : aboard ? Math.max(0, flight.height - 2.7) : 0;
-    prey.walks = !stone && (this.mode === 'walking' || this.mode === 'kneeling');
+    prey.walks = !stone && (this.mode === 'walking' || this.mode === 'kneeling' || riding);
     prey.azimuth = this.azimuth;
     if (aboard) prey.going.copy(flight.velocity);
     else prey.going.set(walker.speed.x, 0, walker.speed.y);
-    this.tremor.step(dt, prey.at, this.mode === 'walking' && !stone ? walker : null, flight, this.gather.loud, site?.onDeck(f), this.soft);
+    this.tremor.step(dt, prey.at, this.mode === 'walking' && !stone ? walker : null, flight, this.gather.loud, site?.onDeck(f), this.soft, stone ? 0 : this.roar);
     if (hunt?.step(dt, prey)) {
       gather.sink(aboard || (!site?.onDeck(f) && engulfs(away, flight.height)));
       site?.hoist.leave();
@@ -695,12 +748,14 @@ export class Journey {
     if (this.mode === 'arriving') this.approach(dt, aspect);
     else if (this.mode === 'boarding' || this.mode === 'waking' || this.mode === 'ready' || this.mode === 'flying') this.follow(dt, aspect);
     else if (this.parts) this.part(dt, aspect);
+    else if (this.mode === 'riding') this.chase(dt, aspect);
     else if (this.mode === 'kneeling') this.stoop(dt, wish, aspect);
     else this.look(dt, wish, aspect);
 
     // ---- and where it is, on its way there
     if (this.mode !== 'arriving' && glide.t < glide.time) {
       const k = smooth(glide.t / glide.time);
+      const f = this.pivot;
       // round the craft, by the shorter side, never through it
       const [ax, az, bx, bz] = [glide.eye.x - f.x, glide.eye.z - f.z, this.eye.x - f.x, this.eye.z - f.z];
       const from = Math.atan2(ax, -az);
@@ -708,10 +763,10 @@ export class Journey {
       const a = from + glide.swing * k;
       const d = THREE.MathUtils.lerp(Math.hypot(ax, az), Math.hypot(bx, bz), k);
       this.eye.set(f.x + Math.sin(a) * d, THREE.MathUtils.lerp(glide.eye.y, this.eye.y, k), f.z - Math.cos(a) * d);
-      const under = this.land.height(this.eye.x, this.eye.z, this.eye.y) + 1.2;
+      const under = this.land.height(this.eye.x, this.eye.z, this.eye.y) + (f === flight.position ? 1.2 : 0.6);
       this.eye.y = Math.max(this.eye.y + glide.high * Math.sin(Math.PI * k), under);
-      // it keeps the craft in sight on its way
-      this.m.lookAt(this.eye, flight.position, UP);
+      // it keeps it in sight on its way
+      this.m.lookAt(this.eye, f, UP);
       this.q.setFromRotationMatrix(this.m);
       this.p.slerpQuaternions(glide.turn, STRAIGHT, smooth(k * 1.9)).premultiply(this.q);
       this.turn.copy(this.p.slerp(this.turn, smooth(k * 1.9 - 0.9)));
@@ -768,6 +823,9 @@ export class Journey {
     r.near = near;
     r.coming = this.pilot.coming;
     r.bearing = towards(this.azimuth, Math.atan2(dx, -dz));
+    r.mounts = mount?.kind ?? null;
+    r.saddle = this.garage?.on?.kind ?? null;
+    r.rideable = this.garage?.mounts.some((m) => m.ride.heart.distanceTo(this.eye) < RIDE.told) ?? false;
     r.speed = (aboard ? flight.speed : walker.pace) * 3.6;
     r.height = stone ? (aboard ? Math.max(0, flight.height - 2.7) : 0) : prey.high;
     r.home = home;
@@ -925,6 +983,121 @@ export class Journey {
     return at;
   }
 
+  /** One gets on a machine of the sand: its engine starts, the eye goes behind it. */
+  private mount(m: Mount) {
+    this.asked = 0;
+    this.halts = false;
+    this.garage!.mount(m);
+    this.report.ridden++;
+    const { drive } = m;
+    this.start(RIDE.glide.on, 0.5, drive.x - Math.sin(drive.turn) * RIDE.back[m.kind], drive.z - Math.cos(drive.turn) * RIDE.back[m.kind], m.ride.heart);
+    this.distance = 1;
+    this.face();
+    this.lag.set(0, 0, 0);
+    [this.sits, this.rises_] = [drive.y, 0];
+    [this.azimuth, this.pitch] = [wrap(drive.heading), RIDE.down[m.kind]];
+    this.go('riding');
+  }
+  /** it brakes until one can get off */
+  private halts = false;
+  /** how high the machine is as the eye follows it, metres; how steep its way, radians */
+  private sits = 0;
+  private rises_ = 0;
+
+  /** One is on the machine: what one asks of it, and where it takes one. */
+  private drive(dt: number, wish: Wish) {
+    const garage = this.garage!;
+    const { drive } = garage.on!;
+    const { walker } = this;
+    const keys = wish.side;
+    if (wish.act) this.halts = !this.halts;
+    if (wish.ahead > 0.1) this.halts = false;
+    // it goes where one looks, unless the keys turn it; backwards, or nearly still, one only looks
+    const off = towards(drive.heading, this.azimuth);
+    const steer = keys ? -keys : drive.v > 0.5 ? THREE.MathUtils.clamp(-off * RIDE.turns, -1, 1) : 0;
+    const ask: Ask = { gas: this.halts ? 0 : Math.max(wish.ahead, 0), brake: this.halts ? 0 : Math.max(-wish.ahead, 0), halt: this.halts, steer };
+    const was = drive.heading;
+    const { position: f, heading, height } = this.flight;
+    const over = height < OVERHEAD[1] ? [{ x: f.x, z: f.z, heading, ...HULL }] : [];
+    garage.step(dt, ask, walker.position, [...over, ...(this.hulls?.(walker.position, HULL.long, HULL.wide) ?? [])], this.hunt !== null && this.hunt.deed !== 'away');
+    if (keys) {
+      this.azimuth += towards(was, drive.heading);
+      this.azimuth = wrap(this.azimuth + towards(this.azimuth, drive.heading) * ease(dt, RIDE.home));
+    }
+    const [s, c] = [Math.sin(drive.turn), Math.cos(drive.turn)];
+    walker.position.set(drive.x, this.land.height(drive.x, drive.z, drive.y + 1.5), drive.z);
+    walker.speed.set(s * drive.v, c * drive.v);
+    this.moves_.set(s * drive.v, 0, c * drive.v);
+    if (drive.landed > 3.5) this.tremor.shot(walker.position, 0, Math.min(drive.landed / 12, 1));
+    if (this.halts && Math.abs(drive.v) < RIDE.off && !drive.flying) this.dismount();
+  }
+  private readonly moves_ = new THREE.Vector3();
+
+  /** One gets off beside it. */
+  private dismount() {
+    const garage = this.garage!;
+    const { ride } = garage.on!;
+    this.asked = 0;
+    this.azimuth = wrap(this.azimuth + this.aside.azimuth);
+    this.face();
+    const { x, y, z } = garage.dismount(this.v);
+    this.walker.place(x, z, y);
+    this.start(RIDE.glide.off, 0.2, x, z, ride.heart);
+    this.pitch = -0.06;
+    this.go('leaving');
+  }
+
+  /** One is thrown off: shot, or taken by what lives below. */
+  private thrown() {
+    const { x, y, z } = this.garage!.dismount(this.v);
+    this.walker.place(x, z, y);
+    this.face();
+    this.glide.t = this.glide.time;
+    this.late.copy(this.eye).sub(this.walker.eyes(this.w, this.azimuth));
+    this.go('walking');
+  }
+
+  /** 0..1: how loud the engine under one is in the sand; in the air, or as it idles, nothing hears it. */
+  private get roar() {
+    const drive = this.garage?.on?.drive;
+    return drive && !drive.flying ? 0.06 + 0.94 * Math.max(drive.gas, Math.abs(drive.v) / drive.top) : 0;
+  }
+
+  /** Behind the machine, wherever one looks. */
+  private chase(dt: number, aspect: number) {
+    const { ride, drive, kind } = this.garage!.on!;
+    const { lerp, smoothstep, clamp } = THREE.MathUtils;
+    const { eye, aside, land } = this;
+    const tall = aspect > 1 ? 1 : 1.3;
+    const fast = smoothstep(Math.abs(drive.v), 3, drive.top);
+    const [azimuth, gaze] = [this.azimuth + aside.azimuth, this.pitch + aside.pitch];
+    this.rises_ += (drive.pitch - this.rises_) * ease(dt, RIDE.soon);
+    const pitch = clamp(gaze + RIDE.leans * this.rises_ * Math.cos(towards(drive.heading, azimuth)), ORBIT.low, ORBIT.high);
+    // what its springs do is seen on the machine, not on the whole desert
+    this.sits += (drive.y - this.sits) * ease(dt, RIDE.springs);
+    if (Math.abs(this.sits - drive.y) > 3) this.sits = drive.y;
+    const at = this.w.set(ride.heart.x, this.sits + RIDE.up[kind], ride.heart.z);
+    const d = (RIDE.back[kind] + RIDE.more * fast) * this.distance * tall;
+    const dir = this.v.set(Math.sin(azimuth) * Math.cos(pitch), Math.sin(pitch), -Math.cos(azimuth) * Math.cos(pitch));
+    const [ax, ay, az] = [at.x, at.y, at.z];
+    const room = this.solids.free(at, dir.negate(), 0.5, d) / d;
+    dir.negate();
+    this.reach += (room - this.reach) * ease(dt, room < this.reach ? 16 : 1.6);
+    this.lag.lerp(this.w.copy(this.moves_).multiplyScalar(-RIDE.leap * (this.calm ? 0 : 1)), ease(dt, 2.6));
+    eye.set(ax, ay, az).addScaledVector(dir, -d * this.reach).add(this.lag);
+    eye.y += RIDE.over[kind] * d;
+    let lift = 0;
+    for (const k of [1, 0.7, 0.4]) {
+      const [x, z] = [lerp(ax, eye.x, k), lerp(az, eye.z, k)];
+      lift = Math.max(lift, (land.height(x, z, ay) + 0.55 - lerp(ay, eye.y, k)) / k);
+    }
+    eye.y += lift;
+    this.turn.setFromEuler(this.e.set(pitch, -azimuth, 0, 'YXZ'));
+    if (lift > 0) this.turn.multiply(this.q.setFromAxisAngle(this.w.set(1, 0, 0), -0.8 * Math.atan2(lift, d)));
+    const [least, more] = aspect > 1 ? RIDE.wide : RIDE.tall;
+    this.fov += (least + more * fast * (this.calm ? 0.3 : 1) - this.fov) * ease(dt, 2.4);
+  }
+
   private leave() {
     this.asked = 0;
     const f = this.flight;
@@ -995,6 +1168,7 @@ export class Journey {
     eye.set(w.x - Math.sin(a) * away * k, 0, w.z + Math.cos(a) * away * k);
     eye.y = Math.max(lerp(p.y + EYES, p.y + PARTS.high, k), this.land.height(eye.x, eye.z, p.y + EYES) + 0.45);
     turn.setFromEuler(this.e.set(this.pitch, -azimuth, 0, 'YXZ')).slerp(this.q.setFromRotationMatrix(this.m.lookAt(eye, w, UP)), smooth((1.4 * t) / PARTS.over));
+    this.arrive(dt); // from behind a machine
     this.fov += (sight(aspect) - this.fov) * ease(dt, 3);
   }
 
@@ -1132,12 +1306,14 @@ export class Journey {
 
   /** 0..1: how much of its speed the visitor is made to feel; none for those who asked for less movement. */
   get rush() {
-    return this.calm ? 0 : this.flight.rush;
+    if (this.calm) return 0;
+    const drive = this.garage?.on?.drive;
+    return drive ? RIDE.feels * THREE.MathUtils.smoothstep(Math.abs(drive.v), ...RIDE.rush) : this.flight.rush;
   }
 
   /** How fast one goes, whatever carries one, metres per second. */
   get velocity(): Readonly<THREE.Vector3> {
-    return this.flight.velocity;
+    return this.garage?.on ? this.moves_ : this.flight.velocity;
   }
 
   /** 0..1: how hard the sand trembles where one is; nothing moves for those who asked for less movement. */

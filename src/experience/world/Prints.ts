@@ -4,7 +4,7 @@ import { printVertex } from '../shaders/print.glsl';
 /** So many steps are kept, on a computer and on a phone: more than a kilometre of them. */
 const MOST = { computer: 1600, phone: 700 } as const;
 /** Seconds: the wind begins to fill one, then it is gone. */
-const LASTS = { fades: 240, gone: 480 } as const;
+export const LASTS = { fades: 240, gone: 480 } as const;
 /** Farther than that, metres, nobody could tell one; they are chosen again once the eye has moved so far. */
 const SEEN = { computer: 170, phone: 90, moves: 6 } as const;
 /** Rows of the small piece of ground each one is drawn on. */
@@ -55,7 +55,8 @@ export class Prints {
   }
 
   private add(sand: Sand) {
-    const sheet = new Sheet(sand({ uLasts: this.lasts }, printVertex), this.phone ? ROWS.phone : ROWS.computer, this.most);
+    const sheet = new Sheet('Prints', sand({ uLasts: this.lasts }, printVertex), this.phone ? ROWS.phone : ROWS.computer, this.most, ['place', 'shape'], -1);
+    sheet.mesh.renderOrder = 0.2; // over the ground, and over the hole a hand digs in it
     this.sheets.push(sheet);
     this.group.add(sheet.mesh);
     return sheet.mesh;
@@ -110,7 +111,7 @@ export class Prints {
     for (let i = 0; i < this.count; i++) {
       const [x, z] = [place[4 * i], place[4 * i + 1]];
       if (now - shape[4 * i + 3] > LASTS.gone || Math.hypot(x - eye.x, z - eye.z) > far) continue;
-      sheets[there?.(x, z) ? 1 : 0].put(place, shape, 4 * i);
+      sheets[there?.(x, z) ? 1 : 0].put([place, shape], 4 * i);
       this.drawn++;
     }
     for (const s of sheets) s.told();
@@ -121,18 +122,17 @@ export class Prints {
   }
 }
 
-/** Those that lie in the same sand, drawn at once. */
-class Sheet {
+/** Pieces of ground that lie in the same sand, drawn at once: `names`, four numbers each, say where and how. Across they go from -1 to 1; ahead, from `back` to 1. */
+export class Sheet {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   count = 0;
-  private readonly place: THREE.InstancedBufferAttribute;
-  private readonly shape: THREE.InstancedBufferAttribute;
+  private readonly told_: THREE.InstancedBufferAttribute[];
 
-  constructor(material: THREE.ShaderMaterial, [across, along]: readonly [number, number], most: number) {
+  constructor(name: string, material: THREE.ShaderMaterial, [across, along]: readonly [number, number], most: number, names: readonly string[], back: -1 | 0) {
     const g = new THREE.InstancedBufferGeometry();
     const corners: number[] = [];
     const index: number[] = [];
-    for (let i = 0; i <= along; i++) for (let j = 0; j <= across; j++) corners.push((2 * j) / across - 1, 0, (2 * i) / along - 1);
+    for (let i = 0; i <= along; i++) for (let j = 0; j <= across; j++) corners.push((2 * j) / across - 1, 0, back + ((1 - back) * i) / along);
     for (let i = 0; i < along; i++)
       for (let j = 0; j < across; j++) {
         const a = i * (across + 1) + j;
@@ -140,30 +140,31 @@ class Sheet {
       }
     g.setAttribute('position', new THREE.Float32BufferAttribute(corners, 3));
     g.setIndex(index);
-    const own = () => new THREE.InstancedBufferAttribute(new Float32Array(4 * most), 4).setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('place', (this.place = own()));
-    g.setAttribute('shape', (this.shape = own()));
+    this.told_ = names.map((n) => {
+      const own = new THREE.InstancedBufferAttribute(new Float32Array(4 * most), 4).setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute(n, own);
+      return own;
+    });
     g.instanceCount = 0;
     material.depthWrite = false;
     this.mesh = new THREE.Mesh(g, material);
-    this.mesh.name = 'Prints';
+    this.mesh.name = name;
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 0.2; // over the ground, and over the hole a hand digs in it
     this.mesh.visible = false;
   }
 
-  put(place: Float32Array, shape: Float32Array, k: number) {
-    for (let i = 0; i < 4; i++) {
-      this.place.array[4 * this.count + i] = place[k + i];
-      this.shape.array[4 * this.count + i] = shape[k + i];
-    }
+  put(from: readonly Float32Array[], k: number) {
+    from.forEach((all, n) => {
+      const { array } = this.told_[n];
+      for (let i = 0; i < 4; i++) array[4 * this.count + i] = all[k + i];
+    });
     this.count++;
   }
 
   told() {
     this.mesh.visible = this.count > 0;
     this.mesh.geometry.instanceCount = this.count;
-    for (const a of [this.place, this.shape]) {
+    for (const a of this.told_) {
       a.clearUpdateRanges();
       if (this.count) a.addUpdateRange(0, 4 * this.count);
       a.needsUpdate = this.count > 0;

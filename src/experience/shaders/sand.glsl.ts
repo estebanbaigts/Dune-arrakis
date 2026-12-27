@@ -1,4 +1,5 @@
 import { dugPars } from './dug.glsl';
+import { furrowLight } from './furrow.glsl';
 import { heavePars, whirlTint } from './ground.glsl';
 import { lightPars } from './light.glsl';
 import { pitLight } from './pit.glsl';
@@ -202,7 +203,9 @@ ${dugPars}
 #ifdef PIT
 ${pitLight}
 #endif
-#ifdef PRINT
+#ifdef FURROW
+${furrowLight}
+#elif defined PRINT
 ${printLight}
 #endif
 #ifdef SIETCH                  // around the sietch, and in its shade
@@ -322,7 +325,7 @@ void main() {
   vec4 walls = sietchAround(vWorld);                     // share of the sky, and what comes from the walls
   asleep *= sietchWind(vWorld);
 #endif
-#ifdef PRINT                                             // where a boot came down
+#ifdef PRINT                                             // where a boot came down, or a skate went
   float deep_ = vStep.x * (1.0 - 0.65 * bare);
 #ifdef PIT
   deep_ *= 1.0 - pit.stirred;                            // and a hand dug since

@@ -189,8 +189,19 @@ interface Lies {
   was: Hold;
   closed: number;
 }
+/** On a machine of the sand, in its axes: where their hips and the soles of their feet are, metres; the bars, and where each hand holds them; how far they lean over them and aside, radians. */
+export interface Rides {
+  seat: THREE.Vector3;
+  peg: readonly [number, number, number];
+  bars: THREE.Matrix4;
+  grip: readonly [number, number, number];
+  lean: number;
+  tip: number;
+}
 export interface Doing {
   bears?: Bears | null;
+  /** they ride */
+  rides?: Rides | null;
   /** what they do, and how much of each; none: they stand, walk or run */
   acts?: Partial<Record<Act, number>>;
   /** metres per second, the way they face; backwards: below zero */
@@ -217,6 +228,16 @@ export interface Doing {
  * under them; how far their feet stretch, how far their head is turned, radians; where what they carried lies.
  */
 const LIES = { hands: [new THREE.Vector3(0.44, 1.62, 0.07), new THREE.Vector3(-0.4, 0.78, 0.05)], feet: 1.05, head: 0.62, held: new THREE.Vector3(-0.62, 0.9, 0.02) } as const;
+
+/**
+ * How one rides: shares of the lean that go up the back, bone after bone, and what the neck keeps of it; which way the knees
+ * and the elbows go, how the feet are turned, out and down, radians; how far under the ankle the sole is, and before it, metres.
+ * The hands: their fingers go over the bars and down, as steeply, radians, their thumb under them, towards the other one.
+ */
+const RIDES = {
+  back: { hips: 0.45, spine1: 0.65, spine2: 0.85, chest: 1 }, neck: 0.6, knees: [0.45, 0.55, 1], elbows: [0.9, -0.35, -0.35],
+  feet: { out: 0.157, down: -0.14, sole: 0.09, back: -0.05 }, fingers: 0.42, turns: { neck: 0.35, most: 1.25 },
+} as const;
 
 interface Leg {
   thigh: THREE.Bone;
@@ -261,7 +282,7 @@ export class Fremen {
   private readonly rods: { a: THREE.Object3D; b: THREE.Object3D; on: number }[];
   /** the bones moved by something else than what Blender taught them, and how it had left them */
   private readonly led: { bone: THREE.Object3D; q: THREE.Quaternion; p: THREE.Vector3 }[];
-  private readonly named: Record<'hips' | 'spine1' | 'chest' | 'neck' | 'head', THREE.Object3D>;
+  private readonly named: Record<'hips' | 'spine1' | 'spine2' | 'chest' | 'neck' | 'head', THREE.Object3D>;
   /** the left hand: from its bone to thumb, palm and fingers; how long it is, metres; the bones of that arm */
   private readonly left: { rest: THREE.Quaternion; long: number; arm: [THREE.Vector3, THREE.Vector3] };
   private readonly fingers: Hands;
@@ -308,7 +329,7 @@ export class Fremen {
     const bone = (name: string) => this.bones.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(name)) as THREE.Bone;
     this.hands = ['L', 'R'].map((s) => bone(`socket.${s}`));
     this.legs = ['L', 'R'].map((s) => ({ thigh: bone(`thigh.${s}`), shin: bone(`shin.${s}`), foot: bone(`foot.${s}`), toe: bone(`toe.${s}`), goal: new THREE.Vector3(), turned: new THREE.Quaternion(), down: false, sole: new THREE.Vector4() }));
-    this.named = { hips: bone('hips'), spine1: bone('spine1'), chest: bone('chest'), neck: bone('neck'), head: bone('head') };
+    this.named = { hips: bone('hips'), spine1: bone('spine1'), spine2: bone('spine2'), chest: bone('chest'), neck: bone('neck'), head: bone('head') };
     this.arms = ['L', 'R'].map((s) => ({ upper: bone(`upperarm.${s}`), fore: bone(`forearm.${s}`), hand: bone(`hand.${s}`) }));
     this.held = bone('held');
     this.rods = BODY.map(({ from, to, on = 0 }) => ({ a: bone(from), b: bone(to), on: 1 + on }));
@@ -354,7 +375,7 @@ export class Fremen {
   }
 
   /** A moment further. */
-  step(dt: number, { acts: does, pace = 0, look = [0, 0], bend = 0, low = 0, under = null, gathers = false, hand = null, raise = null, bears = null, dies = null }: Doing) {
+  step(dt: number, { acts: does, pace = 0, look = [0, 0], bend = 0, low = 0, under = null, gathers = false, hand = null, raise = null, bears = null, dies = null, rides = null }: Doing) {
     const { acts, kind, fresh } = this;
     const { smoothstep, lerp } = THREE.MathUtils;
     this.fresh = false;
@@ -420,6 +441,7 @@ export class Fremen {
     }
     const { spine1, chest, neck, head } = this.named;
     this.hold();
+    if (rides) return this.straddle(rides, look);
     if (bears) this.brace(bears.share);
     // what they look at then is their hand
     const [yaw, pitch] = [look[0] * (1 - squat), look[1] * (1 - squat)];
@@ -578,6 +600,48 @@ export class Fremen {
       hand.quaternion.copy(fore.getWorldQuaternion(Q[1]).invert().multiply(turned.slerp(was, 1 - share)));
       hand.updateMatrixWorld(true);
     }
+  }
+
+  /** Hips on the seat, both hands on the bars, both feet on the pegs. */
+  private straddle({ seat, peg, bars, grip, lean, tip }: Rides, [yaw, pitch]: readonly [number, number]) {
+    const { named, legs, arms, fingers, held, grip: staff } = this;
+    const { hips, neck, head, chest } = named;
+    const [x, y, z] = H;
+    const face = (bone: THREE.Object3D, q: THREE.Quaternion) => {
+      bone.quaternion.copy(bone.parent!.getWorldQuaternion(Q[1]).invert().multiply(q));
+      bone.updateMatrixWorld(true);
+    };
+    this.bones.updateMatrixWorld(true);
+    hips.position.copy(seat);
+    for (const name of ['hips', 'spine1', 'spine2', 'chest'] as const) {
+      const k = RIDES.back[name];
+      face(named[name], Q[0].setFromAxisAngle(AHEAD, -tip * k).multiply(Q[2].setFromAxisAngle(ASIDE, lean * k)));
+    }
+    const turns = THREE.MathUtils.clamp(yaw, -RIDES.turns.most, RIDES.turns.most);
+    face(neck, Q[0].setFromAxisAngle(UP, RIDES.turns.neck * turns).multiply(Q[2].setFromAxisAngle(ASIDE, lean * RIDES.neck)));
+    face(head, Q[0].setFromAxisAngle(UP, turns).multiply(Q[2].setFromAxisAngle(ASIDE, -pitch)));
+    if (staff.staff) {
+      const turned = chest.getWorldQuaternion(Q[0]);
+      held.position.set(...BEARS.staff).applyQuaternion(turned).add(at(chest, V[0]));
+      held.quaternion.copy(turned).multiply(Q[1].setFromAxisAngle(AHEAD, BEARS.tilt));
+    }
+    const { feet, knees, elbows } = RIDES;
+    const world = Q[3].setFromRotationMatrix(bars);
+    for (const side of [0, 1] as const) {
+      const k = side ? -1 : 1;
+      const { thigh, shin, foot } = legs[side];
+      bend(thigh, shin, foot, x.set(k * peg[0], peg[1] + feet.sole, peg[2] + feet.back), y.set(k * knees[0], knees[1], knees[2]));
+      face(foot, Q[0].setFromAxisAngle(UP, k * feet.out).multiply(Q[2].setFromAxisAngle(ASIDE, feet.down)));
+      const { upper, fore, hand } = arms[side];
+      fingers.hold(side, HANDS.grip, 1);
+      const turned = fingers.lie(side, x.set(-k, 0, 0.18).applyQuaternion(world), y.set(0, -Math.sin(RIDES.fingers), Math.cos(RIDES.fingers)).applyQuaternion(world), Q[4]);
+      const goal = z.set(k * grip[0], grip[1], grip[2]).applyMatrix4(bars).sub(fingers.reach(side, H[3]).applyQuaternion(turned));
+      bend(upper, fore, hand, goal, y.set(k * elbows[0], elbows[1], elbows[2]));
+      face(hand, turned);
+    }
+    for (const leg of legs) leg.down = false;
+    this.follow();
+    this.bones.updateMatrixWorld(true);
   }
 
   /** Where an arm hangs on their back, from their feet. */
@@ -773,3 +837,24 @@ function reach(thigh: THREE.Bone, shin: THREE.Bone, foot: THREE.Bone, goal: THRE
 
 /** What the sun sees of them. */
 export const castMaterial = () => new THREE.ShaderMaterial({ vertexShader: fremenCastVertex, fragmentShader: fremenCastFragment, side: THREE.DoubleSide, colorWrite: false });
+
+/** Two bones that reach a point, the joint between them that way. */
+function bend(upper: THREE.Bone, lower: THREE.Bone, end: THREE.Bone, goal: THREE.Vector3, way: THREE.Vector3) {
+  const [from, joint, d, side, was] = V;
+  const turn = (bone: THREE.Object3D, by: THREE.Quaternion) => {
+    const parent = bone.parent!.getWorldQuaternion(Q[1]);
+    bone.quaternion.premultiply(Q[2].copy(parent).invert().multiply(by).multiply(parent));
+    bone.updateMatrixWorld(true);
+  };
+  at(upper, from);
+  const [a, b] = [from.distanceTo(at(lower, joint)), joint.distanceTo(at(end, was))];
+  d.subVectors(goal, from);
+  const far = Math.min(d.length(), 0.997 * (a + b));
+  d.normalize();
+  const x = (a * a - b * b + far * far) / (2 * far);
+  side.copy(way).addScaledVector(d, -way.dot(d)).normalize();
+  const to = W.copy(from).addScaledVector(d, x).addScaledVector(side, Math.sqrt(Math.max(a * a - x * x, 0)));
+  turn(upper, Q[0].setFromUnitVectors(joint.sub(from).normalize(), to.sub(from).normalize()));
+  at(lower, joint);
+  turn(lower, Q[0].setFromUnitVectors(at(end, was).sub(joint).normalize(), side.copy(from).addScaledVector(d, far).sub(joint).normalize()));
+}

@@ -84,6 +84,9 @@ export async function sandOf(base: string, renderer: THREE.WebGLRenderer, shared
     /** where a boot came down: the same sand, and what that boot did to it; `where`: around the sietch, or where someone may dig */
     print: (where: 'SIETCH' | 'PIT', own: Record<string, THREE.IUniform>, vertexShader: string) =>
       new THREE.ShaderMaterial({ uniforms: { ...shared, ...palette, uLand: { value: land }, ...own }, defines: { [where]: 1, PRINT: 1 }, vertexShader, fragmentShader: sandFragment }),
+    /** where a machine went: the same sand, and what its skates did to it */
+    furrow: (where: 'SIETCH' | 'OPEN', own: Record<string, THREE.IUniform>, vertexShader: string) =>
+      new THREE.ShaderMaterial({ uniforms: { ...shared, ...palette, uLand: { value: land }, ...own }, defines: { [where]: 1, PRINT: 1, FURROW: 1 }, vertexShader, fragmentShader: sandFragment }),
     horizon: new THREE.ShaderMaterial({ uniforms: { ...shared, ...palette }, vertexShader: horizonVertex, fragmentShader: horizonFragment }),
   };
 }

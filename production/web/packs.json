@@ -65,6 +65,17 @@
    "models/gouffre/gouffre.glb"
   ]
  },
+ "rides": {
+  "both": [],
+  "phone": [
+   "models/rides/lame_light.glb",
+   "models/rides/rafale_light.glb"
+  ],
+  "computer": [
+   "models/rides/lame.glb",
+   "models/rides/rafale.glb"
+  ]
+ },
  "toil": {
   "both": [
    "models/harvester/harvester_light.glb",

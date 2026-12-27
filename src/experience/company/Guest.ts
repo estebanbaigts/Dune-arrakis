@@ -14,7 +14,9 @@ import { Legs } from '../play/Legs';
 import type { Land } from '../world/Land';
 import { DIES, Figure, STILL } from './Figure';
 import { Memory } from './Memory';
-import type { Armed, Walked } from './said';
+import type { Drive, Kind } from '../rides/Drive';
+import type { Garage, Machine } from '../rides/Garage';
+import type { Armed, Left, Moment, Ridden, Walked } from './said';
 import { Shade } from './Shade';
 import { RULES } from '../arms/kinds';
 
@@ -25,7 +27,9 @@ const LOST = 9;
 /** Their sand and ours are not quite the same, a phone knows less of it: below the first height, metres, theirs counts for nothing. */
 const SAME = [5, 28] as const;
 /** What someone is up to: not seen yet, on foot, in a craft that stands, in one that flies. */
-export type Doing = 'comes' | 'walks' | 'gathers' | 'sits' | 'flies';
+export type Doing = 'comes' | 'walks' | 'gathers' | 'rides' | 'sits' | 'flies';
+/** Their machines are only built once one could see them there, metres: one that somebody rides, one that waits. */
+const BUILT = { rides: 1100, waits: 240 } as const;
 /** They hold their arm ready for so many seconds after a shot. */
 const READY = 3;
 /** How soon they take it, aim, lower it, per second. */
@@ -97,6 +101,9 @@ export class Guest {
 
   /** they are on their knees */
   private kneels = false;
+  /** their machines of the sand, those one has seen; the one that carries them */
+  readonly machines: (Machine & { shown: boolean })[] = [];
+  on: Machine | null = null;
 
   constructor(readonly craft: Craft, private readonly land: Land, private readonly uniforms: Record<string, THREE.IUniform>, box: THREE.BoxGeometry, phone: boolean) {
     this.legs = new Legs(craft.rig, land);
@@ -133,6 +140,8 @@ export class Guest {
     this.figure.arm?.hide();
     this.craft.group.visible = this.craft.blur.group.visible = this.figure.group.visible = false;
     this.shades.craft.mesh.visible = this.shades.figure.mesh.visible = false;
+    this.on = null;
+    for (const m of this.machines) this.away(m);
   }
 
   /** One may see them. */
@@ -142,6 +151,7 @@ export class Guest {
 
   get doing(): Doing {
     if (!this.known) return 'comes';
+    if (this.on) return 'rides';
     if (this.onFoot) return this.kneels ? 'gathers' : 'walks';
     return this.stands ? 'sits' : 'flies';
   }
@@ -157,7 +167,7 @@ export class Guest {
   }
 
   /** `now`: our clock, seconds. */
-  step(dt: number, now: number) {
+  step(dt: number, now: number, garage: Garage | null) {
     this.moved = false;
     const word = this.here && this.memory.silent(now) < LOST ? this.memory.at(now) : null;
     if (!word) {
@@ -167,14 +177,19 @@ export class Guest {
     const fresh = !this.known;
     this.known = true;
     this.fly(fresh ? 0 : dt, word.craft, fresh);
+    const rode = this.on;
+    this.park(dt, word, garage);
     if (word.foot) {
-      if (!this.onFoot) this.figure.appear();
+      if (!this.onFoot || rode !== this.on) this.figure.appear();
       const was = this.dying;
       this.dying = word.foot.dies ? (was ?? 0) + dt : null;
       if (this.dying !== null) {
         this.dropped ||= was !== null && was < DIES.lies && this.dying >= DIES.lies;
         this.carried.out = 0;
         this.figure.die(dt, word.foot, this.land, this.dying);
+      } else if (this.on) {
+        this.carried.out = 0;
+        this.figure.sit(dt, this.on.ride, this.on.drive, word.foot.azimuth, word.foot.pitch);
       } else this.figure.step(dt, word.foot, this.land, word.foot.azimuth, null, STILL, this.bear(dt, word.foot));
       this.shoulder(dt);
     } else {
@@ -190,6 +205,55 @@ export class Guest {
     const now_ = `${word.foot?.at}|${word.foot?.azimuth}`;
     this.moved ||= this.dying !== null || (this.armed?.drawn ?? false) || this.kneels || now_ !== this.last;
     this.last = now_;
+  }
+
+  /** Their machines, where they say they are. */
+  private park(dt: number, { rides, left, foot }: Moment, garage: Garage | null) {
+    const near = ({ at: [x, z] }: Left | Ridden, most: number) => Math.hypot(x - this.from.x, z - this.from.z) < most;
+    const find = (kind: Kind) => {
+      const known = this.machines.find((m) => m.kind === kind);
+      if (known || !garage) return known;
+      const m = { ...garage.build(kind), shown: false };
+      this.machines.push(m);
+      return m;
+    };
+    const mine = rides && foot && !foot.dies && near(rides, BUILT.rides) ? find(rides.kind) : undefined;
+    this.on = mine ?? null;
+    for (const m of this.machines) if (m !== mine && !left.some((l) => l.kind === m.kind && near(l, BUILT.waits))) this.away(m);
+    if (mine) {
+      if (!mine.shown) mine.ride.appear();
+      mine.shown = true;
+      mine.drive.follow(dt, rides!);
+      mine.ride.pose(mine.drive);
+      this.moved = true;
+    }
+    for (const l of left) {
+      const m = l.kind === mine?.kind || !near(l, BUILT.waits) ? undefined : find(l.kind);
+      if (!m) continue;
+      const { drive, ride } = m;
+      const [x, z] = l.at;
+      if (!m.shown || Math.hypot(drive.x - x, drive.z - z) > 0.4) {
+        drive.put(x, z, Math.PI - l.turn);
+        ride.appear();
+      }
+      m.shown = true;
+      drive.runs = false;
+      drive.update(dt);
+      ride.pose(drive);
+    }
+  }
+
+  /** Nobody sees that one. */
+  private away(m: Machine & { shown: boolean }) {
+    if (!m.shown) return;
+    m.shown = false;
+    m.drive.runs = false;
+    m.ride.hide();
+  }
+
+  /** Those of theirs that move, for what they leave in the sand. */
+  get drives(): Drive[] {
+    return this.on ? [this.on.drive] : [];
   }
 
   /** One may see one of those in their hands from now on. */
@@ -305,6 +369,7 @@ export class Guest {
   }
 
   dispose() {
+    for (const { ride } of this.machines) ride.dispose();
     this.craft.dispose();
     this.figure.dispose();
     this.shades.craft.dispose();

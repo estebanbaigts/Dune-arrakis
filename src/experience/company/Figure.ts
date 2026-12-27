@@ -5,6 +5,8 @@ import type { Palm } from '../arms/Loading';
 import { CLOTHS, type Cloak } from '../../content/looks';
 import type { Body } from '../core/Temporal';
 import { SunMap } from '../lighting/SunMap';
+import type { Drive } from '../rides/Drive';
+import type { Ride } from '../rides/Ride';
 import { glowOf } from '../sietch/Walk';
 import type { Land } from '../world/Land';
 import { castMaterial, Fremen, type Held, type Kind } from './Fremen';
@@ -133,6 +135,9 @@ export class Figure implements Body {
     this.appear();
   }
 
+  get carried() {
+    return this.carrier !== null;
+  }
   /** They can be seen. */
   get dressed() {
     return this.fremen !== null;
@@ -172,6 +177,7 @@ export class Figure implements Body {
     const under = (left: number, ahead: number) => (land.height(x + size * (ahead * sin - left * cos), z - size * (ahead * cos + left * sin), from) - h) / size;
     const lean = falls || pace < GOES ? 0 : LEANS * clamp((back ? -1 : 1) * (under(0, 0.6) / 0.6), -0.3, 0.7);
     this.lean += (lean - this.lean) * (fresh ? 1 : 1 - Math.exp(-dt * 5));
+    this.carrier = null;
     this.soft += (Number(soft && !kneels) - this.soft) * (fresh ? 1 : 1 - Math.exp(-dt * SOFT.soon));
     if (bearing) {
       this.hands = [bearing.left, bearing.right];
@@ -196,6 +202,34 @@ export class Figure implements Body {
     this.stand();
   }
 
+  /** On a machine of the sand, which carries them: `azimuth`, `pitch`: what they look at. */
+  sit(dt: number, ride: Ride, drive: Drive, azimuth: number, pitch: number) {
+    const { clamp, degToRad } = THREE.MathUtils;
+    const { rider, leans } = drive.rules;
+    const { group } = this;
+    const up = drive.hips;
+    const inside = clamp((drive.bend * drive.v * drive.v) / 9.81, -1, 1);
+    this.facing = drive.heading;
+    const [yaw, tilt] = this.look(azimuth, pitch);
+    this.fremen?.step(dt, {
+      look: [yaw, tilt + 0.45 * drive.pitch],
+      rides: {
+        seat: this.v.set(rider.seat[0] + 0.1 * inside, rider.seat[1] + up, rider.seat[2] + 0.25 * up), peg: rider.peg,
+        bars: ride.handles(this.m), grip: rider.grip,
+        lean: degToRad(rider.lean + 34 * up), tip: -drive.roll * (leans ? 0.25 : 0.8) + degToRad(6) * inside,
+      },
+    });
+    this.goes.copy(ride.group.position);
+    this.raised = 0;
+    group.position.copy(ride.group.position);
+    group.quaternion.copy(ride.group.quaternion);
+    group.scale.setScalar(1);
+    this.stand();
+    this.carrier = ride;
+  }
+  /** what carries them: its shadow is theirs too */
+  private carrier: Ride | null = null;
+
   /** They had too much, `t` seconds ago: their knees give way, they fall on their face, and lie as the sand lies. */
   die(dt: number, { at: [x, z], azimuth, high }: Walked, land: Land, t: number) {
     const { clamp, smoothstep } = THREE.MathUtils;
@@ -214,6 +248,7 @@ export class Figure implements Body {
     const under = (left: number, ahead: number) => (land.height(x + size * (ahead * sin - left * cos), z - size * (ahead * cos + left * sin), from) - h) / size;
     const slope = Math.atan(under(0, 1.4) / 1.4);
     const aside = Math.atan((under(0.4, 0.9) - under(-0.4, 0.9)) / 0.8);
+    this.carrier = null;
     this.fremen?.step(dt, { under: (left, ahead) => under(left, ahead) * (1 - lies), dies: { knees, lies } });
     const { group } = this;
     group.position.set(x, h + DIES.thick * lies, z);
@@ -280,9 +315,13 @@ export class Figure implements Body {
     this.fremen?.see((TALL * focal) / Math.max(away, 0.5), away);
   }
 
-  /** What the sun sees of them; before the picture. */
+  /** What the sun sees of them; before the picture. What carries them does it for both (rides/Ride.ts). */
   shade(renderer: THREE.WebGLRenderer, sun: THREE.Vector3) {
     if (!this.fremen) return;
+    const { shadow, carrier } = this;
+    shadow.uCraftMatrix.value = carrier?.shadow.uCraftMatrix.value ?? this.sun.matrix;
+    shadow.uCraftSoft.value = carrier?.shadow.uCraftSoft.value ?? this.sun.soft;
+    if (carrier) return void (shadow.uCraftShadow.value = carrier.shadow.uCraftShadow.value ?? this.sun.texture);
     this.sun.frame(this.waist, this.reach - 0.15, sun, FAR);
     // lent for a moment: they belong to the desert
     this.castScene.children[0] = this.group;

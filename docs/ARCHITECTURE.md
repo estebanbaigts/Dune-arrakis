@@ -127,9 +127,23 @@ One walks, boards the ornithopter, takes off, flies, lands and walks again (`Jou
   - *The others*: nothing of them as long as they stay away; when one is about to go by, a real fighter does, closest when they are, on their side, close (80 metres) or farther away (420).
 - The wind blows in gusts, with long calms between them, stays near the ground and falls after a landing (`Wind`). The craft covers it when it is close (`Sound.follow`).
 
+### The machines of the sand
+
+The Blade, a motorcycle on a skate and a bladed wheel; the Gale, four skates pushed by a turbine (`src/experience/rides`). Both wait beside the craft of whoever begins, or in front of the cleft of the sietch for whoever wakes up there; left more than 420 metres away, each goes back to where it waited (`Garage`). On foot beside one: E, or the sentence itself on a phone.
+
+- **How they go** (`Drive`) is what Blender drove (`production/blender/exports/rides/rides.js`, `blender` branch), against the sand of the game: a spring for each skate and wheel, the Blade that leans, the Gale that rolls and slides, the leap where a dune falls away faster than they go. It is computed 240 times a second whatever the picture does. Everything one may want to tune is at the top of the file (`DRIVES`, `FALL`, `PRESS`). The same class follows someone else's machine from what they say of it (`follow`): where it goes is theirs, what its springs do is computed here.
+- **What one asks**: the keys give gas, brake and turn; without them it turns to where one looks. E again and it brakes, then one stands beside it, on the side where there is room. The eye behind it follows the way, not the springs (`Journey`, `RIDE`).
+- **What one sees** (`Ride`, `ride.glsl.ts`): the files of Blender, `public/assets/models/rides`, one for a computer, a light one for a phone. A part that moves is a node set where it turns; what bends over a bump has a shape for it. They have their own shadow, on the sand, on whoever sits on them and on themselves. The rider is the nomad one chose, their hands on the bars and their feet on the pegs by the same arithmetic that puts feet on a slope (`Figure.sit`).
+- **Each skate leaves its own furrow** (`world/Furrows`, `furrow.glsl.ts`): four for the Gale; for the Blade that of its skate, where the wheel comes after and marks its blades. As for the steps, a strip of the same ground is drawn once more, sunk. Off the ground, nothing. The wind closes them as it does the steps.
+- **The sand they throw** (`particles/Spray`): grains computed by the graphics card, and dust, as much as the foot presses, slides and digs.
+- **What stops them**: stones, the sietch, a craft, the machines and the craft of the others, each by a few balls along the machine (`Garage.bump`). Nobody rides into the rock.
+- **What hears them**: standing with its engine on, next to nothing; as it goes, nearly as much as somebody who runs (`NOISE.ride` in `Tremor`). The Gouffre comes to it as to anything else, and bursts out for whoever is still going when it listens: flat out one is gone before its arm comes down, and it misses; dawdling, one is taken. Shot, or taken, one is thrown off, and dies as on foot.
+- **What they are heard by** (`audio/Rides`): real engines and real runners chosen by Blender, at the speed they were recorded, brought here by `node production/web/take_sounds.mjs lame` and `rafale`. What lasts comes and goes with the gas, the speed and the turn; each moment has its take. Those of the others are heard from where they are, the three closest.
+- **The others** say where each of their machines waits and, of the one they ride, where it is, how fast and how hard it turns (`r` in `said.ts`). The server passes it on without knowing.
+
 ### The compass
 
-A strip of the horizon at the top of the picture, 150 degrees of it: where one looks, and over it what one may go to and how far it is (`interface/Compass`, drawn from `play/Bearings`). The open pocket of spice, one's own craft once one is 25 metres from it, the harvester, the sietch, and the others within 1500 metres in the colour of their name: green for one's own side, amber for the other. What is farther aside waits past the end of the strip, on its side, the most useful first. It follows the eye, so it is right while one looks around too. It is gone while one kneels, and when one dies.
+A strip of the horizon at the top of the picture, 150 degrees of it: where one looks, and over it what one may go to and how far it is (`interface/Compass`, drawn from `play/Bearings`). The open pocket of spice, one's own craft once one is 25 metres from it, the closest of one's two machines, the harvester, the sietch, and the others within 1500 metres in the colour of their name: green for one's own side, amber for the other. What is farther aside waits past the end of the strip, on its side, the most useful first. It follows the eye, so it is right while one looks around too. It is gone while one kneels, and when one dies.
 
 Held upright, a phone has no room for it between the buttons: it hangs lower, and all that is under it (`--sky`, in `site.css`). The name of the site and the other language are hidden while one plays; they are in the pause.
 
@@ -384,7 +398,7 @@ On a tall screen the sun rises one degree higher: the picture shows the sand at 
 
 ## Loading
 
-The world is made of some forty files. A browser that asks for them one by one waits for forty answers, and one lost answer is enough to stop everything. So `npm run build` joins them in a few packs (`production/web/packs.mjs`), compressed, in the order they are needed: those of the first picture, then the rest of the visit, then the craft and its voice, then the Gouffre, then the harvester, then the grains of spice, then the sietch. A phone and a computer do not get the same detail, so each has its own.
+The world is made of some forty files. A browser that asks for them one by one waits for forty answers, and one lost answer is enough to stop everything. So `npm run build` joins them in a few packs (`production/web/packs.mjs`), compressed, in the order they are needed: those of the first picture, then the rest of the visit, then the craft and its voice, then the Gouffre, then the machines of the sand, then the harvester, then the grains of spice, then the sietch. A phone and a computer do not get the same detail, so each has its own.
 
 A pack is unpacked while it arrives (`Pack`), so its first files do not wait for its last. The loading figure counts the bytes received.
 
@@ -489,6 +503,12 @@ npm run test:voice
 With the server on this machine. The first asks it for all it promises: places, names, who leads the Gouffre, eight people and no more. The second is two real pages, a computer and a phone that comes by the link: each chooses who they are and the colour of their cloak, and the other sees just that; they see one another walk, step aboard and fly; two bodies that walk into one another, from the front, running, a little aside, and never meet; one of them on the landing of the sietch, then in its lift, seen where they are; Tab shows who is here, the line breaks and mends itself, one leaves; two others call one another, write, and show a place; then a server that does not answer, and a desert that is full. `meet`, `bodies`, `talk` or `line` at the end runs one part of it alone. Through the real server: `npm run test:rooms https://dune-arrakis-rooms.desert-partage.workers.dev`, and `npm run test:together http://127.0.0.1:4173/ meet online`.
 
 The third gives two pages a file for a microphone: nothing is asked before one wants to speak; one speaks and the other hears, close by, far away, too far; who speaks is shown; the Gouffre hears; the key, held or pressed, a pause, someone who leaves; then a browser that asks first, and one that refuses. `speak`, `asks` or `refuses` runs one part. Real voices, real microphones and real networks are not in it.
+
+```bash
+npm run test:rides
+```
+
+The two machines of the sand. One gets on the one one stands beside, whichever side; it goes, turns with the keys and with the eyes, brakes, backs, stays where one leaves it; each foot leaves its furrow; two dozen runs across the great dunes, leaps included, never under the sand (`drive`). The craft and the rock of the sietch from eight sides (`walls`). Each recording at its moment, what lasts louder or softer as it goes, nothing before nor after (`sound`). A thumb (`phone`). Shot down in the saddle; missed by the Gouffre flat out, taken if one dawdles, left alone if one stops in time (`ends`). Two pages and the server of the rooms: one rides, the other sees it where it is, or was a moment ago (`two`).
 
 ```bash
 npm run test:pilots

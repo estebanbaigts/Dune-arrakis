@@ -109,6 +109,8 @@ export class Own {
     const { scoop } = gather;
     const pitch = mode === 'kneeling' ? -0.9 : journey.pitch;
     const was = this.on;
+    this.rode &&= this.rides;
+    this.rides = false;
     this.on = this.figure.ready && (mode === 'walking' || mode === 'kneeling') && !journey.parts && !journey.rises;
     this.fall(dt, journey);
     this.bear(dt, journey);
@@ -129,11 +131,11 @@ export class Own {
   }
 
   /** One dies on foot: seen from where one's eye goes. */
-  private fall(dt: number, { parts, harm, walker, eye, azimuth, raised, arms }: Journey) {
+  private fall(dt: number, { parts, harm, walker, eye, azimuth, raised, arms, garage, pitch: gaze, aside }: Journey) {
     const { whole } = this;
     const was = this.parted;
     this.parted = parts && whole.ready && Math.hypot(eye.x - walker.position.x, eye.z - walker.position.z) > OUT;
-    if (!this.parted) return whole.arm?.hide();
+    if (!this.parted) return this.ride(dt, { garage, azimuth, pitch: gaze, aside, arms }, was);
     if (!was) whole.appear();
     this.moved = true;
     const { x, z } = walker.position;
@@ -144,6 +146,26 @@ export class Own {
     arm.put(whole.back());
     arm.move(dt, { kind: arms.kind, out: 0, aim: 0, low: 1, loading: null, since: Infinity, shots: arms.shots, charge: arms.charge }, NOWHERE, false, 0, false);
   }
+
+  /** One rides: one sees oneself from behind, on the machine. */
+  private ride(dt: number, { garage, azimuth, pitch, aside, arms }: Pick<Journey, 'garage' | 'azimuth' | 'pitch' | 'aside' | 'arms'>, was: boolean) {
+    const { whole } = this;
+    const { arm } = whole;
+    const on = garage?.on ?? null;
+    this.rides = on !== null && whole.ready;
+    if (!on || !this.rides) return arm?.hide();
+    if (was || !this.rode) whole.appear();
+    this.rode = this.rides;
+    this.moved = true;
+    whole.sit(dt, on.ride, on.drive, azimuth + aside.azimuth, pitch + aside.pitch);
+    if (!arm || !arms?.ready) return;
+    arm.show(arms.kind, 0);
+    arm.put(whole.back());
+    arm.move(dt, { kind: arms.kind, out: 0, aim: 0, low: 1, loading: null, since: Infinity, shots: arms.shots, charge: arms.charge }, NOWHERE, false, 0, false);
+  }
+  /** one's whole body is on a machine of the sand; it was a moment ago */
+  rides = false;
+  private rode = false;
 
   /** One's own body as it would be if one stood there; and one's eyes, which are a little ahead of it. */
   limbs({ x, y, z }: Readonly<THREE.Vector3>): readonly Limb[] {

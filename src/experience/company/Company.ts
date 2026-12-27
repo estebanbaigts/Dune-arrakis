@@ -15,6 +15,8 @@ import type { Site } from '../sietch/Site';
 import type { Glow } from '../sietch/Walk';
 import type { Land } from '../world/Land';
 import type { Cast } from './Cast';
+import type { Drive } from '../rides/Drive';
+import { roomOf, type Garage } from '../rides/Garage';
 import { Guest, type Doing } from './Guest';
 import { Echo, tellWay, type Way } from './Echo';
 import type { Bond, Hunt } from '../play/Hunt';
@@ -293,6 +295,14 @@ export class Company {
     this.solid.add(this.own.whole.arm!.group);
   }
   private armoury: Armoury | null = null;
+
+  /** Everybody may ride one of those from now on. */
+  garage: Garage | null = null;
+
+  /** The machines of the others that go somewhere. */
+  *driven(): Generator<Drive> {
+    for (const g of this.guests.values()) if (g.shown) yield* g.drives;
+  }
 
   make() {
     const g = new Guest(this.craft.twin(), this.land, this.uniforms, this.box, this.cast.phone);
@@ -603,6 +613,7 @@ export class Company {
       const ahead = this.v.set(0, 0, 1).applyQuaternion(craft.group.quaternion);
       all.push({ x, z, heading: Math.atan2(ahead.x, -ahead.z), long: long * over, wide: wide * over });
     }
+    for (const g of this.guests.values()) for (const m of g.machines) if (m.shown && Math.hypot(m.drive.x - near.x, m.drive.z - near.z) < within) all.push(roomOf(m));
     return all;
   }
 
@@ -655,7 +666,7 @@ export class Company {
     if (!word && now - this.told.at < WORDS.moving - 0.004) return null;
     const said: Said = { ...tell(journey, now, paused), l: tellLook(this.look), ...(this.open && { m: 1 as const }), ...this.fighting(journey), a: borne(journey), e: owned(journey), ...(this.site?.moved && { o: this.site.told }), b: journey.tally.told, z: this.crew.tells };
     if (word) return { ...said, w: utter(word) };
-    const text = JSON.stringify([said.c, said.f, said.l, said.m, said.g, said.h, said.a, said.d, said.k, said.q, said.e, said.o, said.b, said.z]);
+    const text = JSON.stringify([said.c, said.f, said.l, said.m, said.g, said.h, said.a, said.d, said.k, said.q, said.e, said.o, said.b, said.z, said.r]);
     if (text === this.told.text && now - this.told.at < WORDS.still) return null;
     this.told = { at: now, text };
     return said;
@@ -667,7 +678,7 @@ export class Company {
     if (this.mirror.on) this.mirror.step(dt);
     for (const [id, g] of this.everyone()) {
       g.from.copy(this.eye);
-      g.step(dt, now);
+      g.step(dt, now, this.garage);
       if (g.dropped) this.onDrop?.(g.figure.waist, id);
       g.dropped = false;
       // the lift of the sietch goes with whoever is in it
@@ -699,7 +710,7 @@ export class Company {
     this.bodies.length = 0;
     this.eye.setFromMatrixPosition(camera.matrixWorld);
     this.right.setFromMatrixColumn(camera.matrixWorld, 0);
-    for (const [, { shown, craft, figure, onFoot, shades, body }] of this.everyone()) {
+    for (const [, { shown, craft, figure, onFoot, shades, body, machines, on }] of this.everyone()) {
       craft.group.visible = shown;
       if (!shown) continue;
       const at = craft.group.position;
@@ -712,14 +723,24 @@ export class Company {
       if (away < SHADED) shades.craft.lay(this.v.set(x, y, z), w, sun, this.land, this.eye);
       else shades.craft.mesh.visible = false;
       this.bodies.push(body);
+      // they are seen in the shadow of what carries them: it must be there first
+      if (on && !on.ride.shadow.uCraftShadow.value) on.ride.draw(renderer, this.eye, sun, null);
       // nobody is seen through the glass of their craft
       this.person(figure, shades.figure, onFoot, renderer, sun, fine);
+      for (const m of machines) {
+        if (!m.shown) continue;
+        m.ride.draw(renderer, this.eye, sun, m === on && figure.dressed ? figure : null);
+        this.bodies.push(m.ride);
+        this.stirs ||= m.ride.stirs;
+        m.ride.stirs = false;
+      }
       if (onFoot && figure.arm?.group.visible) this.bodies.push(figure.arm);
     }
     const { mirror } = this;
     this.person(mirror.figure, mirror.shade, mirror.on, renderer, sun, fine);
     this.oneself(renderer, camera, sun, fine);
-    const { whole, under, parted } = this.own;
+    const { whole, under, rides } = this.own;
+    const parted = this.own.parted || rides;
     this.person(whole, under, parted, renderer, sun, fine);
     if (parted && whole.arm?.group.visible) this.bodies.push(whole.arm);
     this.stirs ||= parted;
@@ -767,7 +788,8 @@ export class Company {
     if (far < UNSEEN.figure) {
       const from = figure.sunward(sun);
       figure.shade(renderer, from);
-      shade.lay(figure.waist, figure.reach, from, this.land, this.eye);
+      // the shadow on the sand of whoever rides is in that of what carries them
+      if (!figure.carried) shade.lay(figure.waist, figure.reach, from, this.land, this.eye);
     }
     this.bodies.push(figure);
   }
@@ -775,7 +797,7 @@ export class Company {
   /** Everyone who is here, oneself first, then as they came; oneself alone as long as the line is cut. */
   roll(journey: Journey, camera: THREE.PerspectiveCamera): Here[] {
     const { mode } = journey;
-    const doing: Doing = mode === 'flying' ? 'flies' : mode === 'boarding' || mode === 'waking' || mode === 'ready' ? 'sits' : mode === 'kneeling' ? 'gathers' : 'walks';
+    const doing: Doing = mode === 'flying' ? 'flies' : mode === 'boarding' || mode === 'waking' || mode === 'ready' ? 'sits' : mode === 'kneeling' ? 'gathers' : mode === 'riding' ? 'rides' : 'walks';
     const from = this.stands(journey);
     const ahead = camera.getWorldDirection(this.v);
     const azimuth = Math.atan2(ahead.x, -ahead.z);

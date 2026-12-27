@@ -12,7 +12,7 @@ const ASIDE = { from: 15, each: 19, narrow: 400, few: 2, many: 3 };
 /** Two distances never closer than that, pixels. */
 const APART = 8;
 /** Who comes first when two would be written over one another. */
-const FIRST: Sought[] = ['spice', 'craft', 'foe', 'traitor', 'harvester', 'sietch', 'friend'];
+const FIRST: Sought[] = ['spice', 'craft', 'ride', 'foe', 'traitor', 'harvester', 'sietch', 'friend'];
 
 const IVORY = '#fbeedb';
 const AMBER = '#ffb45c';
@@ -24,6 +24,8 @@ const SHAPES: Partial<Record<Sought, { d: string; ink: string; line?: boolean }>
   spice: { d: 'M0 -7L6 0L0 7L-6 0Z', ink: EMBER },
   harvester: { d: 'M-7 5H7M-5 5V-1H5V5M-2 -1V-7H2V-1', ink: IVORY, line: true },
   sietch: { d: 'M-8 5L-3 -5L0 -1L3 -6L8 5Z', ink: IVORY },
+  // bars, a saddle and a skate
+  ride: { d: 'M-8 3L-6 5H7L9 2M-5 5L-1 0H5L7 5M-1 0L-3 -4M-6 -4H-1', ink: IVORY, line: true },
   craft: { d: 'M0 -7L2 -1L9 3L2 2L1 6L-1 6L-2 2L-9 3L-2 -1Z', ink: IVORY },
 };
 /** The same colours as the names over their heads. */

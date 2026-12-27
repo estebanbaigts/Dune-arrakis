@@ -6,6 +6,7 @@ import { Flyby } from './Flyby';
 import { Folk } from './Folk';
 import { Hand } from './Hand';
 import { Reel } from './Reel';
+import { Rides } from './Rides';
 import { Rock } from './Rock';
 import { Arms } from './Arms';
 import { Shots } from './Shots';
@@ -27,6 +28,8 @@ export class Sound {
   readonly voice = new Voice();
   /** those of the others, when they pass close by */
   readonly flyby = new Flyby();
+  /** the machines of the sand */
+  readonly rides = new Rides();
   readonly deep = new Deep();
   /** the guns, and what they hit */
   readonly shots = new Shots();
@@ -83,19 +86,21 @@ export class Sound {
     const hush = journey.hunt?.hush ?? 0;
     this.voice.update(journey, hush);
     this.flyby.update(journey, company, hush);
+    this.rides.update(journey, company, hush);
     this.deep.update(journey);
     this.works.update(journey, hush);
     this.hand.update(journey);
     this.spout.update(journey);
     this.rock.update(journey, journey.eye, { x: Math.cos(journey.azimuth), z: Math.sin(journey.azimuth) });
     this.folk.update(journey, journey.eye, { x: Math.cos(journey.azimuth), z: Math.sin(journey.azimuth) });
-    this.wind.surround(journey.report.height, Math.max(this.voice.cover, this.deep.cover, this.works.cover, this.rock.shelter), hush);
+    this.wind.surround(journey.report.height, Math.max(this.voice.cover, this.deep.cover, this.works.cover, this.rides.cover, this.rock.shelter), hush);
   }
 
   /** The visitor goes into the open desert; pauses, or goes back to the guided visit. */
   hear(on: boolean) {
     this.voice.hear(on);
     this.flyby.hear(on);
+    this.rides.hear(on);
     this.deep.hear(on);
     this.shots.hear(on);
     this.arms.hear(on);
@@ -121,6 +126,7 @@ export class Sound {
   leave() {
     this.voice.rest();
     this.flyby.hear(false);
+    this.rides.rest();
     this.deep.hear(false);
     this.shots.hear(false);
     this.arms.hear(false);
@@ -166,6 +172,7 @@ export class Sound {
     this.wind.connect(c, this.outside);
     this.voice.connect(c, world);
     this.flyby.connect(c, world);
+    this.rides.connect(c, world);
     this.deep.connect(c, top);
     this.shots.connect(c, world);
     this.arms.connect(c, world);

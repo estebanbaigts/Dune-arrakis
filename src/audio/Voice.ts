@@ -393,7 +393,7 @@ export class Voice {
     else if (t > 12) this.wake = null;
 
     // ---- from where one stands
-    const aboard = r.mode !== 'walking' && r.mode !== 'kneeling' && r.mode !== 'arriving';
+    const aboard = r.mode !== 'walking' && r.mode !== 'kneeling' && r.mode !== 'riding' && r.mode !== 'arriving';
     const { position: p, velocity: v } = f;
     const here = journey.walker.position;
     const [x, y, z] = [p.x - here.x, p.y - here.y, p.z - here.z];

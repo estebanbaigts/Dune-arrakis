@@ -54,6 +54,7 @@ export class Site implements Machine {
 
   /** the steps in its sand */
   readonly trodden: THREE.Object3D | null;
+  readonly carved: THREE.Object3D | null;
 
   private constructor(readonly sietch: Sietch, readonly walk: Walk, private readonly desert: Desert, private readonly relief: Relief, private readonly solids: Solids) {
     sietch.root.visible = false;
@@ -70,6 +71,7 @@ export class Site implements Machine {
     this.home.copy(sietch.uniforms.uOwn.value);
     desert.solid.add(desert.ground.split((own) => desert.court({ ...sietch.uniforms, ...walk.uniforms, ...own }), (x, z, half) => this.near(x, z, half)));
     this.trodden = desert.prints?.split((own, vertex) => desert.print('SIETCH', { ...sietch.uniforms, ...walk.uniforms, ...own }, vertex), (x, z) => this.on && this.near(x, z, 0)) ?? null;
+    this.carved = desert.furrows?.split((own, vertex) => desert.furrow('SIETCH', { ...sietch.uniforms, ...walk.uniforms, ...own }, vertex), (x, z) => this.on && this.near(x, z, 0)) ?? null;
   }
 
   /** The middle of it, east and south. */
