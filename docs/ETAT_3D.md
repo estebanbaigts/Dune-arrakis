@@ -184,6 +184,17 @@ Ils entrent dans `public/assets/models/planet/` en même temps que le code qui l
 - **Vitesse** : pas encore mesurée sur une vraie carte graphique.
 - **Crédit à afficher sur le site** (obligatoire) : les dunes et les canyons viennent de relevés européens par satellite. Le texte exact est dans `planet.json`, champ `credits`.
 
+## Le martinet, pour le code
+
+Nouveau vaisseau, dessiné de zéro dans Blender : un oiseau de proie mécanique, vingt-six lames par aile, deux réacteurs, des serres, une braise dans l'œil (`lib/swift_shape.py`, `swift_matter.py`, `swift_motion.py`). Forme et sons validés par le propriétaire.
+
+**Pas encore fait** : aucun fichier `.glb` pour le site. Rien à changer dans le jeu pour l'instant, sauf pour les sons.
+
+- **Sons** : `production/blender/exports/martinet/sounds/`, WAV mono 48 kHz, faits de vrais enregistrements libres de droits (sources dans `SOURCES.md`, à côté). À jouer en boucle : `turbine_idle`, `turbine_flight`. Les autres une fois : `turbine_start wing_open wing_beat takeoff legs sand_drag dive talons gun guns blow flyby flyby_far`.
+- Pas de cri ni de grondement : c'est une machine, le propriétaire y tient.
+- **Images** : `production/blender/renders/reviews/martinet_*.jpg`.
+- **Refaire** : `python design_martinet.py look|moves|desert --help`, `python film_martinet.py frames|sound --help`. Jamais deux images du désert à la fois (7 Go de mémoire chacune).
+
 ## Les armes à pied, pour le code
 
 Le Ressac, l'Aiguille et la Crécelle ont de nouvelles formes, dessinées dans Blender : métal sombre, plaques vissées, braise à nu, bandes rouges (`lib/arms_breaker.py`, `arms_needle.py`, `arms_rattle.py`). Les mains, le viseur, la bouche, le chargeur, le levier et le couvercle restent aux places du jeu ; les gestes viennent de `Loading.ts` et `kinds.ts` (`pull_arms.mjs` les lit sur `main`).

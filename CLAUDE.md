@@ -36,7 +36,7 @@ Ce que je lui ai promis :
 1. Le squelette complet et les mains, puis les tenues **une par une** : les Spires d'abord, puis les Voiles, puis les Muets. Images et courts films à chaque fois.
 2. Version légère, exemple Three.js, page d'essai, scène Blender avec l'armature pour son Mac, documentation. Le montrer, attendre son accord, envoyer.
 3. Les armes : demander d'abord lesquelles le compte code a prévues, dessiner des formes, les montrer, puis construire.
-4. Le martinet : des formes et des couleurs à nous, plusieurs propositions en images d'abord.
+4. Le martinet : forme et sons validés le 27 décembre (`docs/ETAT_3D.md`, « Le martinet, pour le code »). Restent son film, sa version légère et sa page d'essai.
 5. La scène finale (désert calme, soleil qui descend, tempête), puis les finitions (vitesse, téléphone, sons).
 
 En attente, à côté :
@@ -91,6 +91,8 @@ python production/blender/scripts/design_nomads.py desert --who spires --res 160
 Demandé par le propriétaire : « bosse sur les armes en premier, c'est le plus rapide, avec les animations et les bruitages, puis après le martinet, il faudrait faire plusieurs types de véhicules, aérien genre 2-3, deux véhicules terrestres type moto ou quad des dunes ». Et : « avoir une météo dynamique et un temps dynamique accéléré serait bien ».
 
 Le propriétaire a refusé les formes du code (« des armes roblox », il les veut agressives, discrètes, belles et méchantes), a choisi des modèles de référence sur Sketchfab (rails ouverts, réservoirs et tuyaux, plaques), puis demandé les nôtres inspirées d'eux : niveau validé (« ok cool »). Fait : les trois armes dans Blender (`build_arms.py`), les gestes avec les mains (`lib/arms_play.py`, `lib/arms_hands.py`), les bruitages (`lib/arms_sound.py`). Ensuite, après son OK : `.glb` légers pour le site (matières cuites), puis **le martinet**, puis **2 ou 3 véhicules volants et 2 au sol** (moto ou quad des dunes), formes en images d'abord.
+
+**Les sons (27 décembre).** Les bruits calculés sont refusés (« c'est horrible, trouve d'autres sons réels ») : tout part de vrais enregistrements libres de droits, CC0 ou domaine public, rangés dans `lib/recordings.py` avec leur source. Le martinet est une machine : ni cri ni grondement de bête. Ne pas prendre Freesound ni OpenGameArt directement, ils refusent les robots ; la collection FSD50K contient les mêmes clips.
 
 ## Pour le compte code
 
