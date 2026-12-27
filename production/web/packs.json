@@ -43,17 +43,7 @@
  "play": {
   "both": [
    "models/ornithopter/craft.json",
-   "sound/air.mp3",
-   "sound/beat.mp3",
-   "sound/fold.mp3",
-   "sound/free.mp3",
-   "sound/ignite.mp3",
-   "sound/land.mp3",
-   "sound/legs.mp3",
-   "sound/lock.mp3",
-   "sound/roar.mp3",
-   "sound/turbine.mp3",
-   "sound/wake.mp3"
+   "sound/air.mp3"
   ],
   "phone": [
    "models/ornithopter/craft_light.glb"

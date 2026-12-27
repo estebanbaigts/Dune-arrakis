@@ -5,10 +5,10 @@ import type { Pit } from '../spice/Pit';
 const ROOM = { right: [-0.36, 0.24], ahead: [-0.17, 0.19], middle: 0.5 } as const;
 /** Metres the hand goes for a radian the gaze would have turned; how fast it goes at most, metres per second; how soon it is there, per second. */
 const HANDY = { mouse: 0.5, fastest: 2.4, catches: 24 } as const;
-/** How it is held: metres over the sand; 0: its palm down, 1: up; how closed it is, 0..1; how much its fingers point down, radians. */
+/** How it is held: metres over the sand, where only the tips of its fingers are in it as it digs; 0: its palm down, 1: up; how closed it is, 0..1; how much its fingers point down, radians. */
 const HELD = {
-  hovers: { high: 0.055, roll: 0.06, curl: 0.3, tip: 0.42 },
-  digs: { high: 0, roll: 0, curl: 0.16, tip: 0.92 },
+  hovers: { high: 0.08, roll: 0.06, curl: 0.3, tip: 0.42 },
+  digs: { high: 0.034, roll: 0, curl: 0.3, tip: 0.34 },
   lifts: { high: 0.2, roll: 1, curl: 0.85, tip: -0.18 },
   pours: { high: 0.3, roll: 0.62, curl: 0.8, tip: 0.2 },
 } as const;
@@ -120,7 +120,7 @@ export class Scoop {
 
     // ---- what it does to the sand
     const v = speed.length();
-    const in_ = this.deed === 'digs' && at.distanceTo(wants) < 0.09 && this.high < 0.03;
+    const in_ = this.deed === 'digs' && at.distanceTo(wants) < 0.09 && this.high < HELD.digs.high + 0.02;
     if (in_ && !this.press) pit.enter(...this.place(at.x, at.y, middle, way));
     this.press = in_ ? this.press + (1 - this.press) * ease(dt, PRESSES) : 0;
     if (in_) {

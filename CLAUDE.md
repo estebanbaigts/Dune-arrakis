@@ -1,6 +1,6 @@
 # Travail à deux comptes Claude
 
-Deux comptes Claude travaillent sur ce projet en même temps : un « compte Blender » et un « compte code ». Si la personne ne t'a pas dit lequel tu es, demande-le avant de modifier quoi que ce soit.
+Deux comptes Claude travaillent sur ce projet en même temps : un « compte Blender » et un « compte code ». Si la personne ne t'a pas dit lequel tu es, demande-le avant de modifier quoi que ce soit. Un seul compte peut prendre les deux rôles si elle le demande : il suit alors les règles des deux colonnes, chacune sur sa branche.
 
 ## Qui touche à quoi
 
@@ -21,9 +21,54 @@ Deux comptes Claude travaillent sur ce projet en même temps : un « compte Blen
 - Récupérer le travail de l'autre (`git fetch`), au début d'une tâche et avant de pousser. Ne jamais forcer un envoi.
 - `main` est mis en ligne automatiquement (GitHub Pages) : n'y envoyer que du travail vérifié, au minimum `npm run build`.
 
-## Reprise du code : commencer ici (24 décembre 2026)
+## Passation : où en est tout (27 décembre 2026)
 
-Le compte Blender a codé le vol jusqu'ici, puis le propriétaire a demandé d'arrêter et de passer le code au compte code. Tout est sur `main`. Retirer chaque point de cette section une fois qu'il est fait et validé.
+Écrite à la demande du propriétaire, pour qu'un autre compte Claude puisse continuer le code et Blender, même au milieu d'un travail. À lire en premier, à tenir à jour à chaque envoi.
+
+### Le code (`main`)
+
+En ligne et testé : tout ce que décrit « Reprise du code » plus bas, dont les derniers arrivés, le 27 décembre : la boussole, les sons du martinet, la main qu'on voit prendre la braise.
+
+**En cours**, dans la session de code « Jeu à sortir sur Windows et Mac ». Regarder `git log` pour voir ce qui en est arrivé depuis.
+
+- **Le nouvel affichage du jeu**, d'après une maquette validée par le propriétaire (« Yes »), morceau par morceau, il essaie chacun avant le suivant. La boussole est faite. Restent : le score de la manche toujours visible en haut à droite ; la solidité en bas à gauche (14 crans pour le vaisseau, 3 pour soi à pied, un par balle) ; une seule action au centre en bas et un seul message à la fois ; plus d'« Ocrane » ni d'« English » pendant le jeu ; sur téléphone, la ligne du bruit ne doit plus passer sur les phrases.
+- **Une carte** (touche M), demandée par lui (« faudrait faire une map aussi ») : maquette dessinée sur le vrai relief, à lui faire valider avant de la coder.
+- **Une version à installer sur Windows et Mac** : pas commencée. Il y manquera un écran titre, des réglages (souris, touches, qualité) et la manette.
+
+La suite, dans l'ordre :
+
+1. **La moto, le quad et les nouveaux vaisseaux dans le jeu**, demandés par le propriétaire (« rajouter le vaisseau, la moto et le quad dans le jeu, y aura deux autres vaisseaux à mettre dans le jeu quand Blender aura fait les animations »).
+   - **La Lame (la moto) et la Rafale (quatre patins) d'abord.** Leurs fichiers sont sur la branche `blender` depuis `7ec8da3`, dans `production/blender/exports/rides/` : `.glb` ordinateur et téléphone (`_light`), et du code à reprendre, la conduite (`rides.js`), les sillons (`furrows.js`, au format de `uTracks`, `src/experience/world/Heave.ts`), le sable projeté (`spray.js`), avec une page d'essai. Mode d'emploi : « La Lame et la Rafale, pour le code » dans `docs/ETAT_3D.md` de `blender`.
+   - Les poser : le modèle comme celui du martinet (`src/experience/craft/`), puis `npm run assets:packs` ; la conduite à côté de `src/experience/play/Flight.ts` ; une trace dans le sable **par patin**, le propriétaire y tient (`src/experience/world/Prints.ts` montre comment le jeu garde une trace) ; le bruit qu'elles font pour le Gouffre (`play/Tremor.ts`) ; leurs sons, avec une ligne de plus dans `production/web/take_sounds.mjs` et une partition comme dans `src/audio/Voice.ts` ; à plusieurs, dire aux autres dans quoi l'on est (`src/net/Room.ts`, `src/experience/company/`). Le serveur fait passer sans savoir : il ne devrait pas changer.
+   - À lui demander avant : comment on obtient chaque machine (au Creux, au choix au départ, contre de la braise ?). Pas décidé.
+   - **Le nouveau martinet** ensuite, à la place de l'actuel : son `.glb` n'existe pas encore.
+   - **La raie (l'éclaireur) et l'Enclume (le gros porteur)** en dernier, quand Blender aura fait leurs animations.
+2. **Les armes à pied de Blender à la place des actuelles**, demandé par lui (« faudra remplacer les modèles d'armes actuels par ceux de Blender »). Leurs `.glb` n'existent pas encore ; leurs sons sont déjà dans le jeu. Mains, viseur, bouche, chargeur et levier sont aux mêmes places : la forme change (`src/experience/arms/Forge.ts`, `Shapes.ts`), pas les gestes.
+3. **Météo dynamique et temps accéléré** (jour, nuit, vent, tempête de sable) : demandé par le propriétaire au compte Blender (« serait bien »), pas commencé, tout dans `src/`. L'heure du jeu est la même pour tous (`hour` de `Experience`) : s'en servir, pour que tous aient le même temps.
+4. **La fluidité** : mesures à refaire sur son Mac avec `#stats` (chiffres plus bas).
+5. **La planète** : du sol pour les trois régions qui n'en ont pas.
+
+### Blender (branche `blender`)
+
+Sa page de reprise est le `CLAUDE.md` de la branche `blender` (`git show origin/blender:CLAUDE.md`), et l'état de chaque modèle est dans `docs/ETAT_3D.md` de cette branche. Vu d'ici, le 27 décembre, dernier envoi `7ec8da3` :
+
+1. **La Lame et la Rafale** : fichiers pour le jeu envoyés. Leur film est arrêté à la demande du propriétaire.
+2. **Les trois armes à pied** : leurs `.glb`, matières à cuire en images. Le jeu les attend, ce sont les plus rapides à poser.
+3. **Le martinet** : son `.glb` léger. Forme, mouvements et sons sont faits ; le jeu l'attend aussi.
+4. **La raie et l'Enclume** : leurs mouvements, puis leurs `.glb` légers.
+5. Ce dont le code a besoin dans chaque `.glb` : pièces qui bougent séparées et nommées, mètres, y vers le haut, l'avant vers +z, une version pour téléphone, et leur page « pour le code » dans `docs/ETAT_3D.md`.
+6. Le ménage de `public/assets/` sur `main` : `models/sandworm/` (15 Mo) et `sound/` sauf `air.mp3` ne sont plus lus par rien.
+
+### Comment travailler ici sans se tromper
+
+- Rester sur `main` : le propriétaire ne veut pas d'autre branche sans qu'on lui demande. Il ne veut voir que son nom sur GitHub, ni co-auteur, ni lien de session.
+- Une machine neuve n'a ni carte graphique ni écran. Pour une image en pleine finesse depuis `window.__ARRAKIS__` (`X`) : `X.pace.share = X.pace.scale = 1; X.frame = ''; X.renderer.setPixelRatio(1); X.renderer.setSize(L, H, false); X.camera.aspect = L / H; X.sizeTargets(); X.temporal.reset()`, puis quelques `X.run`. Un son ne s'écoute pas ici, il se mesure : c'est le propriétaire qui écoute.
+- Les essais longs (`loading`, `arrival`, `pace`) se lancent seuls, `chart` partie par partie, les autres à trois au plus. Le serveur des salles : `npm --prefix server run dev`. Remettre en ligne le vrai serveur touche les joueurs : demander avant.
+- Après un envoi : attendre la fin de « site.yml », puis regarder le vrai site, https://estebanbaigts.github.io/Dune-arrakis/.
+
+## Reprise du code : le détail
+
+Le compte Blender a codé le vol jusqu'ici, puis le propriétaire a demandé d'arrêter et de passer le code au compte code. Retirer chaque point de cette section une fois qu'il est fait et validé.
 
 ### Ce qui vient d'arriver sur `main`
 
@@ -68,7 +113,7 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 | `src/experience/arms/`, `shaders/arms.glsl.ts` (nouveaux) | les armes à pied : tous les réglages dans `kinds.ts` ; ce qu'on en fait (`Arms.ts`), leur forme (`Forge.ts`, `Shapes.ts`), comment on les tient (`Bearing.ts`), comment on les recharge, geste par geste (`Loading.ts`), ce qui tombe dans le sable (`Litter.ts`) |
 | `src/experience/particles/Blaze.ts`, `shaders/blaze.glsl.ts` (nouveaux) | la flamme au bout du canon, dessinée à la finesse de l'écran |
 | `src/audio/Arms.ts`, `src/audio/arms/`, `src/interface/Reticle.tsx` (nouveaux) | leurs sons, ceux de Blender ; le viseur, la lunette, les balles qui restent |
-| `production/web/take_arms_sound.mjs` (nouveau) | reprend ces sons sur la branche `blender` quand elle en a de nouveaux |
+| `production/web/take_sounds.mjs` (nouveau) | reprend ces sons (`arms`) et ceux du martinet (`martinet`) sur la branche `blender` quand elle en a de nouveaux |
 | `src/experience/harvester/`, `shaders/harvester.glsl.ts`, `plume.glsl.ts`, `dug.glsl.ts` (nouveaux) | la moissonneuse : son chemin (`Rows.ts`), ses pièces, sa lumière, sa poussière, ses traces dans le sable |
 | `src/audio/Works.ts` (nouveau) | ses moteurs, sa ferraille, sa corne |
 | `src/experience/spice/`, `shaders/spice.glsl.ts`, `lens.glsl.ts` (nouveaux) | l'épice : les grains et leur lumière, le flou de photo, ce qu'il en reste sous la main ; les poches (`Pocket.ts` : où, quand, combien) et leur nuage (`Geyser.ts`) |
@@ -113,7 +158,8 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 | `src/experience/play/Legs.ts`, `craft/Reach.ts` (nouveaux) | les six pattes : où chaque pied se plante, comment la patte se plie pour l'atteindre |
 | `src/experience/play/Controls.ts`, `Journey.ts` | touches et boutons (`Wish`), caméra, `Report` lu par l'interface et le son |
 | `src/experience/particles/Rush.ts`, `shaders/rush.glsl.ts` (nouveaux) | le sable de l'air qui file à côté de soi, et quelques voiles au loin |
-| `src/audio/Voice.ts` | sons ; nouveaux : `lock`, `free`, `ignite`, `blow` (le vent qui hurle avec la vitesse) |
+| `src/audio/Voice.ts`, `src/audio/martinet/` | les sons du vaisseau, ceux de Blender : quel morceau, à quel moment, à quelle force (en haut du fichier) ; le vent qui hurle avec la vitesse (`blow`) |
+| `src/audio/Flyby.ts` (nouveau) | un vaisseau des autres qui passe près de soi |
 | `src/interface/Cockpit.tsx`, `src/content/words.ts` | phrases et boutons, français et anglais |
 | `src/experience/shaders/craft.glsl.ts`, `core/Post.ts` | flammes plus longues, leur lumière sur la coque, air qui tremble derrière ; trace de ce qui défile (`streak`) |
 
@@ -138,6 +184,7 @@ Ce qu'il a validé avec l'ancien ver vaut pour le Gouffre : on le voit venir de 
 - **Le nouveau HUD**, morceau par morceau, d'après la maquette qu'il a validée : la **boussole** est faite, à essayer (les images par seconde et la résolution ne s'affichent plus en jeu, seulement avec `#stats`). Ensuite : les jauges et le score, puis les messages un par un, puis la carte (touche M).
 - **Les trois tenues** (les Spires, les Voiles, les Muets ; en anglais « the Spires », « the Sails », « the Silent ») : posées dans le jeu, avec leurs mains à quinze os et la récolte à genoux de Blender : à regarder. Dans les fichiers et le code, elles s'appellent encore `sentinel`, `bearer`, `elder`.
 - **Les trois armes à pied** : faites et testées avec des joueurs simulés, à essayer, seul puis à deux. Leurs noms sont proposés, pas décidés. Leurs sons sont ceux de Blender (vrais tirs, vraies culasses, la douille et le chargeur qui tombent dans le sable) : à écouter.
+- **La main qui prend la braise** : son corps passait devant et la cachait (« le corps cache le bras et la main ») ; maintenant rien ne passe devant, dans les trois tenues. À essayer.
 - **L'intro et l'icône avec le Gouffre** : la même histoire que celle qu'il avait validée avec le ver, retournée avec le Gouffre et la nouvelle tenue des Spires ; son refait. À regarder et à écouter.
 - **Ligne de progression enlevée** : à regarder.
 - **Se parler à plusieurs** (appels et chat écrit) : fait et testé avec des joueurs simulés, à essayer à deux.
@@ -152,7 +199,7 @@ Ce qu'il a validé avec l'ancien ver vaut pour le Gouffre : on le voit venir de 
 - **Le rectangle autour de la moissonneuse** (vu sur son Mac) : corrigé, à regarder sur ce Mac.
 - **L'épice à bord d'un vaisseau avalé** : perdue maintenant, comme demandé.
 
-Le tir et la moissonneuse sont validés (« Tir et moissonneuse validés »), l'épice aussi (« L'épice c'est validé »).
+Le tir et la moissonneuse sont validés (« Tir et moissonneuse validés »), l'épice aussi (« L'épice c'est validé »), et les sons du martinet (« jsuis ok pour les sons ») : ceux de Blender. Le battement rapide des ailes est fait à partir de son grand coup d'aile, en attendant la nouvelle forme.
 
 L'intro a été validée avec l'ancien ver (« Intro validée ») : la sentinelle devant lui, avalé une seule fois, noir, la gueule se rouvre sur le site. Ce déroulé est à garder tel quel.
 
@@ -167,8 +214,7 @@ Le reste du vol est validé (ailes, plané, réacteurs, atterrissage, piqué ail
 Le site devient un jeu en ligne léger, à sa demande. Après « Jouer à plusieurs », le chat écrit et la voix :
 
 1. Ses retours sur le Sietch et les deux camps. Pas de « Paul » jouable, et des formes à nous avant d'ouvrir à tout le monde.
-2. Pour le compte Blender : `public/assets/models/sandworm/` (15 Mo) n'est plus lu par rien, à retirer quand il veut, avec sa ligne dans `docs/ETAT_3D.md`.
-3. La planète : du sol pour les trois régions qui n'en ont pas encore.
+2. La liste de la passation, tout en haut.
 
 ### Ce que le propriétaire a demandé, toujours valable
 
@@ -183,10 +229,10 @@ Le site devient un jeu en ligne léger, à sa demande. Après « Jouer à plusie
 
 ### Vérifier
 
-`npm run build`, puis `npx vite preview --port 4173`, puis `npm run test:play`, `test:arrival`, `test:loading`, `test:pace`, `test:hunt`, `test:harvester`, `test:spice`, `test:steps`, `test:sietch`, `test:folk`, `test:pilots`, `test:chart`, `test:film`, et avec le serveur en marche `test:rooms`, `test:together`, `test:voice`, `test:guns`, `test:arms` et la fin de `test:spice` (détails dans `docs/ARCHITECTURE.md`, « Tests »). Trois navigateurs au plus en même temps sans carte graphique. Un essai qui appuie sur des touches passe par `tests/still.mjs` : sans écran, une souris vraiment capturée fait attendre chaque touche plusieurs secondes. Si un fichier de `public/assets/` apparaît, disparaît ou change de nom : `npm run assets:packs`.
+`npm run build`, puis `npx vite preview --port 4173`, puis `npm run test:play`, `test:arrival`, `test:loading`, `test:pace`, `test:hunt`, `test:harvester`, `test:spice`, `test:steps`, `test:sietch`, `test:folk`, `test:pilots`, `test:chart`, `test:film`, `test:craft`, et avec le serveur en marche `test:rooms`, `test:together`, `test:voice`, `test:guns`, `test:arms` et la fin de `test:spice` (détails dans `docs/ARCHITECTURE.md`, « Tests »). Trois navigateurs au plus en même temps sans carte graphique. Un essai qui appuie sur des touches passe par `tests/still.mjs` : sans écran, une souris vraiment capturée fait attendre chaque touche plusieurs secondes. Si un fichier de `public/assets/` apparaît, disparaît ou change de nom : `npm run assets:packs`.
 
 ## Pour comprendre le projet
 
-- `docs/ETAT_3D.md` sur `main` : à lire en premier, où en est chaque modèle 3D.
+- `docs/ETAT_3D.md` : où en est chaque modèle 3D ; celui de la branche `blender` est le plus récent.
 - `README.md` et `docs/ARCHITECTURE.md` sur `main` : le site.
-- `docs/BLENDER_PIPELINE.md` sur `blender` : la fabrication du désert.
+- `docs/BLENDER_PIPELINE.md` sur `blender` : la fabrication du désert, et toutes les commandes.

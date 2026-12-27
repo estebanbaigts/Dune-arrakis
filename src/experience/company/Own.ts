@@ -16,6 +16,8 @@ import { Shade } from './Shade';
  * one's feet.
  */
 export const SIGHT = { ahead: 0.13, leans: 0.17 };
+/** Down on one knee one is bent double, and one's body stays behind one's eyes: how far those are ahead of the joint of one's head, metres. */
+const BOWED = 0.1;
 /** With an arm in one's hands, one leans over it: metres. */
 const OVER = 0.02;
 /** One sees nothing of oneself higher in the picture than so far under the horizon, radians. */
@@ -117,9 +119,11 @@ export class Own {
     this.at.set(x, z);
     const down = Math.max(-Math.sin(pitch), 0);
     const armed = this.armed ? this.bearing.share : 0;
-    const back = THREE.MathUtils.lerp(SIGHT.ahead, OVER, armed) + SIGHT.leans * down;
+    const { x: left, z: ahead, w: low } = this.figure.bowed(this.bow);
+    const back = THREE.MathUtils.lerp(THREE.MathUtils.lerp(SIGHT.ahead, OVER, armed) + SIGHT.leans * down, ahead + BOWED, low);
+    const [sin, cos] = [Math.sin(azimuth), Math.cos(azimuth)];
     this.figure.tall = EYES;
-    this.figure.step(dt, { at: [x - back * Math.sin(azimuth), z + back * Math.cos(azimuth)], speed: [walker.speed.x, walker.speed.y], azimuth, pitch, high: journey.raised, kneels: mode === 'kneeling', soft: journey.soft }, this.land, azimuth, mode === 'kneeling' && !gather.near ? { at: gather.palm(this.v), roll: scoop.roll, curl: scoop.curl, tip: scoop.tip } : null, STILL, this.armed ? this.bearing : null);
+    this.figure.step(dt, { at: [x - back * sin + low * left * cos, z + back * cos + low * left * sin], speed: [walker.speed.x, walker.speed.y], azimuth, pitch, high: journey.raised, kneels: mode === 'kneeling', soft: journey.soft }, this.land, azimuth, mode === 'kneeling' && !gather.near ? { at: gather.palm(this.v), roll: scoop.roll, curl: scoop.curl, tip: scoop.tip } : null, STILL, this.armed ? this.bearing : null);
     if (gather.grip === 'digs') this.handful.step(dt, this.figure.palm(this.m), scoop, gather.rich, this.v.y - scoop.high);
     else this.handful.hide();
   }
@@ -171,6 +175,7 @@ export class Own {
     this.figure.group.updateMatrixWorld(true);
   }
   private readonly body: Limb[] = [];
+  private readonly bow = new THREE.Vector4();
   /** where one stood as it was last put there, east and south */
   private readonly at = new THREE.Vector2();
 

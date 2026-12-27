@@ -327,6 +327,13 @@ export class Figure implements Body {
   }
   private readonly body: Limb[] = [];
 
+  /** Down on one knee, how far their head is from where they stand, metres: to their left, up, ahead of them; how far down they are, 0..1. */
+  bowed(target: THREE.Vector4) {
+    if (!this.fremen) return target.set(0, 0, 0, 0);
+    const { w } = this.fremen.bowed(target);
+    return target.multiplyScalar(this.group.scale.x).setW(w);
+  }
+
   /** Where that hand is: 0 the one along x, 1 the other. */
   hand(i: 0 | 1, target: THREE.Vector3) {
     if (this.fremen) this.fremen.hand(i, target);

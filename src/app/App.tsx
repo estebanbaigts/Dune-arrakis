@@ -468,7 +468,7 @@ export function App() {
     news(experience);
     experience.onJourney = (journey, dt) => {
       cockpit.current?.update(journey, dt);
-      heard?.follow(journey);
+      heard?.follow(journey, experience.company);
       if (room.current) listen(journey, dt);
       const word = room.current && experience.company!.tell(journey, experience.paused);
       if (word) room.current!.say(word);

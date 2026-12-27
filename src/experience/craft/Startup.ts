@@ -3,9 +3,8 @@ import { mixBlade, rate, type Wings } from './Gait';
 
 // The ornithopter wakes: the score of the Blender film, second by second
 // (production/blender/scripts/lib/startup.py), without its jets: it leaves on
-// its wings. The sound was made from the same numbers
-// (production/blender/scripts/make_flight_sound.py): a lock that opens is heard
-// when it is seen.
+// its wings. Its sounds follow the same numbers (audio/Voice): a lock that opens
+// is heard when it is seen.
 
 const EYES = { L: 0.8, R: 1.02 };
 const NAV = 1.55;

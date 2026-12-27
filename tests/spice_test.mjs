@@ -114,6 +114,49 @@ async function photo(page, name) {
   });
   await page.screenshot({ path: join(out, `${name}.png`) });
 }
+/** How much of one's own hand is in the picture, and with nothing of one's body before it, 0..1. */
+const seen = (page) => page.evaluate(() => {
+  const X = window.__ARRAKIS__;
+  const { figure } = X.company.own;
+  const { fremen } = figure;
+  const [V, camera] = [X.journey.eye.constructor, X.camera];
+  X.run(1e-4, {}, 1e-4, 2);
+  const skin = [];
+  figure.group.updateMatrixWorld(true);
+  figure.group.traverse((m) => {
+    if (!m.isSkinnedMesh) return;
+    for (let o = m; o; o = o.parent) if (!o.visible) return;
+    const { index, attributes: { position, skinIndex, skinWeight } } = m.geometry;
+    const { uHeight: { value: up }, uNeck: { value: neck }, uHead: { value: head } } = m.material.uniforms;
+    // one's own head is not drawn, nor what is higher than one's neck
+    const drawn = (i) => position.getY(i) * up.x + up.y <= neck && [0, 1, 2, 3].reduce((w, k) => w + (skinIndex.getComponent(i, k) === head ? skinWeight.getComponent(i, k) : 0), 0) <= 0.4;
+    const kept = Array.from({ length: position.count }, (_, i) => drawn(i));
+    const at = Array.from({ length: position.count }, (_, i) => m.getVertexPosition(i, new V()).applyMatrix4(m.matrixWorld));
+    skin.push({ at, index: Array.from({ length: index.count / 3 }, (_, t) => [0, 1, 2].map((k) => index.getX(3 * t + k))).filter((t) => t.some((i) => kept[i])).flat() });
+  });
+  const eye = new V().setFromMatrixPosition(camera.matrixWorld);
+  const wrist = fremen.hand(0, new V()).applyMatrix4(figure.group.matrixWorld);
+  const [b, c, d, n, o, w] = Array.from({ length: 6 }, () => new V());
+  // from the eye to every piece of the hand: what is nearer than the hand itself hides it
+  const covered = (to) => {
+    const far = d.subVectors(to, eye).length() - 0.2;
+    d.normalize();
+    for (const { at, index } of skin) for (let i = 0; i < index.length; i += 3) {
+      const a = at[index[i]];
+      const det = b.subVectors(at[index[i + 1]], a).dot(n.crossVectors(d, c.subVectors(at[index[i + 2]], a)));
+      if (Math.abs(det) < 1e-12) continue;
+      const u = o.subVectors(eye, a).dot(n) / det;
+      if (u < 0 || u > 1) continue;
+      const v = d.dot(w.crossVectors(o, b)) / det;
+      if (v < 0 || u + v > 1) continue;
+      const t = c.dot(w) / det;
+      if (t > 0.05 && t < far) return true;
+    }
+    return false;
+  };
+  const hand = skin.flatMap(({ at }) => at.filter((p) => p.distanceTo(wrist) < 0.12)).filter((_, i) => i % 12 === 0);
+  return hand.filter((p) => { const s = p.clone().project(camera); return Math.max(Math.abs(s.x), Math.abs(s.y)) < 1 && !covered(p); }).length / hand.length;
+});
 const state = (page) => page.evaluate(() => {
   const { journey: J, pocket: P, geyser } = window.__ARRAKIS__;
   const { gather: g, report: r } = J;
@@ -143,6 +186,7 @@ async function mouse() {
   });
   const [rests] = [await hand()];
   check(rests.deed === 'hovers' && rests.high > 0 && rests.high < 0.35, `one sees one’s own hand over the sand (${rests.high.toFixed(2)} m)`);
+  const clear = [await seen(page)];
   await page.mouse.move(500, 300);
   await digs(0.2);
   const moved = await hand();
@@ -152,9 +196,12 @@ async function mouse() {
   for (let i = 0; i < 8; i++) (await page.mouse.move(500, 300 + 14 * i), await digs(0.05));
   const dug = await hand();
   check(dug.deed === 'digs' && dug.deep < -0.015 && dug.up > 0.002 && dug.ground && dug.full > 0.5 && dug.held === 0, `held, it digs: ${(-1000 * dug.deep).toFixed(0)} mm deep, the sand heaps up ${(1000 * dug.up).toFixed(0)} mm beside it`);
+  clear.push(await seen(page));
   await page.mouse.up();
   await digs(0.35);
   const up_ = await hand();
+  clear.push(await seen(page));
+  check(clear.every((c) => c > 0.8), `one’s body never comes before it: over the sand, in it and full, ${clear.map((c) => `${(100 * c).toFixed(0)} %`).join(', ')} of it in sight`);
   check(up_.deed === 'lifts' && up_.heap && up_.high > dug.high + 0.08 && up_.held === 0, `let go, it comes up full (${up_.cup.toFixed(1)} g in it)`);
   await photo(page, 'spice_hand');
   check((await hand()).body, 'and it is one’s own body that is drawn there');
@@ -357,6 +404,8 @@ async function thumb() {
   await real(2.6);
   check((await state(page)).mode === 'kneeling', 'a tap on them, and one kneels');
   check(await told(page, 'Glissez le doigt'), `one is told how: ${await says(page)}`);
+  const clear = await seen(page);
+  check(clear > 0.8, `one’s hand is in sight there too: ${(100 * clear).toFixed(0)} % of it`);
   await photo(page, 'spice_thumb');
   const hand = await page.context().newCDPSession(page);
   const touch = (type, x, y) => hand.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });

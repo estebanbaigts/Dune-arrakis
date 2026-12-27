@@ -47,10 +47,11 @@ const HOLD = { lifts: [2.9, 3.2], opens: [3.7, 4.1], stows: [4.8, 5.05], fist: 0
 const STAFF = 0.3;
 /**
  * A hand that takes sand: how far it turns until its palm looks up, radians; how much farther than their first joint its fingers
- * go, how deep its hollow is, metres. Through their own eyes, how much longer that arm is; for so many metres it lacks they
- * bend by a radian, and no more than so many.
+ * go, how deep its hollow is, metres. For so many metres their arm lacks they bend by a radian, and no more than so many.
+ * Through their own eyes they do not, their chest would come before them: that arm is so much longer, and their shoulder goes
+ * the rest of the way, where nobody sees it.
  */
-const HOLDS = { turns: 2.75, fingers: 0.055, deep: 0.022, longer: 0.16, leans: 0.42, bends: 0.6 } as const;
+const HOLDS = { turns: 2.75, fingers: 0.055, deep: 0.022, longer: 1.14, leans: 0.42, bends: 0.6 } as const;
 /**
  * With an arm in their hands: how far their left shoulder comes ahead, and they lean into it, radians; how much longer than they
  * are their arms may get, through their own eyes and through those of others. Their staff goes on their back: from the middle of
@@ -650,11 +651,15 @@ export class Fremen {
     n.crossVectors(f, s);
     goal.copy(to).addScaledVector(f, -THREE.MathUtils.lerp(long + HOLDS.fingers, 0.8 * long, roll)).addScaledVector(n, -HOLDS.deep * roll);
     // no arm is that long: they lean into it
-    if (this.own) for (const [bone, i] of [[fore, 0], [hand, 1]] as const) bone.position.copy(this.left.arm[i]).multiplyScalar(1 + HOLDS.longer * k);
-    this.bones.updateMatrixWorld(true);
-    const reaches = at(upper, V[0]).distanceTo(at(fore, V[1])) + V[1].distanceTo(at(hand, V[2]));
-    const lacks = Math.max(0, V[0].distanceTo(goal) - 0.985 * reaches);
-    if (lacks > 0) {
+    const { arm } = this.left;
+    const reaches = 0.985 * (arm[0].length() + arm[1].length()) * (this.own ? HOLDS.longer : 1);
+    const lacks = Math.max(0, a.distanceTo(goal) - reaches);
+    if (this.own) {
+      for (const [bone, i] of [[fore, 0], [hand, 1]] as const) bone.position.copy(arm[i]).multiplyScalar(1 + (HOLDS.longer - 1) * k);
+      const by = V[0].subVectors(goal, a).setLength(lacks * k).applyQuaternion(upper.parent!.getWorldQuaternion(Q[0]).invert());
+      upper.position.add(by);
+      this.bones.updateMatrixWorld(true);
+    } else if (lacks > 0) {
       spine1.rotateX(Math.min(lacks / HOLDS.leans, HOLDS.bends) * k);
       this.bones.updateMatrixWorld(true);
     }
@@ -709,6 +714,12 @@ export class Fremen {
       limb.r = BODY[i].r * size;
     });
     return target;
+  }
+
+  /** Down on one knee, how far their head is from where their feet are, to their left, up, ahead of them, and how far down they are, 0..1. */
+  bowed(target: THREE.Vector4) {
+    const { x, y, z } = at(this.named.head, V[0]);
+    return target.set(x, y, z, this.squat);
   }
 
   /** Where that hand closes, from their feet: 0 the left one, 1 the right one. */

@@ -41,6 +41,8 @@ Le fonctionnement est décrit dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Polices : Ibarra Real Nova et B612, sous licence SIL Open Font License.
 
-Sons du sable, du ver, des canons, de la moissonneuse, de la braise et de la porte du Creux : faits à partir de vrais enregistrements, ralentis et mélangés (`production/web/make_sand_sound.py`). Pas dans le sable de Peludo ([OpenGameArt](https://opengameart.org/content/water-splash-and-sand-footsteps), CC0) ; avalanche, tonnerre, canon, bison, alligator et baleine de la [Sound Gallery](https://www.nps.gov/subjects/sound/gallery.htm) du National Park Service (domaine public). Le crochet et la tôle : métal de [BMacZero](https://opengameart.org/content/metal-impact-sounds), frottements d'[AntumDeluge](https://opengameart.org/content/scrapes) (OpenGameArt, CC0).
+Sons du sable, du Gouffre, de la moissonneuse, de la braise et de la porte du Creux : faits à partir de vrais enregistrements, ralentis et mélangés (`production/web/make_sand_sound.py`). Pas dans le sable de Peludo ([OpenGameArt](https://opengameart.org/content/water-splash-and-sand-footsteps), CC0) ; avalanche, tonnerre, canon, bison, alligator et baleine de la [Sound Gallery](https://www.nps.gov/subjects/sound/gallery.htm) du National Park Service (domaine public). Le crochet et la tôle : métal de [BMacZero](https://opengameart.org/content/metal-impact-sounds), frottements d'[AntumDeluge](https://opengameart.org/content/scrapes) (OpenGameArt, CC0).
+
+Sons du martinet (moteurs, ailes, pattes, canons, passages) : vrais enregistrements assemblés dans Blender, Freesound (CC0) et National Park Service (domaine public), tous nommés dans [src/audio/martinet/SOURCES.md](src/audio/martinet/SOURCES.md).
 
 Sons des armes à pied : vrais tirs et vraies culasses assemblés dans Blender à partir d'enregistrements de Freesound (CC0), tous nommés dans [src/audio/arms/SOURCES.md](src/audio/arms/SOURCES.md).

@@ -5,8 +5,8 @@ import { swell } from './Startup';
 // What carries the craft: its wings, which beat, or the air alone, once they are
 // locked, spread and still. Only then may the jets be lit, and put out, as often
 // as one likes; only then do the wings lie back along the hull, for a dive. From
-// one to the other, second by second; the sounds were made from the same numbers
-// (production/blender/scripts/make_flight_sound.py).
+// one to the other, second by second; the sounds follow the same numbers
+// (audio/Voice).
 
 /** Seconds after the order at which the bolt of each pair of wings slams home, or lets it go. */
 const HOME = [0.47, 0.56, 0.65] as const;

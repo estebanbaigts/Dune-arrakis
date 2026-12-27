@@ -1,4 +1,4 @@
-"""What the Gouffre, the sand, the spice and its pockets, the guns and the harvester are heard by, made out of real recordings: steps in sand, an avalanche, thunder, a
+"""What the Gouffre, the sand, the spice and its pockets, what bolts strike and the harvester are heard by, made out of real recordings: steps in sand, an avalanche, thunder, a
 cannon, the deepest voices there are, iron on iron. Sand slowed down three times is a mass of sand three times larger:
 that is most of what this does. Needs numpy and ffmpeg. The recordings are fetched once, into a folder of their own:
 
@@ -414,19 +414,6 @@ def slip():
     return end(hold(x / np.abs(x).max() * db(0)), 0.3)
 
 
-def shot():
-    """One of the two guns of the ornithopter: a cannon the size of an arm, and the iron that slides back in it. Eight of them a second must stay eight."""
-    s = 1.1
-    x = np.zeros((int(s * SR), 2))
-    crack = band(np.concatenate([slow(sources["cannon"], 1.9), np.zeros(SR)]), 160, 11000, 2)
-    put(x, crack / np.abs(crack).max() * path([(0, 0), (0.03, -2), (0.09, -13), (0.3, -40), (1, -70)], len(crack)), 0, 1.5)
-    put(x, blow(0.5, (1.15, 0.8), [(0, 0), (0.05, -3), (0.14, -16), (0.45, -60)], 60, 2200), 0, 1.1)
-    put(x, push(fall(0.3, [(0, 190), (0.05, 88), (0.3, 52)], [(0, -40), (0.003, 0), (0.06, -6), (0.28, -60)]), 2.2), 0, 0.75)
-    iron(x, ("clank", 1.5, 0.028, -17), ("clink", 1.3, 0.05, -23))
-    x += answer(x, 1.0, 140, 2400, 0.02) * db(-15)
-    return end(hold(x / np.abs(x).max() * db(5)), 0.4)
-
-
 def thud():
     """A bolt goes into the sand: a dull blow, then what it threw up comes down again."""
     s = 1.7
@@ -448,23 +435,6 @@ def clang():
     put(x, blow(0.6, (1.0, 0.7), [(0, 0), (0.05, -5), (0.2, -20), (0.55, -60)], 70, 2600), 0, 1.0)
     x += answer(x, 0.8, 250, 3500, 0.01) * db(-17)
     return end(hold(x / np.abs(x).max() * db(4)), 0.3)
-
-
-def wreck():
-    """An ornithopter that was hit once too often: something bursts in it, tears, and rattles as it comes down."""
-    s = 4.2
-    n = int(s * SR)
-    x = np.zeros((n, 2))
-    put(x, blow(3, (0.6, 0.38), [(0, 0), (0.2, -3), (0.9, -20), (2.9, -60)], 30, 5000), 0, 1.5)
-    put(x, push(fall(2, [(0, 110), (0.1, 56), (2, 28)], [(0, -40), (0.005, 0), (0.4, -6), (1.9, -60)]), 2.4), 0, 0.85)
-    iron(x, ("clank", 0.34, 0.01, -3), ("clink", 0.4, 0.05, -6), ("clank", 0.45, 0.3, -9), ("clink", 0.52, 0.42, -12))
-    torn = band(rain(s, "scrape", (0.35, 0.8), 34, (0.1, 0.4), False, 0.5, 6, lambda u: 0.05 + 3.2 * u ** 1.4), 180, 6000)
-    put(x, torn * path([(0, -8), (0.3, -5), (1.5, -12), (4, -55)], n)[:, None], 0, 0.3)
-    for i in range(16):
-        c = slow(sources["clank" if i % 3 else "clink"], np.exp(rng.uniform(np.log(0.45), np.log(1.0))))
-        put(x, pan(c / np.abs(c).max(), rng.uniform(-0.6, 0.6)), 0.45 + 0.17 * i + rng.uniform(-0.05, 0.05), db(-13 - 0.8 * i + rng.uniform(-3, 2)))
-    x += answer(x, 3, 60, 1600) * db(-11)
-    return end(hold(x / np.abs(x).max() * db(3)), 0.8)
 
 
 def works():
@@ -584,7 +554,7 @@ SOUNDS = {
     "steps": (steps, 96, False), "slide": (slide, 80, False), "song": (song, 64, True), "mass": (mass, 160, True), "burst": (burst, 192, False),
     "roar": (roar, 128, False), "call": (call, 112, False), "shut": (shut, 160, False), "pour": (pour, 144, True),
     "slip": (slip, 112, False),
-    "shot": (shot, 112, False), "thud": (thud, 96, False), "clang": (clang, 112, False), "wreck": (wreck, 128, False),
+    "thud": (thud, 96, False), "clang": (clang, 112, False),
     "works": (works, 128, True), "horn": (horn, 96, False), "rake": (rake, 112, True), "amber": (amber, 96, True),
     "spout": (spout, 128, False),
     "gate": (gate, 96, False),
