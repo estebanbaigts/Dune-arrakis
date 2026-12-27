@@ -201,7 +201,8 @@ Le Ressac, l'Aiguille et la Crécelle ont de nouvelles formes, dessinées dans B
 
 **Pas encore fait** : aucun fichier `.glb` pour le site (les matières sont à cuire en images). Rien à changer dans le jeu pour l'instant, sauf pour les sons.
 
-- **Sons** : `production/blender/exports/arms/sounds/`, WAV mono 48 kHz, tous calculés (aucun enregistrement) : `shot_breaker`, `shot_needle`, `shot_rattle`, les gestes aux noms de `Handled` (`draw away cloth free slide home back snap wakes whirl empty`), plus `latch rack shell thud`.
+- **Sons** : `production/blender/exports/arms/sounds/`, WAV mono 48 kHz, refaits le 27 décembre avec de vrais enregistrements libres de droits (sources dans `SOURCES.md`, à côté). Mêmes noms et mêmes gestes qu'avant, il suffit de remplacer les fichiers : `shot_breaker`, `shot_needle`, `shot_rattle`, les gestes aux noms de `Handled` (`draw away cloth free slide home back snap wakes whirl empty`), plus `latch rack shell thud`.
+- **Images** : `production/blender/renders/reviews/arme_*.jpg`.
 - Refaire : `node production/blender/scripts/pull_arms.mjs <copie de main après npm ci>`, puis `python build_arms.py look|studio|board|film|sound --help`.
 
 ## Détails
