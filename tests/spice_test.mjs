@@ -312,7 +312,7 @@ async function mouse() {
     return { held: J.gather.held, stored: J.gather.stored, mode: J.mode };
   });
   check(shot.mode === 'walking' && shot.held === 0 && shot.stored > 6, 'whoever is shot on foot loses what they carried, not what is aboard');
-  // ---- the worm takes someone: on foot far from their craft, then at the controls
+  // ---- the Gouffre takes someone: on foot far from their craft, then at the controls
   const eaten = await page.evaluate(() => {
     const J = window.__ARRAKIS__.journey;
     const { x, z } = J.flight.position;
@@ -335,7 +335,7 @@ async function mouse() {
     const { mode, gather } = J;
     return { far, mode, aboard: gather.stored, near: take() };
   });
-  check(eaten.far.mode === 'walking' && eaten.far.held === 0 && eaten.far.stored === 40 && eaten.far.told === 12, 'taken by the worm far from their craft: what they carried is lost, not what is aboard');
+  check(eaten.far.mode === 'walking' && eaten.far.held === 0 && eaten.far.stored === 40 && eaten.far.told === 12, 'taken by the Gouffre far from their craft: what they carried is lost, not what is aboard');
   check(eaten.mode === 'ready' && eaten.aboard === 45 && eaten.near.mode === 'walking' && eaten.near.stored === 0 && eaten.near.held === 0, 'taken with their craft: all there was in it is lost');
   check(await told(page, 'The Maw swallowed your 45 g'), `and one is told so: ${await says(page)}`);
   const read = await page.evaluate(pictures);

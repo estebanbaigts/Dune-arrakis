@@ -5,7 +5,7 @@ import type { Flown } from '../play/Flight';
 import type { Note } from '../../net/Lines';
 import type { Flight } from '../play/Flight';
 import type { Harm } from '../play/Harm';
-import type { Journey, Report } from '../play/Journey';
+import type { Journey } from '../play/Journey';
 import type { Walker } from '../play/Walker';
 
 // What each says of themselves to the others, ten times per second: as few letters as they can do with.
@@ -24,8 +24,6 @@ export interface Walked {
   soft?: boolean;
   /** they had too much, and fall */
   dies?: boolean;
-  /** on the worm: how far behind its first joint, metres, how far round it, radians; 0..1, on their feet */
-  perch: [number, number, number] | null;
 }
 
 /** One moment of someone else. */
@@ -44,11 +42,8 @@ export interface Said {
   T: number;
   c: number[];
   f?: number[];
-  r?: number[];
   /** what they look like: which of the three, which cloak, by their numbers */
   l?: number[];
-  /** they are on its back: nobody takes it from them */
-  on?: 1;
   /** something they call out, by its number, or write; the place it is about */
   w?: [what: number | string, x?: number, z?: number];
   /** their microphone is open */
@@ -83,7 +78,7 @@ const short = (digits: number) => (x: number) => Number(x.toFixed(digits));
 const [fine, sharp] = [short(2), short(4)];
 
 /** Whoever says something of themselves: someone who plays, or someone the game plays (folk/Flyer.ts). */
-export type Teller = Pick<Journey, 'mode' | 'azimuth' | 'pitch' | 'hunt' | 'raised'> & Partial<Pick<Journey, 'soft'>> & { flight: Pick<Flight, 'tell'>; walker: Pick<Walker, 'position' | 'speed'>; report: Pick<Report, 'height'>; gather: { grip: string }; harm: Pick<Harm, 'out' | 'fate'> };
+export type Teller = Pick<Journey, 'mode' | 'azimuth' | 'pitch' | 'raised'> & Partial<Pick<Journey, 'soft'>> & { flight: Pick<Flight, 'tell'>; walker: Pick<Walker, 'position' | 'speed'>; gather: { grip: string }; harm: Pick<Harm, 'out' | 'fate'> };
 
 /** `paused`: nothing of them moves. */
 export function tell(journey: Teller, now: number, paused = false): Said {
@@ -91,20 +86,16 @@ export function tell(journey: Teller, now: number, paused = false): Said {
   const c = flight.tell();
   const flags = FLAGS.reduce((n, f, i) => n | (c[f] ? 1 << i : 0), 0);
   const go = paused ? 0 : 1;
-  const ride = mode === 'riding' ? journey.hunt!.ride : null;
-  const perch = ride && (ride.grip === 'climbs' || ride.grip === 'rides') ? ride.perch : null;
-  const falls = ride ? (ride.grip === 'falls' ? journey.report.height : 0) : journey.raised;
-  const [vx, vz] = ride ? [ride.going.x, ride.going.z] : [walker.speed.x, walker.speed.y];
-  const on = mode === 'walking' || mode === 'kneeling' || mode === 'leaving' || mode === 'riding';
+  const { x: vx, y: vz } = walker.speed;
+  const on = mode === 'walking' || mode === 'kneeling' || mode === 'leaving';
   return {
     t: 's',
     T: Math.round(now * 1000),
     c: [...c.at, c.ground, ...c.speed.map((v) => v * go)].map(fine).concat([...c.turn, c.clock, ...c.gait, ...c.legs, c.load, c.lift, c.spin, c.nose, c.thrust, c.hold].map(sharp), flags),
-    ...(on ? { f: [walker.position.x, walker.position.z, vx * go, vz * go, journey.azimuth, journey.pitch, falls].map(fine) } : {}),
+    ...(on ? { f: [walker.position.x, walker.position.z, vx * go, vz * go, journey.azimuth, journey.pitch, journey.raised].map(fine) } : {}),
     ...(mode === 'kneeling' && (journey.gather.grip === 'digs' || journey.gather.grip === 'stoops' || journey.gather.grip === 'rakes') ? { k: 1 as const } : {}),
     ...(journey.soft && on ? { q: 1 as const } : {}),
     ...(on && journey.harm.out !== null && journey.harm.fate === 'foot' ? { x: 1 as const } : {}),
-    ...(perch ? { r: [fine(perch[0]), sharp(perch[1]), fine(perch[2])], on: 1 as const } : {}),
   };
 }
 
@@ -136,8 +127,8 @@ export const lookOf = ({ l }: Partial<Said>) => readLook(l);
 
 /** What came from the others is only believed when it looks like it. */
 export function understand(m: Partial<Said>): Moment | null {
-  const { T, c, f, r, k, q, x } = m;
-  if (typeof T !== 'number' || !Number.isFinite(T) || !sound(c, LONG) || (f !== undefined && !sound(f, 7)) || (r !== undefined && !sound(r, 3))) return null;
+  const { T, c, f, k, q, x } = m;
+  if (typeof T !== 'number' || !Number.isFinite(T) || !sound(c, LONG) || (f !== undefined && !sound(f, 7))) return null;
   if (Math.abs(Math.hypot(c[7], c[8], c[9], c[10]) - 1) > 0.05) return null;
   const has = (i: number) => (c[23] & (1 << i)) !== 0;
   return {
@@ -147,7 +138,7 @@ export function understand(m: Partial<Said>): Moment | null {
       clock: c[11], gait: [c[12], c[13]], legs: [c[14], c[15], c[16]], load: c[17], lift: c[18], spin: c[19], nose: c[20], thrust: c[21], hold: c[22],
       stands: has(0), lands: has(1), locked: has(2), jets: has(3), swept: has(4),
     },
-    foot: f ? { at: [f[0], f[1]], speed: [f[2], f[3]], azimuth: f[4], pitch: f[5], high: f[6], kneels: k === 1, soft: q === 1, dies: x === 1, perch: r ? [r[0], r[1], r[2]] : null } : null,
+    foot: f ? { at: [f[0], f[1]], speed: [f[2], f[3]], azimuth: f[4], pitch: f[5], high: f[6], kneels: k === 1, soft: q === 1, dies: x === 1 } : null,
   };
 }
 

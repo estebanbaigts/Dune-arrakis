@@ -254,8 +254,7 @@ export class Voice {
     } else if (this.wake) this.quiet(f.engines === 'running' ? 0.35 : 0.12);
 
     // ---- from where one stands
-    const rides = r.mode === 'riding';
-    const aboard = r.mode !== 'walking' && r.mode !== 'kneeling' && r.mode !== 'arriving' && !rides;
+    const aboard = r.mode !== 'walking' && r.mode !== 'kneeling' && r.mode !== 'arriving';
     const { position: p, velocity: v } = f;
     const here = journey.walker.position;
     const [x, y, z] = [p.x - here.x, p.y - here.y, p.z - here.z];
@@ -279,8 +278,7 @@ export class Voice {
     // the rush of the air belongs to high speed, and to the silence of a glide
     const carried = Math.max(0.95 * clamp(speed / 105) ** 2.4, (0.6 + 0.4 * (1 - power.spread)) * still * clamp(speed / 60) ** 1.5);
     this.aim('air', carried + 0.7 * f.rush * clamp(speed / 105) ** 2, 0.8 + 0.42 * clamp(speed / 118));
-    if (rides) this.blow(1.5 * journey.rush, journey.velocity.length());
-    else this.blow(running ? f.rush : 0, speed);
+    this.blow(running ? f.rush : 0, speed);
     if (f.engines === 'dozing' && this.clock > 4.9 && t <= 4.9) this.once('fold', this.craft, 0.9, 1.15);
     this.clock = t;
 

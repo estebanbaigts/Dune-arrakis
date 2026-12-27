@@ -3,9 +3,9 @@ import { model, picture } from '../core/files';
 import { breathe } from '../core/gently';
 import { SunMap } from '../lighting/SunMap';
 import { gouffreCastVertex, gouffreFragment, gouffreVertex } from '../shaders/gouffre.glsl';
-import { wormCastFragment } from '../shaders/worm.glsl';
+import { castFragment } from '../shaders/skin.glsl';
 import type { SandFile } from '../world/Whirl';
-import type { wormOnSand } from '../worm/Worm';
+import type { gouffreOnSand } from './onSand';
 
 /**
  * What Blender taught it. It screws itself out of the sand, then watches; it cries, strikes with one arm, swallows
@@ -112,7 +112,7 @@ export class Gouffre {
   private high = 0;
   private readonly peak: THREE.Vector3;
 
-  static async load(base: string, shared: Record<string, THREE.IUniform>, shadow: ReturnType<typeof wormOnSand>, mirror: THREE.Texture, land: (x: number, z: number) => number, phone: boolean) {
+  static async load(base: string, shared: Record<string, THREE.IUniform>, shadow: ReturnType<typeof gouffreOnSand>, mirror: THREE.Texture, land: (x: number, z: number) => number, phone: boolean) {
     const [{ scene, animations, bytes }, grit] = await Promise.all([model(`${base}/${phone ? 'gouffre_light' : 'gouffre'}.glb`, true), picture(`${base}/grain.webp`)]);
     grit.colorSpace = THREE.NoColorSpace;
     grit.wrapS = grit.wrapT = THREE.RepeatWrapping;
@@ -126,7 +126,7 @@ export class Gouffre {
     readonly bytes: number,
     private readonly grit: THREE.Texture,
     shared: Record<string, THREE.IUniform>,
-    private readonly shadow: ReturnType<typeof wormOnSand>,
+    private readonly shadow: ReturnType<typeof gouffreOnSand>,
     mirror: THREE.Texture,
     /** how high the sand is there, metres */
     private readonly land: (x: number, z: number) => number,
@@ -147,10 +147,10 @@ export class Gouffre {
     for (let i = 0; i < ARMS; i++) this.arms.push(Array.from({ length: JOINTS }, (_, j) => root.getObjectByName(`Arm_${i}_${String(j).padStart(2, '0')}`)!));
     for (const joint of this.arms.flat()) joint.matrixWorldAutoUpdate = false; // laid on the dunes by hand
     this.sun = new SunMap(phone ? 1024 : 2048);
-    shadow.uWormMatrix.value = this.sun.matrix;
-    shadow.uWormSoft.value = this.sun.soft;
+    shadow.uGouffreMatrix.value = this.sun.matrix;
+    shadow.uGouffreSoft.value = this.sun.soft;
     const uniforms = { ...shared, ...shadow, uMirror: { value: mirror }, uGrit: { value: grit } };
-    const cast = new THREE.ShaderMaterial({ vertexShader: gouffreCastVertex, fragmentShader: wormCastFragment, side: THREE.DoubleSide, colorWrite: false });
+    const cast = new THREE.ShaderMaterial({ vertexShader: gouffreCastVertex, fragmentShader: castFragment, side: THREE.DoubleSide, colorWrite: false });
     const found: THREE.Mesh[] = [];
     root.updateMatrixWorld(true);
     root.traverse((o) => (o as THREE.Mesh).isMesh && found.push(o as THREE.Mesh));
@@ -274,7 +274,7 @@ export class Gouffre {
     }
     if (box.isEmpty()) ball.radius = 0;
     else box.getBoundingSphere(ball).radius += 40;
-    this.shadow.uWormAt.value.set(ball.center.x, ball.center.y, ball.center.z, ball.radius);
+    this.shadow.uGouffreAt.value.set(ball.center.x, ball.center.y, ball.center.z, ball.radius);
   }
 
   /** The tip of its shell. */
@@ -339,7 +339,7 @@ export class Gouffre {
 
   /** How far its skin is from there, metres. */
   distance(p: THREE.Vector3) {
-    const at = this.shadow.uWormAt.value;
+    const at = this.shadow.uGouffreAt.value;
     if (at.w <= 0) return Infinity;
     const out = Math.hypot(p.x - at.x, p.y - at.y, p.z - at.z) - at.w;
     if (out > 60) return out;
@@ -376,7 +376,7 @@ export class Gouffre {
   hide() {
     this.group.visible = false;
     this.slide = 0;
-    this.shadow.uWormAt.value.w = 0;
+    this.shadow.uGouffreAt.value.w = 0;
   }
 
   /** What the sun sees of it. To call once it stands where it should, before the picture. */
@@ -389,7 +389,7 @@ export class Gouffre {
       if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) (mesh as THREE.SkinnedMesh).bindMatrixInverse.copy(mesh.matrixWorld).invert();
     }
     this.sun.render(renderer, this.castScene);
-    this.shadow.uWormShadow.value = this.sun.texture;
+    this.shadow.uGouffreShadow.value = this.sun.texture;
   }
 
   /** What a graphics card must have been shown before it is needed, a piece at a time: its pictures, its shadow, its parts. */

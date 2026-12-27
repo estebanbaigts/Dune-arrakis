@@ -45,7 +45,7 @@ async function shoot(frame, shot) {
   const to = join(folder, frame, shot);
   mkdirSync(to, { recursive: true });
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  // a small window would get what a phone gets: the lighter worm, half of the relief
+  // a small window would get what a phone gets: the lighter Gouffre, half of the relief
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('pageerror', (e) => console.error(String(e)));
   await page.goto(`${URL_}?lang=en#play`);

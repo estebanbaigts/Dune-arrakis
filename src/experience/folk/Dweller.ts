@@ -275,7 +275,7 @@ export class Dweller {
       [held.roll, held.curl, held.tip] = prays ? [0.9, 0.3, -0.1] : [0, 0.35, 0.5];
       hand = held;
     }
-    figure.step(dt, { at: [at.x, at.y], speed: [going.x, going.y], azimuth: this.azimuth, pitch: this.pitch, high: 0, kneels, perch: null }, this.land, this.gaze, hand, kneels ? { ...STILL, bow: this.manner.bow } : this.manner);
+    figure.step(dt, { at: [at.x, at.y], speed: [going.x, going.y], azimuth: this.azimuth, pitch: this.pitch, high: 0, kneels }, this.land, this.gaze, hand, kneels ? { ...STILL, bow: this.manner.bow } : this.manner);
   }
 
   dispose() {

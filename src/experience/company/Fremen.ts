@@ -21,7 +21,7 @@ const CLOSE = 22;
 const EYES = { over: 0.075, neck: 0.03 } as const;
 
 /** What they do, and how quickly they take to it, per second. */
-const SOON = { idle: 5, walk: 7, run: 7, hang: 6, ride: 3.2, fall: 7 };
+const SOON = { idle: 5, walk: 7, run: 7, fall: 7 };
 export type Act = keyof typeof SOON;
 /** Metres per second of the walk and of the run Blender gave them. */
 const PACES = { walk: 2.6, run: 6.4 };

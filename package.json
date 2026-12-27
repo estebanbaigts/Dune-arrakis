@@ -12,7 +12,6 @@
     "assets:erg": "node production/web/optimize_assets.mjs",
     "assets:letters": "node production/web/optimize_letters.mjs",
     "assets:packs": "node production/web/plan_packs.mjs",
-    "assets:teeth": "node production/web/list_teeth.mjs",
     "test:arms": "node tests/arms_test.mjs",
     "test:arrival": "node tests/arrival_test.mjs",
     "test:chart": "node tests/chart_test.mjs",
@@ -21,6 +20,7 @@
     "test:pilots": "node tests/pilots_test.mjs",
     "test:guns": "node tests/guns_test.mjs",
     "test:harvester": "node tests/harvester_test.mjs",
+    "test:hunt": "node tests/hunt_test.mjs",
     "test:loading": "node tests/loading_test.mjs",
     "test:pace": "node tests/pace_test.mjs",
     "test:play": "node tests/play_test.mjs",
@@ -29,8 +29,7 @@
     "test:steps": "node tests/steps_test.mjs",
     "test:spice": "node tests/spice_test.mjs",
     "test:together": "node tests/together_test.mjs",
-    "test:voice": "node tests/voice_test.mjs",
-    "test:worm": "node tests/worm_together_test.mjs"
+    "test:voice": "node tests/voice_test.mjs"
   },
   "dependencies": {
     "@fontsource/b612": "^5.3.1",

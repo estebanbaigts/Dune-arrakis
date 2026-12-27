@@ -12,8 +12,6 @@ import type { Body } from '../core/Temporal';
 import type { Flown } from '../play/Flight';
 import { Legs } from '../play/Legs';
 import type { Land } from '../world/Land';
-import type { Hooks, Planted } from '../worm/Hooks';
-import type { Worm } from '../worm/Worm';
 import { DIES, Figure, STILL } from './Figure';
 import { Memory } from './Memory';
 import type { Armed, Walked } from './said';
@@ -26,16 +24,8 @@ const NONE: Readonly<THREE.Vector3> = new THREE.Vector3();
 const LOST = 9;
 /** Their sand and ours are not quite the same, a phone knows less of it: below the first height, metres, theirs counts for nothing. */
 const SAME = [5, 28] as const;
-/**
- * On the worm, metres: from its axis to its hide. Their hooks: how far ahead of them, how far apart, how much higher, as they
- * hang and as they stand; how much the ropes hang then, share of their length. As they hang their feet are that far behind
- * the edge, that far under their hooks, that far off the hide.
- */
-const SKIN = 215;
-const HOOKS = { ahead: [0, 9.5], apart: [0.8, 4.4], over: [0.8, 0], hangs: [0.01, 0.03] } as const;
-const HANGS = { behind: 2.1, under: 1.35, off: 0.42 };
-/** What someone is up to: not seen yet, on foot, in a craft that stands, in one that flies, on the worm. */
-export type Doing = 'comes' | 'walks' | 'gathers' | 'sits' | 'flies' | 'rides';
+/** What someone is up to: not seen yet, on foot, in a craft that stands, in one that flies. */
+export type Doing = 'comes' | 'walks' | 'gathers' | 'sits' | 'flies';
 /** They hold their arm ready for so many seconds after a shot. */
 const READY = 3;
 /** How soon they take it, aim, lower it, per second. */
@@ -105,19 +95,10 @@ export class Guest {
   /** their craft is on the sand */
   private stands = true;
 
-  /** what they hold the worm by, once they do */
-  readonly hooks = new THREE.Group();
-  private irons: Hooks | null = null;
-  /** they are on the worm; on their knees */
-  private perched = false;
+  /** they are on their knees */
   private kneels = false;
-  private readonly planted: Planted[] = [0, 1].map(() => ({ at: new THREE.Vector3(), up: new THREE.Vector3(), hand: new THREE.Vector3(), hangs: 0 }));
-  private readonly f = new THREE.Vector3();
-  private readonly n = new THREE.Vector3();
-  private readonly u = new THREE.Vector3();
-  private readonly s = new THREE.Vector3();
 
-  constructor(private readonly world: { worm: Worm | null }, readonly craft: Craft, private readonly land: Land, private readonly uniforms: Record<string, THREE.IUniform>, box: THREE.BoxGeometry, phone: boolean) {
+  constructor(readonly craft: Craft, private readonly land: Land, private readonly uniforms: Record<string, THREE.IUniform>, box: THREE.BoxGeometry, phone: boolean) {
     this.legs = new Legs(craft.rig, land);
     this.figure = new Figure(uniforms, phone);
     this.shades = {
@@ -148,8 +129,7 @@ export class Guest {
   }
 
   private hide() {
-    this.known = this.onFoot = this.perched = false;
-    this.irons?.rest();
+    this.known = this.onFoot = false;
     this.figure.arm?.hide();
     this.craft.group.visible = this.craft.blur.group.visible = this.figure.group.visible = false;
     this.shades.craft.mesh.visible = this.shades.figure.mesh.visible = false;
@@ -162,7 +142,7 @@ export class Guest {
 
   get doing(): Doing {
     if (!this.known) return 'comes';
-    if (this.onFoot) return this.perched ? 'rides' : this.kneels ? 'gathers' : 'walks';
+    if (this.onFoot) return this.kneels ? 'gathers' : 'walks';
     return this.stands ? 'sits' : 'flies';
   }
 
@@ -189,21 +169,18 @@ export class Guest {
     this.fly(fresh ? 0 : dt, word.craft, fresh);
     if (word.foot) {
       if (!this.onFoot) this.figure.appear();
-      this.perched = this.cling(dt, word.foot);
       const was = this.dying;
-      this.dying = word.foot.dies && !this.perched ? (was ?? 0) + dt : null;
+      this.dying = word.foot.dies ? (was ?? 0) + dt : null;
       if (this.dying !== null) {
         this.dropped ||= was !== null && was < DIES.lies && this.dying >= DIES.lies;
         this.carried.out = 0;
         this.figure.die(dt, word.foot, this.land, this.dying);
-      } else if (!this.perched) this.figure.step(dt, word.foot, this.land, word.foot.azimuth, null, STILL, this.bear(dt, word.foot));
+      } else this.figure.step(dt, word.foot, this.land, word.foot.azimuth, null, STILL, this.bear(dt, word.foot));
       this.shoulder(dt);
     } else {
-      this.perched = false;
       this.dying = null;
       this.figure.arm?.hide();
     }
-    if (!this.perched) this.irons?.rest();
     this.onFoot = word.foot !== null;
     this.kneels = word.foot?.kneels ?? false;
     this.going.set(...word.craft.speed);
@@ -211,45 +188,8 @@ export class Guest {
     if (word.foot) this.walks.set(word.foot.speed[0], 0, word.foot.speed[1]);
     this.stands = word.craft.stands;
     const now_ = `${word.foot?.at}|${word.foot?.azimuth}`;
-    this.moved ||= this.dying !== null || (this.armed?.drawn ?? false) || this.perched || this.kneels || now_ !== this.last;
+    this.moved ||= this.dying !== null || (this.armed?.drawn ?? false) || this.kneels || now_ !== this.last;
     this.last = now_;
-  }
-
-  /** On the worm, wherever it is for us: hanging behind the edge of a ring, or on their feet on its back. False: they are not. */
-  private cling(dt: number, foot: Walked) {
-    const { perch } = foot;
-    const { worm } = this.world;
-    if (!perch || !worm?.skin || !worm.group.visible) return false;
-    const { p, q, f, n, u, s, planted, figure } = this;
-    const [behind, angle, k] = perch;
-    const { skin } = worm;
-    const { lerp } = THREE.MathUtils;
-    if (!skin.place(behind, angle, p, n)) return false;
-    // towards its head; off its hide; to the right
-    if (!skin.place(behind - 3, angle, f)) return false;
-    f.sub(p).normalize();
-    n.addScaledVector(f, -n.dot(f)).normalize();
-    // up along its flank, as one hangs; straight up, on one's feet
-    u.set(0, 1, 0).addScaledVector(n, -n.y);
-    if (u.lengthSq() < 0.05) u.set(0, 1, 0);
-    u.normalize();
-    p.addScaledVector(f, -HANGS.behind * (1 - k)).addScaledVector(u, -HANGS.under * (1 - k)).addScaledVector(n, HANGS.off * (1 - k));
-    u.lerp(s.set(0, 1, 0), k).normalize();
-    f.addScaledVector(n, -0.55 * (1 - k));
-    s.crossVectors(u, f).normalize();
-    f.crossVectors(s, u);
-    figure.hang(dt, p, q.setFromRotationMatrix(this.m.makeBasis(s, u, f)), k, foot);
-    const irons = (this.irons ??= this.take(worm));
-    planted.forEach((hook, i) => {
-      const side = i ? 1 : -1;
-      const over = lerp(HOOKS.over[0], HOOKS.over[1], k) * Math.sign(angle);
-      const a = angle + (0.5 * side * lerp(HOOKS.apart[0], HOOKS.apart[1], k) - over) / SKIN;
-      skin.place(behind - lerp(HOOKS.ahead[0], HOOKS.ahead[1], k), a, hook.at, hook.up);
-      figure.hand(i ? 1 : 0, hook.hand);
-      hook.hangs = lerp(HOOKS.hangs[0], HOOKS.hangs[1], k);
-    });
-    irons.hold(dt, planted, 0, p, 0);
-    return true;
   }
 
   /** One may see one of those in their hands from now on. */
@@ -293,10 +233,10 @@ export class Guest {
     const { armed, figure, carried, bearing } = this;
     const { arm } = figure;
     if (!arm) return;
-    if (!armed || (this.perched && armed.drawn)) return arm.hide();
+    if (!armed) return arm.hide();
     const away = figure.waist.distanceTo(this.from);
     if (away > UNSEEN) return arm.hide();
-    const held = carried.out > 0 && !this.perched;
+    const held = carried.out > 0;
     arm.show(held ? carried.kind : armed.kind, away);
     arm.put(held ? bearing.matrix : figure.back());
     arm.move(dt, carried, held ? bearing.store : NONE, held && bearing.gone, this.heat, carried.since < 0.1);
@@ -311,15 +251,6 @@ export class Guest {
     if (arm?.group.visible && this.carried.out > 0) arm.muzzle(target);
     else target.copy(this.figure.waist).setY(this.figure.waist.y + 0.6);
     return true;
-  }
-
-  private readonly m = new THREE.Matrix4();
-
-  private take(worm: Worm) {
-    const irons = worm.hooks.twin();
-    irons.someone.visible = false;
-    this.hooks.add(irons.group);
-    return irons;
   }
 
   /** What Flight.apply does, from what they say of it. */
@@ -376,7 +307,6 @@ export class Guest {
   dispose() {
     this.craft.dispose();
     this.figure.dispose();
-    this.irons?.dispose();
     this.shades.craft.dispose();
     this.shades.figure.dispose();
   }

@@ -156,16 +156,16 @@ float craftOpen(vec3 p, vec3 n) {
   return exp(-1.15 * hidden);                 // several balls in a row hide the same sky
 }
 
-uniform highp sampler2DShadow uWormShadow;    // the sandworm
-uniform mat4 uWormMatrix;
-uniform vec4 uWormSoft;
-uniform vec4 uWormAt;                         // the middle of what is out, and how far around it that reaches; nothing: 0
-float wormShadow(vec3 p, vec3 n) {
-  if (uWormAt.w <= 0.0) return 1.0;
-  vec3 q = uWormAt.xyz - p;
-  float along = dot(q, uSunDir), blur = max(along, 0.0) * uSunRadius, r = uWormAt.w + blur;
+uniform highp sampler2DShadow uGouffreShadow; // the Gouffre
+uniform mat4 uGouffreMatrix;
+uniform vec4 uGouffreSoft;
+uniform vec4 uGouffreAt;                         // the middle of what is out, and how far around it that reaches; nothing: 0
+float gouffreShadow(vec3 p, vec3 n) {
+  if (uGouffreAt.w <= 0.0) return 1.0;
+  vec3 q = uGouffreAt.xyz - p;
+  float along = dot(q, uSunDir), blur = max(along, 0.0) * uSunRadius, r = uGouffreAt.w + blur;
   if (along < -r || dot(q, q) - along * along > r * r) return 1.0;
-  return shadowOf(uWormShadow, uWormMatrix, uWormSoft, blur, p, n);
+  return shadowOf(uGouffreShadow, uGouffreMatrix, uGouffreSoft, blur, p, n);
 }
 uniform vec4 uCloud;                          // the dust it throws up: its middle, how wide it is; none: 0
 uniform vec2 uCloudMore;                      // how high that is, how much of the sun it takes
@@ -441,7 +441,7 @@ void main() {
   if (sun > 0.0) sun *= stoneShadow(vWorld, n0);
 #endif
   if (sun > 0.0) sun *= craftShadow(vWorld, n0);
-  if (sun > 0.0) sun *= wormShadow(vWorld, n0) * cloudShadow(vWorld);
+  if (sun > 0.0) sun *= gouffreShadow(vWorld, n0) * cloudShadow(vWorld);
   if (sun > 0.0 && heaving()) sun *= heapShadow(vWorld.xz, heap.x);
   float open = masks.a * mix(shelter(vWorld.xz, footprint), 1.0, beyond) * craftOpen(vWorld, n0);
   open *= (1.0 - 0.44 * (0.5 - crest)) * banks;          // hollows see less of the sky

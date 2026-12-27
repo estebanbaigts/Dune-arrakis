@@ -35,7 +35,7 @@ const SHADED = [[260, 0.1], [900, 0.35], [Infinity, 1.5]] as const;
 const STILL = 3200;
 /** Farther than this the light it was measured in says nothing of the light it stands in: of the way to the sun, 0..2. */
 const ASTRAY = 0.9;
-/** The beacons, once the worm comes: turns per second, share of a turn they are lit. */
+/** The beacons, once the Gouffre comes: turns per second, share of a turn they are lit. */
 const BEACON = { rate: 1.55, lit: 0.42 };
 
 const TINT = { blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } as const;
@@ -61,7 +61,7 @@ export class Harvester implements Body, Machine {
   readonly home = new THREE.Matrix4();
   /** its shadow on the sand, laid over the finished desert */
   readonly shade: Shade;
-  /** the worm comes: its beacons turn */
+  /** the Gouffre comes: its beacons turn */
   alarm = false;
   /** changes every time something of it moves */
   stirred = 0;

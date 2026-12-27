@@ -109,7 +109,7 @@ export class Memory {
   }
 
   private walk({ foot: a }: Moment, { foot: b }: Moment, span: number, k: number) {
-    if (!a || !b || !a.perch !== !b.perch || Math.hypot(b.at[0] - a.at[0], b.at[1] - a.at[1]) > LEAP) return b;
+    if (!a || !b || Math.hypot(b.at[0] - a.at[0], b.at[1] - a.at[1]) > LEAP) return b;
     const c = Math.min(k, 1);
     return {
       at: pass(a.at, a.speed, b.at, b.speed, span, k),
@@ -120,7 +120,6 @@ export class Memory {
       kneels: b.kneels,
       soft: b.soft,
       dies: b.dies,
-      perch: a.perch && b.perch && Math.abs(a.perch[0] - b.perch[0]) < 30 ? each(a.perch, b.perch, c) : b.perch,
     };
   }
 }

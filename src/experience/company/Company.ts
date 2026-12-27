@@ -16,7 +16,7 @@ import type { Glow } from '../sietch/Walk';
 import type { Land } from '../world/Land';
 import type { Cast } from './Cast';
 import { Guest, type Doing } from './Guest';
-import { Echo, POINTS, tellWay, type Way } from './Echo';
+import { Echo, tellWay, type Way } from './Echo';
 import type { Bond, Hunt } from '../play/Hunt';
 import { Mirror } from './Mirror';
 import { Own } from './Own';
@@ -27,7 +27,6 @@ import { Handful } from './Handful';
 import { apart, slantRound, type Limb } from './Limbs';
 import type { Obstacle } from '../play/Walker';
 import { UNSEEN, type Shade } from './Shade';
-import type { Worm } from '../worm/Worm';
 import { Crew, FIRST } from '../folk/Crew';
 import { Folk, HULL } from '../folk/Folk';
 
@@ -36,8 +35,6 @@ export const PLACES = ([[PLACE.x, PLACE.z], [-1114, 1193], [-1142, 1271], [-1086
   .map(([x, z], i) => (i ? { x, z, heading: PLACE.heading } : PLACE));
 /** Seconds between two words: as one moves, as nothing changes. */
 const WORDS = { moving: 0.1, still: 1 };
-/** Seconds after which all of the way of the worm is told again: nobody misses a part of it for long. */
-const ALL = 8;
 /** Seconds before what someone looks like is asked for again, when it was lost on the way. */
 const AGAIN = 6;
 /** Farther than this from the eye, metres, nobody sees whether a craft casts a shadow on itself. */
@@ -179,8 +176,6 @@ export class Company {
   readonly own: Own;
   /** what they see */
   look: Look = plainLook(0);
-  /** the worm, once it is there */
-  worm: Worm | null = null;
   /** the spice one shares with them, once it is there */
   pocket: Pocket | null = null;
   /** the rock they live in: its door is the same for everyone */
@@ -215,15 +210,12 @@ export class Company {
   /** one's own microphone is open; who is heard speaking, 0: oneself */
   open = false;
   speaks: (id: number) => boolean = () => false;
-  /** nobody takes the worm from us: whatever one says must repeat it */
-  private holds = false;
-  /** who one is here, 0: alone; in which place; who leads the worm, 0: nobody; what they say of it; all of its way is to be told, or was, seconds ago */
+  /** who one is here, 0: alone; in which place; who leads the Gouffre, 0: nobody; what they say of it; when one last said something of it, seconds */
   private me = 0;
   private mine = 0;
   private leads = 0;
   private readonly echo = new Echo();
-  private whole = true;
-  private telling = { at: -Infinity, all: -Infinity, turn: -1 };
+  private telling = -Infinity;
   readonly bond: Bond = ((company) => ({
     told() {
       const { leads, me, guests, echo } = company;
@@ -303,9 +295,9 @@ export class Company {
   private armoury: Armoury | null = null;
 
   make() {
-    const g = new Guest(this, this.craft.twin(), this.land, this.uniforms, this.box, this.cast.phone);
+    const g = new Guest(this.craft.twin(), this.land, this.uniforms, this.box, this.cast.phone);
     if (this.armoury) this.solid.add(g.equip(this.armoury).group);
-    this.solid.add(g.craft.group, g.figure.group, g.hooks);
+    this.solid.add(g.craft.group, g.figure.group);
     this.air.add(g.craft.blur.group, g.shades.craft.mesh, g.shades.figure.mesh);
     return g;
   }
@@ -350,11 +342,9 @@ export class Company {
     } else if (m.t === 'worm') {
       if (m.id !== this.leads) this.echo.await(this.clock());
       this.leads = m.id;
-      this.whole = true;
     } else if (m.t === 'way') {
       if (m.id === this.leads) this.echo.hear(m, this.clock());
     } else if (m.t === 'in') {
-      this.whole = true; // they know nothing of its way
       this.come(m.id, m.place, m.name);
     } else if (m.t === 'name') {
       const g = this.guests.get(m.id);
@@ -514,7 +504,7 @@ export class Company {
 
   /** Tells one of them how to open a line. */
   note(v: Note) {
-    this.onSay?.({ t: 's', ...(this.holds ? { on: 1 } : {}), v });
+    this.onSay?.({ t: 's', v });
   }
 
   /** Who one is here, 0: alone. */
@@ -632,29 +622,24 @@ export class Company {
     return mode === 'flying' || mode === 'boarding' || mode === 'waking' || mode === 'ready' ? flight.position : walker.position;
   }
 
-  /** One leads the worm from now on, or lets it go. */
+  /** One leads the Gouffre from now on, or lets it go. */
   private lead(yes: boolean) {
     if (!this.me || (yes ? this.leads === this.me : this.leads !== this.me)) return;
     this.leads = yes ? this.me : 0;
     this.echo.forget();
-    this.whole = true;
-    this.telling.at = -Infinity;
+    this.telling = -Infinity;
     this.onSay?.({ t: 'worm', take: yes });
   }
 
-  /** What to say of the worm now, if one leads it. */
+  /** What to say of the Gouffre now, if one leads it. */
   lore(hunt: Hunt | null, paused = false): Way | null {
     if (!hunt || !this.me || this.leads !== this.me || hunt.deed === 'away') return null;
     // one who only waits lets it go
     if (paused) return this.lead(false), null;
     const now = this.clock();
-    const { telling } = this;
-    if (now - telling.at < WORDS.moving - 0.004) return null;
-    const told = hunt.tells;
-    const all = this.whole || told.turn !== telling.turn || now - telling.all > ALL;
-    this.whole = false;
-    this.telling = { at: now, all: all ? now : telling.all, turn: told.turn };
-    return tellWay(told, now, told.swim ? hunt.ride.swim.stretch(all ? POINTS.all : POINTS.few) : null, all);
+    if (now - this.telling < WORDS.moving - 0.004) return null;
+    this.telling = now;
+    return tellWay(hunt.tells, now);
   }
 
   /** The line is cut: nobody says anything any more. */
@@ -669,9 +654,8 @@ export class Company {
     const word = this.utters.shift();
     if (!word && now - this.told.at < WORDS.moving - 0.004) return null;
     const said: Said = { ...tell(journey, now, paused), l: tellLook(this.look), ...(this.open && { m: 1 as const }), ...this.fighting(journey), a: borne(journey), e: owned(journey), ...(this.site?.moved && { o: this.site.told }), b: journey.tally.told, z: this.crew.tells };
-    this.holds = said.on === 1;
     if (word) return { ...said, w: utter(word) };
-    const text = JSON.stringify([said.c, said.f, said.r, said.l, said.m, said.g, said.h, said.a, said.d, said.k, said.q, said.e, said.o, said.b, said.z]);
+    const text = JSON.stringify([said.c, said.f, said.l, said.m, said.g, said.h, said.a, said.d, said.k, said.q, said.e, said.o, said.b, said.z]);
     if (text === this.told.text && now - this.told.at < WORDS.still) return null;
     this.told = { at: now, text };
     return said;
@@ -791,7 +775,7 @@ export class Company {
   /** Everyone who is here, oneself first, then as they came; oneself alone as long as the line is cut. */
   roll(journey: Journey, camera: THREE.PerspectiveCamera): Here[] {
     const { mode } = journey;
-    const doing: Doing = mode === 'riding' ? 'rides' : mode === 'flying' ? 'flies' : mode === 'boarding' || mode === 'waking' || mode === 'ready' ? 'sits' : mode === 'kneeling' ? 'gathers' : 'walks';
+    const doing: Doing = mode === 'flying' ? 'flies' : mode === 'boarding' || mode === 'waking' || mode === 'ready' ? 'sits' : mode === 'kneeling' ? 'gathers' : 'walks';
     const from = this.stands(journey);
     const ahead = camera.getWorldDirection(this.v);
     const azimuth = Math.atan2(ahead.x, -ahead.z);
@@ -869,7 +853,6 @@ export class Company {
     this.utters.length = 0;
     this.echo.forget();
     this.me = this.leads = 0;
-    this.holds = false;
     this.bodies.length = 0;
     this.stirs = false;
     this.folk?.rest();

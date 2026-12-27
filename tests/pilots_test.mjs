@@ -235,9 +235,11 @@ async function fight() {
 
   // one goes for one of them, with one's own guns
   const won = await page.evaluate(() => {
-    const foe = [...crew.minds.values()].find((f) => f.camp !== J.tally.camp && !f.outside);
+    // well in the air: an empty craft, shot on the sand, mends where it is, and no other one comes
+    const flown = () => [...crew.minds.values()].find((f) => f.camp !== J.tally.camp && f.flight.height > 80 && !f.flight.landing);
+    for (let t = 0; t < 300 && !flown(); t++) window.pass(1, null, () => ({ rise: 1 }));
+    const foe = flown();
     const p = foe.flight.position;
-    if (foe.flight.grounded) window.pass(60, null, () => ({ rise: 1 }));
     J.flight.position.set(p.x + 140, p.y + 10, p.z + 40);
     const before = foe.harm.falls;
     const shots = J.guns.shots;
@@ -290,6 +292,7 @@ async function fight() {
 
   // what lives under the sand comes where most of them are
   const fled = await page.evaluate(() => {
+    J.flight.position.y += 400; // nobody rises under someone else
     const at = [...crew.minds.values()][0].at.clone();
     const near = () => [...crew.minds.values()].map((f) => Math.hypot(f.at.x - at.x, f.at.z - at.z));
     const threatened = [...crew.minds.values()].filter((_, i) => near()[i] < 2600);
@@ -300,7 +303,7 @@ async function fight() {
     window.pass(20);
     return { left, back: [...crew.minds.values()].every((f) => f.errand !== 'flees') };
   });
-  check(fled.left.length > 0 && fled.left.every((f) => !f.foot && f.height > 60), `they get away from the worm: ${fled.left.map((f) => `${f.who} ${f.height.toFixed(0)} m up, ${f.far.toFixed(0)} m off`).join(', ')}`);
+  check(fled.left.length > 0 && fled.left.every((f) => !f.foot && f.height > 60), `they get away from the Gouffre: ${fled.left.map((f) => `${f.who} ${f.height.toFixed(0)} m up, ${f.far.toFixed(0)} m off`).join(', ')}`);
   check(fled.back, 'and go on once it is gone');
 
   // people come: those the game plays make room, one after the other

@@ -30,7 +30,7 @@ import { Shiver } from '../particles/Shiver';
 import { Storm } from '../particles/Storm';
 import { Gouffre, type Link } from '../gouffre/Gouffre';
 import { loadHeight, pixels } from '../world/paint';
-import { wormOnSand } from '../worm/Worm';
+import { gouffreOnSand } from '../gouffre/onSand';
 import { skyFragment, skyVertex } from '../shaders/sky.glsl';
 import { ArrivalScene, BLENDER_SUN, SUN_AZIMUTH } from '../scenes/arrival';
 import { heart, OrnithopterScene } from '../scenes/ornithopter';
@@ -189,7 +189,7 @@ export class Experience {
   private readonly print = onSand();
   craft: Craft | null = null;
   /** what lives under the sand, and what the sand knows of it */
-  private readonly trace = wormOnSand();
+  private readonly trace = gouffreOnSand();
   private readonly dug = harvesterOnSand();
   private readonly spilt = Pocket.onSand();
   /** where one digs in the sand: how far the ground makes room for it */
@@ -419,7 +419,7 @@ export class Experience {
     this.populate(); // will be asked for again
   }
 
-  /** The worm, then the harvester, then the spice from very near, then the sietch. */
+  /** The Gouffre, then the harvester, then the spice from very near, then the sietch. */
   private populate() {
     const lost = (e: unknown) => console.warn(e);
     void this.haunt().catch(lost).then(this.equip).catch(lost).then(this.toil).catch(lost).then(this.sift).catch(lost).then(this.settle).catch(lost);

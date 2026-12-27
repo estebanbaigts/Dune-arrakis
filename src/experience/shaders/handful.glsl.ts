@@ -1,4 +1,4 @@
-import { skinPars } from './worm.glsl';
+import { skinPars } from './skin.glsl';
 
 /** What a hand holds of the sand (company/Handful.ts): in its hollow, and what runs out of it. x to the thumb, y out of the palm, z along the fingers. */
 export const heapVertex = /* glsl */ `

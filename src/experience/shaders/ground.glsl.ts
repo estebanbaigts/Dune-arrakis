@@ -15,7 +15,7 @@ void main() {
   gl_FragColor = vec4((c + 2.0 * f + i - a - 2.0 * d - g) * uScale, (a + 2.0 * b + c - g - 2.0 * h - i) * uScale, 0.0, 1.0);
 }`;
 
-/** Metres from one ring of the worm to the next. */
+/** Metres from one ring of the Gouffre to the next. */
 export const RINGS = 95;
 /** The picture of the sand it moved dies away between these shares of its side, from its middle. */
 export const KEPT = [0.46, 0.496] as const;

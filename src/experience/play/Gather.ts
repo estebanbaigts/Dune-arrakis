@@ -88,7 +88,7 @@ export class Gather {
   held = 0;
   stored = 0;
   dropped = 0;
-  /** what was put aboard the last time, or what the worm took, or what burnt with the craft, and seconds since */
+  /** what was put aboard the last time, or what the Gouffre took, or what burnt with the craft, and seconds since */
   stowed = 0;
   eaten = 0;
   burnt = 0;
@@ -276,7 +276,7 @@ export class Gather {
     if (outside) this.held = 0;
   }
 
-  /** The worm took one; `aboard`: and the craft, with all there was in it. */
+  /** The Gouffre took one; `aboard`: and the craft, with all there was in it. */
   sink(aboard: boolean) {
     const eaten = this.held + (aboard ? this.stored : 0);
     if (aboard) this.stored = 0;

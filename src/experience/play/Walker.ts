@@ -90,8 +90,8 @@ export class Walker {
     this.stride = this.sway = this.effort = this.leap = this.soft = 0;
   }
 
-  /** `calm`: no surge at each step, for those who asked their machine to move less; `dazed`: one's legs do not answer, one slides to a stop; `soft`: one goes as the wind does. */
-  step(dt: number, wish: Wish, azimuth: number, calm = false, dazed = false, soft = false) {
+  /** `calm`: no surge at each step, for those who asked their machine to move less; `soft`: one goes as the wind does. */
+  step(dt: number, wish: Wish, azimuth: number, calm = false, soft = false) {
     const p = this.position;
     const [sin, cos] = [Math.sin(azimuth), Math.cos(azimuth)];
     const gait = soft ? GAIT.soft : wish.fast ? GAIT.run : GAIT.walk;
@@ -107,7 +107,7 @@ export class Walker {
     const pace = gait.pace * (soft ? WIND.quick[which] : 1) * (up > 0 ? 1 / (1 + (1.1 + gait.climb * up) * up) : 1 + 0.25 * Math.min(-up, 0.6) + gait.leap * leap);
     vx *= pace;
     vz *= pace;
-    const k = ease(dt, dazed ? 1.9 : 7);
+    const k = ease(dt, 7);
     this.speed.x += (vx - this.speed.x) * k;
     this.speed.y += (vz - this.speed.y) * k;
     this.effort += (step(up, EFFORT.from, EFFORT.to) - this.effort) * ease(dt, 5);
@@ -132,7 +132,7 @@ export class Walker {
     if (Math.floor(this.stride) !== this.feet) {
       this.feet = Math.floor(this.stride);
       const steep = Math.max(this.effort, this.leap);
-      if (go > (soft ? 0.2 : 0.5) && !dazed) {
+      if (go > (soft ? 0.2 : 0.5)) {
         this.steps++;
         this.weight = soft ? WIND.weighs : Math.min(0.55 + 0.45 * running + 0.3 * steep, 1);
         this.onStep?.(this.weight, soft ? WIND.drags : steep);

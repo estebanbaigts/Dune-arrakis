@@ -84,7 +84,7 @@ async function come(browser, code, name, device) {
   await page.evaluate(() => {
     const { journey } = window.__ARRAKIS__;
     journey.hurry();
-    // a voice from a file never stops: it would bring the worm in the middle of all this
+    // a voice from a file never stops: it would bring the Gouffre in the middle of all this
     Object.defineProperty(journey.tremor, 'most', { get: () => 0.3, set() {} });
   });
   await until(page, () => window.__ARRAKIS__.journey.mode === 'walking');

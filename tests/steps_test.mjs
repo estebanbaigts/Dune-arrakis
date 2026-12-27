@@ -162,7 +162,7 @@ async function prints() {
     desert.prints.clear();
     const { x, z } = J.walker.position;
     const go = (soft, from) => {
-      for (let t = 0; t < 3; t += 1 / 30) figure.step(1 / 30, { at: [x + 6, z + from + 2 * t], speed: [0, 2], azimuth: Math.PI, pitch: 0, high: 0, kneels: false, soft, perch: null }, desert.land);
+      for (let t = 0; t < 3; t += 1 / 30) figure.step(1 / 30, { at: [x + 6, z + from + 2 * t], speed: [0, 2], azimuth: Math.PI, pitch: 0, high: 0, kneels: false, soft }, desert.land);
       return window.trail(3);
     };
     const [plain, soft] = [go(false, 0), go(true, 6)];

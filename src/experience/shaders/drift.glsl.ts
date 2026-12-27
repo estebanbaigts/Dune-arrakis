@@ -8,7 +8,7 @@ import { lightPars } from './light.glsl';
 export const behindPars = /* glsl */ `
 uniform sampler2D uBehind;     // the finished desert, packed distance in alpha
 uniform vec2 uVeilTexel;
-// one point, not an average: next to the craft or the worm, whose distances are below zero, that would be anything
+// one point, not an average: next to the craft or the Gouffre, whose distances are below zero, that would be anything
 float behind() {
   ivec2 n = textureSize(uBehind, 0);
   return -1500.0 * log(max(1.0 - abs(texelFetch(uBehind, min(ivec2(gl_FragCoord.xy * uVeilTexel * vec2(n)), n - 1), 0).a), 1e-5));

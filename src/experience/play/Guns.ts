@@ -310,7 +310,7 @@ export class Guns {
     const own = bolt.who && this.own ? this.hull(dt, from, to, this.own, NOWHERE, false) * long : Infinity;
     if (own < at) [hit, at] = [null, own];
 
-    // ---- the sand, the stones, the worm
+    // ---- the sand, the stones, the Gouffre
     const end = Math.min(long, at);
     for (let [s, i] = [0, 0]; s < end && i < 60; i++) {
       if (bolt.clear <= 0) {

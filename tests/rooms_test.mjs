@@ -1,5 +1,5 @@
 // The server of the shared deserts (server/src/index.js), without the desert: who comes, who leaves, what one hears of
-// the others, who leads the worm.
+// the others, who leads the Gouffre.
 //   npm --prefix server run dev &   then   npm run test:rooms [http://127.0.0.1:8787]
 import { createRequire } from 'node:module';
 
@@ -62,13 +62,13 @@ await until(() => b.last('s')?.on === 1);
 const told = b.of('worm');
 b.say({ t: 'worm', take: true });
 await until(() => b.of('worm') > told);
-check(b.of('worm') > told && b.last('worm').id === a.hi.you, 'whoever rides the worm keeps it');
+check(b.of('worm') > told && b.last('worm').id === a.hi.you, 'whoever holds on to the Gouffre keeps it');
 a.say({ t: 's', on: 0 });
 await until(() => b.last('s').on === 0);
 b.say({ t: 'worm', take: true });
-check(await until(() => a.last('worm')?.id === b.hi.you), 'whoever climbs on a worm nobody rides leads it');
+check(await until(() => a.last('worm')?.id === b.hi.you), 'whoever takes a Gouffre nobody holds leads it');
 b.socket.close();
-check(await until(() => a.last('out')?.id === b.hi.you && a.last('worm').id === 0), 'the one who leaves lets go of the worm');
+check(await until(() => a.last('out')?.id === b.hi.you && a.last('worm').id === 0), 'the one who leaves lets go of the Gouffre');
 
 const before = a.of('s');
 const d = await come(code);

@@ -4,7 +4,7 @@ import type { Volutes } from '../particles/Volutes';
 import type { Land } from '../world/Land';
 import { LASTS, type Pocket } from './Pocket';
 
-/** How many pieces of cloud there may be at once; how large the boxes of its shade are, beside those of the worm. */
+/** How many pieces of cloud there may be at once; how large the boxes of its shade are, beside those of the Gouffre. */
 const MOST = { computer: 340, phone: 150 } as const;
 const SIZE = 0.16;
 /** Farther than this from the eye, metres, nobody sees it. */

@@ -66,7 +66,7 @@ const shadowOf = () => ({
   uSole: { value: -1e5 },
 });
 
-/** Someone else in the desert, on foot or on the worm: where they are, how they are turned, what the sun sees of them. */
+/** Someone else in the desert, on foot: where they are, how they are turned, what the sun sees of them. */
 export class Figure implements Body {
   readonly group = new THREE.Group();
   readonly matrix = new THREE.Matrix4();
@@ -254,16 +254,6 @@ export class Figure implements Body {
     return this.n.premultiply(this.group.matrixWorld);
   }
   private readonly q = new THREE.Quaternion();
-
-  /** On the worm: their feet there, turned that way, ahead along z. `k`: 0, they hang from their hooks; 1, they stand. */
-  hang(dt: number, at: THREE.Vector3, turn: THREE.Quaternion, k: number, { azimuth, pitch }: Walked) {
-    const { x, z } = this.v.set(0, 0, 1).applyQuaternion(turn);
-    this.facing = Math.atan2(x, -z);
-    this.fremen?.step(dt, { acts: { hang: 1 - k, ride: k }, look: this.look(azimuth, pitch) });
-    this.group.position.copy(at);
-    this.group.quaternion.copy(turn);
-    this.stand();
-  }
 
   /** What they look at, from the way they face. */
   private look(azimuth: number, pitch: number) {

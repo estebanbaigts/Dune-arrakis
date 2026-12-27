@@ -20,12 +20,6 @@ const STRIDE = 4;
  * so wide; the lumps of sand that fell back, large and small. Nothing is touched farther than `reach`.
  */
 const TRAIL = { deep: 7, bed: 115, high: 11, aside: 215, bank: 72, lumps: [4.2, 1.8], reach: 420 };
-/**
- * When its back is out of the sand, metres: what it pushes aside stands against its flanks, so high, and falls away from
- * them that steep; under it, a trench so deep, as steep on its sides. It goes through the dunes, not under them: over its
- * back nothing is left that would hide it, `bare` to each side; farther, the sand stands as steep as it can.
- */
-const FURROW = { high: 13, steep: 0.34, deep: 24, sides: 0.6, bare: 105, lumps: [3, 1.4], reach: 420 };
 /** What it leaves comes out of what it lifts over so many metres behind the crest; it is prepared a little ahead of it. */
 const REVEAL = 200;
 const EARLY = 30;
@@ -300,22 +294,6 @@ export class Heave {
       const fell = lumps[0] * (hills(px / 44, pz / 44 + 3) - 0.5) * 2 + lumps[1] * (hills(px / 17 + 9, pz / 17) - 0.5) * 2;
       return shape + rough * fell;
     }, aside);
-  }
-
-  /**
-   * The same, its back out of the sand: a bank along each of its flanks, and the bed it lies in. `aside`: how far from the
-   * middle of its way they are; `back`: how high its back is there, and `still` how high the wind left the sand, metres.
-   */
-  plough(length: number, much: number, aside: number, back: number, still: (x: number, z: number) => number) {
-    const { high, steep, deep, sides, bare, lumps } = FURROW;
-    this.leave(length, much, FURROW.reach, (px, pz, across) => {
-      const top = high * (0.65 + 0.7 * hills(px / 130 + 7, pz / 130)) + lumps[0] * (hills(px / 47, pz / 47 + 3) - 0.5) * 2;
-      const out = across - aside;
-      const heap = out > 0 ? top - steep * out * (0.8 + 0.4 * hills(px / 70, pz / 70 + 5)) : Math.max(top + sides * out, -deep);
-      const far = out > 0 ? 0.5 * (Math.sqrt(heap * heap + 16) + heap) : heap; // it dies away on the dune
-      const most = back + sides * Math.max(across - bare, 0) - still(px, pz);
-      return Math.min(far, most) + lumps[1] * (hills(px / 15 + 9, pz / 15) - 0.5) * 2 * smooth(aside + 110, aside, across);
-    }, aside + 40);
   }
 
   /** What something leaves behind it: `shape` says how high, that far to the side of its way. Everything is stirred up to `aside`, metres. */

@@ -1,6 +1,6 @@
 import { glowPars, nearly } from './company.glsl';
 import { noisePars } from './light.glsl';
-import { skinPars } from './worm.glsl';
+import { skinPars } from './skin.glsl';
 
 export const armVertex = /* glsl */ `
 attribute vec4 made;           // what it is made of; how much it is worn there, how much open air it sees; how far along the piece, millimetres
@@ -34,7 +34,7 @@ export const armFragment = /* glsl */ `
 ${skinPars}
 ${noisePars}
 ${glowPars}
-uniform vec4 uWormAt;
+uniform vec4 uGouffreAt;
 uniform highp sampler2DShadow uCraftShadow;    // what the sun sees of whoever holds it
 uniform mat4 uCraftMatrix;
 uniform vec4 uCraftSoft;
@@ -161,7 +161,7 @@ void main() {
   if (high > 0.0) light += body * uGlow[5].rgb * (in_ * high * shadowOf(uCraftShadow, uCraftMatrix, uCraftSoft, 0.0, vWorld, flat_));
   float sun = nl > 0.0 && dot(flat_, uSunDir) > -0.05 ? duneShadow(vWorld) * uGlow[2].w * (in_ > 0.5 ? 0.0 : 1.0 - in_) : 0.0;
   if (sun > 0.0) sun *= stoneShadow(vWorld, flat_);
-  if (sun > 0.0 && uWormAt.w > 0.0) sun *= shadowOf(uWormShadow, uWormMatrix, uWormSoft, 0.0, vWorld, flat_);
+  if (sun > 0.0 && uGouffreAt.w > 0.0) sun *= shadowOf(uGouffreShadow, uGouffreMatrix, uGouffreSoft, 0.0, vWorld, flat_);
   if (sun > 0.0) sun *= shadowOf(uCraftShadow, uCraftMatrix, uCraftSoft, 0.0, vWorld, flat_);
   if (sun > 0.0) light += uSunE * sun * (body * nl + tint * glint(n, v, nl, nv, rough, f0, spread));
 // ---- the ember: it smoulders and runs behind the slits, brighter at each shot. Behind its little windows, what is left of it

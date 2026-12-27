@@ -1,4 +1,4 @@
-import { skinPars } from './worm.glsl';
+import { skinPars } from './skin.glsl';
 
 /** Where a point of it is: some of its parts follow its bones, the others its shell. */
 const placed = /* glsl */ `
@@ -103,7 +103,7 @@ void main() {
 #else
     sun = smoothstep(-0.02, 0.42, dot(up_, uSunDir)) * smoothstep(0.03, 0.20, vTint.a) * mix(1.0, clamp(nl + 2.0 * skin.r * skin.r - 1.0, 0.0, 1.0), 0.7);
 #endif
-    if (sun > 0.0) sun *= wormSun(up_);
+    if (sun > 0.0) sun *= skinSun(up_);
   }
   vec2 ab = lobe(rough, nv);
   // where little of the sky is seen, the light comes back from the skin itself and takes its colour (Jimenez 2016)

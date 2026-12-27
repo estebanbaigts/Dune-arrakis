@@ -1,5 +1,5 @@
 import { behindPars } from './drift.glsl';
-import { skinPars } from './worm.glsl';
+import { skinPars } from './skin.glsl';
 import { lightPars } from './light.glsl';
 
 /** Someone of Blender, moved by their own bones. Measured from the eye: they may be close, and kilometres from the middle of the desert. */
@@ -69,7 +69,7 @@ export const fremenCastFragment = /* glsl */ `void main() { gl_FragColor = vec4(
 /** Cloth, hide, metal and skin, as Blender painted them, in the light of the site: docs/MATERIALS.md of the branch blender, "Fremen". */
 export const fremenFragment = /* glsl */ `
 ${skinPars}
-uniform vec4 uWormAt;
+uniform vec4 uGouffreAt;
 uniform sampler2D uColour;
 uniform sampler2D uRelief;     // normals
 uniform sampler2D uShine;      // open air seen, roughness, metal
@@ -124,7 +124,7 @@ void main() {
   if (high > 0.0) light += body * uGlow[5].rgb * (in_ * high * shadowOf(uCraftShadow, uCraftMatrix, uCraftSoft, 0.0, vWorld, flat_));
   float sun = nl > 0.0 && dot(flat_, uSunDir) > -0.05 ? duneShadow(vWorld) * uGlow[2].w * (in_ > 0.5 ? 0.0 : 1.0 - in_) : 0.0;
   if (sun > 0.0) sun *= stoneShadow(vWorld, flat_);
-  if (sun > 0.0 && uWormAt.w > 0.0) sun *= shadowOf(uWormShadow, uWormMatrix, uWormSoft, 0.0, vWorld, flat_);
+  if (sun > 0.0 && uGouffreAt.w > 0.0) sun *= shadowOf(uGouffreShadow, uGouffreMatrix, uGouffreSoft, 0.0, vWorld, flat_);
   if (sun > 0.0) sun *= shadowOf(uCraftShadow, uCraftMatrix, uCraftSoft, 0.0, vWorld, flat_);
   if (sun > 0.0) light += uSunE * sun * (body * nl + tint * glint(n, v, nl, nv, rough, f0, spread));
   float d;

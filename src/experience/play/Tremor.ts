@@ -71,13 +71,13 @@ export class Tremor {
     bang.at.copy(at);
   }
 
-  /** `here`: where the visitor is; `walker`: null on board; `rides`: on the worm, where nobody hears them; `rakes`: 0..1, how hard a hand rakes the sand; `stone`: the craft stands on rock, or flies right over it: nothing below hears it; `soft`: one goes as the wind does. */
-  step(dt: number, here: THREE.Vector3, walker: Walker | null, flight: Flight, rides = false, rakes = 0, stone = false, soft = false) {
+  /** `here`: where the visitor is; `walker`: null on board; `rakes`: 0..1, how hard a hand rakes the sand; `stone`: the craft stands on rock, or flies right over it: nothing below hears it; `soft`: one goes as the wind does. */
+  step(dt: number, here: THREE.Vector3, walker: Walker | null, flight: Flight, rakes = 0, stone = false, soft = false) {
     // ---- how loud one is
     const feet = Math.max(walker ? this.tread(dt, walker, soft) : 0, NOISE.hand * rakes * (soft ? NOISE.gently : 1));
     const { power } = flight;
     const craft = stone ? 0 : Math.max(NOISE.wings * flight.wash, NOISE.jets * power.lit * (1 - step(flight.height, NOISE.low, NOISE.high)));
-    this.speech = rides ? 0 : NOISE.voice * this.voice * (walker ? 1 : NOISE.hull * (1 - step(flight.height, NOISE.low, NOISE.high)));
+    this.speech = NOISE.voice * this.voice * (walker ? 1 : NOISE.hull * (1 - step(flight.height, NOISE.low, NOISE.high)));
     const { bang } = this;
     bang.left = Math.max(0, bang.left - dt);
     const guns = bang.left > 0 ? bang.loud : 0;

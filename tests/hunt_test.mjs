@@ -1,6 +1,6 @@
 // One Gouffre for two people: two games of their own, played step by step without a picture, and what they say to one another
 // carried over with the delays of a network, by the rules of server/src/index.js.
-//   npm run build && npx vite preview --port 4173 &   then   npm run test:worm [http://127.0.0.1:4173/]
+//   npm run build && npx vite preview --port 4173 &   then   npm run test:hunt [http://127.0.0.1:4173/]
 import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -9,7 +9,7 @@ const DT = 1 / 30;
 /** Steps played at once; seconds from one person to the server, or back. */
 const PACK = 3;
 const LATE = [0.05, 0.09];
-/** The server gives the worm to someone else when whoever is on it has not spoken for so long, seconds. */
+/** The server gives the Gouffre to someone else when whoever leads it has not spoken for so long, seconds. */
 const SILENT = 3;
 let failed = 0;
 const check = (ok, what) => {

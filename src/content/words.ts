@@ -72,39 +72,8 @@ export interface Words {
     strays: string;
     /** the sand goes down under someone's feet: too late */
     knows: string;
-    /** what to remember, in the dark, once it took one; the last: its mouth did as it swam by */
-    took: { walk: string; stand: string; fly: string; passes: string };
-    /** it comes back, its back out of the sand; its mouth has gone by; one stands beside it */
-    returns: string;
-    turns: string;
-    offers(side: Side): string;
-    brushes: string;
-    /** the same, for two thumbs: how one runs, when to throw the hook */
-    sprints: string;
-    taps: string;
-    /** the hook slipped */
-    early: string;
-    late: string;
-    /** the hook holds: up, how a thumb does it; it is about to throw one off */
-    lifts: string;
-    push: string;
-    /** one holds on to the hook, and does not climb */
-    clings: string;
-    shakes: string;
-    /** on its back: one leads it, one may see it from afar, how one gets down, how a thumb does it; it wants to go under the sand; it lets one down; how far one has led it, metres */
-    obeys: string;
-    /** someone else leads it, one goes along */
-    shares: string;
-    jump: string;
-    tapJump: string;
-    afar: string;
-    stepDown: string;
-    tapDown: string;
-    plunges: string;
-    lowers: string;
-    led: (far: number) => string;
-    /** the button of a phone */
-    hook: string;
+    /** what to remember, in the dark, once it took one; the last: one stood where it came out */
+    took: { walk: string; stand: string; fly: string; rises: string };
   };
   /** with others, in the same desert */
   together: {
@@ -236,7 +205,7 @@ export interface Words {
     bursts(metres: number, side: 'left' | 'right' | null, now: boolean): string;
     left(grams: number): string;
     stowed(grams: number): string;
-    /** the worm took it */
+    /** the Gouffre took it */
     eaten(grams: number): string;
     /** it burnt with the craft */
     burnt(grams: number): string;
@@ -360,30 +329,7 @@ export const WORDS: Record<Lang, Words> = {
       hears: 'It heard. Not a sound',
       strays: 'It has lost the trail',
       knows: 'It has heard you',
-      took: { walk: 'It comes to steady steps.\nStop, and it loses the trail', stand: 'It comes to wings that beat close to the sand', fly: 'It comes to wings that beat close to the sand', passes: 'Not a step before its mouth has gone by.\nThen run to its side' },
-      returns: 'It is coming back. Stand still',
-      turns: 'It is turning round',
-      offers: (side) => `Run to its side${side ? `, on your ${side}` : ''}`,
-      brushes: 'Plant the hook as the edge of a ring goes by',
-      sprints: 'Left thumb all the way',
-      taps: 'Tap the hook as the circle closes',
-      early: 'Too early',
-      late: 'Too late',
-      lifts: 'Climb',
-      push: 'Left thumb up to climb',
-      clings: 'Let go of the hook to climb',
-      shakes: 'It shakes itself. Hold on to the hook',
-      obeys: 'It goes where you look',
-      shares: 'Someone else leads it: you ride along',
-      jump: 'Jump off',
-      tapJump: 'Touch the down arrow to jump off',
-      afar: 'See it from afar',
-      stepDown: 'Step down',
-      tapDown: 'Touch the down arrow to step down',
-      plunges: 'It is diving. Pull on the hook',
-      lowers: 'It is letting you down',
-      led: (far) => `You led it for ${far < 995 ? `${Math.round(far / 10) * 10} m` : `${(far / 1000).toFixed(1)} km`}`,
-      hook: 'Hook',
+      took: { walk: 'It comes to steady steps.\nStop, and it loses the trail', stand: 'It comes to wings that beat close to the sand', fly: 'It comes to wings that beat close to the sand', rises: 'The sand was turning under your feet.\nWhen it turns, get out of it' },
     },
     together: {
       title: 'Play together',
@@ -416,7 +362,7 @@ export const WORDS: Record<Lang, Words> = {
       turn: 'Drag to turn around',
       count: (here, most) => `In this desert: ${here} of ${most}`,
       you: 'you',
-      doing: { comes: 'on the way', walks: 'on foot', gathers: 'gathering ember', sits: 'aboard', flies: 'flying', rides: 'on the Maw' },
+      doing: { comes: 'on the way', walks: 'on foot', gathers: 'gathering ember', sits: 'aboard', flies: 'flying' },
       bot: 'played by the game',
       people: 'Who is here',
       controls: [['Tab', 'hold it to see who is here']],
@@ -622,30 +568,7 @@ export const WORDS: Record<Lang, Words> = {
       hears: 'Il a entendu. Plus un bruit',
       strays: 'Il a perdu la trace',
       knows: 'Il vous a entendu',
-      took: { walk: 'Il vient aux pas réguliers.\nArrêtez-vous, et il perd la trace', stand: 'Il vient aux ailes qui battent près du sable', fly: 'Il vient aux ailes qui battent près du sable', passes: 'Pas un pas avant que sa gueule soit passée.\nEnsuite, courez jusqu’à son flanc' },
-      returns: 'Il revient. Ne bougez plus',
-      turns: 'Il fait demi-tour',
-      offers: (side) => `Courez jusqu’à son flanc${side ? `, sur la ${side === 'left' ? 'gauche' : 'droite'}` : ''}`,
-      brushes: 'Planter le crochet au passage d’un anneau',
-      sprints: 'Pouce gauche à fond',
-      taps: 'Toucher le crochet quand le cercle se ferme',
-      early: 'Trop tôt',
-      late: 'Trop tard',
-      lifts: 'Grimper',
-      push: 'Pouce gauche vers le haut pour grimper',
-      clings: 'Lâcher le crochet pour grimper',
-      shakes: 'Il se secoue. Tenir le crochet',
-      obeys: 'Il va où vous regardez',
-      shares: 'Quelqu’un d’autre le mène : vous l’accompagnez',
-      jump: 'Sauter',
-      tapJump: 'Toucher la flèche du bas pour sauter',
-      afar: 'Le voir de loin',
-      stepDown: 'Descendre',
-      tapDown: 'Toucher la flèche du bas pour descendre',
-      plunges: 'Il plonge. Tirer sur le crochet',
-      lowers: 'Il vous dépose',
-      led: (far) => `Vous l’avez mené sur ${far < 995 ? `${Math.round(far / 10) * 10} m` : `${(far / 1000).toFixed(1).replace('.', ',')} km`}`,
-      hook: 'Crochet',
+      took: { walk: 'Il vient aux pas réguliers.\nArrêtez-vous, et il perd la trace', stand: 'Il vient aux ailes qui battent près du sable', fly: 'Il vient aux ailes qui battent près du sable', rises: 'Le sable tournait sous vos pieds.\nQuand il tourne, sortez-en' },
     },
     together: {
       title: 'Jouer à plusieurs',
@@ -678,7 +601,7 @@ export const WORDS: Record<Lang, Words> = {
       turn: 'Faites glisser pour tourner autour',
       count: (here, most) => `Dans ce désert : ${here} sur ${most}`,
       you: 'vous',
-      doing: { comes: 'en chemin', walks: 'à pied', gathers: 'ramasse la braise', sits: 'à bord', flies: 'en vol', rides: 'sur le Gouffre' },
+      doing: { comes: 'en chemin', walks: 'à pied', gathers: 'ramasse la braise', sits: 'à bord', flies: 'en vol' },
       bot: 'joué par le jeu',
       people: 'Qui est là',
       controls: [['Tab', 'maintenir pour voir qui est là']],

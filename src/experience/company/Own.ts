@@ -119,7 +119,7 @@ export class Own {
     const armed = this.armed ? this.bearing.share : 0;
     const back = THREE.MathUtils.lerp(SIGHT.ahead, OVER, armed) + SIGHT.leans * down;
     this.figure.tall = EYES;
-    this.figure.step(dt, { at: [x - back * Math.sin(azimuth), z + back * Math.cos(azimuth)], speed: [walker.speed.x, walker.speed.y], azimuth, pitch, high: journey.raised, kneels: mode === 'kneeling', soft: journey.soft, perch: null }, this.land, azimuth, mode === 'kneeling' && !gather.near ? { at: gather.palm(this.v), roll: scoop.roll, curl: scoop.curl, tip: scoop.tip } : null, STILL, this.armed ? this.bearing : null);
+    this.figure.step(dt, { at: [x - back * Math.sin(azimuth), z + back * Math.cos(azimuth)], speed: [walker.speed.x, walker.speed.y], azimuth, pitch, high: journey.raised, kneels: mode === 'kneeling', soft: journey.soft }, this.land, azimuth, mode === 'kneeling' && !gather.near ? { at: gather.palm(this.v), roll: scoop.roll, curl: scoop.curl, tip: scoop.tip } : null, STILL, this.armed ? this.bearing : null);
     if (gather.grip === 'digs') this.handful.step(dt, this.figure.palm(this.m), scoop, gather.rich, this.v.y - scoop.high);
     else this.handful.hide();
   }
@@ -133,7 +133,7 @@ export class Own {
     if (!was) whole.appear();
     this.moved = true;
     const { x, z } = walker.position;
-    whole.die(dt, { at: [x, z], speed: [0, 0], azimuth, pitch: 0, high: raised, kneels: false, perch: null }, this.land, harm.out!);
+    whole.die(dt, { at: [x, z], speed: [0, 0], azimuth, pitch: 0, high: raised, kneels: false }, this.land, harm.out!);
     const { arm } = whole;
     if (!arm || !arms?.ready) return;
     arm.show(arms.kind, 0);

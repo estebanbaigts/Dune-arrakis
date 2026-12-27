@@ -1,6 +1,6 @@
 // The spice harvester. It is where the hour says, for everyone; it comes by itself, last of all; it stands on the sand,
 // stops whoever walks into it, sends a craft aside that stands in its way, throws sparks when it is shot at; its beacons turn
-// and its horn calls when the worm comes, which keeps away from it; one hears it, and is told where it is.
+// and its horn calls when the Gouffre comes, which keeps away from it; one hears it, and is told where it is.
 //   npm run build && npx vite preview --port 4173 &   then   npm run test:harvester [http://127.0.0.1:4173/] [computer|phone]
 // Nearly nothing is drawn: it proves what happens, never how fast it is drawn.
 import { createRequire } from 'node:module';
@@ -199,7 +199,7 @@ async function computer() {
   });
   check(heard.near > 0.25 && heard.far < 0.03, `one hears it from close by, and hardly from afar (${heard.near.toFixed(2)}, then ${heard.far.toFixed(3)})`);
 
-  // ---- the worm
+  // ---- the Gouffre
   const worm = await page.evaluate(async () => {
     const J = window.__ARRAKIS__.journey;
     const { hunt, solids, walker } = J;
@@ -231,9 +231,9 @@ async function computer() {
     window.live(160, {}, () => hunt.deed !== 'away' && deeds.add(hunt.deed));
     return { alone, turned, horn, least, deeds: [...deeds], after: window.__ARRAKIS__.harvester.alarm, deed: hunt.deed };
   });
-  check(worm.alone && worm.turned, `its beacons turn once the worm comes (${worm.deeds})`);
+  check(worm.alone && worm.turned, `its beacons turn once the Gouffre comes (${worm.deeds})`);
   check(worm.horn, 'and its horn calls');
-  check(worm.least > 100, `the worm keeps away from it (${worm.least.toFixed(0)} m)`);
+  check(worm.least > 100, `the Gouffre keeps away from it (${worm.least.toFixed(0)} m)`);
   check(worm.deed !== 'away' || !worm.after, 'once it is gone the beacons stop');
 
   // ---- one is told

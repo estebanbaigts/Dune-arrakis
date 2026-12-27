@@ -37,7 +37,7 @@ for (const [device, options] of Object.entries(devices)) {
   await page.waitForFunction(() => window.__ARRAKIS__?.diagnostics.ready);
   await page.evaluate(() => window.__ARRAKIS__.stop());
   await page.waitForFunction(() => window.__ARRAKIS__.diagnostics.complete, null, { timeout: 120000 });
-  // the ornithopter follows by itself, then the sandworm, the harvester, the spice and the sietch
+  // the ornithopter follows by itself, then the Gouffre, the harvester, the spice and the sietch
   await page.waitForFunction(() => window.__ARRAKIS__.site, null, { timeout: 400000 });
   await page.waitForLoadState('networkidle');
   const when = (f) => (PLAY.test(f) ? 'play' : DEEP.test(f) ? 'deep' : TOIL.test(f) ? 'toil' : GRAINS.test(f) ? 'grains' : SIETCH.test(f) ? 'sietch' : LATER.includes(f) ? 'rest' : 'opening');

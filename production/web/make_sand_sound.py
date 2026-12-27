@@ -1,4 +1,4 @@
-"""What the sandworm, the sand, the spice and its pockets, the guns and the harvester are heard by, made out of real recordings: steps in sand, an avalanche, thunder, a
+"""What the Gouffre, the sand, the spice and its pockets, the guns and the harvester are heard by, made out of real recordings: steps in sand, an avalanche, thunder, a
 cannon, the deepest voices there are, iron on iron. Sand slowed down three times is a mass of sand three times larger:
 that is most of what this does. Needs numpy and ffmpeg. The recordings are fetched once, into a folder of their own:
 
@@ -395,23 +395,6 @@ def shut():
     return end(hold(x / np.abs(x).max() * db(4)), 0.8)
 
 
-def ring():
-    """The edge of a great ring goes by, an arm away: its hide rushes past, louder and louder, and stops short; its weight, what falls off behind it. After 0.6 s."""
-    s, at = 2.6, 0.6
-    n = int(s * SR)
-    x = np.zeros((n, 2))
-    # what tells one when: it must be heard out of the smallest loudspeaker, above all the sand around
-    rush = rain(s, "scrape", (0.16, 0.34), 150, (0.07, 0.2), False, 0.4, 5, lambda u: at * u ** 0.45) + 0.7 * rain(s, "avalanche", (0.7, 1.6), 120, (0.05, 0.16), False, 0.5, 6, lambda u: at * u ** 0.5)
-    put(x, band(rush, 220, 3000) * path([(0, -30), (0.3, -14), (0.5, -4), (0.6, 0), (0.64, -7), (0.72, -30), (s, -80)], n)[:, None], 0, 0.40)
-    knock = blow(0.9, (0.95, 0.62), [(0, 0), (0.05, -4), (0.16, -15), (0.5, -34), (0.85, -60)], 160, 2600)
-    put(x, knock, at - 0.02, 1.5)
-    drop = fall(1.4, [(0, 92), (0.12, 52), (1.4, 28)], [(0, -50), (0.006, 0), (0.25, -7), (1.35, -60)])
-    put(x, push(drop, 2.2), at, 0.5)
-    falls = band(rain(s, "steps", (0.4, 1.1), 260, (0.04, 0.2), False, 0.7, 9, lambda u: at + 1.7 * u ** 1.7), 300, 9000)
-    put(x, falls * path([(0, -60), (at, -60), (at + 0.05, -8), (at + 0.5, -5), (at + 1.2, -18), (s, -60)], n)[:, None], 0, 0.14)
-    return end(hold(x / np.abs(x).max() * db(3)), 0.4)
-
-
 def iron(out, *blows):
     """Iron on iron: (recording, how fast, when, dB)."""
     for i, (name, rate, at, level) in enumerate(blows):
@@ -419,22 +402,8 @@ def iron(out, *blows):
         put(out, pan(c / np.abs(c).max(), (-0.2, 0.25, 0.1, -0.1)[i % 4]), at, db(level))
 
 
-def hook():
-    """An iron hook as long as an arm goes over the edge, and bites: its point in the hide, then the rope that tightens."""
-    s = 1.6
-    x = np.zeros((int(s * SR), 2))
-    iron(x, ("clank", 0.62, 0, -2), ("clink", 0.5, 0.004, -4), ("clank", 0.88, 0.012, -9), ("clink", 0.76, 0.15, -15))
-    bite = band(rain(0.6, "avalanche", (0.7, 1.6), 260, (0.02, 0.1), False, 0.3, 6, lambda u: 0.015 + 0.35 * u ** 2), 220, 6500)
-    put(x, bite * path([(0, -20), (0.03, 0), (0.2, -10), (0.58, -50)], len(bite))[:, None], 0, 0.28)
-    put(x, push(fall(0.5, [(0, 130), (0.08, 70), (0.5, 44)], [(0, -50), (0.004, -2), (0.12, -10), (0.5, -60)]), 1.8), 0, 0.7)
-    rope = band(slow(sources["scrape"], 0.38)[: int(0.95 * SR)], 150, 1700)
-    put(x, rope / np.abs(rope).max() * path([(0, -40), (0.07, -9), (0.3, -14), (0.94, -50)], len(rope)), 0.1, 0.5)
-    x += answer(x, 0.9, 200, 2500, 0.01) * db(-16)
-    return end(hold(x / np.abs(x).max() * db(1)), 0.3)
-
-
 def slip():
-    """The hook finds nothing to hold: it scrapes along the hide, comes off, and rings."""
+    """Something hard scrapes along its shell, comes off, and rings."""
     s = 1.4
     x = np.zeros((int(s * SR), 2))
     scrape = band(slow(sources["scrape"], 0.7)[: int(0.9 * SR)], 260, 9000)
@@ -443,24 +412,6 @@ def slip():
     put(x, push(fall(0.4, [(0, 105), (0.4, 50)], [(0, -50), (0.005, -8), (0.1, -14), (0.4, -60)]), 1.5), 0, 0.8)
     x += answer(x, 0.9, 250, 3000, 0.01) * db(-15)
     return end(hold(x / np.abs(x).max() * db(0)), 0.3)
-
-
-def shudder():
-    """It shakes itself: a growl that rises for a second, then its rings strike one another. The first blow after 1 s."""
-    s, at, beats, lasts = 3.6, 1.0, 1.4, 1.5
-    n = int(s * SR)
-    growl = voice(s, [("bison", 3.36, 4.06, 0.20, 0.0, 0), ("alligator", 3.55, 4.85, 0.38, 0.1, -2), ("bison", 0.93, 2.14, 0.30, 0.2, -3)], 30, 2200, 0.34)
-    x = both(growl * path([(0, -34), (0.5, -13), (1.0, -3), (1.9, -5), (2.7, -22), (3.5, -60)], n)) * 0.8
-    rattle = band(rain(s, "steps", (0.12, 0.45), 230, (0.06, 0.28), False, loud=9, when=lambda u: at + (lasts + 0.3) * u), 120, 4200)
-    rattle += 0.8 * band(rain(s, "avalanche", (0.5, 1.0), 24, (0.3, 0.8), False, loud=6, when=lambda u: at + lasts * u), 60, 1600)
-    t = np.arange(n) / SR
-    throb = 0.35 + 0.65 * np.abs(np.sin(2 * np.pi * beats * np.maximum(t - at, 0))) ** 0.7
-    put(x, rattle * (throb * path([(0, -60), (at, -60), (at + 0.05, -3), (at + lasts, -4), (at + lasts + 0.7, -40), (s, -60)], n))[:, None], 0, 0.26)
-    for k in range(5):  # it goes one way, and back
-        c = blow(1.3, (0.34, 0.24), [(0, 0), (0.18, -4), (0.8, -30), (1.25, -60)], 26, 1500)
-        put(x, pan(c.mean(1), (-0.6, 0.6)[k % 2]), at + k / (2 * beats) - 0.02, db(-2 - 1.3 * k))
-    x += answer(x, 2.5, 50, 1200) * db(-13)
-    return end(hold(x / np.abs(x).max() * db(3)), 0.6)
 
 
 def shot():
@@ -547,7 +498,7 @@ def works():
 
 
 def horn():
-    """The harvester calls: the worm comes. Two notes that do not agree, through a horn as long as a man."""
+    """The harvester calls: the Gouffre comes. Two notes that do not agree, through a horn as long as a man."""
     s = 4.6
     n = int(s * SR)
     t = np.arange(n) / SR
@@ -614,7 +565,7 @@ def spout():
     x = np.zeros((n, 2))
     # ---- the sand swells first
     x += band(rain(s, "avalanche", (0.35, 0.7), 14, (0.4, 1.0), False, loud=5, when=lambda u: 0.9 * u), 40, 700) * path([(0, -22), (0.45, -9), (0.6, -14), (1.6, -60)], n)[:, None] * 0.6
-    # ---- the blow, as from a mortar: rounder than the one of the worm
+    # ---- the blow, as from a mortar: rounder than the one of the Gouffre
     put(x, push(fall(2.4, [(0, 78), (0.12, 52), (0.6, 36), (2.4, 28)], [(0, -50), (0.012, 0), (0.35, -5), (1.0, -18), (2.3, -60)]), 2.2), 0.5, 0.95)
     put(x, blow(2.6, (0.42, 0.28), [(0, 0), (0.2, -3), (0.8, -18), (2.5, -60)], 30, 1500), 0.5, 1.0)
     # ---- the jet: air and sand through a narrow throat
@@ -632,7 +583,7 @@ def spout():
 SOUNDS = {
     "steps": (steps, 96, False), "slide": (slide, 80, False), "song": (song, 64, True), "mass": (mass, 160, True), "burst": (burst, 192, False),
     "roar": (roar, 128, False), "call": (call, 112, False), "shut": (shut, 160, False), "pour": (pour, 144, True),
-    "ring": (ring, 128, False), "hook": (hook, 112, False), "slip": (slip, 112, False), "shudder": (shudder, 128, False),
+    "slip": (slip, 112, False),
     "shot": (shot, 112, False), "thud": (thud, 96, False), "clang": (clang, 112, False), "wreck": (wreck, 128, False),
     "works": (works, 128, True), "horn": (horn, 96, False), "rake": (rake, 112, True), "amber": (amber, 96, True),
     "spout": (spout, 128, False),

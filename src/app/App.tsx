@@ -72,7 +72,7 @@ export function App() {
   spoken.current = lang;
   /** the desert is ready: the sun may rise */
   const rise = useRef<(() => void) | null>(null);
-  /** the film of the opening, in which the worm eats us while the desert loads; it is over, and one stands on Arrakis */
+  /** the film of the opening, in which the Gouffre eats us while the desert loads; it is over, and one stands on Arrakis */
   const film = useRef<FilmHandle>(null);
   const [landed, setLanded] = useState(false);
   /** what is loaded next, as soon as there is time for it */
@@ -484,10 +484,6 @@ export function App() {
     journey.onMode = (mode) => {
       if (mode === 'arriving' && !calm()) heard?.travel(travel.time);
       if (mode === 'boarding' || mode === 'leaving') c.ahead();
-    };
-    journey.onRide = (turn) => {
-      heard?.deep.turn(turn);
-      if (turn === 'lands') voice?.step(1.6, 1);
     };
     walker.onStep = (strength, steep) => voice?.step(strength, steep, !!journey.site?.on && journey.site.inside(walker.position) > 0.3);
     journey.onGive = () => voice?.give();
