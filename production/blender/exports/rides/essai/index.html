@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Ocrane, essai des machines</title>
+<meta name="claude:search" content="Page d'essai en 3D : on conduit deux machines des sables, la Lame, une moto à patin, et la Rafale, un quad à quatre patins poussé par une turbine, sur de grandes dunes au soleil du soir. Sauts, virages, traces dans le sable, vrais sons. Clavier ou écran tactile. Jeu de conduite, simulateur, desert driving test.">
+<script>self.createImageBitmap = undefined; /* pictures go through <img>, which every host allows */</script>
+<script type="importmap">{ "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/addons/" } }</script>
+<style>
+  :root { color-scheme: dark; --ink: #f6e9d8; --dim: rgba(246, 233, 216, .66); --line: rgba(246, 233, 216, .28); --ember: #ff8a45; --plate: rgba(28, 17, 10, .52); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #a8693f; color: var(--ink); font: 500 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  button { font: inherit; color: inherit; background: var(--plate); border: 1px solid var(--line); border-radius: 4px; padding: 10px 16px; min-height: 44px; cursor: pointer; }
+  button:hover { border-color: var(--ink); }
+  button:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+  button[aria-pressed="true"] { background: var(--ink); color: #24150b; border-color: var(--ink); }
+  #top { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right)); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  #top .gap { flex: 1; }
+  #said { position: fixed; left: max(18px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom)); text-shadow: 0 1px 6px rgba(40, 20, 8, .7); pointer-events: none; }
+  #speed { font-size: 44px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #speed small { font-size: 14px; font-weight: 500; color: var(--dim); margin-left: 4px; }
+  #keys { color: var(--dim); margin-top: 6px; max-width: 46ch; }
+  #wait { position: fixed; inset: 0; display: grid; place-content: center; gap: 14px; text-align: center; background: #2a180d; transition: opacity .5s; }
+  #wait h1 { margin: 0; font-size: 26px; font-weight: 600; text-wrap: balance; }
+  #wait p { margin: 0; color: var(--dim); }
+  #bar { width: min(280px, 70vw); height: 2px; background: var(--line); justify-self: center; }
+  #go { justify-self: center; background: var(--ember); color: #24150b; border-color: var(--ember); font-weight: 600; padding: 12px 34px; }
+  [hidden] { display: none; }
+  #bar i { display: block; height: 100%; width: 0; background: var(--ember); }
+  .pad { position: fixed; bottom: max(22px, env(safe-area-inset-bottom)); display: none; }
+  body.touch .pad { display: block; }
+  body.touch #keys { display: none; }
+  body.touch #said { bottom: auto; top: 78px; }
+  #steer { left: max(20px, env(safe-area-inset-left)); width: 168px; height: 84px; border: 1px solid var(--line); border-radius: 42px; background: var(--plate); }
+  #steer i { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px; border-radius: 50%; background: rgba(246, 233, 216, .82); }
+  #right { right: max(20px, env(safe-area-inset-right)); }
+  #right button { width: 86px; height: 86px; border-radius: 50%; margin-left: 10px; }
+  #right button.on { background: var(--ember); color: #24150b; border-color: var(--ember); }
+</style>
+</head>
+<body>
+<div id="top">
+  <button data-ride="lame" aria-pressed="true">La Lame</button>
+  <button data-ride="rafale" aria-pressed="false">La Rafale</button>
+  <span class="gap"></span>
+  <button id="view">Vue</button>
+  <button id="back">Replacer</button>
+</div>
+<div id="said"><div id="speed"><span>0</span><small>km/h</small></div><div id="keys">Flèches ou ZQSD pour conduire, espace pour freiner. V change la vue, R replace la machine, 1 et 2 changent de machine.</div></div>
+<div class="pad" id="steer"><i></i></div>
+<div class="pad" id="right"><button id="brake">Frein</button><button id="gas">Gaz</button></div>
+<div id="wait"><h1>La Lame et la Rafale</h1><p id="step">Les dunes arrivent</p><div id="bar"><i></i></div><button id="go" hidden>Rouler</button></div>
+<script type="module" src="./essai.js"></script>
+</body>
+</html>

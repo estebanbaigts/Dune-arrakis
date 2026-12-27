@@ -226,7 +226,16 @@ Les deux machines qui roulent et glissent sur le sable. Formes et sons validés 
   - Quelle pièce suit quel ressort, et de combien : `GIVE`, dans `lib/lame_shape.py` et `lib/rafale_shape.py`.
 - **Leur film** : sept plans, 30 secondes, dans les vraies dunes du jeu, avec leurs vrais sons (planche : `production/blender/renders/reviews/lame_rafale_film.jpg`). Les plans sont dans `lib/sand_film.py`, les traces et le sable projeté dans `lib/sand_play.py`, le son dans `lib/sand_mix.py`. Pour le refaire : `python film_sand.py frames --shot wake --res 1280x720 --samples 7 --out dossier` pour chaque plan (`wake carve leap spin four cross both`), puis `python film_sand.py film --out dossier`. Un plan interrompu reprend où il en était.
 
-**Pas encore fait** : le film est en cours de calcul, le propriétaire ne l'a pas encore vu en entier ; leurs fichiers `.glb` pour le site.
+  Le propriétaire a abandonné ce film le 27 décembre : il veut les mouvements dans le jeu. Le code reste, les images n'ont pas été calculées en entier.
+- **Fichiers pour le jeu** : `production/blender/exports/rides/`.
+  - `lame.glb` (3,5 Mo, 93 429 triangles de près, 33 086 de loin), `rafale.glb` (5,2 Mo, 130 866 et 47 286) ; `_light` pour téléphone (1,1 et 1,6 Mo). Une pièce mobile = un nœud posé là où il tourne ; ce qui plie sur une bosse a une forme `give` (1 = 10 cm). Tout le reste est dans les `extras` de la racine.
+  - `rides.js` : les charge et les conduit. `update(dt, { gas, steer, brake })` et une fonction qui donne la hauteur du sable suffisent ; ressorts, virages, sauts, dérapages en sortent. `seat(someone)` assied un nomade de `exports/nomads`, mains sur le guidon. Vitesse, adhérence et poids en l'air se règlent en haut du fichier (`DRIVE`, `FALL`, `PRESS`).
+  - `furrows.js` : la trace de chaque patin et de la roue, dans une image de même format que `uTracks` (`world/Heave.ts`) : hauteur, pente est et nord, part remuée. `spray.js` : grains et poussière.
+  - `essai/` : une page pour conduire les deux, sur 1 km² des dunes du jeu. Son désert (`desert.js`) n'est que pour l'essai.
+  - Essayé avec three 0.188 dans Chromium sans carte graphique : 48 trajets de 20 s, aucun passage sous le sable. Images par seconde sur une vraie machine : pas encore mesurées.
+- **Refaire** : `export_rides.py mesh`, `paint`, puis `pack` (`--ship lame|rafale --out dossier`), puis `node pack_rides.mjs dossier ../exports/rides`.
+
+**Pas encore fait** : les tirs de leurs canons.
 
 - **Sons** : `production/blender/exports/lame/sounds/` et `production/blender/exports/rafale/sounds/`, WAV mono 48 kHz, une seule vraie prise par moment, à sa vitesse d'origine (sources dans `SOURCES.md`, à côté).
   - La Lame, en boucle : `idle`, `engine`. Une fois : `start threat leave dig ride jump pass guns stop`.

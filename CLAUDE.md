@@ -37,8 +37,8 @@ Ce que je lui ai promis :
 2. Version légère, exemple Three.js, page d'essai, scène Blender avec l'armature pour son Mac, documentation. Le montrer, attendre son accord, envoyer.
 3. Les armes : demander d'abord lesquelles le compte code a prévues, dessiner des formes, les montrer, puis construire.
 4. Le martinet : forme et sons validés le 27 décembre (`docs/ETAT_3D.md`, « Le martinet, pour le code »). Restent son film, sa version légère et sa page d'essai.
-   La raie (l'éclaireur) et l'Enclume (le gros porteur) : formes et sons validés le 27 décembre (`docs/ETAT_3D.md`, « La raie et l'Enclume, pour le code »). Restent leurs mouvements, leurs films et leur version légère.
-   La Lame (la moto) et la Rafale (le quad, sur quatre patins, poussé par une turbine) : formes et sons validés le 27 décembre (`docs/ETAT_3D.md`, « La Lame et la Rafale, pour le code »). Leurs mouvements sont écrits (`lib/sand_ride.py`, `lib/sand_play.py`) et leur film est en cours de calcul (`film_sand.py`). Restent son montage, son accord et leur version légère. Chaque patin doit laisser sa trace dans le sable, le propriétaire l'a demandé.
+   La raie (l'éclaireur) et l'Enclume (le gros porteur) : formes et sons validés le 27 décembre (`docs/ETAT_3D.md`, « La raie et l'Enclume, pour le code »). Restent leurs mouvements, demandés le 27 décembre (sans film), puis leurs fichiers pour le jeu.
+   La Lame (la moto) et la Rafale (le quad, sur quatre patins, poussé par une turbine) : formes et sons validés le 27 décembre (`docs/ETAT_3D.md`, « La Lame et la Rafale, pour le code »). Leurs mouvements sont écrits (`lib/sand_ride.py`, `lib/sand_play.py`) et leurs fichiers pour le jeu sont faits (`production/blender/exports/rides/`, page d'essai dans `essai/`). Leur film est abandonné : le propriétaire veut les mouvements dans le jeu, pas de film. Reste son avis après essai. Chaque patin doit laisser sa trace dans le sable, le propriétaire l'a demandé.
 5. La scène finale (désert calme, soleil qui descend, tempête), puis les finitions (vitesse, téléphone, sons).
 
 En attente, à côté :
