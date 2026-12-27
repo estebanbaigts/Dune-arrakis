@@ -75,7 +75,7 @@ export class Dweller {
   private readonly v = new THREE.Vector2();
   private readonly way = new THREE.Vector2();
   private readonly want = new THREE.Vector2();
-  private readonly held: Held = { at: new THREE.Vector3(), roll: 0, curl: 0, tip: 0 };
+  private readonly held: Held = { at: new THREE.Vector3(), roll: 0, curl: 0, tip: 0, upright: true };
   private readonly manner: Manner & { raise: NonNullable<Manner['raise']> } = { bow: 0, raise: { at: new THREE.Vector3(), much: 0 } };
 
   /** `seat`: their place among those they talk to. */

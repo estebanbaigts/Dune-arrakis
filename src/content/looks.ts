@@ -21,9 +21,9 @@ export type Cloak = keyof typeof CLOTHS;
 export const CLOAKS = Object.keys(CLOTHS) as Cloak[];
 /** The cloth of each as Blender wove it: its colour, and how much of the light it gives back, 0..1. */
 export const WOVEN: Record<Who, { colour: string; gives: number }> = {
-  sentinel: { colour: '#947b60', gives: 0.219 },
-  bearer: { colour: '#6d4835', gives: 0.081 },
-  elder: { colour: '#676057', gives: 0.121 },
+  sentinel: { colour: '#6b5946', gives: 0.108 },
+  bearer: { colour: '#a17b60', gives: 0.227 },
+  elder: { colour: '#603024', gives: 0.048 },
 };
 
 /** What the others see of someone: which of the three, in a cloak of that colour, and which side they are on. */

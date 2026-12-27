@@ -208,7 +208,7 @@ export class Folk {
       d.figure.shade(renderer, d.figure.sunward(sun));
       d.stale = 0;
     }
-    for (const d of some) if (d.stale !== Infinity) d.shade.lay(d.figure.waist, 1.5, d.figure.sunward(sun), this.land, eye);
+    for (const d of some) if (d.stale !== Infinity) d.shade.lay(d.figure.waist, d.figure.reach, d.figure.sunward(sun), this.land, eye);
   }
 
   /** Is there rock between the eye and somebody? The map of its walls says so, for an eye that is between them. */

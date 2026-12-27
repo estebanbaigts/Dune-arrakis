@@ -77,7 +77,7 @@ async function meet() {
   check(await until(computer, wears, ['sentinel', 'natural']), `one sees oneself before one goes (${lap()})`);
   await computer.getByRole('radio', { name: 'Teal' }).check({ force: true });
   check(await until(computer, wears, ['sentinel', 'teal']), 'the cloak changes at once');
-  await computer.getByRole('radio', { name: 'The elder' }).check({ force: true });
+  await computer.getByRole('radio', { name: 'The Silent' }).check({ force: true });
   check(await until(computer, wears, ['elder', 'teal']), `then whoever wears it (${lap()})`);
   // which side one is on has nothing to do with the colour
   const side = () => computer.evaluate(() => document.querySelector('.sides :checked + span').textContent);
@@ -153,12 +153,12 @@ async function meet() {
   const [listed, focus] = [await rows(computer), await computer.evaluate(() => document.activeElement?.tagName)];
   await computer.screenshot({ path: join(out, 'together_list.png') });
   await computer.keyboard.up('Tab');
-  check(listed.length === 2 && listed[0] === 'Nour (you) The elder, Reapers on foot' && /^Ilan The water bearer, Watchers ?the other side on foot \d+ m$/.test(listed[1]), `Tab shows who is here: ${listed.join(' | ')}`);
+  check(listed.length === 2 && listed[0] === 'Nour (you) The Silent, Reapers on foot' && /^Ilan The Sails, Watchers ?the other side on foot \d+ m$/.test(listed[1]), `Tab shows who is here: ${listed.join(' | ')}`);
   check(focus === 'BODY' && (await until(computer, () => !document.querySelector('.roll'))), 'as long as it is held');
   await phone.getByRole('button', { name: 'Who is here' }).tap();
   await until(phone, () => [...document.querySelectorAll('.roll li')].filter((l) => !l.querySelector('.roll-bot')).length === 2);
   await phone.screenshot({ path: join(out, 'together_list_phone.png') });
-  check((await rows(phone))[1]?.match(/^Nour The elder, Reapers ?the other side on foot/) != null, 'a thumb has a button for it');
+  check((await rows(phone))[1]?.match(/^Nour The Silent, Reapers ?the other side on foot/) != null, 'a thumb has a button for it');
   await phone.getByRole('button', { name: 'Who is here' }).tap();
   check(await until(phone, () => !document.querySelector('.roll')), 'which closes it too');
 
@@ -336,11 +336,11 @@ async function bodies() {
       const X = window.__ARRAKIS__;
       X.stop();
       X.journey.hurry();
-      X.journey.tremor.most = 0.3;
       window.wish = () => ({});
       window.look = () => {};
       window.live = (s, wish) => {
         for (let t = 0; t < s - 1e-6; t += 1 / 30) {
+          X.journey.tremor.most = 0.3; // what lives under the sand stays there, even once it is loaded
           X.run(1 / 30, wish ?? window.wish(), 1 / 30, 0);
           X.mingle(1 / 30);
           X.onJourney?.(X.journey, 1 / 30); // the others are told
@@ -412,13 +412,13 @@ async function bodies() {
   check((runs.touched > 5 || runs.past > 1) && runs.near > 0.2 && runs.least > -0.08, `running too (${runs.near.toFixed(2)} m, ${(100 * runs.least).toFixed(1)} cm)`);
   const held = [];
   let deep = 0;
-  for (const from of [[0, 1], [1, 0], [0, -1], [-0.7, 0.7]])
+  for (const from of [[0, 1], [1, 0], [0, -1], [-1, 0], [-0.7, 0.7], [0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]])
     for (const aside of [-0.16, -0.09, -0.04, 0.04, 0.09, 0.16]) {
       const brush = await walks(from, aside, 3, { ahead: 1 });
       deep = Math.min(deep, brush.least);
       if (brush.past < 1) held.push(`${from} ${aside}: ${brush.past.toFixed(1)} m`);
     }
-  check(!held.length && deep > -0.05, `a little aside, one goes round them and on, each of twenty-four ways (${held.join(', ') || 'never held'}, ${(100 * deep).toFixed(1)} cm)`);
+  check(!held.length && deep > -0.05, `a little aside, one goes round them and on, their arms too, each of forty-eight ways (${held.join(', ') || 'never held'}, ${(100 * deep).toFixed(1)} cm)`);
   // ---- their craft
   const hull = await a.evaluate(() => {
     const X = window.__ARRAKIS__;

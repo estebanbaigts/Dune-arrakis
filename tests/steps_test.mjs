@@ -304,7 +304,12 @@ async function hunted() {
     hunt.rest();
     J.walker.place(-1500, -1900);
     let t = 0;
-    for (; t < 200 && hunt.deed !== 'listens'; t += 1) await window.live(1, { ahead: 1 });
+    // (loud until the very moment it listens, and no longer: a whole second of steps is more than it bears)
+    while (t < 200 && hunt.deed !== 'listens') {
+      const s = hunt.deed === 'dives' ? 0.1 : 1;
+      await window.live(s, { ahead: 1 });
+      t += s;
+    }
     const came = hunt.deed === 'listens';
     const caught = hunt.catches;
     if (soft) await window.live(0.05, { land: true });
@@ -329,7 +334,7 @@ async function hunted() {
     return r;
   }, soft);
   const quiet = await met(true);
-  check(quiet.came, `regular steps brought it (${quiet.t} s)`);
+  check(quiet.came, `regular steps brought it (${quiet.t.toFixed(0)} s)`);
   check(!quiet.deeds.includes('takes') && quiet.caught === 0 && quiet.heard === 0, `it listens, and hears nothing of the wind’s step (${quiet.heard.toFixed(3)} more, after ${quiet.rest.toFixed(3)} of the last loud one; ${quiet.noises.join(', ')}): ${quiet.deeds.join(', ')}`);
   check(quiet.mode === 'kneeling' && quiet.held > 1, `while one takes ember in front of it: ${quiet.held.toFixed(1)} g`);
   const loud = await met(false);

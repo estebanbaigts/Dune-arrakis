@@ -68,6 +68,7 @@ async function ready(page) {
         T += 0.05;
         X.run(0.05, typeof wish === 'function' ? wish(t) : wish, 0.05, 0);
         if (typeof wish !== 'function') wish = { ...wish, act: false, call: false };
+        X.company.eye.copy(J.eye); // nothing is drawn: it is not told otherwise
         X.company.step(0.05);
         look?.(t);
       }
@@ -471,6 +472,11 @@ async function share() {
   });
   const seen = await until(a, () => [...window.__ARRAKIS__.company.guests.values()][0].doing === 'gathers', null, 8000);
   check(seen && (await a.evaluate(() => window.__ARRAKIS__.roll()[1].doing)) === 'gathers', 'each sees the other gather');
+  const sifted = await until(a, () => {
+    const { sifts } = window.__ARRAKIS__.company;
+    return sifts.heap.visible && sifts.spill.visible;
+  }, null, 20000);
+  check(sifted, 'ember in their open hand, and grains of it that run through their fingers');
   await until(a, () => window.__ARRAKIS__.journey.gather.taken > 8, null, 25000);
   await both(() => (window.wish = () => ({})));
   await a.waitForTimeout(1600);

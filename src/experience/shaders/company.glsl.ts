@@ -22,7 +22,8 @@ vec3 within(vec3 n) { return mix(uGlow[1].rgb, uGlow[0].rgb, 0.5 + 0.5 * n.y) + 
 export const nearly = (seen = 'gl_Position') => /* glsl */ `
   if (${seen}.w < 0.5) {
     float at_ = projectionMatrix[3][2] / 0.5 - projectionMatrix[2][2];
-    ${seen}.z = ${seen}.w * mix(-0.999, at_, clamp((${seen}.w - 0.03) / 0.47, 0.0, 1.0));
+    // behind the eye it goes on as straight as it came: a staff reaches from there to the ground
+    ${seen}.z = ${seen}.w < 0.03 ? ${seen}.w - 0.05997 : ${seen}.w * mix(-0.999, at_, (${seen}.w - 0.03) / 0.47);
   }`;
 
 export const fremenVertex = /* glsl */ `
@@ -32,17 +33,17 @@ uniform float uLeast;          // how tall they are at least in the picture, sha
 varying vec3 vWorld;
 varying vec3 vNormalW;
 varying vec2 vAt;
-#ifdef CLOTH
-varying vec2 vOver;
-#endif
 #ifdef OWN
 uniform vec2 uHeight;          // how high a point is as they stand, from what the model says of it: metres
+uniform float uHead;           // which bone is that of their head
 varying float vHigh;
+varying float vHead;
 #endif
 void main() {
   ${posed}
 #ifdef OWN
   vHigh = position.y * uHeight.x + uHeight.y;
+  vHead = dot(skinWeight, vec4(equal(skinIndex, vec4(uHead))));
 #endif
   float away = length((modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz);
   transformed *= max(1.0, 2.0 * uLeast * away / projectionMatrix[1][1]);
@@ -51,16 +52,8 @@ void main() {
   vAt = uv;
   vec4 seen = modelViewMatrix * vec4(transformed, 1.0);
   gl_Position = projectionMatrix * seen;
-#ifdef CLOTH
-  vOver = (projectionMatrix * vec4(seen.xyz * max(1.0 - CLOTH / length(seen.xyz), 0.5), 1.0)).zw;
-#endif
 #ifdef OWN
   ${nearly()}
-#ifdef CLOTH
-  vec4 over = vec4(gl_Position.xy, vOver);
-  ${nearly('over')}
-  vOver = over.zw;
-#endif
 #endif
 }`;
 
@@ -88,12 +81,10 @@ uniform vec4 uCraftSoft;
 uniform float uSole;           // where their feet are, metres
 ${glowPars}
 varying vec2 vAt;
-#ifdef CLOTH
-varying vec2 vOver;            // seen from outside, cloth is that much nearer than it is: no shoulder comes through it
-#endif
 #ifdef OWN
-uniform float uNeck;           // one does not see one's own head: metres
+uniform float uNeck;           // one does not see one's own head, nor what hangs from it: metres
 varying float vHigh;
+varying float vHead;
 #endif
 // the relief says how the surface turns along the picture painted on it: which way that is, two pixels tell
 vec3 relief(vec3 n, vec3 p, vec2 at) {
@@ -106,7 +97,7 @@ vec3 relief(vec3 n, vec3 p, vec2 at) {
 }
 void main() {
 #ifdef OWN
-  if (vHigh > uNeck) discard;
+  if (vHigh > uNeck || vHead > 0.4) discard;
 #endif
   vec3 away = vWorld - cameraPosition, v = -normalize(away), flat_ = normalize(vNormalW);
   if (!gl_FrontFacing) flat_ = -flat_;
@@ -134,18 +125,11 @@ void main() {
   float sun = nl > 0.0 && dot(flat_, uSunDir) > -0.05 ? duneShadow(vWorld) * uGlow[2].w * (in_ > 0.5 ? 0.0 : 1.0 - in_) : 0.0;
   if (sun > 0.0) sun *= stoneShadow(vWorld, flat_);
   if (sun > 0.0 && uWormAt.w > 0.0) sun *= shadowOf(uWormShadow, uWormMatrix, uWormSoft, 0.0, vWorld, flat_);
-  vec3 lit = vWorld;
-#ifdef CLOTH
-  if (gl_FrontFacing) lit += uSunDir * CLOTH;            // nor does its shadow
-#endif
-  if (sun > 0.0) sun *= shadowOf(uCraftShadow, uCraftMatrix, uCraftSoft, 0.0, lit, flat_);
+  if (sun > 0.0) sun *= shadowOf(uCraftShadow, uCraftMatrix, uCraftSoft, 0.0, vWorld, flat_);
   if (sun > 0.0) light += uSunE * sun * (body * nl + tint * glint(n, v, nl, nv, rough, f0, spread));
   float d;
   vec3 col = throughAir(light, vWorld, d);
   gl_FragColor = vec4(clamp(col, 0.0, 6e4), -packDistance(d));
-#ifdef CLOTH
-  gl_FragDepth = gl_FrontFacing ? 0.5 + 0.5 * vOver.x / vOver.y : gl_FragCoord.z;
-#endif
 }`;
 
 /** The shadow of someone else on the sand, or of their craft: a box along the way of the light, looked through from outside or inside. */

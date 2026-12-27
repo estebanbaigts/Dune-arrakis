@@ -11,11 +11,12 @@ import { castMaterial, Fremen, type Held, type Kind } from './Fremen';
 import { BODY, type Limb } from './Limbs';
 import type { Walked } from './said';
 
-/** How tall they are, metres; at least in the picture, share of its height. */
+/** How tall they are, metres, without what they wear on their head and on their back; at least in the picture, share of its height. */
 const TALL = 1.9;
 const LEAST = 0.007;
-/** What moves with them is no farther than this from their waist, metres. */
+/** What moves with them is no farther than this from their waist, metres, or a little farther than what they wear goes. */
 const REACH = 1.7;
+const MOVES = 0.12;
 /** Metres per second from which their feet go where they go, whatever they look at. */
 const GOES = 0.4;
 /** They turn so much of themselves towards what they look at, radians, at most. */
@@ -43,7 +44,7 @@ const SLID = 0.7;
 /** How long their shadow may get, metres. */
 const FAR = 500;
 
-/** What they add to it: how much farther they bend, radians; where they hold their free hand, the left one unless a jar is in it, metres to that side, up and ahead of them, and how much of it, 0..1. */
+/** What they add to it: how much farther they bend, radians; where they hold their left hand, metres to that side, up and ahead of them, and how much of it, 0..1. */
 export interface Manner {
   bow: number;
   raise: { at: THREE.Vector3; much: number } | null;
@@ -70,7 +71,7 @@ export class Figure implements Body {
   readonly group = new THREE.Group();
   readonly matrix = new THREE.Matrix4();
   readonly before = new THREE.Matrix4();
-  readonly reach = REACH;
+  reach = REACH;
   readonly waist = new THREE.Vector3();
   /** top of the head */
   readonly top = new THREE.Vector3();
@@ -127,6 +128,7 @@ export class Figure implements Body {
     }
     this.ready = false;
     this.fremen = kind && new Fremen(kind, { ...this.uniforms, ...this.shadow, ...this.glow, uLeast: { value: this.own ? 0 : LEAST / TALL } }, this.dye, this.own);
+    this.reach = Math.max(REACH, kind ? kind.reach + MOVES : 0);
     if (this.fremen) this.group.add(...this.fremen.meshes);
     this.appear();
   }
@@ -276,10 +278,10 @@ export class Figure implements Body {
     group.updateMatrixWorld(true);
     v.copy(waist);
     waist.set(0, 0.9, 0).applyMatrix4(group.matrixWorld);
-    this.top.set(0, TALL, 0).applyMatrix4(group.matrixWorld);
+    this.top.set(0, Math.max(TALL, this.fremen?.kind.tall ?? 0), 0).applyMatrix4(group.matrixWorld);
     this.matrix.copy(group.matrixWorld).setPosition(waist);
     if (v.distanceTo(waist) > LEAP) this.before.copy(this.matrix);
-    this.shadow.uCraftAt.value.set(waist.x, waist.y, waist.z, REACH);
+    this.shadow.uCraftAt.value.set(waist.x, waist.y, waist.z, this.reach);
     this.shadow.uSole.value = this.group.position.y;
   }
 
@@ -291,7 +293,7 @@ export class Figure implements Body {
   /** What the sun sees of them; before the picture. */
   shade(renderer: THREE.WebGLRenderer, sun: THREE.Vector3) {
     if (!this.fremen) return;
-    this.sun.frame(this.waist, 1.55, sun, FAR);
+    this.sun.frame(this.waist, this.reach - 0.15, sun, FAR);
     // lent for a moment: they belong to the desert
     this.castScene.children[0] = this.group;
     if (this.arm?.group.visible) this.castScene.children[1] = this.arm.group;
@@ -304,6 +306,11 @@ export class Figure implements Body {
   /** Without their cloak: it would be over their own eyes. */
   bare() {
     this.fremen?.bare();
+  }
+
+  /** What they hold of the sand, as others see it. */
+  get handful() {
+    return this.fremen?.handful ?? null;
   }
 
   /** The hollow of their left hand: its thumb along x, out of the palm along y, the fingers along z. */

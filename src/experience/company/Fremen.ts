@@ -3,7 +3,7 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { WOVEN, type Who } from '../../content/looks';
 import { model } from '../core/files';
 import { breathe } from '../core/gently';
-import { Anatomy, finger, Hands, HOLDS as HANDS, type Hold } from './Hands';
+import { Hands, HOLDS as HANDS, type Hold } from './Hands';
 import { BODY, type Limb } from './Limbs';
 import { fremenCastFragment, fremenCastVertex, fremenFragment, fremenVertex } from '../shaders/company.glsl';
 
@@ -14,10 +14,6 @@ type Size = keyof typeof SIZES;
 const PARTS = ['Body', 'Gear', 'Cloak', 'Front', 'Back'] as const;
 const DYED = 2;
 const CLOAK = 2;
-/** Seen from outside, their cloth counts as that much nearer to the eye, metres: no shoulder comes through it. */
-const CLOTH = '0.085';
-/** Through their own eyes, their arms are over it. */
-const OWN_CLOTH = '0.015';
 /** The pictures of the largest size are worth it from there on, metres. */
 const CLOSE = 22;
 
@@ -40,16 +36,15 @@ const LEAVES = 0.034;
 /** A leg is never quite straight: share of its length. */
 const REACHES = 0.995;
 /**
- * Down on their heels, a hand in the sand: how quickly, per second; how far their hips go down, share of their height, and
- * back, metres; how far they bend, and turn that shoulder ahead, radians; where that hand goes, metres to their left, its
- * wrist over the sand, ahead of them, and how far it rakes, each way; how far down their staff the other one slides.
+ * How they take a handful, seconds of the move Blender made of it: one knee is on the ground, their hand is in the sand; it
+ * is in their pouch, they stand up, they stand. How long they need to go down, and to stand; one handful after the other; how
+ * soon they go from one to the next. A hand that something else leads: where that move waits, bent to the sand or upright.
  */
-const SQUAT = { soon: 4.5, down: 0.56, back: 0.14, bends: 1.12, twists: 0.34, hand: [0.1, 0.12, 0.46], rakes: [0.13, 0.08], slides: 0.52 } as const;
-/** A hand on a knee, from the middle of it, metres; a hand nearer than this to what they carry holds it. */
-const KNEE = new THREE.Vector3(0, 0.09, -0.02);
+const TAKES = { down: 1.2, stowed: 5.75, up: 5.9, ends: 6.9, goes: 0.75, stands: 0.7, blends: 0.35, bent: 1.9, upright: 4.3 } as const;
+/** What they hold of the sand meanwhile, seconds of that move: it runs out of their fist as it goes up, they open it and look; then it goes into the pouch. Shares of a full hand. */
+const HOLD = { lifts: [2.9, 3.2], opens: [3.7, 4.1], stows: [4.8, 5.05], fist: 0.85, open: 0.4, full: 0.8 } as const;
+/** What they carry is in their hand as long as it is no farther from it, metres. */
 const STAFF = 0.3;
-/** Where a jar stands meanwhile: to their left, ahead of them, metres. */
-const SET = [0.5, 0.1] as const;
 /**
  * A hand that takes sand: how far it turns until its palm looks up, radians; how much farther than their first joint its fingers
  * go, how deep its hollow is, metres. Through their own eyes, how much longer that arm is; for so many metres it lacks they
@@ -57,16 +52,11 @@ const SET = [0.5, 0.1] as const;
  */
 const HOLDS = { turns: 2.75, fingers: 0.055, deep: 0.022, longer: 0.16, leans: 0.42, bends: 0.6 } as const;
 /**
- * As they bend, their cloak lies on their back down to their hips, and hangs from there: about which place, metres over the
- * hips and behind them; between which heights it folds, shares of that of the hips; how near the sand its hem stays, metres.
- */
-const HANGS = { over: 0.08, behind: 0.17, folds: [0.94, 1.25], hem: 0.05 } as const;
-/**
  * With an arm in their hands: how far their left shoulder comes ahead, and they lean into it, radians; how much longer than they
- * are their arms may get, through their own eyes and through those of others. What else they carry goes on their back, or on their
- * left hip: from the middle of their chest, from their hips, metres; how it is tilted, radians. On their back, an arm hangs there.
+ * are their arms may get, through their own eyes and through those of others. Their staff goes on their back: from the middle of
+ * their chest, metres; how it is tilted, radians. On their back, an arm hangs there.
  */
-const BEARS = { twists: 0.5, leans: 0.09, longer: [1.3, 1.08], staff: [0.02, -0.02, -0.2], tilt: 0.5, jar: [0.24, 0.12, -0.05], hangs: [0.05, 0.02, -0.21] } as const;
+const BEARS = { twists: 0.5, leans: 0.09, longer: [1.3, 1.08], staff: [0.02, -0.02, -0.2], tilt: 0.5, hangs: [0.05, 0.02, -0.21] } as const;
 /** They turn their head to what they look at, and the rest of them a little: shares of the angle. */
 const TURNS = { chest: 0.22, neck: 0.3, head: 0.48 };
 
@@ -86,18 +76,17 @@ export class Kind {
   /** as they stand, metres: how high their eyes are, and where their neck comes out of their clothes */
   readonly eyes: number;
   readonly neck: number;
-  /** how their hands are made */
-  readonly anatomy: Anatomy;
-  /** the hand that carries something: 0 a jar, on the left, 1 a staff; how far under it the bottom of the jar is, metres */
-  readonly carries: 0 | 1;
-  readonly hangs: number;
+  /** how tall they are, what they wear with them, and how far that goes from their waist, metres */
+  readonly tall: number;
+  readonly reach: number;
+  /** they lean on a staff, in their right hand */
+  readonly staff: boolean;
   private asked = false;
   private readonly pictures = new Map<Size, Set<THREE.Texture>>();
 
   static async load(base: string, who: Who, renderer: THREE.WebGLRenderer, phone: boolean) {
     const { scene, animations } = await model(`${base}/fremen_${who}${phone ? '_light' : ''}.glb`, true);
     const kind = new Kind(who, scene.getObjectByName('Fremen')!, animations, renderer, phone);
-    await finger(kind.root, kind.anatomy, kind.sizes.filter((s) => s !== 'far').map((s) => kind.mesh(kind.root, 'Body', s)));
     // one at a time: the visit goes on
     for (const size of kind.sizes) if (size !== 'near') await kind.send(size);
     return kind;
@@ -110,9 +99,9 @@ export class Kind {
     this.eyes = at(root.getObjectByName('head')!, V[0]).y + EYES.over;
     this.neck = at(root.getObjectByName('neck')!, V[0]).y - EYES.neck;
     this.sizes = (Object.keys(SIZES) as Size[]).filter((s) => root.getObjectByName(`Body_${s}`));
-    this.anatomy = new Anatomy(who);
-    this.carries = who === 'bearer' ? 0 : 1;
-    this.hangs = this.carries ? 0 : this.under();
+    this.tall = root.userData.tall as number;
+    this.reach = this.wide();
+    this.staff = who === 'sentinel';
     for (const size of this.sizes) {
       const found = new Set<THREE.Texture>();
       for (const part of PARTS) {
@@ -130,14 +119,15 @@ export class Kind {
     return root.getObjectByName(`${part}_${size}`) as THREE.SkinnedMesh;
   }
 
-  /** How far under the hand that holds it what they carry ends, metres. */
-  private under() {
-    const mesh = this.mesh(this.root, 'Gear', this.sizes[this.sizes.length - 1]);
-    const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
-    const held = mesh.skeleton.bones.findIndex((b) => b.name === 'held');
-    let low = 0;
-    for (let i = 0; i < position.count; i++) if (skinIndex.getX(i) === held && skinWeight.getX(i) > 0.5) low = Math.min(low, mesh.applyBoneTransform(i, V[0].fromBufferAttribute(position, i)).applyMatrix4(mesh.matrixWorld).y);
-    return -low;
+  /** How far from their waist what they wear goes, metres. */
+  private wide() {
+    let far = 0;
+    for (const part of PARTS) {
+      const mesh = this.mesh(this.root, part, this.sizes[this.sizes.length - 1]);
+      const { position } = mesh.geometry.attributes;
+      for (let i = 0; i < position.count; i++) far = Math.max(far, mesh.applyBoneTransform(i, V[0].fromBufferAttribute(position, i)).applyMatrix4(mesh.matrixWorld).distanceTo(WAIST));
+    }
+    return far;
   }
 
   /** How high a point of that is as they stand, metres: so much for one of the model, and so much more. */
@@ -175,12 +165,13 @@ export class Kind {
 
 /** Where the sand is under a place of theirs, metres: to their left, ahead of them; from the height they stand at. */
 export type Under = (x: number, z: number) => number;
-/** How their left hand is held, instead of raking: where its palm is, as they are turned; 0..1: from palm down to palm up, how closed; how much its fingers point down, radians. */
+/** How their left hand is held, instead of raking: where its palm is, as they are turned; 0..1: from palm down to palm up, how closed; how much its fingers point down, radians; whether they sit upright meanwhile, or bend to the sand. */
 export interface Held {
   at: THREE.Vector3;
   roll: number;
   curl: number;
   tip: number;
+  upright?: boolean;
 }
 /** An arm in both hands, from their feet: where it is, 0..1 how much they hold it; in its axes, where the hollow of each hand lies, which way its thumb and its fingers go. */
 export interface Bears {
@@ -211,10 +202,10 @@ export interface Doing {
   low?: number;
   /** their feet are on the sand */
   under?: Under | null;
-  /** they take spice out of it */
+  /** they are down on one knee; they take spice out of the sand, unless something else leads their hand */
   gathers?: boolean;
   hand?: Held | null;
-  /** on their feet: where their free hand goes, the left one unless a jar is in it: metres to that side, up, ahead of them; how much of it, 0..1 */
+  /** on their feet: where their left hand goes: metres to their left, up, ahead of them; how much of it, 0..1 */
   raise?: { at: THREE.Vector3; much: number } | null;
   /** they had too much, 0..1 both: how far their knees have given way; how far they lie, on their face, as if that were upright */
   dies?: { knees: number; lies: number } | null;
@@ -247,33 +238,41 @@ export class Fremen {
   private readonly sized = new Map<Size, THREE.SkinnedMesh[]>();
   private readonly mixer: THREE.AnimationMixer;
   private readonly acts = {} as Record<Act, { act: THREE.AnimationAction; share: number; at: number }>;
+  /** the handful they take, and the next one: seconds of it; which one they are at, and how much of the way from the other, 0..1 */
+  private readonly takes: { act: THREE.AnimationAction; at: number }[] = [];
+  private taking = 0;
+  private taken = 1;
+  private kneels = false;
+  private readonly holds = { full: 0, spills: 0 };
+  private fell = false;
+  /** the hollow of each hand, as Blender has it */
   private readonly hands: THREE.Object3D[];
   private readonly legs: Leg[];
   /** the right one */
   private readonly arms: Record<'upper' | 'fore' | 'hand', THREE.Bone>[];
-  /** what they carry on foot, a staff or not; where the right hand is as they stand, and how it is turned */
+  /** their staff, for whoever has one; where the right hand is as they stand, and how it is turned */
   private readonly held: THREE.Object3D;
-  /** the bones of the cloak, and how high each is as they stand */
-  private readonly cloth: { bone: THREE.Bone; high: number }[] = [];
-  private readonly grip = { at: new THREE.Vector3(), turned: new THREE.Quaternion(), hollow: new THREE.Vector3(), staff: false };
+  private readonly grip = { at: new THREE.Vector3(), turned: new THREE.Quaternion(), staff: false };
+  /** the bones that go half of the way of another one, at the shoulders, elbows and knees, or half of its turn around the arm, at the wrists; what hangs from the arms */
+  private readonly helps: { bone: THREE.Object3D; of: THREE.Object3D; much: number; along: THREE.Vector3 | null }[];
+  private readonly loose: THREE.Object3D[];
   /** the bones their body is made of, two by two */
   private readonly rods: { a: THREE.Object3D; b: THREE.Object3D; on: number }[];
   /** the bones moved by something else than what Blender taught them, and how it had left them */
   private readonly led: { bone: THREE.Object3D; q: THREE.Quaternion; p: THREE.Vector3 }[];
   private readonly named: Record<'hips' | 'spine1' | 'chest' | 'neck' | 'head', THREE.Object3D>;
-  /** the left hand: from its bone to thumb, palm and fingers; how long it is, metres; its fingers, its thumb; the bones of that arm */
-  private readonly left: { rest: THREE.Quaternion; long: number; fingers: [THREE.Bone, THREE.Bone]; thumb: THREE.Bone; arm: [THREE.Vector3, THREE.Vector3] };
+  /** the left hand: from its bone to thumb, palm and fingers; how long it is, metres; the bones of that arm */
+  private readonly left: { rest: THREE.Quaternion; long: number; arm: [THREE.Vector3, THREE.Vector3] };
   private readonly fingers: Hands;
   /** how high the ball of a foot is as one stands, metres */
   private readonly ball: number;
-  /** how high their hips are as they stand, metres */
-  private readonly tall: number;
   private stride = 0;
   private pace = 0;
   private low = 0;
-  /** 0..1: down on their heels; seconds they have been at it */
+  /** 0..1: how far down they are on one knee; what leads their hand, and how much, 0..1 */
   private squat = 0;
-  private at = 0;
+  private readonly lead: Held = { at: new THREE.Vector3(), roll: 0, curl: 0, tip: 0 };
+  private follows = 0;
   private wait = 0;
   private every = 0;
   private fresh = true;
@@ -287,8 +286,8 @@ export class Fremen {
         const mesh = kind.mesh(this.bones, part, size);
         const { map, normalMap, roughnessMap, side } = mesh.material as THREE.MeshStandardMaterial;
         mesh.material = new THREE.ShaderMaterial({
-          uniforms: { ...uniforms, uColour: { value: map }, uRelief: { value: normalMap }, uShine: { value: roughnessMap }, uDye: i < DYED ? plain : dye, uGives: { value: kind.gives }, ...(own && { uHeight: { value: kind.height(kind.mesh(kind.root, part, size)) }, uNeck: { value: kind.neck } }) },
-          vertexShader: fremenVertex, fragmentShader: fremenFragment, side: own ? THREE.DoubleSide : side, defines: { ...(i >= DYED && { CLOTH: own ? OWN_CLOTH : CLOTH }), ...(own && { OWN: 1 }) },
+          uniforms: { ...uniforms, uColour: { value: map }, uRelief: { value: normalMap }, uShine: { value: roughnessMap }, uDye: i < DYED ? plain : dye, uGives: { value: kind.gives }, ...(own && { uHeight: { value: kind.height(kind.mesh(kind.root, part, size)) }, uNeck: { value: kind.neck }, uHead: { value: mesh.skeleton.bones.findIndex((b) => b.name === 'head') } }) },
+          vertexShader: fremenVertex, fragmentShader: fremenFragment, side: own ? THREE.DoubleSide : side, defines: own ? { OWN: 1 } : {},
         });
         mesh.bindMode = THREE.DetachedBindMode;
         mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 2);
@@ -300,36 +299,38 @@ export class Fremen {
     for (const m of this.meshes) m.removeFromParent();
     this.mixer = new THREE.AnimationMixer(this.bones);
     for (const clip of kind.animations) {
+      if (clip.name === 'gather') for (const c of [clip, clip.clone()]) this.takes.push({ act: this.mixer.clipAction(c).play(), at: TAKES.ends });
       if (!(clip.name in SOON)) continue;
       const act = this.mixer.clipAction(clip).play();
       this.acts[clip.name as Act] = { act, share: 0, at: Math.random() * clip.duration };
     }
     const bone = (name: string) => this.bones.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(name)) as THREE.Bone;
-    this.hands = ['L', 'R'].map((s) => bone(`fingers1.${s}`));
+    this.hands = ['L', 'R'].map((s) => bone(`socket.${s}`));
     this.legs = ['L', 'R'].map((s) => ({ thigh: bone(`thigh.${s}`), shin: bone(`shin.${s}`), foot: bone(`foot.${s}`), toe: bone(`toe.${s}`), goal: new THREE.Vector3(), turned: new THREE.Quaternion(), down: false, sole: new THREE.Vector4() }));
     this.named = { hips: bone('hips'), spine1: bone('spine1'), chest: bone('chest'), neck: bone('neck'), head: bone('head') };
     this.arms = ['L', 'R'].map((s) => ({ upper: bone(`upperarm.${s}`), fore: bone(`forearm.${s}`), hand: bone(`hand.${s}`) }));
     this.held = bone('held');
     this.rods = BODY.map(({ from, to, on = 0 }) => ({ a: bone(from), b: bone(to), on: 1 + on }));
-    this.left = this.measure(this.arms[0], [bone('fingers1.L'), bone('fingers2.L')], bone('thumb1.L'));
-    this.fingers = new Hands(this.bones, kind.anatomy);
-    this.bones.traverse((o) => /^cape\d/.test(o.name) && this.cloth.push({ bone: o as THREE.Bone, high: 0 }));
-    this.led = [this.held, ...Object.values(this.named), ...this.arms.flatMap((arm) => Object.values(arm)), ...this.legs.flatMap(({ thigh, shin, foot }) => [thigh, shin, foot]), ...this.left.fingers, this.left.thumb, ...this.cloth.map((c) => c.bone)].map((b) => ({ bone: b, q: b.quaternion.clone(), p: b.position.clone() }));
+    this.left = this.measure(this.arms[0], bone('fingers1.L'), bone('thumb1.L'));
+    this.fingers = new Hands(this.bones);
+    const { follow, hang } = kind.root.userData as { follow: Record<string, { of: string; turn?: number; twist?: number }>; hang: Record<string, string> };
+    this.helps = Object.entries(follow).map(([name, { of, turn, twist }]) => ({ bone: bone(name), of: bone(of), much: (turn ?? twist)!, along: twist ? bone(of).position.clone().normalize() : null }));
+    this.loose = Object.keys(hang).map(bone);
+    this.led = [this.held, ...Object.values(this.named), ...this.arms.flatMap((arm) => Object.values(arm)), ...this.legs.flatMap(({ thigh, shin, foot }) => [thigh, shin, foot]), ...this.fingers.bones, ...this.helps.map((h) => h.bone), ...this.loose].map((b) => ({ bone: b, q: b.quaternion.clone(), p: b.position.clone() }));
     this.bones.updateMatrixWorld(true);
     this.ball = at(this.legs[0].toe, V[0]).y;
-    this.tall = at(this.named.hips, V[0]).y;
   }
 
-  private measure({ fore, hand }: Record<'fore' | 'hand', THREE.Bone>, fingers: [THREE.Bone, THREE.Bone], thumb: THREE.Bone) {
+  private measure({ fore, hand }: Record<'fore' | 'hand', THREE.Bone>, fingers: THREE.Bone, thumb: THREE.Bone) {
     this.bones.updateMatrixWorld(true);
     const from = at(hand, new THREE.Vector3());
-    const f = at(fingers[0], new THREE.Vector3()).sub(from);
+    const f = at(fingers, new THREE.Vector3()).sub(from);
     const long = f.length();
     const s = at(thumb, new THREE.Vector3()).sub(from);
     s.addScaledVector(f.normalize(), -s.dot(f)).normalize();
     const n = new THREE.Vector3().crossVectors(f, s);
     const rest = new THREE.Quaternion().setFromRotationMatrix(M.makeBasis(s, n, f)).invert().multiply(hand.getWorldQuaternion(new THREE.Quaternion()));
-    return { rest, long, fingers, thumb, arm: [fore.position.clone(), hand.position.clone()] as [THREE.Vector3, THREE.Vector3] };
+    return { rest, long, arm: [fore.position.clone(), hand.position.clone()] as [THREE.Vector3, THREE.Vector3] };
   }
 
   /** Their feet, the left one, then the right one. */
@@ -357,10 +358,12 @@ export class Fremen {
     const { smoothstep, lerp } = THREE.MathUtils;
     this.fresh = false;
     this.pace += (pace - this.pace) * (fresh ? 1 : 1 - Math.exp(-dt * 10));
-    this.squat += ((gathers ? 1 : 0) - this.squat) * (fresh ? 1 : 1 - Math.exp(-dt * SQUAT.soon));
-    if (this.squat < 2e-3 && !gathers) this.squat = 0;
-    if (dies) this.squat = dies.knees;
-    this.at += dt;
+    this.kneel(dt, gathers, hand && (hand.upright ? TAKES.upright : TAKES.bent), dies ? dies.knees : null, fresh);
+    if (hand) {
+      this.lead.at.copy(hand.at);
+      Object.assign(this.lead, { roll: hand.roll, curl: hand.curl, tip: hand.tip });
+    }
+    this.follows += ((hand && !dies ? 1 : 0) - this.follows) * (fresh ? 1 : 1 - Math.exp(-dt * 12));
     let want = does;
     if (!want) {
       const go = Math.abs(this.pace);
@@ -389,10 +392,19 @@ export class Fremen {
     if (this.wait < this.every && !fresh) return;
     const since = this.wait;
     this.wait = 0;
+    // on their way down, they are soon at nothing else
+    const { squat, takes } = this;
+    const busy = smoothstep(squat, 0, 0.2);
+    takes.forEach(({ act, at: t }, i) => {
+      const much = busy * (i === this.taking ? this.taken : 1 - this.taken);
+      act.enabled = much > 0;
+      act.setEffectiveWeight(much);
+      act.time = t;
+    });
     for (const name in acts) {
       const { act, share, at: t } = acts[name as Act];
-      act.enabled = share > 0;
-      act.setEffectiveWeight(share / sum);
+      act.enabled = share > 0 && busy < 1;
+      act.setEffectiveWeight((share / sum) * (1 - busy));
       act.time = kind.clips[name].metres ? this.stride * act.getClip().duration : t;
     }
     // the mixer writes only what it changes: it must find the bones as it left them
@@ -405,17 +417,12 @@ export class Fremen {
       q.copy(bone.quaternion);
       p.copy(bone.position);
     }
-    for (const side of [0, 1] as const) this.fingers.close(side);
     const { spine1, chest, neck, head } = this.named;
-    const { squat } = this;
     this.hold();
     if (bears) this.brace(bears.share);
-    if (squat > 0) for (const c of this.cloth) c.high = at(c.bone, V[0]).y;
     // what they look at then is their hand
-    const [yaw, pitch] = [look[0] * (1 - squat), look[1] * (1 - squat) - 0.25 * squat];
-    spine1.rotateX(bend + 0.6 * SQUAT.bends * squat);
-    chest.rotateX(0.4 * SQUAT.bends * squat);
-    chest.rotateY(-SQUAT.twists * squat);
+    const [yaw, pitch] = [look[0] * (1 - squat), look[1] * (1 - squat)];
+    spine1.rotateX(bend);
     for (const [bone, k] of [[chest, TURNS.chest], [neck, TURNS.neck], [head, TURNS.head]] as const) bone.rotateY(k * yaw);
     neck.rotateX(-0.35 * (pitch + 0.8 * bend));
     head.rotateX(-0.45 * (pitch + 0.8 * bend));
@@ -426,45 +433,97 @@ export class Fremen {
     }
     if (raise && raise.much > 0) this.raise(raise.at, raise.much);
     if (dies) this.lie(dies.lies);
-    else this.carry(under);
-    if (under && squat > 0 && !dies) this.rake(under, squat, hand);
+    else this.carry();
+    if (squat > 0 && this.follows > 1e-3 && !dies) this.scoop(this.lead, squat * this.follows);
     if (bears) this.bear(bears);
-    if (squat > 0) this.drape(bend + SQUAT.bends * squat, under);
-    this.fingers.follow();
+    this.follow();
     this.bones.updateMatrixWorld(true);
   }
 
-  /** What they carry goes through their hand, wherever Blender had it: before anything else moves them. */
+  /** Down on one knee, one handful after the other, and up again. `waits`: something else leads their hand, the move stays there; `dies`: their knees give way, so far. */
+  private kneel(dt: number, gathers: boolean, waits: number | null, dies: number | null, fresh: boolean) {
+    const { takes } = this;
+    if (dies !== null) {
+      this.fell = true;
+      this.taken = 1;
+      takes[this.taking].at = TAKES.down * (this.squat = dies);
+      return;
+    }
+    const { down, stowed, up, ends } = TAKES;
+    const go = (to: number) => {
+      this.taking = 1 - this.taking;
+      this.taken = fresh ? 1 : 0;
+      takes[this.taking].at = to;
+    };
+    this.taken = Math.min(1, this.taken + dt / TAKES.blends);
+    const { at: t } = takes[this.taking];
+    if (fresh || this.fell) {
+      this.fell = false;
+      this.kneels = gathers;
+      go(gathers ? (waits ?? down) : ends);
+    } else if (gathers !== this.kneels) {
+      this.kneels = gathers;
+      if (!this.squat) takes[this.taking].at = 0;
+      else if (gathers) go(down * (1 - (t - up) / (ends - up)));
+      else go(t < down ? ends - (t / down) * (ends - up) : up);
+    }
+    const now = takes[this.taking];
+    if (!this.kneels) now.at = Math.min(ends, now.at + (dt * (ends - up)) / TAKES.stands);
+    else if (now.at < down) now.at = Math.min(down, now.at + (dt * down) / TAKES.goes);
+    else if (!waits) now.at += dt;
+    else if (now.at <= waits) now.at = Math.min(waits, now.at + dt);
+    else if (this.taken === 1 && now.at - waits > 0.01) go(waits);
+    if (this.kneels && !waits && now.at > stowed) go(down);
+    const { at: is } = takes[this.taking];
+    this.squat = this.kneels ? Math.min(1, is / down) : THREE.MathUtils.clamp((ends - is) / (ends - up), 0, 1);
+  }
+
+  /** The bones between two others take their share of what these did; what hangs from the arms stays upright. */
+  private follow() {
+    for (const { bone, of, much, along } of this.helps) {
+      if (!along) {
+        bone.position.copy(of.position);
+        bone.quaternion.identity().slerp(of.quaternion, much);
+        continue;
+      }
+      // the part of its turn that goes around the arm
+      const { x, y, z, w } = of.quaternion;
+      let turn = 2 * Math.atan2(x * along.x + y * along.y + z * along.z, w);
+      if (turn > Math.PI) turn -= 2 * Math.PI;
+      else if (turn < -Math.PI) turn += 2 * Math.PI;
+      bone.position.copy(of.position).multiplyScalar(much);
+      bone.quaternion.setFromAxisAngle(along, much * turn);
+    }
+    if (!this.loose.length) return;
+    this.bones.updateMatrixWorld(true);
+    const { x, z } = V[0].copy(AHEAD).applyQuaternion(this.named.hips.quaternion);
+    const upright = Q[0].setFromAxisAngle(UP, Math.atan2(x, z));
+    for (const bone of this.loose) bone.quaternion.copy(bone.parent!.getWorldQuaternion(Q[1]).invert().multiply(upright));
+  }
+
+  /** Their staff goes through their hand: before anything else moves them. */
   private hold() {
-    const { grip, held, kind, fingers } = this;
-    const { hand } = this.arms[kind.carries];
+    const { grip, held, kind } = this;
+    if (!kind.staff) return;
+    const { hand } = this.arms[1];
     this.bones.updateMatrixWorld(true);
     at(hand, grip.at);
     hand.getWorldQuaternion(grip.turned);
-    grip.staff = at(held, V[0]).distanceTo(grip.at) < STAFF;
-    if (!grip.staff) return;
-    fingers.hollow(kind.carries, grip.hollow);
-    const by = V[1].subVectors(grip.hollow, held.position);
-    // a staff stays on the sand: it moves across, never along
-    if (kind.carries) by.addScaledVector(V[2].copy(UP).applyQuaternion(held.quaternion), -by.dot(V[2]));
-    held.position.add(by);
+    // it stays on the sand: it moves across, never along
+    const by = at(this.hands[1], V[1]).sub(held.position);
+    by.addScaledVector(V[2].copy(UP).applyQuaternion(held.quaternion), -by.dot(V[2]));
+    grip.staff = by.length() < STAFF;
+    if (grip.staff) held.position.add(by);
   }
 
-  /** They have turned and bent since: the arm goes back to the staff, the jar goes with the hand; down on their heels, it stands beside them. */
-  private carry(under: Under | null) {
-    const { grip, held, kind, squat, fingers } = this;
+  /** They have turned and bent since: the arm goes back to the staff. */
+  private carry() {
+    const { grip } = this;
     if (!grip.staff) return;
     this.bones.updateMatrixWorld(true);
-    if (kind.carries) {
-      if (squat > 0) return; // that hand slides down it
-      const { upper, fore, hand } = this.arms[1];
-      reach(upper, fore, hand, grip.at);
-      hand.quaternion.copy(fore.getWorldQuaternion(Q[1]).invert().multiply(grip.turned));
-      return;
-    }
-    const at_ = V[0].subVectors(fingers.hollow(0, V[1]), grip.hollow).add(held.position);
-    if (squat > 0 && under) at_.lerp(V[2].set(SET[0], under(SET[0], SET[1]) + kind.hangs, SET[1]), Math.min(1, 1.6 * squat));
-    held.position.copy(at_);
+    const { upper, fore, hand } = this.arms[1];
+    reach(upper, fore, hand, grip.at);
+    hand.quaternion.copy(fore.getWorldQuaternion(Q[1]).invert().multiply(grip.turned));
   }
 
   /** Nothing holds their arms, their feet nor their head any more; what they carried lies beside them. */
@@ -475,7 +534,7 @@ export class Fremen {
     for (const { foot } of legs) foot.rotateX(LIES.feet * k);
     neck.rotateY(0.5 * LIES.head * k);
     head.rotateY(LIES.head * k);
-    if (grip.staff) held.position.lerp(V[5].copy(LIES.held).setY(this.kind.carries ? held.position.y : LIES.held.y), k);
+    if (grip.staff) held.position.lerp(V[5].copy(LIES.held).setY(held.position.y), k);
   }
 
   /** They turn their shoulder to it. */
@@ -486,15 +545,14 @@ export class Fremen {
     neck.rotateY(BEARS.twists * k);
   }
 
-  /** Both hands go to the arm they hold, and what they carried goes elsewhere. */
+  /** Both hands go to the arm they hold, and their staff goes on their back. */
   private bear({ arm, share, hands }: Bears) {
-    const { fingers, held, grip, kind, named } = this;
+    const { fingers, held, grip, named: { chest } } = this;
     this.bones.updateMatrixWorld(true);
     if (grip.staff && share > 0.02) {
-      const [bone, [x, y, z]] = kind.carries ? [named.chest, BEARS.staff] : [named.hips, BEARS.jar];
-      const turned = bone.getWorldQuaternion(Q[0]);
-      held.position.set(x, y, z).applyQuaternion(turned).add(at(bone, V[0]));
-      if (kind.carries) held.quaternion.copy(turned).multiply(Q[1].setFromAxisAngle(AHEAD, BEARS.tilt));
+      const turned = chest.getWorldQuaternion(Q[0]);
+      held.position.set(...BEARS.staff).applyQuaternion(turned).add(at(chest, V[0]));
+      held.quaternion.copy(turned).multiply(Q[1].setFromAxisAngle(AHEAD, BEARS.tilt));
     }
     const world = Q[3].setFromRotationMatrix(arm);
     const longer = BEARS.longer[this.own ? 0 : 1];
@@ -560,8 +618,7 @@ export class Fremen {
     }
     low = Math.min(low, SLOPE.low);
     this.low += (low - this.low) * (1 - Math.exp(-dt * (low > this.low ? SLOPE.down : SLOPE.up)));
-    hips.position.y -= this.low + crouch * (1 - this.squat) + SQUAT.down * this.tall * this.squat;
-    hips.position.z -= SQUAT.back * this.squat;
+    hips.position.y -= this.low + crouch * (1 - this.squat);
     this.bones.updateMatrixWorld(true);
     for (const { thigh, shin, foot, goal, turned } of legs) {
       reach(thigh, shin, foot, goal);
@@ -569,37 +626,18 @@ export class Fremen {
     }
   }
 
-  /** Their left hand goes to and fro in the sand ahead of them; the other one holds the staff, lower, or rests on a knee. */
-  private rake(under: Under, k: number, held: Held | null) {
-    const [left, right] = this.arms;
-    if (held) this.scoop(held, k);
-    const [x, y, z] = SQUAT.hand;
-    const goal = V[5];
-    if (!held) {
-      goal.set(x + SQUAT.rakes[0] * Math.sin(1.9 * this.at), 0, z + SQUAT.rakes[1] * Math.sin(3.1 * this.at + 1));
-    goal.y = under(goal.x, goal.z) + y;
-    this.bones.updateMatrixWorld(true);
-    reach(left.upper, left.fore, left.hand, goal.lerp(at(left.hand, V[6]), 1 - k));
-    }
-    const { grip } = this;
-    if (grip.staff) goal.copy(grip.at).setY(grip.at.y - SQUAT.slides * k);
-    else at(this.legs[1].shin, goal).add(KNEE).lerp(at(right.hand, V[6]), 1 - k);
-    reach(right.upper, right.fore, right.hand, goal);
-    if (grip.staff) right.hand.quaternion.copy(right.fore.getWorldQuaternion(Q[1]).invert().multiply(grip.turned));
-  }
-
-  /** The hand that carries nothing goes there, as they stand or walk. */
+  /** Their left hand goes there, as they stand or walk. */
   private raise({ x, y, z }: Readonly<THREE.Vector3>, k: number) {
-    const left = this.kind.carries === 1;
-    const { upper, fore, hand } = this.arms[left ? 0 : 1];
+    const { upper, fore, hand } = this.arms[0];
     this.bones.updateMatrixWorld(true);
-    reach(upper, fore, hand, V[5].set(left ? x : -x, y, z).lerp(at(hand, V[6]), 1 - k));
+    reach(upper, fore, hand, V[5].set(x, y, z).lerp(at(hand, V[6]), 1 - k));
+    this.fingers.hold(0, HANDS.open, k);
   }
 
   /** Their left hand goes there, and is held like that. */
   private scoop({ at: to, roll, curl, tip }: Held, k: number) {
     const [{ upper, fore, hand }] = this.arms;
-    const { rest, long, thumb } = this.left;
+    const { rest, long } = this.left;
     const { spine1 } = this.named;
     const [f, s, n, goal, a] = [H[0], H[1], H[2], H[3], H[4]];
     this.bones.updateMatrixWorld(true);
@@ -631,11 +669,21 @@ export class Fremen {
     const was = hand.getWorldQuaternion(new THREE.Quaternion());
     world(hand, Q[0].setFromRotationMatrix(M.makeBasis(s, n, f)).multiply(rest).slerp(was, 1 - k));
     // and its fingers close, towards the palm
-    for (const [bone, much] of [[this.left.fingers[0], 0.75], [this.left.fingers[1], 1.15]] as const) world(bone, Q[0].setFromAxisAngle(s, -much * curl * k).multiply(bone.getWorldQuaternion(Q[2])));
-    world(thumb, Q[0].setFromAxisAngle(f, 0.55 * curl * k).multiply(thumb.getWorldQuaternion(Q[2])));
     this.fingers.hold(0, HANDS.dig, k);
     this.fingers.hold(0, HANDS.claw, k * curl * (1 - roll));
     this.fingers.hold(0, HANDS.bowl, k * roll);
+  }
+
+  /** What is in it, and how much of that runs out, 0..1; null: nothing, or something else leads it. */
+  get handful() {
+    const { takes, taking, taken, kneels, follows, holds } = this;
+    if (!kneels || follows > 0.01 || taken < 1) return null;
+    const { at: t } = takes[taking];
+    const { smoothstep } = THREE.MathUtils;
+    const [lifts, opens, stows] = [HOLD.lifts, HOLD.opens, HOLD.stows].map(([a, b]) => smoothstep(t, a, b));
+    holds.full = HOLD.full * opens * (1 - stows);
+    holds.spills = lifts * THREE.MathUtils.lerp(HOLD.fist, HOLD.open, opens) * (1 - stows);
+    return holds.spills > 0 ? holds : null;
   }
 
   /** The hollow of that hand: its thumb along x, out of the palm along y, the fingers along z. */
@@ -648,25 +696,6 @@ export class Fremen {
   /** Without their cloak, until they are seen again. */
   bare() {
     for (const meshes of this.sized.values()) meshes[CLOAK].visible = false;
-  }
-
-  /** Their cloak, once they have bent so far, radians. */
-  private drape(bent: number, under: Under | null) {
-    const { hips, chest } = this.named;
-    this.bones.updateMatrixWorld(true);
-    const from = at(hips, V[0]);
-    from.set(from.x, from.y + HANGS.over, from.z - HANGS.behind);
-    const back = chest.getWorldQuaternion(Q[1]).invert();
-    for (const { bone, high } of this.cloth) {
-      const k = 1 - THREE.MathUtils.smoothstep(high, HANGS.folds[0] * this.tall, HANGS.folds[1] * this.tall);
-      if (!k) continue;
-      const turn = Q[0].setFromAxisAngle(ASIDE, -bent * k);
-      const p = at(bone, V[1]).sub(from).applyQuaternion(turn).add(from);
-      const low = (under ? under(p.x, p.z) : 0) + HANGS.hem;
-      if (p.y < low) p.set(p.x, low, p.z - 0.6 * (low - p.y)); // what is too long lies behind them
-      bone.quaternion.copy(Q[2].multiplyQuaternions(back, turn).multiply(bone.getWorldQuaternion(Q[0])));
-      bone.position.copy(chest.worldToLocal(p));
-    }
   }
 
   /** Their whole body, bone by bone, as it is put there. */
@@ -696,6 +725,7 @@ export class Fremen {
 
 const UP = new THREE.Vector3(0, 1, 0);
 const ASIDE = new THREE.Vector3(1, 0, 0);
+const WAIST = new THREE.Vector3(0, 0.9, 0);
 const AHEAD = new THREE.Vector3(0, 0, 1);
 const V = Array.from({ length: 7 }, () => new THREE.Vector3());
 const Q = Array.from({ length: 6 }, () => new THREE.Quaternion());

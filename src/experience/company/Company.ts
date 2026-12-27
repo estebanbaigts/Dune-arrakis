@@ -23,7 +23,8 @@ import { Own } from './Own';
 import type { Pocket } from '../spice/Pocket';
 import { bears, borne, fights, hearken, lookOf, owned, owns, sound, tell, understand, utter, type Fought, type Moment, type Riches, type Said } from './said';
 import type { Figure } from './Figure';
-import { apart, type Limb } from './Limbs';
+import { Handful } from './Handful';
+import { apart, slantRound, type Limb } from './Limbs';
 import type { Obstacle } from '../play/Walker';
 import { UNSEEN, type Shade } from './Shade';
 import type { Worm } from '../worm/Worm';
@@ -54,14 +55,18 @@ const HOSTILE = 3;
 const BROUGHT = 700;
 /** Their name is only written from close by, and never through a dune: on foot, in their craft, as they shoot at one, metres; once it is, a little farther. */
 const NAMED = { foot: 40, craft: 220, hostile: 600, kept: 1.15 } as const;
+/** The sand that runs through the fingers of whoever gathers is seen from that near, metres: that of the nearest one; how much of it is spice, 0..1. */
+const SIFTS = { from: 14, rich: 0.8 } as const;
 /** Farther than this, metres, nobody can touch anybody. */
 const NEAR = 2.6;
 /**
  * Whoever walks towards someone goes round them, on the side they are on already, before their arms catch in one another:
  * from so far, wholly so near, metres from heart to heart; with how much of their pace, and how much of what they lose when
- * they touch. Closer than that to straight into them, metres: they stop there.
+ * they touch. Closer than that to straight into them, metres: they stop there. A side once taken is kept, whatever an arm
+ * held out does to them, until they are that far again, or walk another way (cosine of how much they turned). Arms held out
+ * are gone round too, sooner: as soon as the way aside is that much of the way there is still to go, wholly at the second one.
  */
-const ROUND = { from: 1.1, near: 0.6, much: 1.1, held: 0.8, straight: 0.05 } as const;
+const ROUND = { from: 1.1, near: 0.6, much: 1.1, held: 0.8, straight: 0.05, sees: 2.2, left: 2.4, turned: 0.93, soon: [0.3, 0.55] } as const;
 /** The craft that far from the great door may stand among the people of the rock, metres. */
 const AMONG = 260;
 /** Nobody loses more spice than that at once, grams, whatever they say. */
@@ -238,9 +243,13 @@ export class Company {
   /** those who left: whoever comes takes what they had */
   private readonly free: Guest[] = [];
   private readonly box = new THREE.BoxGeometry(1, 1, 1);
+  /** what the nearest of those who gather has in their hand, and what the sun sees of them */
+  private readonly sifted = { uCraftShadow: { value: null as THREE.Texture | null }, uCraftMatrix: { value: new THREE.Matrix4() }, uCraftSoft: { value: new THREE.Vector4() } };
+  private readonly sifts: Handful;
   private told = { at: -Infinity, text: '' };
   private readonly v = new THREE.Vector3();
   private readonly eye = new THREE.Vector3();
+  private readonly palm = new THREE.Matrix4();
   /** someone was shot on foot, and falls on the sand there */
   onDrop: ((at: Readonly<THREE.Vector3>, id: number) => void) | null = null;
   /** what is to the right of the picture */
@@ -250,7 +259,8 @@ export class Company {
     const { figure, shade } = (this.mirror = new Mirror(land, uniforms, this.box, cast));
     this.own = new Own(land, uniforms, this.box, cast);
     this.crew = new Crew(this, craft, land, cast.phone);
-    this.solid.add(figure.group, this.own.figure.group, this.own.whole.group, this.own.handful.group);
+    this.sifts = new Handful({ ...uniforms, ...this.sifted }, cast.phone);
+    this.solid.add(figure.group, this.own.figure.group, this.own.whole.group, this.own.handful.group, this.sifts.group);
     this.air.add(shade.mesh, this.own.shade.mesh, this.own.under.mesh);
   }
 
@@ -516,6 +526,22 @@ export class Company {
   bump(at: THREE.Vector3, speed: THREE.Vector2, wants: Readonly<THREE.Vector2>) {
     this.touched = this.aside(at, speed, wants);
   }
+  /** whom one goes round, on which side of them, 1 or -1, and which way one was walking */
+  private readonly round = { who: null as Figure | null, side: 0, way: new THREE.Vector2() };
+  /** The side one goes round them on, 0: none, one walks straight into them. `flat`: metres between the two; `off`: how far on one side of them one would go by. */
+  private sideOf(who: Figure, flat: number, off: number, wx: number, wz: number) {
+    const { round } = this;
+    const same = round.who === who;
+    if (!wx && !wz) return same ? round.side : 0;
+    if (same && flat < ROUND.left && round.way.x * wx + round.way.y * wz > ROUND.turned) return round.side;
+    if (same) round.who = null;
+    const side = Math.abs(off) > ROUND.straight ? Math.sign(off) : 0;
+    if (side && flat < ROUND.sees) {
+      [round.who, round.side] = [who, side];
+      round.way.set(wx, wz);
+    }
+    return side;
+  }
   private aside(at: THREE.Vector3, speed: THREE.Vector2, wants: Readonly<THREE.Vector2> | null = null) {
     let mine: readonly Limb[] | null = null;
     let moved = false;
@@ -532,14 +558,17 @@ export class Company {
       const [gx, gz] = will > 0.2 ? [wants!.x / will, wants!.y / will] : [0, 0];
       const off = dz * gx - dx * gz;
       const aims = -(dx * gx + dz * gz) / Math.max(flat, 1e-3);
-      const round = (pace: number) => ([speed.x, speed.y] = [speed.x - gz * pace * Math.sign(off), speed.y + gx * pace * Math.sign(off)]);
-      if (aims > 0 && Math.abs(off) > ROUND.straight) {
-        const goes = (speed.y * gx - speed.x * gz) * Math.sign(off);
-        const should = will * ROUND.much * aims * (1 - THREE.MathUtils.smoothstep(flat, ROUND.near, ROUND.from));
+      const side = this.sideOf(figure, flat, off, gx, gz);
+      const round = (pace: number) => ([speed.x, speed.y] = [speed.x - gz * pace * side, speed.y + gx * pace * side]);
+      if (aims > 0 && side) {
+        const goes = (speed.y * gx - speed.x * gz) * side;
+        const [near, slant] = [1 - THREE.MathUtils.smoothstep(flat, ROUND.near, ROUND.from), slantRound(mine, theirs, gx, gz, side)];
+        const should = will * Math.max(ROUND.much * aims * near, Math.min(ROUND.much, slant) * THREE.MathUtils.smoothstep(slant, ...ROUND.soon));
         if (goes < should) round(should - goes);
       }
       const away = flat > 1e-3 ? this.a.set(dx / flat, dz / flat) : this.a.set(1, 0);
-      const aside = apart(mine, theirs, away, this.b);
+      const { way } = this.round;
+      const aside = apart(mine, theirs, away, this.b, side ? this.c.set(-way.y * side, way.x * side) : null);
       const far = aside.length();
       if (far < 1e-4) continue;
       moved = true;
@@ -548,7 +577,7 @@ export class Company {
       for (const { a, b } of mine) for (const p of [a, b]) [p.x, p.z] = [p.x + aside.x, p.z + aside.y];
       const into = Math.min(0, speed.dot(aside.divideScalar(far)));
       speed.addScaledVector(aside, -into);
-      if (aims > 0 && Math.abs(off) > ROUND.straight) round(-into * ROUND.held);
+      if (aims > 0 && side) round(-into * ROUND.held);
     }
     return moved;
   }
@@ -571,6 +600,7 @@ export class Company {
   touched = false;
   private readonly a = new THREE.Vector2();
   private readonly b = new THREE.Vector2();
+  private readonly c = new THREE.Vector2();
 
   /** The craft of the others that stand on the sand, or nearly: one walks around them. */
   hulls(near: Readonly<THREE.Vector3>, long: number, wide: number, within = 3 * long): Obstacle[] {
@@ -660,6 +690,24 @@ export class Company {
       if (g.shown && g.onFoot && g.figure.raised > 0) this.site?.follow(g.figure.goes);
       this.stirs ||= g.moved;
     }
+    this.sift(dt);
+  }
+
+  /** Grains run through the fingers of whoever gathers close by. */
+  private sift(dt: number) {
+    let near: number = SIFTS.from;
+    let who: Figure | null = null;
+    for (const [, { shown, onFoot, figure }] of this.everyone()) {
+      const away = shown && onFoot && figure.handful ? figure.waist.distanceTo(this.eye) : Infinity;
+      if (away < near) [near, who] = [away, figure];
+    }
+    if (!who) return this.sifts.hide();
+    const { uCraftShadow, uCraftMatrix, uCraftSoft } = who.shadow;
+    this.sifted.uCraftShadow.value = uCraftShadow.value;
+    this.sifted.uCraftMatrix.value = uCraftMatrix.value;
+    this.sifted.uCraftSoft.value = uCraftSoft.value;
+    const { x, y, z } = this.v.setFromMatrixPosition(who.palm(this.palm));
+    this.sifts.step(dt, this.palm, who.handful!, SIFTS.rich, this.land.height(x, z, y));
   }
 
   /** `focal`: pixels drawn per radian; `fine`: those of the finished picture. */
@@ -714,7 +762,7 @@ export class Company {
     if (arm) arm.group.visible = this.own.armed;
     const from = figure.sunward(sun);
     figure.shade(renderer, from);
-    shade.lay(figure.waist, 1.5, from, this.land, this.eye);
+    shade.lay(figure.waist, figure.reach, from, this.land, this.eye);
     figure.bare();
     figure.group.visible = seen.self;
     if (arm) arm.group.visible = seen.self && this.own.armed;
@@ -735,7 +783,7 @@ export class Company {
     if (far < UNSEEN.figure) {
       const from = figure.sunward(sun);
       figure.shade(renderer, from);
-      shade.lay(figure.waist, 1.5, from, this.land, this.eye);
+      shade.lay(figure.waist, figure.reach, from, this.land, this.eye);
     }
     this.bodies.push(figure);
   }
@@ -835,6 +883,7 @@ export class Company {
     this.folk?.dispose();
     this.crew.dispose();
     this.own.dispose();
+    this.sifts.dispose();
     this.box.dispose();
     this.cast.dispose();
   }
