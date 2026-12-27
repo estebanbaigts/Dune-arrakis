@@ -56,9 +56,14 @@ class Matter(Tree):
         return self.mat
 
 
+BIG = [1.0]                                                                             # how much coarser the wear is: 1 for a craft of ten metres
+
+
 def _age(t, reach=0.007, hollow=0.16):
     """Where a piece is rubbed (its edges), and where sand stays (hollows, and what faces the sky)."""
-    rest = t.attr("rest")
+    rest, big = t.attr("rest"), BIG[0]
+    if big != 1:
+        rest, reach, hollow = t.scaled(rest, (1 / big,) * 3), reach * big, hollow * big
     bv = t.n("ShaderNodeBevel", samples=4)
     bv.inputs["Radius"].default_value = reach
     geo = t.n("ShaderNodeNewGeometry")
@@ -74,7 +79,7 @@ def _age(t, reach=0.007, hollow=0.16):
     lying = t.math("MULTIPLY", t.map_range(up.outputs[2], 0.35, 0.95), t.map_range(t.noise(t.scaled(rest, (5.0, 1.6, 5.0)), 1.6, 7.0, 0.72), 0.48, 0.80))
     dust = t.math("ADD", t.math("MULTIPLY", t.map_range(deep, 0.25, 0.85), 0.55), t.math("MULTIPLY", lying, 0.42))
     dust = t.math("MULTIPLY", dust, t.map_range(fine, 0.30, 0.60, 0.45, 1.0), clamp=True)
-    flow = t.noise(t.scaled(rest, (9.0, 0.55, 9.0)), 1.0, 4.0)                                  # streaks the wind has drawn, from nose to tail
+    flow = t.noise(t.scaled(rest, (9.0, 0.55, 9.0) if big == 1 else (9.0, 9.0, 0.55)), 1.0, 4.0)      # streaks the wind has drawn, from nose to tail; down the walls of the great ones
     return rest, edge, dust, broad, fine, flow
 
 
@@ -228,7 +233,8 @@ def puff(sun, lit, shade):
     return t.mat
 
 
-def materials(fire=1.0):
+def materials(fire=1.0, big=1.0):
+    BIG[0] = big
     plain = lambda name, c, r, m: Matter(name).shell(c, r, m)
     out = dict(
         shell=_coat("shell", (0.040, 0.0385, 0.038), (0.125, 0.118, 0.112), (0.55, 0.52, 0.48), 0.40, 0.74, worn=0.85, dusty=0.55, coat=0.15),

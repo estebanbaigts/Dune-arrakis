@@ -5,6 +5,7 @@ SOURCES says where each one comes from; `fetch()` brings back those that are mis
 only where it is heard from and the echo the dunes send back."""
 from __future__ import annotations
 
+import json
 import math
 import subprocess
 import time
@@ -24,6 +25,7 @@ RATE = 48000
 STORE = Path(__file__).resolve().parents[2] / "cache" / "sounds"
 FSD = "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/main/clips/%s/%d.wav"
 NPS = "https://www.nps.gov/nps-audiovideo/legacy/mp3/%s/avElement/%s.mp3"
+BIG = "https://datasets-server.huggingface.co/rows?dataset=benjamin-paine%%2Ffreesound-laion-640k&config=default&split=%s&offset=%d&length=1"
 CC0, PD = "CC0 1.0", "domaine public (National Park Service)"
 
 
@@ -33,6 +35,10 @@ def _f(n, who, what, part="dev"):
 
 def _n(where, name, what):
     return dict(url=NPS % (where, name), page="https://www.nps.gov/subjects/sound/", who="National Park Service", what=what, rights=PD)
+
+
+def _b(n, part, row, who, what):
+    return dict(row=(part, row, n), page="https://freesound.org/s/%d/" % n, who=who, what=what, rights=CC0)
 
 
 SOURCES = dict(
@@ -86,6 +92,32 @@ SOURCES = dict(
     match=_f(423809, "scalywhale", "allumette qu'on gratte"),
     torch=_f(386379, "ldezem", "chalumeau qu'on allume"),
     step=_f(166510, "Yoyodaman234", "pas dans la terre et le gravier"),
+    viper=_b(322178, "train", 104134, "ikbenraar", "F-16 belge : démarrage, ralenti, arrêt"),
+    takeoff=_f(276291, "Sandermotions", "F-16 qui décolle de la base de Leeuwarden"),
+    hovercraft=_b(162251, "train", 15984, "qubodup", "aéroglisseur de débarquement LCAC (marine américaine)"),
+    low=_b(187298, "test", 119, "qubodup", "gros avion qui passe au ras du sol"),
+    hornet=_b(203546, "train", 142837, "Pack489", "F-18 Super Hornet au-dessus de la foule, Dayton 2009"),
+    equalizer=_b(67558, "test", 41079, "qubodup", "canon d'avion GAU-12 de 25 mm, une rafale (armée américaine)"),
+    volts=_b(499690, "train", 42765, "Kinoton", "arcs à haute tension dans une grande halle"),
+    strike=_b(242048, "train", 410399, "Turrus", "la foudre qui tombe tout près"),
+    abrams=_b(542582, "train", 192082, "adr1911", "turbine à gaz d'un char M1A1 Abrams qui démarre"),
+    antonov=_b(436573, "train", 126379, "Sonicwave32", "Antonov An-124 qui décolle, tout près"),
+    b52=_b(437931, "train", 348993, "craigsmith", "bombardier B-52 qui passe très près (sonothèque de l'USC)"),
+    lightning=_f(162439, "qubodup", "F-35B qui se pose à la verticale (armée américaine)"),
+    bench=_b(534856, "train", 42416, "m_cel", "réacteur au banc d'essai"),
+    waterjet=_b(477132, "train", 162529, "mycompasstv", "propulsion à réaction d'un ferry, 5600 chevaux"),
+    gear=_b(425273, "train", 349370, "77Pacer", "train d'atterrissage d'un avion"),
+    forklift=_b(221925, "train", 152882, "peridactyloptrix", "vérins hydrauliques d'un chariot élévateur industriel"),
+    slide=_b(525023, "train", 127534, "bruno.auzet", "énorme porte coulissante en métal"),
+    bunker=_b(452780, "train", 129858, "ALEFF-ATMOS", "porte blindée d'un bunker de la défense civile"),
+    cranerun=_f(340633, "mickyman5000", "pont roulant d'usine qui avance"),
+    cranestop=_f(340632, "mickyman5000", "pont roulant d'usine qui bute"),
+    buzzer=_b(450130, "train", 446801, "kyles", "alarme d'un atelier industriel"),
+    ships=_b(353435, "test", 33122, "ckater", "cornes de grands navires, port de Hambourg"),
+    phalanx=_b(163119, "train", 163388, "qubodup", "canon antiaérien Phalanx de 20 mm (marine américaine)"),
+    tankgun=_b(67526, "train", 46585, "qubodup", "canon de char XM360 de 120 mm (armée américaine)"),
+    submarine=_b(438726, "train", 94241, "craigsmith", "salle des machines d'un sous-marin (sonothèque de l'USC)"),
+    container=_b(569409, "train", 104903, "Sheyvan", "conteneur de métal qu'on frappe"),
     avalanche=_n("nri", "nri-AvalancheDENA", "avalanche, Denali"),
     cannon=_n("nri", "nri-cannon", "canon ancien, fort McHenry"),
     vent=_n("imr", "yell-NorrisBlackGrowler", "évent de vapeur Black Growler, Yellowstone"),
@@ -134,6 +166,22 @@ def wander(r, n, pace, low=-1.0, high=1.0):
     return np.interp(np.arange(n) / RATE * pace, np.arange(m), r.uniform(low, high, m))
 
 
+def _ask(url):
+    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=60)
+
+
+def _where(source):
+    """The address of a recording; in the great collection it changes every day and has to be asked for."""
+    if "url" in source:
+        return source["url"]
+    part, row, n = source["row"]
+    with _ask(BIG % (part, row)) as r:
+        found = json.load(r)["rows"][0]["row"]
+    if found["freesound_id"] != n or found["license"] not in (0, "CC0-1.0"):
+        raise LookupError("recording %d is no longer at row %d" % (n, row))
+    return found["audio"][0]["src"]
+
+
 def fetch(keys=None):
     STORE.mkdir(parents=True, exist_ok=True)
     for k in keys or SOURCES:
@@ -143,7 +191,7 @@ def fetch(keys=None):
         raw = STORE / (k + ".raw")
         for again in range(5):
             try:
-                with urllib.request.urlopen(urllib.request.Request(SOURCES[k]["url"], headers={"User-Agent": "Mozilla/5.0"}), timeout=60) as r:
+                with _ask(_where(SOURCES[k])) as r:
                     raw.write_bytes(r.read())
                 break
             except urllib.error.HTTPError as e:                                           # the library asks to go slower
@@ -288,17 +336,17 @@ class Tape:
         w = np.stack([signal.fftconvolve(self.wet[:, k], ir[:, k])[: len(self.wet)] for k in (0, 1)], 1)
         loud = np.abs(self.dry).max(1)
         loud = maximum_filter1d(loud, int(0.05 * RATE), origin=-int(0.02 * RATE))
-        loud = uniform_filter1d(loud, int(0.09 * RATE))
+        loud = uniform_filter1d(loud, int(0.09 * RATE)).clip(0)                              # the running mean can round to just under zero
         bow = 1 / (1 + (loud / 0.16) ** 1.2)                                               # down to a quarter under the great blows
         return self.dry + 1.6 * w + self.bed * np.maximum(bow, 0.22)[:, None]
 
 
-def master(x, loud=-15.5):
-    """Each third of the picture held on its own, then one limiter that sees the peaks coming."""
+def master(x, loud=-15.5, hold=1.0):
+    """Each third of the picture held on its own (hold: how firmly, 0 = left as it was), then one limiter that sees the peaks coming."""
     x = band(x, 22)
     parts = [band(x, None, 160, 2), band(x, 160, 2600, 1), band(x, 2600, None, 2)]
     out = np.zeros_like(x)
-    for p, thr, ratio in zip(parts, (0.22, 0.20, 0.10), (2.0, 1.5, 1.6)):
+    for p, thr, ratio in zip(parts, (0.22, 0.20, 0.10), (1 + hold, 1 + 0.5 * hold, 1 + 0.6 * hold)):
         e = np.sqrt(signal.sosfiltfilt(signal.butter(1, 7, "lowpass", fs=RATE, output="sos"), (p ** 2).mean(1)).clip(1e-12))
         out += p * np.minimum(1.0, (e / thr) ** (1 / ratio - 1))[:, None]
     n = int(0.4 * RATE)
@@ -310,6 +358,33 @@ def master(x, loud=-15.5):
     w = int(0.004 * RATE)
     g = np.minimum(1.0, 0.89 / np.maximum(maximum_filter1d(top, 2 * w + 1), 1e-9))
     return out * uniform_filter1d(g, w)[:, None]
+
+
+def across(x, wide=0.75, pace=1.2):
+    """It goes from the left to the right, and is in front of you when it is loudest."""
+    p = wide * np.tanh((np.arange(len(x)) / RATE - summit(x)) / pace)
+    a = (p + 1) * math.pi / 4
+    return np.stack([x * np.cos(a), x * np.sin(a)], 1) * 1.414
+
+
+def reel(story, gap=0.45):
+    """One sound after the other, to judge them: story = [(samples, loudness in dB, what it does, what was recorded)]. Gives the samples and [(seconds, what it does, what was recorded)]."""
+    out, said, at = [], [], 0.0
+    for x, loud, does, was in story:
+        x = x if x.ndim == 2 else np.stack([x, x], 1)
+        T = Tape(len(x) / RATE + 0.9)
+        T.lay(x, 0, 1.0, wet=0.10)
+        y = band(T.dry + 1.6 * np.stack([signal.fftconvolve(T.wet[:, k], dunes()[:, k])[: len(T.wet)] for k in (0, 1)], 1), 26)
+        p = np.sort(uniform_filter1d((y ** 2).mean(1), int(0.3 * RATE)).clip(0))[-max(int(0.25 * len(x)), RATE // 4):]
+        y *= 10 ** (loud / 20) / math.sqrt(float(p.mean()))
+        said.append((at, does, was))
+        out += [y, np.zeros((int(gap * RATE), 2))]
+        at += len(y) / RATE + gap
+    x = np.concatenate(out)
+    x = np.where(np.abs(x) > 0.5, np.sign(x) * (0.5 + 0.6 * np.tanh((np.abs(x) - 0.5) / 0.6)), x)
+    w = int(0.004 * RATE)
+    g = np.minimum(1.0, 0.89 / np.maximum(maximum_filter1d(np.abs(x).max(1), 2 * w + 1), 1e-9))
+    return x * uniform_filter1d(g, w)[:, None], said
 
 
 def credits(used=None):

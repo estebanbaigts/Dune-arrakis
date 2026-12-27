@@ -167,7 +167,7 @@ def desert(a):
     ob.parent, ob.location = root, (0.0, 1.72 - W.CG, 0.12)
     col.objects.link(ob)
     if shot.get("skim") is not None:                                                   # as low as its wing allows
-        me = obs["hand_L"].data
+        me = obs[shot.get("lowest", "hand_L")].data
         v = np.empty(len(me.vertices) * 3, np.float32)
         me.vertices.foreach_get("co", v)
         v = v.reshape(-1, 3) @ np.array(M.to_3x3()).T + (x, y, level + shot["high"])

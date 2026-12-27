@@ -1,6 +1,6 @@
 # Où en sont les modèles 3D
 
-Tenu par le compte Blender. Dernière mise à jour : 26 décembre 2026, dessins des tenues compris. **Pour reprendre le travail : `CLAUDE.md`, à la racine de cette branche.**
+Tenu par le compte Blender. Dernière mise à jour : 27 décembre 2026, la raie et l'Enclume comprises. **Pour reprendre le travail : `CLAUDE.md`, à la racine de cette branche.**
 
 Cette copie, sur la branche `blender`, est la plus récente. Celle de `main` est en retard.
 
@@ -194,6 +194,21 @@ Nouveau vaisseau, dessiné de zéro dans Blender : un oiseau de proie mécanique
 - Pas de cri ni de grondement : c'est une machine, le propriétaire y tient.
 - **Images** : `production/blender/renders/reviews/martinet_*.jpg`.
 - **Refaire** : `python design_martinet.py look|moves|desert --help`, `python film_martinet.py frames|sound --help`. Jamais deux images du désert à la fois (7 Go de mémoire chacune).
+
+## La raie et l'Enclume, pour le code
+
+Deux autres vaisseaux dessinés dans Blender. Formes et sons validés par le propriétaire le 27 décembre.
+
+- **La raie**, l'éclaireur : petite, plate, rapide, elle rase le sable. Deux hélices dans des anneaux, des ailes en plaques qui ondulent, deux canons sous les cornes, un dard électrique au bout de la queue (`lib/ray_shape.py`, `ray_sound.py`).
+- **L'Enclume**, le gros porteur : une machine, pas un animal, le propriétaire y tient. 66 m de long, 30 m de large. Elle se pose sur quatre pieds, ouvre une porte et une rampe sur sa soute, et la raie se pose sur son pont. Grue, tour, deux tourelles sur le pont, quatre au pied (`lib/anvil_shape.py`, `anvil_sound.py`).
+
+**Pas encore fait** : leurs mouvements, leurs films, leurs fichiers `.glb` pour le site.
+
+- **Sons** : `production/blender/exports/ray/sounds/` et `production/blender/exports/anvil/sounds/`, WAV mono 48 kHz, une seule vraie prise par moment, à sa vitesse d'origine (sources dans `SOURCES.md`, à côté).
+  - La raie, en boucle : `idle`, `flight`. Une fois : `start rise skim turn pass guns sting leave stop`.
+  - L'Enclume, en boucle : `idle`, `power`, `hold` (dans la soute), `alarm`. Une fois : `start horn leave pass land legs touch ramp door lock crane turrets cannon`.
+- **Images** : `production/blender/renders/reviews/raie_*.jpg` et `enclume_*.jpg`.
+- **Refaire** : `python design_ships.py look|desert|sound --help`. Pour les nomades au pied de l'Enclume, lancer d'abord `node production/blender/scripts/unpack_nomads.mjs` (mêmes paquets que `pack_nomads.mjs`). Jamais deux images du désert à la fois.
 
 ## Les armes à pied, pour le code
 
