@@ -4,6 +4,33 @@ Cette page est pour le compte Claude qui reprend les modèles 3D, sur la branche
 
 Le jeu s'appelle **Ocrane**. Rien ne doit être repris de Dune, ni d'un autre film ou d'un autre jeu. Noms à employer partout où un joueur lit : le Gouffre (la créature), la braise (l'épice), le martinet (le vaisseau), le Creux (le Sietch), un nomade, les Veilleurs et les Moissonneurs (les deux camps). Dans le code et les fichiers, les anciens noms restent.
 
+## Reprise rapide (27 décembre 2026, au soir)
+
+Écrite par le compte code à la demande du propriétaire, d'après la session « Blender Météo, armes et vaisseaux », pour qu'un autre compte puisse continuer même si elle s'arrête en plein travail. À lire en premier, à tenir à jour à chaque envoi. La suite de la page est plus ancienne : en cas de doute, c'est cette partie qui compte.
+
+**Envoyé sur `blender`** (dernier envoi : `7ec8da3`) : le Gouffre, les trois nomades, le Creux, la planète, la moissonneuse ; les formes et les vrais sons des trois armes, du martinet, de la raie et de l'Enclume ; la Lame et la Rafale avec leurs fichiers pour le jeu (`production/blender/exports/rides/`). Le compte code les a posées dans le jeu : `src/experience/rides/` sur `main`.
+
+**Fait mais pas envoyé au moment où ces lignes sont écrites.** Ce travail n'existe que dans la machine de cette session : regarder `git log` ; s'il n'y est pas, il est à refaire.
+
+- **La raie et l'Enclume** : mouvements écrits, conduites et essayées au clavier ; fichiers `production/blender/exports/ships/` (`ray.glb`, `anvil.glb`, leurs `_light`, `ships.js`, `fire.js`), page « La raie et l'Enclume, pour le code » de `docs/ETAT_3D.md`.
+- **La peinture des quatre machines** (raie, Lame, Rafale, Enclume) : les pièces rondes sortaient noires dans le navigateur, parce que leurs faces regardaient vers l'intérieur au moment de cuire les ombres. Réparé par `outwards()`, dans `lib/game_ready.py`, puis nouvelle peinture (une quarantaine de minutes) et nouvel empaquetage. **Les fichiers de la Lame et de la Rafale déjà envoyés sont donc à remplacer.**
+- **Le nouveau martinet**, passé devant tout le reste (« faut changer le nouveau modele du martinet du coup aussi »), c'est **ce qui est en cours** : squelette fait (4 à 6 mm d'écart sur 22 m d'envergure), branché dans l'export, découpé et déplié ; dans la page d'essai, il se lève, bat des ailes, décolle, plane et plonge. La page a pris la lumière du jeu, pour le comparer aux images de Blender que le propriétaire a validées. À 18 h 52 UTC, les deux peintures (téléphone, puis ordinateur) étaient lancées. Il reste : vérifier la ressemblance, empaqueter, finir sa page « pour le code », envoyer. **L'accord est déjà donné pour cet envoi-là** : « me fait pas de film juste commit et push quand c bon ».
+
+**La suite, dans l'ordre :**
+
+1. **Le martinet** : `martinet.glb` et `martinet_light.glb` dans `production/blender/exports/martinet/`, au format de `exports/rides`. Le jeu a besoin de :
+   - pièces ou os nommés, posés là où ils tournent : `arm`, `fore`, `hand` et les lames de chaque aile ; hanche, genou, cheville et serres des deux pattes, car chaque pied se pose sur sa pente ; la queue ; les deux turbines ; la verrière à part ; la braise de l'œil et des réacteurs à part, elle s'allume ;
+   - les poses : posé ailes repliées, allumage, battement complet, ailes bloquées pour planer, piqué ailes collées, pattes rentrées, tendues, posées ;
+   - des repères : bouche des canons, sortie des réacteurs, siège, plante des pieds, centre ; et, dans `docs/ETAT_3D.md`, les battements par seconde, la taille ailes ouvertes et repliées, la hauteur de la coque quand il est posé.
+2. **La raie, l'Enclume, la Lame et la Rafale repeintes** : montrer, demander l'accord, envoyer.
+3. **Les trois armes à pied** : leurs `.glb`, matières cuites, mains, viseur, bouche, chargeur et levier aux mêmes places que dans le jeu (`src/experience/arms/` sur `main`). Le propriétaire veut qu'elles remplacent celles du jeu.
+4. **Les tirs** de la Lame et de la Rafale.
+5. Ses retours après essai dans le jeu. Il ne veut plus de films : « je veux juste les mouvements, je testerai en jeu et te ferai des retours ».
+
+**Ce qu'il aime, ce qu'il refuse** : agressif, discret, beau, méchant, bien plus complexe et cinématographique ; rien qui ressemble à un jouet. De vrais enregistrements, une seule prise par moment, à sa vitesse, aucun cri de bête sur une machine. Tout ce qui touche le sable y laisse sa trace, chaque patin la sienne.
+
+**Avant l'arrêt de la semaine** : il demande que les deux branches et les deux `CLAUDE.md` soient à jour quand la limite approche (98 %). Claude ne voit pas ce chiffre, c'est lui qui le dit. Donc demander l'accord et envoyer souvent, morceau par morceau : une machine de cloud s'efface, ce qui n'est pas poussé est perdu.
+
 ## Où je me suis arrêté
 
 **Les tenues des nomades, pour le jeu.** Les trois dessins sont finis et montrés. Le propriétaire veut **les trois**, au choix de chaque joueur. Rien n'est encore monté sur un squelette ni exporté : j'avais lu le code du jeu, fait le plan plus bas, et j'allais écrire le squelette complet (`lib/nomad_rig.py`, pas commencé).
