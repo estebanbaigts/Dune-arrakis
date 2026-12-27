@@ -112,6 +112,8 @@ class mounted:
         hip = self.bones["thigh.L"][1][2]
         k = ramp((hip - p[:, 2]) / 0.45, 0, 1)[:, None]
         p[:, :2] -= (p[:, :2] - self.bones["hips"][1][:2]) * much * k
+        top = ramp((p[:, 2] - self.bones["chest"][1][2]) / 0.14, 0, 1)[:, None]       # and at the shoulders, under the collar, where it showed
+        p[:, :2] -= (p[:, :2] - self.bones["chest"][1][:2]) * 0.20 * top
         return (*q[:2], p, *q[3:])
 
     def _bare(self, near=0.025):

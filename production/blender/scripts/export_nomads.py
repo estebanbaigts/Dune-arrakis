@@ -48,7 +48,7 @@ ATLAS = dict(body=("body",), gear=("gear",), dyed=("cloak", "front", "back"))
 SIZES = dict(near=dict(body=(40000, 2048), gear=(5000, 1024), dyed=(11000, 1024)),
              mid=dict(body=(7000, 1024), gear=(1100, 512), dyed=(2600, 512)),
              far=dict(body=(1700, 512), gear=(300, 128), dyed=(600, 256)))
-MUCH = dict(Helm=1.8, Ammonite=1.3, Glove=2.2, Hand=3.0, Finger=2.0, Gauntlet=2.0, Face=1.6, Mirror=1.6, Plank=1.3, Under=0.35, Boot=0.7, Coat=1.3, Fringe=1.3, Scarf=3.0)
+MUCH = dict(Helm=1.8, Ammonite=1.3, Glove=2.2, Hand=3.0, Finger=2.0, Gauntlet=2.0, Face=1.6, Mirror=1.6, Plank=1.3, Under=0.35, Boot=0.7, Coat=1.3, Fringe=1.3, Scarf=3.0, Knee=1.8, Greave=1.5, Trunk=1.5)
 HARD = {"steel", "metal", "bronze", "horn", "sole", "wood"}
 WOVEN = {"ivory", "saffron", "tar", "ember", "thread"}
 ACTS = ("idle", "walk", "run", "sandwalk", "hang", "ride", "fall", "pilot", "gather")
@@ -92,7 +92,7 @@ def fewer(p, t, count):
     return q[used], back.reshape(-1, 3)
 
 
-RIBBONS = dict(near=(1, 5, 1.15), mid=(2, 3, 1.8), far=(5, 3, 3.0))                # one strip in so many, its rows, how much wider
+RIBBONS = dict(near=(1, 6, 1.45), mid=(2, 3, 2.1), far=(5, 3, 3.3))                # one strip in so many, its rows, how much wider
 ROOM = 0.45                                                                       # of a picture, at its top, kept for the strips
 
 
@@ -162,15 +162,30 @@ def painted(a, cells):
         top, low = int((1 - (y[-1] + pad)) * side), int(np.ceil((1 - (y[0] - pad)) * side))
         v = 1 - (np.arange(top, low) + 0.5) / side
         c = np.stack([np.interp(v, y, colours[:, k]) for k in range(3)], 1)[:, None]
-        hair = g.uniform(0.72, 1.18, j - i)[None, :, None]                        # fibres along it
-        a["colour"][top:low, i:j] = c * hair * 0.55                            # the tongues shade one another
-        a["relief"][top:low, i:j] = (0.5, 0.5, 1.0)
+        across = np.clip(((np.arange(i, j) + 0.5) / side - (x0 + x1) / 2) / (0.32 * (x1 - x0)), -1, 1)    # -1 and 1: the edges of the strip
+        hair = g.uniform(0.85, 1.12, j - i)                                       # fibres along it
+        a["colour"][top:low, i:j] = c * (hair * (1.0 - 0.65 * across ** 2))[None, :, None] * 0.52    # round: dark at its edges
+        tilt = 0.75 * across
+        a["relief"][top:low, i:j] = (np.stack([tilt, 0 * tilt, np.sqrt(1 - tilt ** 2)], 1) * 0.5 + 0.5)[None]
         a["shine"][top:low, i:j] = (1.0, 0.95, 0.0)
         a["shade"][top:low, i:j] = 0.9
 
 
 def tongued(n, ids):
     return all(n.pieces[i][1] == "tongues" for i in ids)
+
+
+SMALL = dict(mid=0.035, far=0.09)                                                  # metres: a bead, a stitch, a knot no one sees from there
+
+
+def seen(p, t, level):
+    """Without the small loose bits."""
+    _, label = connected_components(coo_matrix((np.ones(t.size), (t.ravel(), np.roll(t, 1, 1).ravel())), (len(p), len(p))), directed=False)
+    big = np.zeros(label.max() + 1, bool)
+    for c in np.unique(label[t]):
+        q = p[label == c]
+        big[c] = np.linalg.norm(q.max(0) - q.min(0)) >= SMALL[level]
+    return t[big[label[t[:, 0]]]]
 
 
 def area(p, t):
@@ -187,13 +202,17 @@ def parts(who):
         out[level] = {}
         out.setdefault("cells", {})
         for atlas, names in ATLAS.items():
-            budget = size[atlas][0]
+            budget = size[atlas][0] + (12000 if (who, level, atlas) == ("spires", "near", "body") else 0)    # its lames tear before the others' cloth
             got = []                                                              # (part, unit, p, t, bind)
             every = [(part, base, joined(n, ids)) for part in names for base, ids in byp.get(part, {}).items() if not tongued(n, ids)]
             flat = [(part, base, ribbons(n, ids, level)) for part in names for base, ids in byp.get(part, {}).items() if tongued(n, ids)]
             if level == "near" or who == "voiles":                                  # its sail and its loose cloth do not stand one skin around them
                 w = np.array([min(area(*m[:2]), 3.0) ** 0.55 * len(m[1]) ** 0.30 * MUCH.get(base, 1.0) for _, base, m in every])
                 for (part, base, (p, t, bind)), share in zip(every, w / w.sum()):
+                    if level != "near":
+                        t = seen(p, t, level)
+                        if not len(t):
+                            continue
                     q, f = fewer(p, t, max(int(budget * share), dict(near=60, mid=40, far=16)[level]))
                     got.append((part, base, q, f, E.follow(q, p, bind, nb)))
             else:                                                                  # one skin around each part
