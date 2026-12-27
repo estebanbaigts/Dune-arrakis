@@ -1,8 +1,9 @@
-"""The other craft of the fleet.
+"""The other craft of the fleet, and the two machines that run on the sand.
 
     python design_ships.py look --ship ray --view quarter,top --out picture_%.png [--pose bank] [--res 1280x720]      in a grey studio
     python design_ships.py look --ship anvil --pose stand --view hero,gate --out picture_%.png                         the great ones, people at their feet
     python design_ships.py desert --ship ray --shot ray_skim --out picture_%.png                                       over the dunes of the game
+    python design_ships.py sand --ship lame --view hero,trail --out picture_%.png [--pose turn] [--alone]              lame, rafale: at sunset, with what they leave
     python design_ships.py sound --ship ray --out folder                                                               its sounds, one file each, and where they come from
 """
 from __future__ import annotations
@@ -33,6 +34,12 @@ VIEWS = dict(ray=dict(hero=(36, 17, 14.5, (0.2, 0.1, 0.15), 45), quarter=(38, 20
                       back=(145, 26, 21, (0, 1.4, 0), 45), head=(28, 14, 7.0, (0.2, -2.2, 0.0), 50), duct=(60, 38, 5.5, (2.0, 0.1, 0.2), 50), tail=(150, 18, 9, (0, 4.6, 0.1), 50), face=(6, 4, 7.5, (0, -2.0, 0.0), 60), rear=(158, 16, 6.0, (0, 2.4, 0.2), 50), cheek=(40, 22, 3.2, (0.75, -1.9, 0.1), 50)))
 VIEWS["anvil"] = dict(hero=(38, 2.2, 112, (4, -10, 25), 36), front=(8, 1.6, 120, (0, -8, 25), 40), side=(90, 3, 150, (0, -8, 25), 50), back=(146, 9, 118, (0, -4, 26), 40), top=(28, 48, 125, (0, -8, 30), 42),
                       gate=(16, 1.0, 40, (0.5, -16, 12.5), 34), horn=(52, 6, 44, (0, -30, 33), 38), deck=(200, 24, 42, (2, 2, 39), 34), waist=(72, 2, 44, (6, 0, 20), 34), under=(34, 0.6, 46, (2, -4, 3.4), 30), bridge=(42, 6, 40, (6, 6, 46), 38))
+VIEWS["lame"] = dict(hero=(50, 3.4, 6.7, (0, -0.20, 0.92), 50), side=(90, 3, 6.6, (0, -0.10, 0.72), 50), back=(146, 14, 6.4, (0, 0.1, 0.66), 50), front=(14, 6, 6.6, (0, -0.3, 0.72), 50),
+                     engine=(74, 4, 2.6, (0, 0.0, 0.52), 50), nose=(34, 8, 3.0, (0.05, -1.1, 0.72), 50), wheel=(118, 8, 2.8, (0, 1.0, 0.72), 50), other=(-60, 7, 6.6, (0, -0.1, 0.72), 50),
+                     top=(52, 42, 6.6, (0, 0, 0.6), 50), trail=(153, 13, 7.6, (0, 1.0, 0.55), 42))
+VIEWS["rafale"] = dict(hero=(44, 6, 9.2, (0, 0.10, 1.08), 50), side=(90, 3, 9.2, (0, 0.05, 0.95), 50), back=(146, 12, 9.0, (0, 0.3, 0.95), 50), front=(14, 6, 9.4, (0, -0.4, 0.9), 50),
+                       engine=(74, 8, 3.2, (0, 0.55, 0.75), 50), nose=(34, 8, 3.6, (0.1, -1.5, 0.62), 50), fan=(150, 10, 3.8, (0.1, 1.6, 1.15), 50), cage=(20, 16, 3.6, (0.1, 1.2, 1.1), 50),
+                       top=(52, 42, 9.0, (0, 0, 0.7), 50), trail=(154, 15, 10.6, (0, 1.3, 0.75), 42))
 # the company: who (sentinel: les Spires, bearer: les Voiles, elder: les Muets), where, which way it looks (0: ahead, 180: at the ship), doing what, when
 CREW = dict(anvil=[("sentinel", (3.4, -38.2, 0.0), 168, "idle", 10), ("bearer", (5.7, -37.4, 0.0), 196, "idle", 40), ("elder", (0.9, -26.4, 4.60), 180, "walk", 9), ("sentinel", (-1.9, -14.0, 8.66), 12, "idle", 60), ("bearer", (-0.6, -20.4, 7.0), 4, "walk", 20),
                    ("elder", (9.9, 1.4, 20.40), 80, "idle", 5), ("sentinel", (4.6, -13.6, 37.12), 30, "idle", 30), ("elder", (-2.8, -13.4, 37.12), 200, "idle", 50), ("bearer", (2.6, 13.5, 37.12), 150, "walk", 14), ("sentinel", (10.9, 6.2, 44.72), 60, "idle", 80)])
@@ -199,6 +206,28 @@ def look(a):
         bpy.ops.render.render(write_still=True)
 
 
+def sand(a):
+    """The Lame or the Rafale on a small stage of sand: every skate and every wheel draws its own trail, a nomad rides it."""
+    import riding
+    import sand_stage
+    W = importlib.import_module(a.ship + "_shape")
+    sc, cam = D.studio(a)
+    cam.data.clip_end = 2000
+    sand_stage.evening(sc)
+    sand_stage.ground(sc.collection, W.TRAIL)
+    root = bpy.data.objects.new(a.ship.upper(), None)
+    root.location.z = -0.035                                                               # it weighs on the sand
+    sc.collection.objects.link(root)
+    W.build(getattr(W, a.pose.upper(), W.RIDE)).objects(sc.collection, swift_matter.materials(1.0, W.BIG), root)
+    if not a.alone:
+        print("hands and feet miss by", np.round(riding.sit(nomads, sc, root=root, **W.RIDER)[1], 3), flush=True)
+    D.VIEWS |= VIEWS[a.ship]
+    for v in a.view.split(","):
+        D.aim(cam, v)
+        sc.render.filepath = str(Path(a.out.replace("%", v)).resolve())
+        bpy.ops.render.render(write_still=True)
+
+
 def sound(a):
     import recordings
     M = importlib.import_module(a.ship + "_sound")
@@ -213,13 +242,14 @@ def sound(a):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["look", "desert", "sound"])
+    ap.add_argument("what", choices=["look", "desert", "sand", "sound"])
     ap.add_argument("--ship", default="ray")
     ap.add_argument("--shot", default="ray_skim")
     ap.add_argument("--change", type=json.loads, default={}, help="other values for the shot, as JSON")
     ap.add_argument("--detail", type=float, default=3.0)
     ap.add_argument("--dust", type=float, default=1.0)
     ap.add_argument("--pose", default="flight")
+    ap.add_argument("--alone", action="store_true", help="on the sand: nobody in the saddle")
     ap.add_argument("--view", default="quarter")
     ap.add_argument("--res", dest="size", type=lambda s: tuple(map(int, s.split("x"))), default=(1280, 720))
     ap.add_argument("--samples", type=int, default=16)

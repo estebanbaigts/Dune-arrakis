@@ -37,7 +37,8 @@ Ce que je lui ai promis :
 2. Version légère, exemple Three.js, page d'essai, scène Blender avec l'armature pour son Mac, documentation. Le montrer, attendre son accord, envoyer.
 3. Les armes : demander d'abord lesquelles le compte code a prévues, dessiner des formes, les montrer, puis construire.
 4. Le martinet : forme et sons validés le 27 décembre (`docs/ETAT_3D.md`, « Le martinet, pour le code »). Restent son film, sa version légère et sa page d'essai.
-   La raie (l'éclaireur) et l'Enclume (le gros porteur) : formes et sons validés le 27 décembre (`docs/ETAT_3D.md`, « La raie et l'Enclume, pour le code »). Restent leurs mouvements, leurs films et leur version légère. Puis deux véhicules au sol, moto et quad des dunes, formes en images d'abord.
+   La raie (l'éclaireur) et l'Enclume (le gros porteur) : formes et sons validés le 27 décembre (`docs/ETAT_3D.md`, « La raie et l'Enclume, pour le code »). Restent leurs mouvements, leurs films et leur version légère.
+   La Lame (la moto) et la Rafale (le quad, sur quatre patins, poussé par une turbine) : formes et sons validés le 27 décembre (`docs/ETAT_3D.md`, « La Lame et la Rafale, pour le code »). Restent leurs mouvements, leurs films et leur version légère. Chaque patin doit laisser sa trace dans le sable, le propriétaire l'a demandé.
 5. La scène finale (désert calme, soleil qui descend, tempête), puis les finitions (vitesse, téléphone, sons).
 
 En attente, à côté :

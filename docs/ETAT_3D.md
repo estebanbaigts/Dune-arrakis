@@ -1,6 +1,6 @@
 # Où en sont les modèles 3D
 
-Tenu par le compte Blender. Dernière mise à jour : 27 décembre 2026, la raie et l'Enclume comprises. **Pour reprendre le travail : `CLAUDE.md`, à la racine de cette branche.**
+Tenu par le compte Blender. Dernière mise à jour : 27 décembre 2026, la Lame et la Rafale comprises. **Pour reprendre le travail : `CLAUDE.md`, à la racine de cette branche.**
 
 Cette copie, sur la branche `blender`, est la plus récente. Celle de `main` est en retard.
 
@@ -209,6 +209,23 @@ Deux autres vaisseaux dessinés dans Blender. Formes et sons validés par le pro
   - L'Enclume, en boucle : `idle`, `power`, `hold` (dans la soute), `alarm`. Une fois : `start horn leave pass land legs touch ramp door lock crane turrets cannon`.
 - **Images** : `production/blender/renders/reviews/raie_*.jpg` et `enclume_*.jpg`.
 - **Refaire** : `python design_ships.py look|desert|sound --help`. Pour les nomades au pied de l'Enclume, lancer d'abord `node production/blender/scripts/unpack_nomads.mjs` (mêmes paquets que `pack_nomads.mjs`). Jamais deux images du désert à la fois.
+
+## La Lame et la Rafale, pour le code
+
+Les deux machines qui roulent et glissent sur le sable. Formes et sons validés par le propriétaire le 27 décembre.
+
+- **La Lame**, la moto : 3,9 m de long. Un patin d'acier devant, une grande roue à lames derrière, un moteur en V à nu avec son turbo, deux canons, deux flasques de braise (`lib/lame_shape.py`, `lame_sound.py`). Pièces séparées, prêtes à bouger : `body`, `bars` (le guidon), `skate`, `wheel`.
+- **La Rafale**, le « quad » : 5,1 m de long, 2,5 m de large. Quatre patins sur leurs ressorts, poussée par une grande turbine en cage, trois gouvernails derrière, trois sabres de chaque côté, des crochets qui freinent dans le sable, deux canons (`lib/rafale_shape.py`, `rafale_sound.py`). Pièces séparées : `body`, `bars`, `skate_FL`, `skate_FR`, `skate_BL`, `skate_BR`, `fans` (l'hélice), `vanes` (les gouvernails).
+- **Chaque patin laisse sa propre trace dans le sable**, le propriétaire y tient : quatre sillons pour la Rafale ; pour la Lame, le sillon du patin, où la roue repasse et marque ses lames. Leur place, leur largeur et leur profondeur sont dans `TRAIL`, en haut de chaque fichier de forme.
+- **Qui les monte** : un nomade assis, mains sur le guidon et pieds sur les cale-pieds (`lib/riding.py`, réglages dans `RIDER`).
+
+**Pas encore fait** : leurs mouvements, leurs films, leurs fichiers `.glb` pour le site. On ne les a vues que sur un petit décor de sable, pas encore dans le désert du jeu.
+
+- **Sons** : `production/blender/exports/lame/sounds/` et `production/blender/exports/rafale/sounds/`, WAV mono 48 kHz, une seule vraie prise par moment, à sa vitesse d'origine (sources dans `SOURCES.md`, à côté).
+  - La Lame, en boucle : `idle`, `engine`. Une fois : `start threat leave dig ride jump pass guns stop`.
+  - La Rafale, en boucle : `idle`, `wind` (lancée), `glide` (les patins). Une fois : `start leave skates flight carve pass guns brake stop`.
+- **Images** : `production/blender/renders/reviews/lame*.jpg` et `rafale*.jpg`.
+- **Refaire** : `python design_ships.py sand --ship lame --view hero,trail --out image_%.png` (ou `rafale` ; `--pose turn` en virage, `--alone` sans personne), `python design_ships.py sound --ship lame --out dossier`. Pour les nomades, lancer d'abord `node production/blender/scripts/unpack_nomads.mjs`.
 
 ## Les armes à pied, pour le code
 
