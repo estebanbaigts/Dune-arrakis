@@ -1,6 +1,7 @@
 """La Rafale: four steel skates and a turbine. It does not roll, it is blown over the sand.
 
-5 m long with its fins; nose towards -y, the sand at z = 0. Parts that move: bars, skate_FL .. skate_BR, fans, vanes, body.
+5 m long with its fins; nose towards -y, the sand at z = 0. Parts that move: bars, skate_FL .. skate_BR, leg_FL .. leg_BR (what they
+hang from), fans, vane_L, vane_M, vane_R and the rods between them (vanes), body. How the legs give way over a bump is in GIVE.
 """
 from __future__ import annotations
 
@@ -23,6 +24,9 @@ FRONT, BACK = (0.82, -1.55, 1.0), (1.08, 1.12, 1.15)                            
 HUB, R = V(0, 1.40, 1.20), 0.65
 AXIS = unit(V(0, 1, 0.06))
 TRAIL = [(s * x, 0.27 * k, y + 0.05, 0.036, "skate") for x, y, k in (FRONT, BACK) for s in (-1, 1)]
+
+# a bump lifts a skate: how much of it each part follows, from 0 to 1, by the place (x, y, z) of its points
+GIVE = {"leg_" + n + s: (n + s, lambda x, y, z, far=m[0]: np.clip((np.abs(x) - 0.17) / (far - 0.26), 0, 1)) for n, m in (("F", FRONT), ("B", BACK)) for s in "LR"}
 
 RIDGE = [(0, -2.42, 0.500), (0, -1.50, 0.865), (0, -0.70, 1.150), (0, -0.12, 1.010)]
 SHOULDER = [(0.012, -2.41, 0.494), (0.115, -1.50, 0.800), (0.185, -0.70, 1.075), (0.140, -0.10, 0.975)]
@@ -63,20 +67,20 @@ def frame(st):
     cable(st, [(0.22, 0.30, 0.70), (0.46, 0.74, 0.76), (0.78, 1.04, 0.52), (0.98, 1.10, 0.36)], 0.0065, clips=4)
 
 
-def legs(st):
-    """Each skate hangs from a pack of leaves, two arms and a damper."""
-    for x, y, k in (FRONT, BACK):
-        s, z = (1 if y < 0 else -1), 0.245 * k
-        leaves(st, [(0.10, y + s * 0.44, 0.665), (0.42, y + s * 0.28, 0.640), (0.74, y + s * 0.06, 0.48), (x, y, z + 0.055)])
-        limb(st, (0.17, y + s * 0.76, 0.45), (x - 0.09, y + 0.07, z + 0.01), 0.038, 0.030, 0.75)
-        limb(st, (0.15, y + s * 0.08, 0.50), (x - 0.09, y - 0.07, z + 0.01), 0.036, 0.030, 0.75)
-        a, b = V(0.16, y + s * 0.42, 0.475), V(x - 0.26, y, z + 0.10)
-        tube(st, "body", "mech", [a, b], 0.0115, 10)
-        spring(st, (x - 0.12, y, z + 0.09), (0.225, y + s * 0.50, 0.925 if y < 0 else 0.90), 0.054, 10, 0.0110)
-        turned(st, "body", "mech", V(x - 0.13 * k, y, z), X_, [(0, 0), (0.058, 0), (0.066, 0.008), (0.066, 0.040), (0.050, 0.046), (0, 0.046)], 36)
-        turned(st, "body", "ember", V(x - 0.13 * k, y, z), -X_, [(0.050, 0.0), (0.046, 0.006), (0.030, 0.007)], 36)
+def leg(st, x, y, k):
+    """What a skate hangs from: a pack of leaves, two arms, a damper; behind, the hooks of the brakes too."""
+    s, z = (1 if y < 0 else -1), 0.245 * k
+    leaves(st, [(0.10, y + s * 0.44, 0.665), (0.42, y + s * 0.28, 0.640), (0.74, y + s * 0.06, 0.48), (x, y, z + 0.055)])
+    limb(st, (0.17, y + s * 0.76, 0.45), (x - 0.09, y + 0.07, z + 0.01), 0.038, 0.030, 0.75)
+    limb(st, (0.15, y + s * 0.08, 0.50), (x - 0.09, y - 0.07, z + 0.01), 0.036, 0.030, 0.75)
+    a, b = V(0.16, y + s * 0.42, 0.475), V(x - 0.26, y, z + 0.10)
+    tube(st, "body", "mech", [a, b], 0.0115, 10)
+    spring(st, (x - 0.12, y, z + 0.09), (0.225, y + s * 0.50, 0.925 if y < 0 else 0.90), 0.054, 10, 0.0110)
+    turned(st, "body", "mech", V(x - 0.13 * k, y, z), X_, [(0, 0), (0.058, 0), (0.066, 0.008), (0.066, 0.040), (0.050, 0.046), (0, 0.046)], 36)
+    turned(st, "body", "ember", V(x - 0.13 * k, y, z), -X_, [(0.050, 0.0), (0.046, 0.006), (0.030, 0.007)], 36)
+    if y < 0:
+        return
     # the brakes: two hooks that bite the sand behind
-    x, y, k = BACK
     for d in (-0.055, 0.055):
         blade(st, (x + d, y + 0.40, 0.330), (x + d * 1.3, y + 0.70, 0.075), (0, 1, 0.6), 0.075, 0.016, 0.16, "steel")
     limb(st, (x - 0.06, y + 0.40, 0.330), (x + 0.06, y + 0.40, 0.330), 0.024, 0.024, 0.8, "mech", rib=False)
@@ -209,7 +213,7 @@ def vanes(turn=0.0):
         tube(one, "vanes", "steel", [V(x, 1.79, z0 - 0.05), V(x, 1.79, z1 + 0.05)], 0.0135, 14)
         for z in (z0 - 0.03, z1 + 0.03):
             turned(one, "vanes", "mech", V(x, 1.79, z - 0.016), Z_, [(0, 0), (0.026, 0), (0.030, 0.005), (0.030, 0.027), (0.026, 0.032), (0, 0.032)], 24)
-        st.take(one, M=S.spin(Z_, turn, (x, 1.79, 0)))
+        st.take(one, M=S.spin(Z_, turn, (x, 1.79, 0)), rename=lambda p, q="vane_" + "RML"[round(x / 0.30) + 1]: q)
     for z in (0.98, 1.44):
         tube(st, "vanes", "steel", [V(-0.33, 1.93, z), V(0.33, 1.93, z)], 0.0085, 10)
         for x in (-0.30, 0.0, 0.30):
@@ -245,8 +249,13 @@ def engine(st):
 
 def build(pose=RIDE, right=None):
     st = Stock()
-    for make in (shell, frame, legs, fins, cradle):
+    for make in (shell, frame, fins, cradle):
         st.take(S.half(make))
+    for name, mount in (("F", FRONT), ("B", BACK)):
+        for side, mirror in (("L", False), ("R", True)):
+            one = Stock()
+            leg(one, *mount)
+            st.take(one, mirror=mirror, rename=lambda p, q="leg_" + name + side: q)
     engine(st)
     turbine(st)
     st.take(fan(pose["fan"]))

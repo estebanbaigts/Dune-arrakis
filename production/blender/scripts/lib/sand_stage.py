@@ -83,8 +83,8 @@ def sand():
     return m
 
 
-def evening(sc, az=-104, el=15, sun=6.5, fill=420):
-    """A low sun, a sky that glows at the horizon, a large soft light on the side of the camera."""
+def evening(sc, az=-104, el=15, sun=6.5, fill=420, halo=0.0):
+    """A low sun, a sky that glows at the horizon, a large soft light on the side of the camera. halo: how much of the sun itself is seen in the sky."""
     for o in [o for o in sc.objects if o.type == "LIGHT"]:
         bpy.data.objects.remove(o)
     nt = sc.world.node_tree
@@ -99,6 +99,23 @@ def evening(sc, az=-104, el=15, sun=6.5, fill=420):
     for p, c in ((0.10, (0.74, 0.42, 0.27, 1)), (0.26, (0.30, 0.24, 0.24, 1)), (0.55, (0.10, 0.115, 0.155, 1))):
         e.new(p).color = c
     az, el = math.radians(az), math.radians(el)
+    if halo:
+        d = nt.nodes.new("ShaderNodeVectorMath")
+        d.operation = "DOT_PRODUCT"
+        d.inputs[1].default_value = (math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el))
+        nt.links.new(co.outputs["Generated"], d.inputs[0])
+        total = ramp.outputs[0]
+        for power, color in ((9, (0.55, 0.27, 0.09)), (90, (1.3, 0.72, 0.28)), (9000, (26.0, 17.0, 8.5))):
+            p, up = nt.nodes.new("ShaderNodeMath"), nt.nodes.new("ShaderNodeMath")
+            p.operation, up.operation, up.inputs[1].default_value = "MAXIMUM", "POWER", power
+            p.inputs[1].default_value = 0.0
+            nt.links.new(d.outputs["Value"], p.inputs[0]), nt.links.new(p.outputs[0], up.inputs[0])
+            k, add = nt.nodes.new("ShaderNodeVectorMath"), nt.nodes.new("ShaderNodeVectorMath")
+            k.operation, add.operation = "SCALE", "ADD"
+            k.inputs[0].default_value = tuple(halo * c for c in color)
+            nt.links.new(up.outputs[0], k.inputs["Scale"]), nt.links.new(k.outputs[0], add.inputs[0]), nt.links.new(total, add.inputs[1])
+            total = add.outputs[0]
+        nt.links.new(total, bg.inputs[0])
     lamp = bpy.data.lights.new("sun", "SUN")
     lamp.energy, lamp.angle, lamp.color = sun, math.radians(1.2), (1.0, 0.66, 0.40)
     ob = bpy.data.objects.new("sun", lamp)

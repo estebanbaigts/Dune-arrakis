@@ -1,6 +1,7 @@
 """La Lame: the motorbike of the dunes. A steel skate in front, a paddle wheel behind, the engine bare between them.
 
-2.9 m long; nose towards -y, the sand at z = 0. Parts that move: bars (with the fork), skate, wheel, body.
+3.9 m long; nose towards -y, the sand at z = 0. Parts that move: bars (with the fork), skate, wheel, swing (the arm of the wheel, its chain, its brake),
+stay (the two rods that hold the claw), body. How they give way over a bump is in GIVE.
 """
 from __future__ import annotations
 
@@ -17,6 +18,10 @@ WHEEL, HEAD = V(0, 1.12, 0.55), V(0, -0.71, 1.04)
 RIDER = dict(who="sentinel", seat=(0, 0.30, 1.00), grip=(0.32, -0.48, 1.17), peg=(0.275, 0.12, 0.31), lean=48, twist=-10)
 # what each thing leaves in the sand: x, width, where it begins, how deep, and what it is
 TRAIL = [(0.0, 0.26, -1.15, 0.030, "skate"), (0.0, 0.31, 1.15, 0.050, "wheel")]
+
+# a bump lifts a skate or a wheel: how much of it each part follows, from 0 to 1, by the place (x, y, z) of its points
+GIVE = dict(bars=("front", lambda x, y, z: S.np.clip((0.86 - z) / 0.56, 0, 1)), swing=("rear", lambda x, y, z: S.np.clip((y - 0.40) / 0.72, 0, 1.6)),
+            stay=("rear", lambda x, y, z: S.np.clip((1.165 - z) / 0.565, 0, 1)))
 
 RIDGE = [(0, -1.46, 0.835), (0, -0.96, 1.035), (0, -0.52, 1.165), (0, -0.16, 1.085), (0, 0.02, 0.955)]
 SHOULDER = [(0.014, -1.46, 0.828), (0.125, -0.96, 0.960), (0.196, -0.52, 1.045), (0.170, -0.14, 0.995), (0.115, 0.04, 0.930)]
@@ -46,7 +51,7 @@ def shell(st):
 
 
 def frame(st):
-    """Tubes between the tank and the engine, the arm of the wheel."""
+    """Tubes between the tank and the engine."""
     top = [(0.120, -0.66, 0.80), (0.150, -0.30, 0.72), (0.165, 0.10, 0.74), (0.120, 0.62, 0.88), (0.070, 1.30, 1.07)]
     low = [(0.105, -0.64, 0.72), (0.175, -0.50, 0.40), (0.190, -0.10, 0.235), (0.185, 0.36, 0.300), (0.165, 0.46, 0.560), (0.120, 0.62, 0.850)]
     tube(st, "body", "mech", bend(top, 50), 0.022, 14)
@@ -54,16 +59,23 @@ def frame(st):
     for a, b in (((0.13, -0.56, 0.77), (0.183, -0.42, 0.335)), ((0.15, -0.30, 0.72), (0.183, -0.42, 0.335)), ((0.15, -0.30, 0.72), (0.19, 0.02, 0.60)), ((0.165, 0.10, 0.74), (0.19, 0.02, 0.60)), ((0.19, 0.02, 0.60), (0.178, 0.40, 0.42))):
         tube(st, "body", "mech", [V(*a), V(*b)], 0.0130, 12)
         turned(st, "body", "steel", V(*a), V(*b) - V(*a), [(0.0145, 0.02), (0.020, 0.024), (0.020, 0.040), (0.0145, 0.044)], 20)
+    spring(st, (0.150, 0.46, 0.60), (0.170, 0.84, 1.00), 0.043, 9, 0.0085)
+    S.step(st, 0.285, 0.10, 0.285, 0.18)
+
+
+def swing(st):
+    """The arm of the wheel and what it carries."""
     limb(st, (0.175, 0.38, 0.41), (0.262, 1.12, 0.55), 0.066, 0.052, 0.62)
     limb(st, (0.150, 0.56, 0.70), (0.250, 1.02, 0.585), 0.030, 0.026, 0.8, "mech")
     limb(st, (0.196, 0.60, 0.455), (0.165, 0.58, 0.70), 0.026, 0.024, 0.8, "mech")
-    spring(st, (0.150, 0.46, 0.60), (0.170, 0.84, 1.00), 0.043, 9, 0.0085)
     turned(st, "body", "mech", V(0.19, 1.12, 0.55), X_, [(0, 0), (0.052, 0), (0.060, 0.008), (0.060, 0.10), (0.045, 0.108), (0.040, 0.128), (0, 0.128)], 36)
     turned(st, "body", "steel", V(0.318, 1.12, 0.55), X_, [(0.030, 0), (0.028, 0.012), (0, 0.012)], 6)
-    S.step(st, 0.285, 0.10, 0.285, 0.18)
     claw(st, WHEEL, 0.635, 0.20, 68, 150, 0.0, hook=0.16)
-    limb(st, (0.20, 1.12, 0.60), (0.085, 1.02, 1.165), 0.018, 0.016, 0.8, "mech", rib=False)
     cable(st, [(0.12, -0.55, 0.78), (0.19, -0.10, 0.66), (0.20, 0.36, 0.52), (0.235, 0.90, 0.60), (0.215, 1.02, 0.66)], 0.0055, clips=4)
+
+
+def stay(st):
+    limb(st, (0.20, 1.12, 0.60), (0.085, 1.02, 1.165), 0.018, 0.016, 0.8, "mech", rib=False)
 
 
 def engine(st):
@@ -119,8 +131,12 @@ def build(pose=RIDE, right=None):
     st, middle = Stock(), Stock()
     for make in (shell, frame, baggage):
         st.take(S.half(make))
+    st.take(S.half(swing), rename=lambda p: "swing" if p == "body" else p)
+    st.take(S.half(stay), rename=lambda p: "stay")
+    moving = Stock()
+    drive(moving)
+    st.take(moving, rename=lambda p: "swing" if p == "body" else p)
     engine(middle)
-    drive(middle)
     S.roll(middle, (-0.19, 0.675, 1.062), (0.19, 0.675, 1.062), 0.060)
     S.seat(middle, -0.02, 0.60, 0.925, 0.985, 0.155)
     st.take(middle)

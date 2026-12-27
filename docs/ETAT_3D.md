@@ -214,12 +214,19 @@ Deux autres vaisseaux dessinés dans Blender. Formes et sons validés par le pro
 
 Les deux machines qui roulent et glissent sur le sable. Formes et sons validés par le propriétaire le 27 décembre.
 
-- **La Lame**, la moto : 3,9 m de long. Un patin d'acier devant, une grande roue à lames derrière, un moteur en V à nu avec son turbo, deux canons, deux flasques de braise (`lib/lame_shape.py`, `lame_sound.py`). Pièces séparées, prêtes à bouger : `body`, `bars` (le guidon), `skate`, `wheel`.
-- **La Rafale**, le « quad » : 5,1 m de long, 2,5 m de large. Quatre patins sur leurs ressorts, poussée par une grande turbine en cage, trois gouvernails derrière, trois sabres de chaque côté, des crochets qui freinent dans le sable, deux canons (`lib/rafale_shape.py`, `rafale_sound.py`). Pièces séparées : `body`, `bars`, `skate_FL`, `skate_FR`, `skate_BL`, `skate_BR`, `fans` (l'hélice), `vanes` (les gouvernails).
+- **La Lame**, la moto : 3,9 m de long. Un patin d'acier devant, une grande roue à lames derrière, un moteur en V à nu avec son turbo, deux canons, deux flasques de braise (`lib/lame_shape.py`, `lame_sound.py`). Pièces séparées, prêtes à bouger : `body`, `bars` (le guidon et la fourche), `skate`, `wheel`, `swing` (le bras de la roue et sa chaîne), `stay` (les tiges qui tiennent la griffe).
+- **La Rafale**, le « quad » : 5,1 m de long, 2,5 m de large. Quatre patins sur leurs ressorts, poussée par une grande turbine en cage, trois gouvernails derrière, trois sabres de chaque côté, des crochets qui freinent dans le sable, deux canons (`lib/rafale_shape.py`, `rafale_sound.py`). Pièces séparées : `body`, `bars`, `skate_FL`, `skate_FR`, `skate_BL`, `skate_BR`, `leg_FL` à `leg_BR` (la suspension de chaque patin), `fans` (l'hélice), `vane_L`, `vane_M`, `vane_R` (les gouvernails) et `vanes` (leurs tiges).
 - **Chaque patin laisse sa propre trace dans le sable**, le propriétaire y tient : quatre sillons pour la Rafale ; pour la Lame, le sillon du patin, où la roue repasse et marque ses lames. Leur place, leur largeur et leur profondeur sont dans `TRAIL`, en haut de chaque fichier de forme.
 - **Qui les monte** : un nomade assis, mains sur le guidon et pieds sur les cale-pieds (`lib/riding.py`, réglages dans `RIDER`).
 
-**Pas encore fait** : leurs mouvements, leurs films, leurs fichiers `.glb` pour le site. On ne les a vues que sur un petit décor de sable, pas encore dans le désert du jeu.
+- **Leurs mouvements** : `lib/sand_ride.py` calcule la conduite sur les vraies dunes du jeu (un ressort par patin et par roue, la Lame penche dans les virages, elle décolle quand la dune tombe plus vite qu'elle). `Ride(...).at(t)` donne tout ce qu'il faut pour les animer :
+  - `x y z turn pitch roll` : la machine. `bars` : le guidon et les patins avant ; les gouvernails de la Rafale tournent de −1,4 fois cet angle.
+  - `give` : de combien chaque patin ou roue monte sur son ressort (mètres), `tilt` : sa pente, `over` : sa hauteur au-dessus du sable, `press` : son appui (1 à l'arrêt), pour doser la trace et le sable projeté.
+  - `wheel` : l'angle de la roue de la Lame, `fan` : celui de la turbine. `hips` : de combien le pilote se lève.
+  - Quelle pièce suit quel ressort, et de combien : `GIVE`, dans `lib/lame_shape.py` et `lib/rafale_shape.py`.
+- **Leur film** : sept plans, 30 secondes, dans les vraies dunes du jeu, avec leurs vrais sons (planche : `production/blender/renders/reviews/lame_rafale_film.jpg`). Les plans sont dans `lib/sand_film.py`, les traces et le sable projeté dans `lib/sand_play.py`, le son dans `lib/sand_mix.py`. Pour le refaire : `python film_sand.py frames --shot wake --res 1280x720 --samples 7 --out dossier` pour chaque plan (`wake carve leap spin four cross both`), puis `python film_sand.py film --out dossier`. Un plan interrompu reprend où il en était.
+
+**Pas encore fait** : le film est en cours de calcul, le propriétaire ne l'a pas encore vu en entier ; leurs fichiers `.glb` pour le site.
 
 - **Sons** : `production/blender/exports/lame/sounds/` et `production/blender/exports/rafale/sounds/`, WAV mono 48 kHz, une seule vraie prise par moment, à sa vitesse d'origine (sources dans `SOURCES.md`, à côté).
   - La Lame, en boucle : `idle`, `engine`. Une fois : `start threat leave dig ride jump pass guns stop`.
