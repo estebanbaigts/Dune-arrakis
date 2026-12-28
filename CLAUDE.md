@@ -33,7 +33,7 @@ Deux sessions de code travaillent en même temps, toutes les deux sur `main` : `
 
 **En cours** dans la session « Jeu à sortir sur Windows et Mac » :
 
-- **Le nouvel affichage du jeu**, d'après une maquette validée par le propriétaire (« Yes »), morceau par morceau, il essaie chacun avant le suivant. La boussole est faite. Le score en haut à droite et la solidité en bas à gauche (14 crans pour le vaisseau, 3 pour soi, un par balle) aussi, le 28 décembre, sans avoir pu revoir la maquette, restée dans l'autre session : à essayer. Restent : une seule action au centre en bas et un seul message à la fois ; sur téléphone, la ligne du bruit ne doit plus passer sur les phrases.
+- **Le nouvel affichage du jeu**, d'après une maquette validée par le propriétaire (« Yes »), morceau par morceau, il essaie chacun avant le suivant. La boussole est faite. Le score en haut à droite et la solidité en bas à gauche (14 crans pour le vaisseau, 3 pour soi, un par balle) aussi, le 28 décembre, ainsi qu'**une seule action au centre en bas et un seul message à la fois** (sur téléphone, la ligne du bruit ne passe plus sur les phrases), le tout sans avoir pu revoir la maquette, restée dans l'autre session. Tout est fait : il doit l'essayer.
 - **La carte** (touche M) et **les touches plus simples** (les armes sur 1, 2 et 3, la roue sur N), demandées par lui : faites, testées, et réunies le 28 décembre avec la Lame et la Rafale, qui sont sur la carte et la boussole. Il doit les essayer (« À valider », plus bas).
 - **Une version à installer sur Windows et Mac** : pas commencée. Il y manquera un écran titre, des réglages (souris, touches, qualité) et la manette.
 
@@ -192,7 +192,7 @@ Les pierres du titre écrivent OCRANE : celles de la branche `blender` (`product
 Ce qu'il a validé avec l'ancien ver vaut pour le Gouffre : on le voit venir de loin, il plonge, plus un bruit, puis l'explosion ; de vrais bruits de sable ; il n'apparaît que si on fait du bruit ; une jauge dit qu'il approche ; trop près, on meurt.
 
 - **La Lame et la Rafale** : demandées par lui, faites et testées, à essayer et à écouter, seul puis à deux ; leur coût reste à mesurer avec `#stats`.
-- **La carte** (touche M, ou son bouton) : faite d'après la maquette, à essayer. Ensuite, pour le nouveau HUD, morceau par morceau : **les jauges et le score** (`npm run test:gauges`), faits, à essayer ; puis les messages un par un. La **boussole** est validée (« boussole valide »).
+- **La carte** (touche M, ou son bouton) : faite d'après la maquette, à essayer. Ensuite, pour le nouveau HUD, morceau par morceau : **les jauges et le score** (`npm run test:gauges`), faits, et **les messages un par un** (`choose` dans `Cockpit.tsx`), à essayer. La **boussole** est validée (« boussole valide »).
 - **Les touches plus simples**, demandées par lui : les armes sur 1, 2 et 3 (X et G ne servent plus), et une **roue** sur N pour tout ce qu'on dit sans parler, dont trois repères à montrer. À essayer, seul puis à deux.
 - **Les trois tenues** (les Spires, les Voiles, les Muets ; en anglais « the Spires », « the Sails », « the Silent ») : posées dans le jeu, avec leurs mains à quinze os et la récolte à genoux de Blender : à regarder. Dans les fichiers et le code, elles s'appellent encore `sentinel`, `bearer`, `elder`.
 - **Les trois armes à pied** : faites et testées avec des joueurs simulés, à essayer, seul puis à deux. Leurs noms sont proposés, pas décidés. Leurs sons sont ceux de Blender (vrais tirs, vraies culasses, la douille et le chargeur qui tombent dans le sable) : à écouter.

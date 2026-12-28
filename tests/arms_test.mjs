@@ -127,7 +127,9 @@ async function mouse() {
   const page = await alone('mouse', 'en', { viewport: { width: 900, height: 620 } }, 'Enter');
   await until(page, () => document.pointerLockElement);
   await until(page, () => /Take your weapon/.test(document.querySelector('.say').textContent), null, 60000); // a pocket of spice that has just burst open is told of first
-  check(/1 2 3Take your weapon in hand/.test(await says(page)) && /RCall/.test(await says(page)), `one is told how, and the craft can still be called: ${await says(page)}`);
+  const how = await says(page);
+  check(/1 2 3Take your weapon in hand/.test(how) && !/RCall/.test(how), `one is told how, one thing at a time: ${how}`);
+  check(await until(page, () => /RCall/.test(document.querySelector('.say').textContent), null, 60000), `and, when its turn comes, that the craft can be called: ${await says(page)}`);
   check((await state(page)).drawn === false, 'until then it is on one\u2019s back');
   await page.mouse.move(450, 300);
   await page.mouse.down();
@@ -139,7 +141,8 @@ async function mouse() {
   check((await drawn(page)) && (await page.evaluate(() => window.__ARRAKIS__.journey.arms.kind)) === 'breaker', '1, and the first one is in one\u2019s hands');
   await page.waitForTimeout(150);
   check((await page.locator('.reticle.is-out').count()) === 1 && /The Breaker\s*30/.test(await page.locator('.rounds').textContent()), `where it shoots, and what is in it: ${await page.locator('.rounds').textContent()}`);
-  check(/Fire/.test(await says(page)) && /Hold to aim/.test(await says(page)), `one is told what to do with it: ${await says(page)}`);
+  const fire = await until(page, () => /Fire/.test(document.querySelector('.say').textContent), null, 60000);
+  check(fire && (await until(page, () => /Hold to aim/.test(document.querySelector('.say').textContent), null, 60000)), `one is told what to do with it, one thing after the other: ${await says(page)}`);
   const seen = await page.evaluate(() => {
     const { figure: f, armed } = window.__ARRAKIS__.company.own;
     // the hollow of each hand, where it is and where it should be

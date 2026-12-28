@@ -272,7 +272,19 @@ async function wind() {
     J.walker.place(-1500, -1900);
     await window.live(0.3);
   });
-  check(await told(page, 'Wind step: the Maw hears nothing'), `where there is ember one is told of it: ${await says(page)}`);
+  await page.evaluate(async () => {
+    const { journey: J } = window.__ARRAKIS__;
+    J.gather.times = 1; // the first time one is told something else
+    await window.live(0.05, { act: true });
+    await window.live(1.5);
+    J.gather.taken = 1;
+    await window.live(0.2);
+  });
+  check(await told(page, 'Wind step: the Maw hears nothing'), `on one’s knees in the ember, the second time, one is told of it: ${await says(page)}`);
+  await page.evaluate(async () => {
+    await window.live(0.05, { act: true });
+    await window.live(1.5);
+  });
   const [plain, quiet] = [await takes(false), await takes(true)];
   check(plain.mode === 'kneeling' && plain.held > 3 && plain.loud > 0.1, `a hand in the ember is heard (${plain.loud.toFixed(2)}): ${plain.held.toFixed(1)} g`);
   check(quiet.mode === 'kneeling' && quiet.soft && quiet.loud < 0.06 && quiet.heed < 0.02, `with the wind’s step it is not (${quiet.loud.toFixed(3)}), and it is forgotten meanwhile`);

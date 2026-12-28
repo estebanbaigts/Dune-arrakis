@@ -202,7 +202,7 @@ async function thumb() {
   await fly(page, 8);
   const button = page.getByRole('button', { name: 'Tirer' });
   await button.waitFor({ timeout: 8000 });
-  check(/Maintenir le viseur/.test(await says(page)), 'in the air there is one, and one is told of it');
+  check(await until(page, () => /Maintenir le viseur/.test(document.querySelector('.say').textContent), null, 90000), 'in the air there is one, and one is told of it once one knows how to fly');
   const box = await button.boundingBox();
   const others = await page.locator('.thumbs button').evaluateAll((all) => all.map((b) => [b.getAttribute('aria-label'), b.getBoundingClientRect().toJSON()]));
   check(others.length === 5 && others.every(([, r]) => r.top >= 0 && r.right <= 740 && r.bottom <= 360), `five buttons, all on the screen: ${others.map(([n]) => n).join(', ')}`);

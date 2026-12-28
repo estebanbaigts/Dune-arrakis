@@ -407,6 +407,17 @@ async function thumb() {
   const clear = await seen(page);
   check(clear > 0.8, `one’s hand is in sight there too: ${(100 * clear).toFixed(0)} % of it`);
   await photo(page, 'spice_thumb');
+  const over = await page.evaluate(() => {
+    const all = [...document.querySelectorAll('.say > *, .thumbs button, .vigour')].map((e) => [e.getAttribute('aria-label') ?? e.textContent, e.getBoundingClientRect()]);
+    return all.flatMap(([a, r], i) => all.slice(i + 1).filter(([, q]) => r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top).map(([b]) => `${a} / ${b}`));
+  });
+  check(!over.length, `nothing lies on anything else (${over.join('; ') || 'all has its place'})`);
+  await page.getByRole('button', { name: 'Voir les grains' }).tap();
+  await real(1.2);
+  check(await page.evaluate(() => window.__ARRAKIS__.journey.report.closer), 'a button shows the grains');
+  await page.getByRole('button', { name: 'Revenir à la main' }).tap();
+  await real(1.2);
+  check(!(await page.evaluate(() => window.__ARRAKIS__.journey.report.closer)), 'and the hand again');
   const hand = await page.context().newCDPSession(page);
   const touch = (type, x, y) => hand.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
   await touch('touchStart', 110, 420);

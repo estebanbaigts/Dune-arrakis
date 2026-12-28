@@ -305,26 +305,35 @@ header {
 
 .say {
   position: absolute;
-  left: var(--edge);
-  bottom: calc(clamp(18px, 3vh, 32px) + 32px);
-  max-width: min(50vw, 760px);
-  text-shadow: 0 0 14px rgb(18 10 5 / 0.4);
+  /* one thing to know, and under it one thing to do, in the middle; the corners keep their own */
+  left: 50%;
+  bottom: calc(clamp(18px, 3vh, 32px) + 34px);
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: min(100vw - 2 * var(--edge), 760px);
+  transform: translateX(-50%);
+  text-align: center;
+  text-shadow: 0 0 2px rgb(18 10 5 / 0.55), 0 0 14px rgb(18 10 5 / 0.6);
 }
 .say-line {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-top: 8px;
+  margin: 0;
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
-  font: 500 clamp(25px, 2.2vw, 38px) / 1.15 var(--display);
-  text-align: left;
+  font: 500 clamp(21px, 1.7vw, 30px) / 1.2 var(--display);
   text-wrap: balance;
 }
-.say-line span span {
+.say-line > span {
   display: block;
+}
+.say-do {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: clamp(24px, 2vw, 34px);
 }
 kbd {
   min-width: 34px;
@@ -337,8 +346,9 @@ kbd {
   text-align: center;
 }
 .teach {
-  margin-top: 12px;
-  color: rgb(251 238 219 / 0.88);
+  margin: 0;
+  color: rgb(251 238 219 / 0.92);
+  text-wrap: balance;
 }
 
 .flight {
@@ -2081,12 +2091,34 @@ button:focus-visible {
   gap: 0;
   white-space: nowrap;
 }
+/* held upright, over the buttons of the right thumb; held sideways, between them and the left corner */
 .is-touch .say {
-  bottom: calc(118px + env(safe-area-inset-bottom));
-  max-width: calc(100vw - 2 * var(--edge) - 84px);
+  bottom: calc(256px + env(safe-area-inset-bottom));
 }
 .is-touch .say-line {
-  font-size: 21px;
+  font-size: 20px;
+}
+/* on one's knees there are two buttons, and one's hand is in the middle */
+.is-touch.is-kneeling .say {
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  max-width: calc(100vw - 2 * var(--edge) - 148px);
+}
+@media (orientation: landscape) {
+  .is-touch .say,
+  .is-touch.is-kneeling .say {
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 2 * var(--edge) - 370px);
+  }
+  /* with an arm in one's hands, what is left in it stands beside the buttons: its number is enough */
+  .is-touch .rounds span {
+    display: none;
+  }
+  .is-touch:has(.rounds:not([hidden])) .say {
+    max-width: calc(100vw - 2 * var(--edge) - 424px);
+  }
+}
+.is-touch.is-kneeling .thumbs .aside {
+  grid-column: 2;
 }
 .is-touch button.say-line {
   min-height: 50px;
@@ -2095,9 +2127,6 @@ button:focus-visible {
   border-radius: 25px;
   background: rgb(18 10 5 / 0.36);
   touch-action: none;
-}
-.is-touch .teach {
-  max-width: 24ch;
 }
 .is-touch .sand-line {
   width: min(80vw, 360px);

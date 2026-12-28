@@ -153,6 +153,12 @@ At the bottom, on the left (`Vigour`, in `interface/Gauges`): a notch for each b
 
 At the top, on the right (`Score`): what each side has brought in this round, one's own first and green, the other amber, as the names over their heads. A line is full once its side has won. Both are hidden by the map and the pause.
 
+### One message, one action
+
+At the bottom, in the middle: at most one thing to know and, under it, one thing to do. `lines` in `interface/Cockpit` still says all there would be to say, the most useful first; `choose` takes one of each. Advice of equal use (`hint`) takes turns, six seconds each. How one moves is said first, but never over what matters now: only what is `mild` gives way to it, and nothing of it is said while something comes from under the sand.
+
+On a phone the action is a button, and what no other button does comes first: to step aboard or out, to kneel, to call the craft. What has a button of its own is told in words. Held upright, all this stands over the buttons of the right thumb; held sideways, between them and the left corner. On one's knees, the grains have their own button.
+
 ### The map
 
 M, or its button, opens the desert seen from straight above (`interface/Plan`). The key is the one that writes an M: it is elsewhere on a French keyboard. Its picture is drawn once, from the very heights one walks on (`world/Plan`): the erg over the country around it. On it: oneself and what one looks at, the pocket and what is left in it, one's craft, one's two machines of the sand, the harvester, the sietch, everybody who can be seen on the list; beside it the same with distances, and the round. A machine that waits by the craft is under its mark, unless one goes to it: the list has both. The one one rides is not there: it is where one is.

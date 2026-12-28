@@ -737,7 +737,7 @@ export const WORDS: Record<Lang, Words> = {
     spice: {
       kneel: 'Prendre de la braise',
       dig: 'Clic tenu : la main creuse. Lâchez : c’est à vous',
-      touch: 'Glissez le doigt dans le sable, levez-le : c’est à vous',
+      touch: 'Glissez le doigt dans le sable, levez\u2060-\u2060le : c’est à vous',
       closer: 'Voir les grains',
       back: 'Revenir à la main',
       rake: 'Passer la main dans le sable pour ramasser la braise',

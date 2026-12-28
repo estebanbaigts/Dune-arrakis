@@ -1,6 +1,6 @@
 // What one can still take, and what each side has brought. A notch goes with each bolt, fourteen for the craft, three for oneself; it mends;
 // the last ones are amber. The round is always written, one's own side first, and follows who brings what. Nothing lies on anything else,
-// on a computer and on a phone, held both ways, on foot, in flight and on a machine; all of it goes for the map and the pause.
+// on a computer and on a phone, held both ways, on foot, armed, in flight and on a machine: one message and one action at most, in the middle; all of it goes for the map and the pause.
 //   npm run build && npx vite preview --port 4173 &   then   npm run test:gauges [http://127.0.0.1:4173/] [mouse|ride|small|upright|thumb]
 // Nearly nothing is drawn of the desert: it proves what happens, never how fast it is drawn.
 import { createRequire } from 'node:module';
@@ -35,7 +35,7 @@ async function solo(who, device) {
   await page.waitForFunction(() => window.__ARRAKIS__?.journey, null, { timeout: PATIENCE });
   await page.evaluate(() => window.__ARRAKIS__.stop());
   await enter[device.hasTouch ? 'tap' : 'click']();
-  await page.waitForFunction(() => { const X = window.__ARRAKIS__; return X.playing && X.garage; }, null, { timeout: PATIENCE, polling: 100 });
+  await page.waitForFunction(() => { const X = window.__ARRAKIS__; return X.playing && X.garage && X.journey.arms?.ready; }, null, { timeout: PATIENCE, polling: 100 });
   await page.evaluate(() => {
     const X = window.__ARRAKIS__;
     const J = X.journey;
@@ -75,17 +75,21 @@ const read = (page) =>
 /** What is written on the screen, two by two; what leaves the window. */
 const tidy = (page) =>
   page.evaluate(() => {
-    const names = ['.score', '.vigour', '.compass', '.sand-line', '.say', '.flight', '.rounds', '.news', '.plan-key', '.plan-button', '.people', '.halt', '.thumbs', '.talk'];
-    const seen = names.map((s) => [s, document.querySelector(s)]).filter(([, e]) => e && getComputedStyle(e).visibility !== 'hidden').map(([s, e]) => [s, e.getBoundingClientRect()]).filter(([, r]) => r.width > 1 && r.height > 1);
+    const names = ['.score', '.vigour', '.compass', '.sand-line', '.say', '.flight', '.rounds', '.news', '.plan-key', '.plan-button', '.people', '.halt', '.thumbs button', '.talk'];
+    const seen = names.flatMap((s) => [...document.querySelectorAll(s)].map((e) => [s, e])).filter(([, e]) => e && getComputedStyle(e).visibility !== 'hidden').map(([s, e]) => [s, e.getBoundingClientRect()]).filter(([, r]) => r.width > 1 && r.height > 1);
     const wrong = [];
-    for (const mine of ['.score', '.vigour']) {
+    for (const mine of ['.score', '.vigour', '.say']) {
       const r = seen.find(([s]) => s === mine)?.[1];
+      if (!r && mine === '.say') continue; // nothing to say
       if (!r) { wrong.push(`${mine} is not there`); continue; }
       if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) wrong.push(`${mine} leaves`);
       for (const [s, q] of seen) if (s !== mine && r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top) wrong.push(`${mine} on ${s}`);
     }
-    const [say, flight] = ['.say', '.flight'].map((s) => seen.find(([n]) => n === s)?.[1]);
-    if (say && flight && say.left < flight.right && say.right > flight.left && say.bottom > flight.top && say.top < flight.bottom) wrong.push('.say on .flight');
+    const say = [...document.querySelectorAll('.say > *')];
+    const does = say.filter((e) => e.classList.contains('say-do')).length;
+    if (does > 1 || say.length - does > 1) wrong.push(`${say.length - does} messages, ${does} actions`);
+    const box = document.querySelector('.say').getBoundingClientRect();
+    if (say.length && Math.abs(box.left + box.right - innerWidth) > 2) wrong.push('.say is not in the middle');
     for (const p of document.querySelectorAll('.score p')) if (p.scrollWidth > p.clientWidth || p.querySelectorAll('span')[0].offsetTop !== p.querySelectorAll('span')[1].offsetTop) wrong.push('a line of the score does not fit');
     return wrong;
   });
@@ -105,6 +109,7 @@ async function goes(who, device, whole) {
   await page.evaluate(() => { const { journey: J } = window.__ARRAKIS__; J.tally.bring(1250, 'machine', 7); J.tally.bring(1640, 'rock', 8); J.hit(0, 2, 1); });
   await run(0.2);
   await page.waitForTimeout(1500);
+  await page.waitForFunction(() => Math.abs(new DOMMatrix(getComputedStyle(document.querySelector('.score b')).transform).a - new DOMMatrix(document.querySelector('.score b').style.transform).a) < 0.002 && document.querySelector('.score b').style.transform !== 'scaleX(0)', null, { timeout: 20000 });
   now = await read(page);
   const ours = await page.evaluate(() => window.__ARRAKIS__.journey.tally.camp);
   check(now.score[0] === (ours === 'rock' ? 'Veilleurs 1640 g' : 'Moissonneurs 1250 g') && now.score[1] === (ours === 'rock' ? 'Moissonneurs 1250 g' : 'Veilleurs 1640 g'), `${who}: it follows what is brought, one's own side first (${now.score.join(', ')})`);
@@ -112,6 +117,11 @@ async function goes(who, device, whole) {
   check(now.left === 1 && now.low && /encore 1 balle sur 3/.test(now.said), `${who}: two bolts, one notch left, in amber (« ${now.said} »)`);
   await neat('on foot');
   await shot('foot');
+  // an arm in one's hands: more buttons, and what is left in it
+  await page.evaluate(() => { const J = window.__ARRAKIS__.journey; J.walker.place(J.flight.position.x + 90, J.flight.position.z + 60); live(0.3); live(0.02, { arm: true }); live(1.5); });
+  check(await page.evaluate(() => window.__ARRAKIS__.journey.report.armed !== null), `${who}: an arm in one's hands`);
+  await neat('armed');
+  await shot('armed');
   if (whole) {
     await run(11);
     check((await read(page)).left === 3, `${who}: ten seconds without a hit, and all three are back`);
@@ -130,6 +140,7 @@ async function goes(who, device, whole) {
   }
   now = await read(page);
   check(now.of === 'craft' && now.all === 14 && now.left === 14, `${who}: aboard, fourteen notches, all full`);
+  await neat('at the controls');
   await run(12, { rise: 1 });
   await page.evaluate(() => window.__ARRAKIS__.journey.hit(5, 0, 1));
   await run(0.1);

@@ -67,6 +67,38 @@ interface Line {
   text: string;
   /** what a tap on it does */
   tap?: 'act' | 'call' | 'swap' | 'jets' | 'look' | 'near' | 'land' | 'arm' | 'next' | 'load';
+  /** one advice among others as good: they take turns */
+  hint?: true;
+  /** how one moves is said before it, as long as one does not know */
+  mild?: true;
+}
+
+/** What is written at the bottom: one thing to know, one thing to do, never more. */
+interface Said {
+  tells: string | null;
+  teaches: string | null;
+  does: Line | null;
+}
+/** An advice stays for so many seconds, then the next one comes. */
+const TURN = 6;
+/** What no button does: on a phone, the words are the button. */
+const ONLY = new Set<Line['tap']>(['act', 'call']);
+
+/** One message and one action, out of all there is to say, the most useful first; `turn`: which of the hints is next. */
+function choose(all: readonly Line[], touch: boolean, turn: number, teach: string | null): Said {
+  const told = all.find((l) => !l.key);
+  const can = all.filter((l) => l.key);
+  let does: Line | undefined;
+  if (touch) does = can.find((l) => ONLY.has(l.tap)) ?? can.find((l) => l.tap);
+  else {
+    const hints = can.filter((l) => l.hint);
+    does = can[0]?.hint ? hints[turn % hints.length] : can[0];
+  }
+  // on a phone, what a button of its own does is told, and not another button
+  const rest = touch ? can.filter((l) => l !== does && !ONLY.has(l.tap)) : [];
+  const tells = told ?? rest[turn % Math.max(rest.length, 1)];
+  const teaches = teach && (!told || told.mild) ? teach : null;
+  return { tells: teaches ? null : (tells?.text ?? null), teaches, does: does ?? null };
 }
 
 /** Once the visitor has locked the wings and let them go by hand, or lit the jets or looked around as many times, nobody tells them any more. */
@@ -109,9 +141,9 @@ const SPREADS = new Set<Report['mode']>(['walking', 'kneeling', 'riding', 'ready
 /** Seconds for which one is told who came, and who left. */
 const NEWS = 5;
 
-/** What the visitor can do now; `kept`: they go on looking around without holding anything; `ahead`: the key one walks with, `trigger`: the one that shoots. */
-function lines(r: Report, kept: boolean, ahead: string, trigger: string, touch: boolean, words: Words): Line[] {
-  if (kept && r.looking && !r.armed) return [{ key: 'V', text: r.mode === 'riding' ? words.rides.ahead : words.ahead, tap: 'look' }, ...lines(r, false, ahead, trigger, touch, words)];
+/** All there is to say now, the most useful first; `kept`: they go on looking around without holding anything; `landed`: they have just been flying; `ahead`: the key one walks with, `trigger`: the one that shoots. */
+function lines(r: Report, kept: boolean, landed: boolean, ahead: string, trigger: string, touch: boolean, words: Words): Line[] {
+  if (kept && r.looking && !r.armed) return [{ key: 'V', text: r.mode === 'riding' ? words.rides.ahead : words.ahead, tap: 'look' }, ...lines(r, false, landed, ahead, trigger, touch, words)];
   if (r.felled) return [{ text: words.guns.felled[r.felled] }];
   if (r.down && r.mode === 'flying') return [{ text: words.guns.down }];
   if (r.stirs !== 'nothing' && r.mode !== 'boarding' && r.mode !== 'waking') {
@@ -119,18 +151,22 @@ function lines(r: Report, kept: boolean, ahead: string, trigger: string, touch: 
     const who = r.mode === 'flying' ? 'fly' : r.mode === 'ready' ? 'stand' : r.mode === 'riding' ? 'ride' : 'walk';
     const side = r.whence ? (r.whence > 0 ? 'right' : 'left') : null;
     if (r.stirs === 'comes')
-      return [{ text: worm.comes(side) }, ...(wind(r, words).length ? [...wind(r, words, true), ...(r.mode === 'kneeling' ? [rise(words)] : [])] : lines({ ...r, stirs: 'nothing' }, false, ahead, trigger, touch, words))];
+      return [{ text: worm.comes(side) }, ...(wind(r, words).length ? [...wind(r, words, true), ...(r.mode === 'kneeling' ? [rise(words)] : [])] : lines({ ...r, stirs: 'nothing' }, false, landed, ahead, trigger, touch, words))];
     if (r.stirs === 'knows') return [{ text: worm.knows }];
     if (r.stirs === 'takes') return [{ text: worm.took[who] }];
     if (r.stirs === 'snaps') return [{ text: worm.took.rises }];
     // one may always step aboard, or out, and is told how to take off: on a phone, these words are the only way to do so
-    const can = r.mode === 'kneeling' ? [rise(words)] : r.near || r.mounts || r.mode === 'ready' || r.mode === 'riding' ? lines({ ...r, stirs: 'nothing' }, false, ahead, trigger, touch, words) : [];
+    const can = r.mode === 'kneeling' ? [rise(words)] : r.near || r.mounts || r.mode === 'ready' || r.mode === 'riding' ? lines({ ...r, stirs: 'nothing' }, false, landed, ahead, trigger, touch, words) : [];
     if (r.stirs === 'shows') return can; // nothing else to say: one looks
     if (r.stirs === 'nears') return [{ text: worm.nears[who] }, ...can];
     return [{ text: r.stirs === 'listens' && r.height > 45 ? worm.under : worm[r.stirs] }, ...(r.stirs === 'listens' ? wind(r, words, true) : []), ...can];
   }
-  if (r.mode === 'kneeling') return [{ text: r.spent ? words.spice.spent : r.onit && r.got > KNOWS ? words.spice.left(r.left) : words.spice[r.closer ? (touch ? 'slide' : 'rake') : touch ? 'touch' : 'dig'] }, { key: 'V', text: r.closer ? words.spice.back : words.spice.closer, tap: 'near' }, rise(words)];
-  const spice: Line[] = r.eaten ? [{ text: words.spice.eaten(r.eaten) }] : r.burnt ? [{ text: words.spice.burnt(r.burnt) }] : r.stowed ? [{ text: words.spice.stowed(r.stowed) }] : r.pocket > POCKET.far && r.told < POCKET.told ? [{ text: words.spice.bursts(r.pocket < 1000 ? Math.round(r.pocket / 50) * 50 : Math.round(r.pocket / 100) * 100, Math.abs(r.whereto) > 0.45 ? (r.whereto > 0 ? 'right' : 'left') : null, r.bursts) }] : [];
+  if (r.mode === 'kneeling') {
+    // how to get up; then, with a first handful, what else one may do there, one thing each time one kneels
+    const more: Line[] = r.got > 0 && !r.closer && r.kneels === 1 ? [{ key: 'V', text: words.spice.closer, tap: 'near' }] : r.got > 0 && r.kneels === 2 ? wind(r, words) : [];
+    return [{ text: r.spent ? words.spice.spent : r.onit && r.got > KNOWS ? words.spice.left(r.left) : words.spice[r.closer ? (touch ? 'slide' : 'rake') : touch ? 'touch' : 'dig'] }, ...more, rise(words)];
+  }
+  const spice: Line[] = r.eaten ? [{ text: words.spice.eaten(r.eaten) }] : r.burnt ? [{ text: words.spice.burnt(r.burnt) }] : r.stowed ? [{ text: words.spice.stowed(r.stowed) }] : r.pocket > POCKET.far && r.told < POCKET.told ? [{ text: words.spice.bursts(r.pocket < 1000 ? Math.round(r.pocket / 50) * 50 : Math.round(r.pocket / 100) * 100, Math.abs(r.whereto) > 0.45 ? (r.whereto > 0 ? 'right' : 'left') : null, r.bursts), ...(r.bursts ? {} : { mild: true as const }) }] : [];
   const way = (angle: number) => (Math.abs(angle) > 0.45 ? (angle > 0 ? 'right' : 'left') : null);
   const { camps, sietch } = words;
   // what one's side has won, or what one has just brought it
@@ -148,7 +184,7 @@ function lines(r: Report, kept: boolean, ahead: string, trigger: string, touch: 
     if (r.mounts) return [...spice, { key: 'E', text: words.rides.on[r.mounts], tap: 'act' }];
     if (r.home) return news.length ? news : bring;
     if (bring.length && !r.near && !(r.rich !== null && r.rich > 0)) return [...bring, { key: 'R', text: words.call, tap: 'call' }];
-    if (r.near) return [...spice, { key: 'E', text: words.aboard, tap: 'act' }, ...(r.rideable && !r.ridden && !spice.length ? [{ text: words.rides.there }] : [])];
+    if (r.near) return [...spice, { key: 'E', text: words.aboard, tap: 'act' }, ...(r.rideable && !r.ridden && !spice.length ? [{ text: words.rides.there, mild: true } as const] : [])];
     // news of the spice and of the craft on its way come before what one may do with an arm
     const arms = r.arms && !r.coming && !(r.rich !== null && r.rich > 0) && (r.armed || !spice.length) ? drill(r, ahead, trigger, touch, words) : [];
     if (arms.length) return [...spice, ...arms];
@@ -158,7 +194,7 @@ function lines(r: Report, kept: boolean, ahead: string, trigger: string, touch: 
     const side = Math.abs(r.bearing) > 1.1 ? (r.bearing > 0 ? 'right' : 'left') : null;
     if (r.coming) return [...spice, { text: words.onItsWay(away, side) }];
     if (spice.length) return [...spice, { key: 'R', text: words.call, tap: 'call' }];
-    return [r.down ? { text: words.guns.mends(Math.ceil(r.mends)) } : { key: 'R', text: words.call, tap: 'call' }, { text: words.away(away, side) }];
+    return [r.down ? { text: words.guns.mends(Math.ceil(r.mends)) } : { key: 'R', text: words.call, tap: 'call' }, { text: words.away(away, side), mild: true }];
   }
   if (r.mode === 'riding') {
     const bring: Line[] = !spice.length && r.spice >= BRINGS && r.brings > 0 ? [{ text: camps.bring[r.camp](r.spice, r.brings, way(r.toward)) }] : [];
@@ -169,7 +205,12 @@ function lines(r: Report, kept: boolean, ahead: string, trigger: string, touch: 
     const now = STARTUP.filter((at) => r.score >= at).length - 1;
     return r.stowed ? spice : now < 0 ? [] : [{ text: words.startup[now] }];
   }
-  if (r.mode === 'ready') return [...(r.down ? [] : spice), r.down ? { text: words.guns.mends(Math.ceil(r.mends)) } : { key: words.space, text: touch ? words.holdUp : words.takeOff }, { key: 'E', text: words.stepOut, tap: 'act' }];
+  if (r.mode === 'ready') {
+    const off: Line = { key: words.space, text: touch ? words.holdUp : words.takeOff };
+    const out: Line = { key: 'E', text: words.stepOut, tap: 'act' };
+    // whoever has just landed wants to step out, whoever has just come aboard to leave
+    return r.down ? [{ text: words.guns.mends(Math.ceil(r.mends)) }, out] : [...spice, ...(landed ? [out, off] : [off, out])];
+  }
   if (r.mode === 'flying') {
     if (r.blocked > 0) return [{ text: words.guns.blocked(Math.ceil(r.blocked)) }];
     if (r.hot) return [{ text: words.guns.hot }];
@@ -180,13 +221,13 @@ function lines(r: Report, kept: boolean, ahead: string, trigger: string, touch: 
     if (spice.length) say.push(...spice);
     else if (r.stored >= BRINGS && r.brings > 0) say.push({ text: camps.bring[r.camp](r.stored, r.brings, way(r.toward)) });
     else if (r.shelf > 0 && r.shelf < SHELF && r.opens && !r.perched) say.push({ text: sietch.shelf(Math.round(r.shelf / 20) * 20, way(r.shelfward)) });
-    else if (r.works > FAR && !r.found && r.flown > THERE[0] && r.flown < THERE[1]) say.push({ text: words.harvester(Math.round(r.works / 100) * 100, Math.abs(r.whither) > 0.45 ? (r.whither > 0 ? 'right' : 'left') : null) });
-    else if (r.rock > FAR && !r.rested && r.flown > THEN[0] && r.flown < THEN[1]) say.push({ text: sietch.far(Math.round(r.rock / 100) * 100, way(r.rockward)) });
+    else if (r.works > FAR && !r.found && r.flown > THERE[0] && r.flown < THERE[1]) say.push({ text: words.harvester(Math.round(r.works / 100) * 100, Math.abs(r.whither) > 0.45 ? (r.whither > 0 ? 'right' : 'left') : null), mild: true });
+    else if (r.rock > FAR && !r.rested && r.flown > THEN[0] && r.flown < THEN[1]) say.push({ text: sietch.far(Math.round(r.rock / 100) * 100, way(r.rockward)), mild: true });
     if (r.gliding && (r.fires < LEARNT || (!r.jets && r.height < LOW))) say.push({ key: words.space, text: r.jets ? words.douse : words.ignite, tap: 'jets' });
     if (r.gliding && r.dives < LEARNT && r.height > HIGH) say.push({ text: words.dive });
-    if (r.shots < SHOT && say.length < 2) say.push({ key: trigger, text: touch ? words.guns.hold : words.guns.fire });
-    if (r.asks < LEARNT && say.length < 2) say.push({ key: words.shift, text: r.gliding ? words.flap : words.glide, tap: 'swap' });
-    if (!r.looking && r.looks < LEARNT && say.length < 2) say.push({ key: 'V', text: touch ? words.slide : words.look });
+    if (r.shots < SHOT) say.push({ key: trigger, text: touch ? words.guns.hold : words.guns.fire, hint: true });
+    if (r.asks < LEARNT) say.push({ key: words.shift, text: r.gliding ? words.flap : words.glide, tap: 'swap', hint: true });
+    if (!r.looking && r.looks < LEARNT) say.push({ key: 'V', text: touch ? words.slide : words.look, hint: true });
     return say;
   }
   return [];
@@ -199,16 +240,16 @@ const wind = (r: Report, words: Words, hunted = false): Line[] =>
 /** How the arm one carries is used, as long as one does not know. */
 function drill(r: Report, ahead: string, trigger: string, touch: boolean, words: Words): Line[] {
   const { arms } = words;
-  if (!r.armed) return r.drill.draws < 1 && !r.coming && !r.down ? [{ key: '1 2 3', text: touch ? arms.tapDraw : arms.draw, tap: 'arm' }, { key: 'R', text: words.call, tap: 'call' }] : [];
+  if (!r.armed) return r.drill.draws < 1 && !r.coming && !r.down ? [{ key: '1 2 3', text: touch ? arms.tapDraw : arms.draw, tap: 'arm', hint: true }, { key: 'R', text: words.call, tap: 'call', hint: true }] : [];
   if (r.blocked > 0) return [{ text: words.guns.blocked(Math.ceil(r.blocked)) }];
   const say: Line[] = [];
   if (!r.loads && r.drill.loads < LEARNT && r.rounds <= EMPTIES * RULES[r.armed].holds) say.push({ key: ahead === 'Z' ? 'A' : 'Q', text: arms.load, tap: 'load' });
   if (r.armed === 'needle' && r.aims && r.volley < SHOT) say.push({ ...(touch ? {} : { key: words.shift }), text: touch ? arms.tapAim : arms.breath });
-  if (r.volley < FIRES) say.push({ key: trigger, text: touch ? words.guns.hold : words.guns.fire });
-  if (r.drill.aims < LEARNT && !r.aims) say.push(touch ? { text: arms.tapAim } : { key: words.rightClick, text: arms.aim });
-  if (r.drill.swaps < LEARNT) say.push({ key: '1 2 3', text: arms.next, tap: 'next' });
-  if (r.drill.draws < 3 && r.volley >= FIRES) say.push({ key: `${KINDS.indexOf(r.armed) + 1}`, text: arms.away, tap: 'arm' });
-  return say.slice(0, 2);
+  if (r.volley < FIRES) say.push({ key: trigger, text: touch ? words.guns.hold : words.guns.fire, hint: true });
+  if (r.drill.aims < LEARNT && !r.aims) say.push({ key: words.rightClick, text: touch ? arms.tapAim : arms.aim, hint: true });
+  if (r.drill.swaps < LEARNT) say.push({ key: '1 2 3', text: arms.next, tap: 'next', hint: true });
+  if (r.drill.draws < 3 && r.volley >= FIRES) say.push({ key: `${KINDS.indexOf(r.armed) + 1}`, text: arms.away, tap: 'arm', hint: true });
+  return say;
 }
 
 /** On one's knees. */
@@ -254,14 +295,14 @@ function Thumb({ ref, controls, hold, place, name, lit = false, children }: Thum
 /** Everything written over the open desert: what one can do, how fast and how high one is. */
 export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world, controls, keys, touch, paused, salon, name, mic, onSay, onMic, onPlan, onResume, onLeave, camp, onCamp }, ref) {
   const words = useWords();
-  const [said, setSaid] = useState<Line[]>([]);
+  const [said, setSaid] = useState<Said>({ tells: null, teaches: null, does: null });
   const [mode, setMode] = useState<Report['mode']>('arriving');
   const [gliding, setGliding] = useState(false);
   const [jets, setJets] = useState(false);
   const [looking, setLooking] = useState(false);
   const [soft, setSoft] = useState(false);
-  /** the sentence that tells the controls: until they have been used for a while */
-  const [taught, setTaught] = useState({ walk: false, fly: false, ride: false });
+  /** one sees the grains */
+  const [closer, setCloser] = useState(false);
   const speed = useRef<HTMLSpanElement>(null);
   const height = useRef<HTMLSpanElement>(null);
   const spice = useRef<HTMLSpanElement>(null);
@@ -272,7 +313,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const sand = useRef<SandLine | null>(null);
   const strip = useRef<HTMLCanvasElement>(null);
   const compass = useRef<Compass | null>(null);
-  const memory = useRef({ key: '', wait: 0, used: { walk: 0, fly: 0, ride: 0 } });
+  const memory = useRef({ key: '', wait: 0, hints: '', since: 0, landed: false, used: { walk: 0, fly: 0, ride: 0 } });
   const names = useRef<HTMLDivElement>(null);
   const over = useRef<Names | null>(null);
   const aim = useRef<SVGSVGElement>(null);
@@ -361,6 +402,9 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
       if (r.mode === 'walking') m.used.walk += (r.speed * dt) / 3.6;
       if (r.mode === 'flying') m.used.fly += dt;
       if (r.mode === 'riding') m.used.ride += dt;
+      if (r.mode === 'flying') m.landed = true;
+      else if (r.mode !== 'ready') m.landed = false;
+      m.since += dt;
       m.wait -= dt;
       if (m.wait > 0) return;
       m.wait = 0.09;
@@ -369,6 +413,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
       setJets(r.jets);
       setLooking(r.looking);
       setSoft(r.soft);
+      setCloser(r.closer);
       setArms((a) => (a.there === r.arms && a.armed === controls.armed && a.aims === r.aims ? a : { there: r.arms, armed: controls.armed, aims: r.aims }));
       setAlone(!world.company?.guests.size);
       const { bears } = r;
@@ -376,14 +421,14 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
       setVigour((v) => (bears ? (v && v.of === bears.of && v.left === left ? v : { of: bears.of, left }) : null));
       const [rock, machine] = r.scores.map(Math.round);
       setBrought((b) => (b.rock === rock && b.machine === machine ? b : { rock, machine }));
-      setTaught((t) => {
-        const walk = m.used.walk > 14;
-        const fly = m.used.fly > 16;
-        const ride = m.used.ride > 12;
-        return t.walk === walk && t.fly === fly && t.ride === ride ? t : { walk, fly, ride };
-      });
-      const now = lines(r, controls.kept, keys[0], controls.refused ? 'F' : words.click, touch, words);
-      const key = now.map((l) => (l.key ?? '') + l.text).join('|');
+      const all = lines(r, controls.kept, m.landed, keys[0], controls.refused ? 'F' : words.click, touch, words);
+      const hints = all.filter((l) => l.hint).map((l) => l.text).join('|');
+      if (hints !== m.hints) [m.hints, m.since] = [hints, 0];
+      // how one moves: until one has for a while, and not while something comes
+      const { walk, fly, ride } = m.used;
+      const moves = r.stirs !== 'nothing' || r.felled ? null : r.mode === 'riding' ? ride < 12 && 'ride' : r.mode === 'walking' ? walk < 14 && 'walk' : (r.mode === 'ready' || r.mode === 'flying') && fly < 16 && 'fly';
+      const now = choose(all, touch, Math.floor(m.since / TURN), moves ? (touch ? words.teachTouch : words.teach(keys))[moves] : null);
+      const key = [now.tells, now.teaches, now.does?.key, now.does?.text].join('|');
       if (key !== m.key) {
         m.key = key;
         setSaid(now);
@@ -406,45 +451,46 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const riding = mode === 'riding';
   /** at the controls of the craft */
   const flies = !walking && !riding;
-  const teach = riding ? !taught.ride : walking ? !taught.walk && mode === 'walking' : !taught.fly && (mode === 'ready' || mode === 'flying');
 
   return (
-    <div className={`cockpit${touch ? ' is-touch' : ''}${paused ? ' is-paused' : ''}${chart ? ' is-mapped' : ''}`}>
+    <div className={`cockpit${touch ? ' is-touch' : ''}${paused ? ' is-paused' : ''}${chart ? ' is-mapped' : ''}${kneeling ? ' is-kneeling' : ''}`}>
       <Reticle ref={reticle} touch={touch} onLoad={() => controls.press('load')} />
       <canvas ref={strip} className="compass" aria-hidden="true" />
       <div className="say" aria-live="polite">
-        {said.map((l, i) =>
-          touch && l.tap ? (
-            // it lies where the left thumb walks: a finger that slides from it walks too, only a tap presses it. Browsers
+        {said.teaches && <p className="teach">{said.teaches}</p>}
+        {said.tells && (
+          <p className="say-line">
+            {said.tells.split('\n').map((s, k) => (
+              <span key={k}>{s}</span>
+            ))}
+          </p>
+        )}
+        {said.does &&
+          (touch && said.does.tap ? (
+            // it lies where a thumb walks: a finger that slides from it walks too, only a tap presses it. Browsers
             // make no click of a second finger, the one that is free while the other steers: the tap is known without them
             <button
-              key={l.text}
+              key={said.does.text}
               type="button"
-              className="say-line"
+              className="say-line say-do"
               onPointerDown={(e) => {
                 tap.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
                 controls.down(e.nativeEvent);
               }}
               onPointerUp={(e) => {
                 const { id, x, y } = tap.current;
-                if (id === e.pointerId && Math.hypot(e.clientX - x, e.clientY - y) < TAP) controls.press(l.tap!);
+                if (id === e.pointerId && Math.hypot(e.clientX - x, e.clientY - y) < TAP) controls.press(said.does!.tap!);
               }}
-              onClick={(e) => e.detail === 0 && controls.press(l.tap!)}
+              onClick={(e) => e.detail === 0 && controls.press(said.does!.tap!)}
             >
-              {l.text}
+              {said.does.text}
             </button>
           ) : (
-            <p key={l.key ?? i} className="say-line">
-              {l.key && !touch && <Key>{l.key}</Key>}
-              <span>
-                {l.text.split('\n').map((s, k) => (
-                  <span key={k}>{s}</span>
-                ))}
-              </span>
+            <p className="say-line say-do">
+              {!touch && <Key>{said.does.key}</Key>}
+              <span>{said.does.text}</span>
             </p>
-          ),
-        )}
-        {teach && <p className="teach">{(touch ? words.teachTouch : words.teach(keys))[riding ? 'ride' : walking ? 'walk' : 'fly']}</p>}
+          ))}
       </div>
       <div ref={names} className="names" />
       <svg ref={aim} className="sight" viewBox="-24 -24 48 48" aria-hidden="true">
@@ -535,6 +581,11 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
               <Thumb controls={controls} hold="down" place="aside" name={words.soft.name} lit={soft}>
                 <Tracks />
               </Thumb>
+            )}
+            {kneeling && (
+              <button type="button" aria-label={closer ? words.spice.back : words.spice.closer} className={closer ? 'low is-lit' : 'low'} onClick={() => controls.press('near')}>
+                <Lens />
+              </button>
             )}
             {flies && (
               <Thumb controls={controls} hold="down" place="middle" name={words.down}>
@@ -633,6 +684,15 @@ function Tracks() {
   return (
     <svg viewBox="-12 -12 24 24" aria-hidden="true">
       <path d="M-6.6 2.4C-7.8 -0.2 -7.2 -3 -5 -3S-2.4 -0.2 -3.4 2.4M-6.2 4.6C-6.4 7.4 -3.6 7.4 -3.8 4.6M3.4 -3.4C2.2 -6 2.8 -8.8 5 -8.8S7.6 -6 6.6 -3.4M3.8 -1.2C3.6 1.6 6.4 1.6 6.2 -1.2" />
+    </svg>
+  );
+}
+
+/** Closer to the grains. */
+function Lens() {
+  return (
+    <svg viewBox="-12 -12 24 24" aria-hidden="true">
+      <path d="M-8 -2A6 6 0 1 0 4 -2A6 6 0 1 0 -8 -2M2.4 2.4L8.5 8.5M-4.6 -2H0.6M-2 -4.6V0.6" />
     </svg>
   );
 }
