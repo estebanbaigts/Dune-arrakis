@@ -14,6 +14,7 @@ import pickle
 from pathlib import Path
 
 import numpy as np
+from scipy import ndimage as ndi
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
@@ -29,6 +30,7 @@ CACHE = Path(__file__).resolve().parents[2] / "cache" / "nomads"
 ramp = NB.ramp
 CARRY = dict(spires="R", voiles="R", muets=None)
 HELD = dict(spires=("Staff", "Ear", "Tip"))
+EVEN = ("Sash", "Jacket", "Trousers", "Band", "Boot", "Belt")                       # cloths cut out of the body: their borders went up and down in steps
 
 
 def _dressed(who):
@@ -76,11 +78,21 @@ class mounted:
         self.W = W
         sock = {e: self.bones[f"socket.{e}"][1] for e in "LR"}
         self.sock = sock[CARRY[who] or "R"]
+        if who == "spires":
+            self.pieces = [self._knees(q) if q[0].split("_")[0] == "Under" else self._hem(q) if q[0] == "Robe" else q for q in self.pieces]
+            self._clear()
+        if who == "voiles":
+            self.pieces = [q for q in self.pieces if q[0] != "Skirt"]                # the wide trousers hid it, but for a few folds that came through them
+            self.pieces = [(*q[:3], q[3][~((q[2][:, 2] > 0.40) & (q[2][:, 2] < 0.75))[q[3]].all(1)], *q[4:]) if q[0] == "Band" else q for q in self.pieces]      # nor the windings of the leg, at the knee
+            self._waist()
         if who == "muets":
-            self.pieces = [self._slim(q) if q[0].split("_")[0] == "Robe" else q for q in self.pieces]
+            self.pieces = [self._slim(q) if q[0].split("_")[0] == "Robe" else self._aside(q) if q[0] == "Coat" else q for q in self.pieces]
+            self.pieces.append(self._yoke())
+            self.pieces.append(self._hood())
         self._bare()
+        self.pieces = [self._even(q) if q[0] in EVEN else q for q in self.pieces]
         self.pieces.append(self._pouch())
-        self.bind = [self._bind(p) for p in self.pieces]
+        self.bind = [self._bind(p, self._whole(i)) for i, p in enumerate(self.pieces)]
 
     def _pouch(self):
         """The pouch for the ember, on the left of the belt, over whatever is worn there."""
@@ -100,11 +112,183 @@ class mounted:
         f = np.stack([i[:-1], np.roll(i[:-1], -1, 1), np.roll(i[1:], -1, 1), i[1:]], -1).reshape(-1, 4)
         return ("Pouch", "hide", P, f, P.copy(), dict(edge=np.zeros(len(P)), tone=np.full(len(P), 0.45)))
 
+    def _yoke(self, gap=0.0185):
+        """More tongues, whose roots are hidden by the collar: arms down, the ones of the coat start too low and the suit showed between them and the collar."""
+        cy, around = -0.10, np.linspace(0, 2 * np.pi, 145)[:-1]
+        of = {k: np.concatenate([q[2] for q in self.pieces if q[0] == k]).astype(float) for k in ("Collar", "Under", "Coat")}
+        rim = of["Collar"][:, 2].min()
+
+        def reach(p, z, high):
+            """How far it goes from the axis at that height, by angle."""
+            q = p[np.abs(p[:, 2] - z) < high] - (0, cy, 0)
+            a, r = np.arctan2(q[:, 0], -q[:, 1]) % (2 * np.pi), np.hypot(q[:, 0], q[:, 1])
+            i = np.round(a / (2 * np.pi) * 144).astype(int) % 144
+            r = np.where(np.abs(q[:, 0]) < 0.285, r, 0)                            # the arms go further
+            out = np.zeros(144)
+            np.maximum.at(out, i, r)
+            return ndi.gaussian_filter1d(ndi.maximum_filter1d(out, 7, mode="wrap"), 4, mode="wrap")
+        z = np.linspace(rim - 0.085, rim + 0.030, 14)[:, None]
+        low, top = np.maximum(reach(of["Under"], rim - 0.085, 0.02), 0) + 0.024, reach(of["Collar"], rim + 0.012, 0.012) - 0.016
+        k = ramp((z - z[0]) / (z[-1] - z[0]), 0, 1)
+        r = low * (1 - k) + np.minimum(top, low + 0.02) * k
+        skin = np.stack([r * np.sin(around), cy - r * np.cos(around), np.broadcast_to(z, r.shape)], -1).reshape(-1, 3)
+        i = np.arange(14 * 144).reshape(14, 144)
+        f = np.stack([i[:-1], np.roll(i[:-1], -1, 1), np.roll(i[1:], -1, 1), i[1:]], -1).reshape(-1, 4)
+        root, out = NB.sown(skin, f, gap, 77)
+        wind = np.array([0.80, 0.42, 0.16]) * (0.30 + 0.35 * np.clip(out @ NB.unit(np.array([0.80, 0.42, 0.16])), 0, 1))[:, None]
+        P, F, edge, tone, share, rest = NB.strips(root, out, 0.40, 0.022, 0.24, wind, 78, 12, 0.0020, 0.10, stiff=0.30)
+        return ("Coat_Yoke", "tongues", P, F, rest, dict(edge=edge, tone=tone, share=share, high=P[:, 2]))
+
+    def _hood(self, n=180, m=30, end=-0.050, low=1.605):
+        """A hood of felt, taut from the rim of the mirror to the skull and down into the collar: seen from the side there was no head between the mirror and the mane."""
+        c = next(q[2] for q in self.pieces if q[0] == "Mirror_Rim").astype(float).reshape(-1, 10, 3).mean(1)
+        mid, turn = (c[:, 2].min() + c[:, 2].max()) / 2, np.linspace(-np.pi, np.pi, n, endpoint=False)
+        a = np.arctan2(c[:, 2] - mid, c[:, 0])
+        i = np.argsort(a)
+        rim, far = (np.interp(turn, a[i], v[i], period=2 * np.pi) for v in (c[:, 1], np.hypot(c[:, 0], c[:, 2] - mid)))
+        p = self.tree.data
+        p = p[(self.W[:, self._col("head")] + self.W[:, self._col("neck")] > 0.4) & (p[:, 2] > low)]
+        rows = np.linspace(rim.min(), 0.0, 60)                                     # how far the head goes, by angle around the line of sight and by depth
+        skull = np.zeros((n, len(rows)))
+        np.maximum.at(skull, (np.round((np.arctan2(p[:, 2] - mid, p[:, 0]) + np.pi) / (2 * np.pi) * n).astype(int) % n, np.clip(np.round((p[:, 1] - rows[0]) / (rows[1] - rows[0])).astype(int), 0, len(rows) - 1)), np.hypot(p[:, 0], p[:, 2] - mid))
+        skull = ndi.gaussian_filter(ndi.maximum_filter(skull, (5, 3), mode=("wrap", "nearest")), (2.5, 1.0), mode=("wrap", "nearest")) + 0.007
+        s = np.linspace(0, 1, m) ** 1.25
+        y = rim[:, None] + 0.002 + (end - rim[:, None]) * s
+        r = np.empty((n, m))
+        for k in range(n):
+            q = np.stack([np.r_[rim[k], rows[rows > rim[k] + 0.012]], np.r_[far[k] - 0.001, skull[k, rows > rim[k] + 0.012]]], 1)
+            top = []
+            for x in q:                                                            # what a cloth held at the rim touches
+                while len(top) > 1 and (top[-1][0] - top[-2][0]) * (x[1] - top[-2][1]) >= (top[-1][1] - top[-2][1]) * (x[0] - top[-2][0]):
+                    top.pop()
+                top.append(x)
+            r[k] = np.interp(y[k], *np.array(top).T)
+        soft = ndi.gaussian_filter(r, (3, 1.5), mode=("wrap", "nearest"))
+        d = y - y[:, :1]
+        r = soft + (r[:, :1] - soft[:, :1]) * np.exp(-d / 0.02)
+        gather = np.abs(np.sin(15 * turn + 0.9 * np.sin(3 * turn + 1) + 0.5 * np.sin(7 * turn)))[:, None] ** 0.7
+        r += 0.0055 * gather * ramp(d / 0.022, 0, 1) * np.exp(-d / 0.075)           # gathered behind the rim, under a rolled border
+        r += 0.0050 * np.sqrt(np.clip(1 - ((d - 0.012) / 0.0075) ** 2, 0, 1))
+        P, F, e = NB.plate(NB.finer(np.stack([r * np.cos(turn)[:, None], y, mid + r * np.sin(turn)[:, None]], -1).transpose(1, 0, 2), True, 2).transpose(1, 0, 2), 0.004, closed=True)
+        return ("Hood", "felt", P.astype(np.float32), F, P.astype(np.float32), dict(edge=e, tone=np.full(len(P), 0.62)))
+
     @staticmethod
     def _smooth(q, inside=0.008):
         """The suit as it was before it was pressed in behind the lames (dressed still, those hollows open as soon as one bends), a little drawn in."""
         p = q[4] + np.median(q[2] - q[4], 0)
         return (*q[:2], p - NB.V.normals(p, q[3]) * inside, *q[3:])
+
+    def _knees(self, q, much=0.020, wide=0.21):
+        """The suit drawn in around the knees: it came out between the lames there, like a torn rag."""
+        p = q[2].astype(float)
+        for s in "LR":
+            hip, knee, ankle = (self.bones[f"{k}.{s}"][1] for k in ("thigh", "shin", "foot"))
+            along = NB.unit(hip - ankle)
+            d = p - knee
+            h = d @ along
+            r = d - h[:, None] * along
+            far = np.linalg.norm(r, axis=1)
+            k = much * ramp(1 - np.abs(h) / wide, 0, 0.75) * (p[:, 0] * knee[0] > 0)
+            p -= r * (np.minimum(k, 0.4 * far) / np.maximum(far, 1e-6))[:, None]
+        return (*q[:2], p.astype(np.float32), *q[3:])
+
+    @staticmethod
+    def _hem(q, high=0.72):
+        """The robe stops above the lames of the knees, that went through it; between the legs it hangs as before."""
+        p, f = q[2], q[3]
+        keep = (p[:, 2] > high * ramp(np.abs(p[:, 0]), 0.050, 0.085))[f].all(1)
+        used, back = np.unique(f[keep], return_inverse=True)
+        return (*q[:2], p[used], back.reshape(-1, f.shape[1]), q[4][used], {k: np.asarray(v)[used] for k, v in q[5].items()})
+
+    def _clear(self):
+        """The last lame of the two tails ahead went through the knees, and that of the tail behind through the shins, as soon as one walked: they are left out."""
+        low = [i for i, q in enumerate(self.pieces) if q[0] == "Tail" and (lambda c: c[2] < 0.53 or (c[1] < -0.1 and c[2] < 0.69))(q[2].mean(0))]
+        out = {i + k for i in low for k in (0, 1)}
+        assert len(low) == 3 and all(self.pieces[i + 1][0] == "Tail_Inside" for i in low)
+        self.pieces = [q for i, q in enumerate(self.pieces) if i not in out]
+
+    def _waist(self, deep=0.010, puff=0.115, blouse=0.045, tuck=0.045):
+        """Trousers and jacket go in under the sash all around, and move with it there: they came through it. What is well under it is cut away."""
+        which = next(i for i, q in enumerate(self.pieces) if q[0] == "Sash")
+        p = self.pieces[which][2].astype(float)
+        c = (p[:, :2].min(0) + p[:, :2].max(0)) / 2
+        turn = lambda p: np.arctan2(p[:, 0] - c[0], c[1] - p[:, 1]) / (2 * np.pi) % 1
+        m, step = 90, 0.010
+        a, r, wide = (turn(p) * m).astype(int) % m, np.hypot(*(p[:, :2] - c).T), np.zeros(m)
+        np.maximum.at(wide, a, r)
+        belt = r > 0.78 * ndi.maximum_filter1d(wide, 3, mode="wrap")[a]                 # the rest are ends rolled inside it: on the hips, where it is highest, they came through the trousers
+        self.pieces[which] = self._kept(self.pieces[which], belt[self.pieces[which][3]].any(1))
+        p, a, r = p[belt], a[belt], r[belt]
+        floor = p[:, 2].min()
+        lo, hi, far = np.full(m, 9.0), np.full(m, -9.0), np.full((m, int(np.ptp(p[:, 2]) / step) + 1), 9.0)
+        np.minimum.at(lo, a, p[:, 2]), np.maximum.at(hi, a, p[:, 2])
+        cell = (a, ((p[:, 2] - floor) / step).astype(int))
+        most = np.zeros(far.shape)
+        np.maximum.at(most, cell, r)
+        most = ndi.maximum_filter(most, 3, mode="wrap")[cell]
+        on = r > most - 0.020                                                      # its outer side, down to the hollows of its folds; it has scraps inside
+        np.minimum.at(far, tuple(x[on] for x in cell), r[on])
+        lo, hi = (ndi.gaussian_filter1d(ndi.median_filter(x, 5, mode="wrap"), 1.5, mode="wrap") for x in (lo, hi))
+        far = far[tuple(ndi.distance_transform_edt(np.tile(far, (3, 1)) > 8, return_distances=False, return_indices=True)[:, m:2 * m] % np.array([m, 10 ** 6])[:, None, None])]
+        around = lambda x, p: np.interp(turn(p) * m - 0.5, np.arange(-1, m + 1), np.r_[x[-1], x, x[0]])
+
+        def under(p, base):
+            """0: free, 1: under the sash."""
+            return ramp((p[:, 2] - around(lo, p)) / puff + 1, 0, 1) if base == "Trousers" else ramp((around(hi, p) - p[:, 2]) / blouse + 1, 0, 1)
+        self.under = under
+        self.clad = lambda p: (p[:, 2] > lo.min() - 0.45) & (p[:, 2] < hi.max() + 0.20) & (np.hypot(*(p[:, :2] - c).T) < 0.26)      # hips and belly: clothes all around
+        p = np.concatenate([q[2] for q in self.pieces if q[0] == "Trousers"]).astype(float)
+        p = p[np.hypot(*(p[:, :2] - c).T) > 0.09]
+        top = np.full(m, -9.0)
+        np.maximum.at(top, (turn(p) * m).astype(int) % m, p[:, 2])
+        short = ndi.gaussian_filter1d(np.maximum(np.minimum(lo + tuck, hi) - top, 0), 1.5, mode="wrap")
+        for i, q in enumerate(self.pieces):
+            if q[0] in ("Trousers", "Jacket"):
+                p, f = q[2].astype(float), q[3]
+                r = np.hypot(*(p[:, :2] - c).T)
+                if q[0] == "Trousers":                                             # on the hips they hardly reached it: they are pulled up
+                    p[:, 2] += around(short, p) * ramp((p[:, 2] - around(lo, p)) / 0.08 + 1, 0, 1)
+                z = np.clip(p[:, 2], around(lo, p) + 0.006, around(hi, p) - 0.006)
+                most = ndi.map_coordinates(np.pad(far, ((1, 1), (0, 0)), mode="wrap"), [turn(p) * m + 0.5, (z - floor) / step - 0.5], order=1, mode="nearest") - deep
+                if q[0] == "Jacket":                                               # where the sash is narrow the jacket goes on down, inside the trousers
+                    most -= 0.012 * ramp((around(hi, p) - p[:, 2]) / 0.02, 0, 1)
+                r_ = r - under(p, q[0]) * np.maximum(r - most, 0)
+                p[:, :2] = c + (p[:, :2] - c) * (r_ / np.maximum(r, 1e-6))[:, None]
+                gone = p[:, 2] > around(lo, p) + 0.055 if q[0] == "Trousers" else p[:, 2] < around(hi, p) - 0.055
+                over = (p[:, 2] > around(hi, p) - 0.003) & (q[0] == "Trousers")
+                self.pieces[i] = self._kept((*q[:2], p.astype(np.float32), *q[3:]), ~gone[f].all(1) & ~over[f].any(1))
+
+    @staticmethod
+    def _even(q, most=0.006, far=0.022):
+        """The free border of a cloth, drawn as one line; the cloth follows it for two centimetres."""
+        p, f = q[2].astype(float), q[3]
+        w = np.unique(p.round(5), axis=0, return_inverse=True)[1].ravel()
+        t = w[f if f.shape[1] == 3 else np.concatenate([f[:, :3], f[:, [0, 2, 3]]])]
+        t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 2] != t[:, 0])]
+        e, c = np.unique(np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1), axis=0, return_counts=True)
+        e = e[c == 1]
+        if len(e) < 8:
+            return q
+        P = np.zeros((w.max() + 1, 3))
+        P[w] = p
+        n = np.bincount(e.ravel(), minlength=len(P))
+        on, x = n == 2, P.copy()
+        for k in range(120):                                                       # there and back, so that a wrist does not get narrower
+            a = np.stack([np.bincount(e.ravel(), x[e[:, ::-1].ravel(), i], len(P)) for i in range(3)], 1)
+            x[on] += (0.50 if k % 2 == 0 else -0.52) * (a[on] / 2 - x[on])
+        d = x - P
+        d *= np.minimum(1, most / np.maximum(np.linalg.norm(d, axis=1), 1e-9))[:, None]
+        edge = np.flatnonzero(n > 0)
+        r, i = cKDTree(P[edge]).query(P, k=12, distance_upper_bound=far)
+        g = np.where(np.isfinite(r), 1 / (np.where(np.isfinite(r), r, 1) ** 2 + 0.0003 ** 2) ** 2, 0)      # the nearest point of the border counts for nearly all
+        go = (g[..., None] * d[np.r_[edge, edge[0]][i]]).sum(1) / np.maximum(g.sum(1), 1e-9)[:, None] * (1 - ramp(r[:, 0] / far, 0, 1))[:, None]
+        return (*q[:2], (p + np.nan_to_num(go)[w]).astype(np.float32), *q[3:])
+
+    @staticmethod
+    def _kept(q, faces):
+        """That piece with these faces only."""
+        used, back = np.unique(q[3][faces], return_inverse=True)
+        return (*q[:2], q[2][used], back.reshape(-1, q[3].shape[1]), q[4][used], {k: np.asarray(v)[used] for k, v in q[5].items()})
 
     def _slim(self, q, much=0.16):
         """Under the coat the robe is drawn in below the hips: the legs no longer push it out through the tongues as they walk."""
@@ -115,6 +299,13 @@ class mounted:
         top = ramp((p[:, 2] - self.bones["chest"][1][2]) / 0.14, 0, 1)[:, None]       # and at the shoulders, under the collar, where it showed
         p[:, :2] -= (p[:, :2] - self.bones["chest"][1][:2]) * 0.20 * top
         return (*q[:2], p, *q[3:])
+
+    @staticmethod
+    def _aside(q, far=0.40, high=0.95):
+        """A tongue that lay on an arm held apart floats alone once the arm is down: it is left out."""
+        p, f = q[2], q[3]
+        tip = p.reshape((len(p) - len(f)) // 8, -1, 8, 3)[:, -1].mean(1)
+        return mounted._kept(q, np.repeat((np.abs(tip[:, 0]) < far) | (tip[:, 2] < high), len(p) // len(tip))[f].all(1))
 
     def _bare(self, near=0.025):
         """What is under a garment is taken away: two cloths one against the other cross as soon as one moves."""
@@ -128,7 +319,27 @@ class mounted:
                 hid = tree.query(p, distance_upper_bound=near)[0] < near
                 edge = np.zeros(len(p), bool)
                 edge[f[~hid[f].all(1)]] = True                                      # the last row stays, under the hem
+                if self.who == "voiles":                                            # wide clothes: what no light reaches between them
+                    hid, edge = hid | self._dark(p, f) | self.clad(p), np.zeros(len(p), bool)
+                    edge[hid] = cKDTree(p[~hid]).query(p[hid], distance_upper_bound=0.03)[0] < 0.03
                 self.pieces[i] = (*q[:3], f[~(hid[f] & ~edge[f]).all(1)], *q[4:])
+
+    def _dark(self, p, f, rays=48):
+        """The points of the suit from which nothing outside is seen, when one stands."""
+        from embreex import rtcore_scene
+        from embreex.mesh_construction import TriangleMesh
+        three = lambda f: f if f.shape[1] == 3 else np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]])
+        scene = rtcore_scene.EmbreeScene()
+        for q in self.pieces:
+            if q[0].split("_")[0] in ("Trousers", "Jacket", "Sleeve", "Sash", "Band", "Boot", "Scarf", "Hand", "Under"):
+                TriangleMesh(scene, q[2][three(q[3])].astype(np.float32))
+        n, free = NB.V.normals(p, f), np.zeros(len(p), int)
+        k = np.arange(2 * rays) + 0.5
+        for z, w in zip(1 - k / rays, np.pi * (1 + 5 ** 0.5) * k):
+            d = np.array([np.cos(w) * (1 - z * z) ** 0.5, np.sin(w) * (1 - z * z) ** 0.5, z])
+            on = n @ d > 0.08
+            free[on] += scene.run((p[on] + 0.002 * n[on]).astype(np.float32), np.tile(d, (on.sum(), 1)).astype(np.float32), query="DISTANCE") > 5
+        return free <= 0.03 * rays
 
     @staticmethod
     def _roots(piece):
@@ -140,6 +351,13 @@ class mounted:
         order = np.lexsort((-p[:, 2], label))
         top = order[np.r_[True, np.diff(label[order]) > 0]]
         return top[label]
+
+    def _whole(self, i):
+        """The middle of a lame: its two sides are two pieces, and go with the same bone."""
+        name = self.pieces[i][0]
+        j = i - 1 if name.endswith("_Inside") else i + 1
+        mate = 0 <= j < len(self.pieces) and self.pieces[j][0] == (name[:-7] if name.endswith("_Inside") else name + "_Inside")
+        return np.mean(np.concatenate([self.pieces[k][2] for k in ((i, j) if mate else (i,))]).astype(float), 0)
 
     # ------------------------------------------------------------ weights ---
     def _col(self, n):
@@ -157,12 +375,12 @@ class mounted:
         W /= W.sum(1, keepdims=True)
         return R.shared(p, W, self.bones, self.k)
 
-    def _skirt(self, p, W, much=0.85):
-        """Below the hips, what hangs goes with the hips and, lower, more and more with the thigh of its side."""
+    def _skirt(self, p, W, much=0.85, x=None):
+        """Below the hips, what hangs goes with the hips and, lower, more and more with the thigh of its side (x: where that is told from)."""
         hip = self.bones["thigh.L"][1][2]
         low = ramp((hip + 0.06 - p[:, 2]) / 0.30, 0, 1)
         thigh = much * ramp((hip + 0.02 - p[:, 2]) / 0.40, 0, 1)
-        left = ramp(p[:, 0], -0.09, 0.09)
+        left = ramp(p[:, 0] if x is None else x, -0.09, 0.09)
         G = np.zeros_like(W)
         G[:, self._col("hips")] = 1 - thigh
         G[:, self._col("thigh.L")] = thigh * left
@@ -176,14 +394,39 @@ class mounted:
             return np.linalg.norm(c - a - t * (b - a))
         return min(bones, key=far)
 
+    def _spine(self, p):
+        """What is worn around the trunk bends with it, evenly from the hips to the shoulders."""
+        names = ("hips", "spine1", "spine2", "chest")
+        at = [np.mean(self.bones[n][1:], 0)[2] for n in names]
+        W = np.zeros((len(p), len(self.names)))
+        for i, n in enumerate(names):
+            W[:, self._col(n)] = np.interp(p[:, 2], at, np.eye(len(names))[i])
+        return W
+
     def _one(self, p, bone):
         W = np.zeros((len(p), len(self.names)), np.float32)
         W[:, self._col(bone)] = 1
         return W
 
-    def _bind(self, piece):
+    def _wound(self, p, spread=22):
+        """The scarf of the Voiles: its foot goes with the neckline it hides, all the way round without a jump, its top with the neck and the chin.
+        With the nearest bones, one point went with the neck, the next one with the shoulder, and it tore."""
+        hem = next(q[2] for q in self.pieces if q[0] == "Jacket").astype(float)
+        hem = hem[hem[:, 2] > hem[:, 2].max() - 0.001]
+        mid, whole = hem[:, :2].mean(0), 2 * np.pi
+        turn = lambda v: np.arctan2(v[:, 0] - mid[0], mid[1] - v[:, 1])
+        far = lambda a, b: np.abs((a[:, None] - b[None] + np.pi) % whole - np.pi)
+        ring = np.arange(72) * whole / 72 - np.pi
+        g = np.exp(-((far(ring, ring) / np.radians(spread)) ** 2) / 2)
+        foot = g @ self._skin(hem[far(ring, turn(hem)).argmin(1)]) / g.sum(1)[:, None]
+        t = (turn(p) + np.pi) / whole * 72
+        i, u = np.floor(t).astype(int), (t % 1)[:, None]
+        k, h = ramp(p[:, 2], 1.66, 1.76)[:, None], 0.5 * ramp(p[:, 2], 1.72, 1.80)[:, None]
+        return (foot[i % 72] * (1 - u) + foot[(i + 1) % 72] * u) * (1 - k) + self._one(p, "neck") * (k - h) + self._one(p, "head") * h
+
+    def _bind(self, piece, c):
         name, mat, p = piece[0], piece[1], piece[2].astype(float)
-        base, who, c = name.split("_")[0], self.who, p.mean(0)
+        base, who = name.split("_")[0], self.who
         s = "L" if c[0] > 0 else "R"
         arm = ("upperarm", "forearm", "hand", "wristtwist", "elbow", "finger", "thumb", "clavicle")
         if name == "Fringe":                                                      # the whole strip hangs from where its root is
@@ -201,11 +444,13 @@ class mounted:
         elif who in HELD and (base in HELD[who] or name.startswith("Ear")):
             W = self._one(p, "held")
         elif who == "spires":
-            rule = dict(Helm=["head"], Glass=["head"], Crest=["head"], Ammonite=[f"pauldron.{s}"], Lance=[f"pauldron.{s}"], Trunk=["spine1", "spine2", "chest"], Vambrace=[f"forearm.{s}", f"wristtwist.{s}"],
+            rule = dict(Helm=["head"], Glass=["head"], Crest=["head"], Ammonite=[f"pauldron.{s}"], Lance=[f"pauldron.{s}"], Vambrace=[f"forearm.{s}", f"wristtwist.{s}"],
                         Rerebrace=[f"upperarm.{s}"], Elbow=[f"elbow.{s}"], Knee=[f"knee.{s}"], Greave=[f"shin.{s}"], Sole=[f"foot.{s}"], Claw=[f"toe.{s}"], Toe=[f"foot.{s}", f"toe.{s}"],
                         Gauntlet=[f"hand.{s}"], Collar=["neck", "chest"], Buckle=["hips", "spine1"], Finger=[f"finger{i}{k}.{s}" for i in range(1, 6) for k in (1, 2, 3)])
             if base == "Lance" and c[2] > self.bones["head"][1][2] + 0.1 and abs(c[0]) < 0.1:
                 W = self._one(p, "head")
+            elif base == "Trunk":
+                W = np.repeat(self._spine(c[None]), len(p), 0)                      # row after row, a little of the bend each: none of them parts from the next
             elif base in rule:
                 W = self._one(p, self._nearest(c, rule[base]))
             elif base == "Robe":
@@ -225,17 +470,36 @@ class mounted:
                 a = np.linalg.norm(p - hand, axis=1)
                 t = ramp(a / 0.6, 0, 1)[:, None]
                 W = self._one(p, "hand.R") * (1 - t) + self._one(p, "chest") * t
-            elif base in ("Skirt", "Sash", "Trousers") and base != "Trousers":
+            elif base == "Sash":
                 W = self._skirt(p, self._skin(p, arm))
+            elif base == "Scarf":
+                W = self._wound(p)
+            elif base in ("Trousers", "Jacket"):                                   # under the sash, as the sash
+                k = self.under(p, base)[:, None]
+                W = self._skin(p) * (1 - k) + self._skirt(p, self._skin(p, arm)) * k
         elif who == "muets":
             if base in ("Mirror", "Mane"):
                 W = self._one(p, "head")
+            elif base == "Hood":                                                   # with the head and its mirror; in the collar, with the neck
+                rim = cKDTree(next(q[2] for q in self.pieces if q[0] == "Mirror_Rim"))
+                k = np.maximum(ramp(p[:, 2], 1.62, 1.71), 1 - ramp(rim.query(p)[0], 0.01, 0.07))[:, None]
+                W = self._one(p, "head") * k + self._one(p, "neck") * (1 - k)
             elif base == "Collar":
                 W = self._one(p, "chest")
             elif base == "Sole":
                 W = self._one(p, f"foot.{s}")
+            elif name == "Coat_Yoke":                                              # each goes with its root: the chest, or half of the way with the arm over the shoulder
+                top = p[self._roots(piece)]
+                k = 0.8 * ramp(np.abs(top[:, 0]), 0.13, 0.23)[:, None]
+                W = self._one(p, "chest") * (1 - k) + np.where(top[:, :1] > 0, self._one(p, "pauldron.L"), self._one(p, "pauldron.R")) * k
             elif base in ("Coat", "Robe"):
-                W = self._skirt(p, self._skin(p, arm), 0.75 if base == "Coat" else 0.45)
+                if base == "Coat":                                                 # it hangs around the trunk: with the nearest bones, a tongue went from the chest to the arm and back, and broke
+                    top = p[self._roots(piece)]
+                    k = 0.8 * ramp(np.abs(top[:, 0]), 0.13, 0.23) * ramp(top[:, 2], 1.25, 1.35) * ramp((p[:, 2] - top[:, 2]) / 0.35 + 1, 0, 1)
+                    side = np.where(top[:, :1] > 0, self._one(p, "pauldron.L"), self._one(p, "pauldron.R"))
+                    W = self._skirt(p, self._spine(p) * (1 - k[:, None]) + side * k[:, None], 0.75, top[:, 0])
+                else:
+                    W = self._skirt(p, self._skin(p, arm), 0.45)
                 if base == "Coat":
                     for s_ in "LR":
                         W[:, self._col(f"skirt.{s_}")] += W[:, self._col(f"thigh.{s_}")]

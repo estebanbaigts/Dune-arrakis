@@ -1,6 +1,6 @@
 # Où en sont les modèles 3D
 
-Tenu par le compte Blender. Dernière mise à jour : 28 décembre 2026, le nouveau martinet compris. **Pour reprendre le travail : `CLAUDE.md`, à la racine de cette branche.**
+Tenu par le compte Blender. Dernière mise à jour : 28 décembre 2026, le nouveau martinet et les tenues refaites compris. **Pour reprendre le travail : `CLAUDE.md`, à la racine de cette branche.**
 
 Cette copie, sur la branche `blender`, est la plus récente. Celle de `main` est en retard.
 
@@ -15,7 +15,7 @@ Cette copie, sur la branche `blender`, est la plus récente. Celle de `main` est
 | **Le Gouffre** (remplace le ver) | fait par `build_maw.py` (pas de `.blend` pour l'instant) | rien pour l'instant ; ses fichiers légers attendent sur la branche `blender`, dans `production/blender/exports/gouffre/` | forme choisie par le propriétaire et version légère faite le 26 décembre ; à poser dans le jeu à la place du ver (voir plus bas) |
 | Moissonneuse d'épice | `harvester.blend` | `models/harvester/` | en place, validée dans le jeu ; ses exemples allégés le 26 décembre, à reprendre dans le site (voir plus bas) |
 | Fremen | faits par `build_fremen.py` | `models/fremen/` | en place dans le jeu à plusieurs |
-| **Tenues des nomades** (remplacent les Fremen) : les Voiles, les Spires, les Muets | faites par `design_nomads.py` (pas de `.blend`) | rien pour l'instant | dessinées le 26 décembre, le propriétaire veut les trois ; reste à les monter sur un squelette complet et à faire leur version légère (plan dans `CLAUDE.md`) |
+| **Tenues des nomades** (ont remplacé les Fremen) : les Spires, les Voiles, les Muets | dessinées par `design_nomads.py`, montées et peintes par `export_nomads.py` ; `scene_nomads.py` les met dans une scène Blender | `models/fremen/` | en place dans le jeu depuis le 27 décembre ; **corps et images refaits le 28 décembre**, bien plus nets, mêmes noms et même format, en place sur le site depuis ce jour-là (voir « Les nomades, pour le code ») |
 | Armes tenues en main | aucun | rien | demandées le 26 décembre, pas commencées |
 | Sietch (le Creux) | fait par `build_sietch.py` | `models/sietch/` | en place : on y entre à pied, on se pose sur sa plateforme |
 | Planète (Ocrane) et ses sept biomes | faits par `build_planet.py` (pas de `.blend`) | `models/planet/` | en place : on la voit de l'espace, on descend dans quatre de ses régions |
@@ -121,17 +121,31 @@ Les fichiers entrent dans `public/assets/models/fremen/` en même temps que le c
 
 ## Les nomades, pour le code
 
-Les trois nouvelles tenues (les Spires, les Voiles, les Muets), dans `production/blender/exports/nomads/`. Elles portent les noms que le jeu connaît : `fremen_sentinel` = les Spires, `fremen_bearer` = les Voiles, `fremen_elder` = les Muets, avec `_light` pour téléphone. Mêmes cinq maillages (`Body_`, `Gear_`, `Cloak_`, `Front_`, `Back_`) en `near`, `mid`, `far`, mêmes os principaux, mêmes mouvements. Elles n'iront sur `main` qu'avec le code qui les lit.
+Les trois tenues (les Spires, les Voiles, les Muets), dans `production/blender/exports/nomads/`. Elles portent les noms que le jeu connaît : `fremen_sentinel` = les Spires, `fremen_bearer` = les Voiles, `fremen_elder` = les Muets, avec `_light` pour téléphone. Elles sont dans le jeu depuis le 27 décembre.
 
-**Ce qui doit changer dans le code :**
+**Refaites le 28 décembre.** Avant, chaque tenue était une seule peau qui fondait les détails : œil cassé, plastron ouvert au ventre, franges en bandes de papier. Maintenant chaque lame, sangle, corde et doigt garde sa vraie forme, et ses images sont tirées du modèle complet de Blender. **Rien à changer dans le code** : mêmes noms, mêmes cinq maillages (`Body_`, `Gear_`, `Cloak_`, `Front_`, `Back_`) en `near`, `mid`, `far`, mêmes os, mêmes neuf mouvements, mêmes `extras`. Les six fichiers sont dans `public/assets/models/fremen/`, sur `main`, depuis le 28 décembre.
 
-- **Les doigts** : le squelette a déjà chaque doigt. `finger()` de `Hands.ts` ajoute ses propres os `finger…` et repeint la peau : il ne doit pas tourner sur ces fichiers (le tester : l'os `index1L` existe, après le nettoyage des noms par Three.js).
-- **La teinte** : `WOVEN` de `looks.ts` doit prendre ces valeurs, mesurées sur les tissus colorés : sentinel `#6b5946` / 0.108, bearer `#a17b60` / 0.227, elder `#603024` / 0.048.
-- **Le ramassage** : un neuvième mouvement, `gather` (7 s, genou gauche à terre, commence et finit debout, à jouer une fois), peut remplacer le geste calculé. La braise se prend à 0,20 m devant et 0,48 m vers sa gauche (repère du site : x = 0,20, z = 0,48). Les grains qui coulent de la main sont à dessiner par le code.
+| Fichier | Taille | De près | À mi-distance | De loin | Os |
+|---|---|---|---|---|---|
+| `fremen_sentinel.glb` (les Spires) | 4,4 Mo | 60 580 | 13 398 | 2 158 | 69 |
+| `fremen_sentinel_light.glb` (les Spires, téléphone) | 2,1 Mo | 31 860 | 13 398 | 2 158 | 69 |
+| `fremen_bearer.glb` (les Voiles) | 4,9 Mo | 49 571 | 13 000 | 2 346 | 69 |
+| `fremen_bearer_light.glb` (les Voiles, téléphone) | 1,9 Mo | 31 823 | 13 000 | 2 346 | 69 |
+| `fremen_elder.glb` (les Muets) | 3,7 Mo | 48 455 | 14 698 | 2 846 | 75 |
+| `fremen_elder_light.glb` (les Muets, téléphone) | 1,8 Mo | 31 693 | 14 698 | 2 846 | 75 |
+
+Les triangles sont ceux d'un nomade seul, sans son ombre. De près, c'est 11 à 40 % de moins qu'avant. Les fichiers pour téléphone ont maintenant une vraie version de près (avant, ils n'en avaient pas), d'où leur poids.
+
+**Ce que le code doit savoir** (déjà fait dans le jeu) :
+
+- **Les doigts** : chaque doigt a ses trois os. Rien ne doit ajouter d'autres os `finger…` ni repeindre la peau.
+- **La teinte** : les tissus colorés renvoient, en moyenne, exactement ce que `WOVEN` de `looks.ts` attend (0,108 pour les Spires, 0,227 pour les Voiles, 0,048 pour les Muets) : la couleur choisie par le joueur sort telle quelle. Si ces nombres changent un jour dans `looks.ts`, les changer aussi dans `GIVES` de `export_nomads.py`.
+- **Le ramassage** : `gather` (7 s, genou gauche à terre, commence et finit debout, à jouer une fois). La braise se prend à 0,20 m vers sa gauche et 0,48 m devant (repère du site : x = 0,20, z = 0,48). Les grains qui coulent de la main sont à dessiner par le code.
 - **Aides du squelette** : épaules, coudes, genoux et poignets ont des os d'aide (`extras.follow`), déjà animés dans les mouvements. Si le code bouge un membre lui-même, les recalculer.
 - **Prises** : `socket.L` et `socket.R` au creux des paumes, pour un bâton ou une arme.
+- **La même matière que dans Blender** : comparées sous la même caméra et la même lumière dans `renders/reviews/nomads_blender_navigateur.jpg` ; dans le jeu, avant et après : `nomads_jeu.jpg`.
 
-**Exemple** : `nomads.js`, à côté des fichiers (`loadNomad`). Essayé avec three dans Chromium sans carte graphique ; ni dans le jeu, ni sur téléphone.
+**Exemple** : `nomads.js`, à côté des fichiers (`loadNomad`). Essayé avec three 0.188 dans Chromium sans carte graphique, avec les six fichiers. Les six ont aussi été posés dans une copie du jeu, même navigateur : de face, de dos, avec une couleur de joueur, sur un écran de téléphone, et par ses propres yeux pendant le ramassage. Les versions à mi-distance et de loin, et les neuf mouvements, ont été regardés dans une page d'essai. Les essais du jeu (`tests/` sur `main`) passent avec ces fichiers : armes, ramassage, à plusieurs. Restent à faire : un vrai téléphone, et la mesure des images par seconde.
 
 ## Le Sietch, pour le code
 
