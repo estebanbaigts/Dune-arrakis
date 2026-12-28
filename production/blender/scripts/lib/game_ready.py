@@ -182,13 +182,39 @@ def pieces(p):
     return connected_components(coo_matrix((np.ones(2 * len(T)), (np.r_[T[:, 0], T[:, 1]], np.r_[T[:, 1], T[:, 2]])), shape=(m, m)), directed=False)[1][T[:, 0]]
 
 
-def not_small(p, least):
-    """Without the pieces that measure less than this, bolts first."""
+def big(p, least):
+    """For each triangle: does its piece measure more than this?"""
     of = pieces(p)
     lo, hi = np.full((of.max() + 1, 3), 9e9), np.full((of.max() + 1, 3), -9e9)
     for a in range(3):
         np.minimum.at(lo, of, p.P[p.F[:, a]]), np.maximum.at(hi, of, p.P[p.F[:, a]])
-    return p.keep(np.linalg.norm(hi - lo, axis=1)[of] > least)
+    return np.linalg.norm(hi - lo, axis=1)[of] > least
+
+
+def not_small(p, least):
+    """Without the pieces that measure less than this, bolts first."""
+    return p.keep(big(p, least))
+
+
+def welded(p):
+    """One point for each place, whatever its normals: only then does a small piece lose its edges. `shaded` gives them back."""
+    _, f, i = np.unique(np.c_[np.round(p.P * 2e4), np.zeros(len(p.P))].astype(np.int64), axis=0, return_index=True, return_inverse=True)
+    i = i.reshape(-1)
+    N = np.zeros((len(f), 3))
+    np.add.at(N, i, p.N)
+    return Part(p.name, p.P[f], unit3(N + 1e-9), p.piece[f], p.tone[f], p.src[f], i[p.F], p.mat, p.stuffs)
+
+
+def lighter_bolts(p, error, least, bolts):
+    """`lighter`, but the pieces that measure less than `least` only keep their outline: they may stray by `bolts`."""
+    on = big(p, least)
+    if on.all():
+        return lighter(p, error)
+    a, b = lighter(p.keep(on), error) if on.any() else None, lighter(welded(p.keep(~on)), bolts, 0.05)
+    if a is None:
+        return b
+    join = lambda n: np.concatenate([getattr(a, n), getattr(b, n)])
+    return Part(p.name, join("P"), join("N"), join("piece"), join("tone"), join("src"), np.concatenate([a.F, b.F + len(a.P)]), join("mat"), p.stuffs, None if p.UV is None else join("UV"))
 
 
 def lighter(p, error, turn=0.5, fold=0.0, target=0, rim=12.0, glow=1.0):
@@ -313,6 +339,15 @@ def _object(p, mats, box):
     return ob
 
 
+def joined(all_, name="all"):
+    """Several parts as one: Cycles goes over the whole picture once for each part it paints."""
+    stuffs = sorted({s for p in all_.values() for s in p.stuffs})
+    off = np.cumsum([0] + [len(p.P) for p in all_.values()])
+    cat = lambda n: np.concatenate([getattr(p, n) for p in all_.values()])
+    mat = np.concatenate([np.array([stuffs.index(s) for s in p.stuffs])[p.mat] for p in all_.values()])
+    return Part(name, cat("P"), cat("N"), cat("piece"), cat("tone"), cat("src"), np.concatenate([p.F + o for p, o in zip(all_.values(), off)]), mat, stuffs, cat("UV"))
+
+
 class Painter:
     """Rewires a matter so that it glows with one of its own properties, which Cycles then paints."""
 
@@ -366,9 +401,10 @@ class Painter:
         t.links.new(self.e.outputs[0], surface)
 
 
-def paint(all_, size, big=1.0, whirl=(), samples=24, skip=("glass",), fire=1.0):
+def paint(all_, size, big=1.0, whirl=(), samples=24, fire=1.0, only=None):
     """The pictures of the whole machine, as they are seen from any side: color (linear), shade (dark corners, roughness, metal), light (what glows, 1 is SHINE), relief
-    (how the normal leans), alpha. whirl: parts that turn, on which sand does not lie and which throw no shade on the others."""
+    (how the normal leans), alpha. whirl: parts that turn, on which sand does not lie and which throw no shade on the others.
+    only: some of these pictures."""
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
     c = sc.cycles
@@ -383,10 +419,13 @@ def paint(all_, size, big=1.0, whirl=(), samples=24, skip=("glass",), fire=1.0):
                 n.inputs[0].default_value = (0, 0, 0)
     box = bpy.data.collections.new("light")
     sc.collection.children.link(box)
-    obs = {k: _object(p, still if k in whirl else lying, box) for k, p in all_.items()}
+    calm = {k: p for k, p in all_.items() if k not in whirl}
+    obs = {k: _object(p, still if k in whirl else lying, box) for k, p in ({"all": joined(calm)} | {k: all_[k] for k in whirl if k in all_}).items()}
     painters = [Painter(m, big) for d in (lying, still) for m in d.values()]
     out, layer = {}, bpy.context.view_layer
     for what, n in (("color", samples), ("shade", samples), ("light", 4), ("relief", 8), ("alpha", 8)):
+        if only and what not in only:
+            continue
         im = bpy.data.images.new(what, size, size, alpha=True, float_buffer=True)
         im.colorspace_settings.name = "Non-Color"
         im.generated_color = (0, 0, 0, 0)
@@ -404,10 +443,55 @@ def paint(all_, size, big=1.0, whirl=(), samples=24, skip=("glass",), fire=1.0):
         out[what] = a.reshape(size, size, 4)[::-1]                                          # first line at the top, as pictures are
         bpy.data.images.remove(im)
         print("painted", what, flush=True)
-    full = out["color"][..., 3] > 0.5
+    full = next(iter(out.values()))[..., 3] > 0.5
     near = distance_transform_edt(~full, return_distances=False, return_indices=True)       # beyond its border each piece goes on with its last colour
     pics = {k: v[..., :3][tuple(near)] for k, v in out.items()}
+    if only:
+        return {k: np.clip(v / SHINE, 0, 1) if k == "light" else v for k, v in pics.items()}
     pics["relief"][pics["relief"][..., 2] < 0.6] = (0.5, 0.5, 1.0)                           # what glows has no relief of its own
     pics["light"] = np.clip(pics["light"] / SHINE, 0, 1)
     pics["alpha"] = pics["alpha"][..., 0]
     return pics
+
+
+def lamplight(all_, size, which, lamps, big=1.0, power=2200.0, color=(1.0, 0.66, 0.38), samples=256):
+    """How much light the lamps of a hold give to each place of the parts `which`, all the others standing in the way; and where in the picture those parts are."""
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    c = sc.cycles
+    c.device, c.samples, c.max_bounces = "CPU", samples, 4
+    b = sc.render.bake
+    b.margin, b.use_clear, b.use_selected_to_active = 0, False, False
+    b.use_pass_direct, b.use_pass_indirect, b.use_pass_color = True, True, False
+    im = bpy.data.images.new("lamps", size, size, alpha=True, float_buffer=True)
+    im.colorspace_settings.name, im.generated_color = "Non-Color", (0, 0, 0, 0)
+    m = bpy.data.materials.new("grey")
+    m.use_nodes = True
+    m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.2, 0.19, 0.18, 1)
+    tex = m.node_tree.nodes.new("ShaderNodeTexImage")
+    tex.image = im
+    m.node_tree.nodes.active = tex
+    box = bpy.data.collections.new("lamps")
+    sc.collection.children.link(box)
+    for o in list(sc.collection.all_objects):
+        o.hide_render = True
+    two = {"in": joined({k: p for k, p in all_.items() if k in which}), "out": joined({k: p for k, p in all_.items() if k not in which and k not in ("door", "drop")})}
+    obs = {k: _object(p, {s: m for s in p.stuffs}, box) for k, p in two.items()}
+    for p in lamps:
+        l = bpy.data.lights.new("lamp", "AREA")
+        l.energy, l.size, l.color = power, 4.0, color
+        o = bpy.data.objects.new("lamp", l)
+        o.location = p
+        box.objects.link(o)
+    layer = bpy.context.view_layer
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    obs["in"].select_set(True)
+    layer.objects.active = obs["in"]
+    bpy.ops.object.bake(type="DIFFUSE")
+    a = np.empty(size * size * 4, np.float32)
+    im.pixels.foreach_get(a)
+    a = a.reshape(size, size, 4)[::-1]
+    full = a[..., 3] > 0.5
+    d, near = distance_transform_edt(~full, return_indices=True)
+    return a[..., :3][tuple(near)], d < 4

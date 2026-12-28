@@ -17,6 +17,7 @@ BIG = 5.0                                                                       
 STAND = dict(legs=1.0, ramp=1.0, door=1.0, fire=0.0)
 FLIGHT = dict(legs=0.0, ramp=0.0, door=0.0, fire=1.0)
 DECK, FLOOR, CY = 37.0, 8.6, 1.0
+FEET = ((10.9, -10.6), (10.9, 12.0))                                                     # where the two left legs stand
 GATE = 4.2                                                                              # half the width of the gate
 
 
@@ -212,32 +213,35 @@ def crate(st, at, long=4.2, wide=1.9, high=1.9, stuff="shell", part="load"):
     plate(st, part, stuff, P, N, 0.05, 0.012, uv=U, tone=tone)
 
 
-def turret(at, yaw=0.0, s=1.0, rise=0.08):
-    """Two long guns in a low wedge of armour."""
+GUN = (-1.6, 1.05)                                                                       # where the guns of a turret rise and sink
+
+
+def turret(at, yaw=0.0, s=1.0, rise=0.08, name="turret"):
+    """Two long guns in a low wedge of armour. It turns on its ring, which stays; <name>_a and _b are its guns."""
     st = Stock()
     turned(st, "body", "steel", (0, 0, 0), (0, 0, 1), [(2.3, -0.5), (2.3, 0.12), (2.1, 0.22), (2.0, 0.24), (2.0, 0.42), (1.7, 0.5), (0.0, 0.5)], 72, tone=0.3)
     a = np.arange(20) * math.tau / 20
     bolts(st, "body", np.stack([2.2 * np.cos(a), 2.2 * np.sin(a), 0 * a + 0.16], -1), np.broadcast_to((0.0, 0, 1), (20, 3)), r=0.06, sides=6)
     skin = standing(curve({0.45: 2.0, 0.8: 1.95, 1.9: 1.15, 2.1: 0.9}), curve({0.45: 2.9, 0.8: 2.7, 1.9: 0.9, 2.1: 0.6}), curve({0.45: 2.2, 0.8: 2.3, 1.9: 1.7, 2.1: 1.4}), 9.0, (0, 0))
-    under(st, skin, 0.45, 2.1, 0, 4, 0.06, 10, 120)
-    coat(st, skin, (0.45, 0.80, 1.45, 2.05), (-0.5, -0.16, 0.16, 0.5, 0.8, 1.2, 1.5, 1.84, 2.16, 2.5, 2.8, 3.2, 3.5), kinds=(0.7, 0.3, 0, 0, 0), shift=False, tile=0.03, thick=0.08, gap=0.015, step=0.5, every=0.4)
+    under(st, skin, 0.45, 2.1, 0, 4, 0.06, 10, 120, part="top")
+    coat(st, skin, (0.45, 0.80, 1.45, 2.05), (-0.5, -0.16, 0.16, 0.5, 0.8, 1.2, 1.5, 1.84, 2.16, 2.5, 2.8, 3.2, 3.5), kinds=(0.7, 0.3, 0, 0, 0), shift=False, tile=0.03, thick=0.08, gap=0.015, step=0.5, every=0.4, part="top")
     P, N, U = cell(flat((-0.9, -0.55, 2.1), (0.9, -0.55, 2.1), (0.9, 1.4, 2.1), (-0.9, 1.4, 2.1), (0, 0, 0)), 0, 1, 0, 1, gap=0.0, step=0.6)
-    plate(st, "body", "shell", P, N, 0.10, 0.03, uv=U)
-    turned(st, "body", "mech", (0.35, 0.7, 2.1), (0, 0, 1), [(0.42, 0), (0.42, 0.14), (0.34, 0.2), (0, 0.2)], 28)
+    plate(st, "top", "shell", P, N, 0.10, 0.03, uv=U)
+    turned(st, "top", "mech", (0.35, 0.7, 2.1), (0, 0, 1), [(0.42, 0), (0.42, 0.14), (0.34, 0.2), (0, 0.2)], 28)
     d = unit(V(0, -1, rise))
-    for x in (-0.78, 0.78):
-        p = V(x, -1.6, 1.05)
-        turned(st, "body", "shell", p, d, [(0.0, -0.4), (0.44, -0.4), (0.50, 0.0), (0.50, 0.9), (0.36, 1.3), (0.30, 1.35)], 36)
-        turned(st, "body", "mech", p, d, [(0.24, 1.2), (0.24, 3.4), (0.29, 3.45), (0.29, 3.75), (0.22, 3.8), (0.18, 3.85), (0.17, 6.9), (0.26, 6.95), (0.28, 7.1), (0.28, 7.9), (0.22, 8.0), (0.12, 8.0), (0.11, 7.0)], 32)
+    for x, gun in ((-0.78, "a"), (0.78, "b")):
+        p = V(x, *GUN)
+        turned(st, gun, "shell", p, d, [(0.0, -0.4), (0.44, -0.4), (0.50, 0.0), (0.50, 0.9), (0.36, 1.3), (0.30, 1.35)], 36)
+        turned(st, gun, "mech", p, d, [(0.24, 1.2), (0.24, 3.4), (0.29, 3.45), (0.29, 3.75), (0.22, 3.8), (0.18, 3.85), (0.17, 6.9), (0.26, 6.95), (0.28, 7.1), (0.28, 7.9), (0.22, 8.0), (0.12, 8.0), (0.11, 7.0)], 32)
         for i in range(5):
-            turned(st, "body", "steel", p + d * (1.6 + 0.34 * i), d, [(0.24, 0.0), (0.33, 0.03), (0.33, 0.14), (0.24, 0.17)], 28)
+            turned(st, gun, "steel", p + d * (1.6 + 0.34 * i), d, [(0.24, 0.0), (0.33, 0.03), (0.33, 0.14), (0.24, 0.17)], 28)
         for i in range(3):
-            turned(st, "body", "dark", p + d * (7.2 + 0.22 * i), d, [(0.283, 0.0), (0.286, 0.05), (0.283, 0.10)], 24)
+            turned(st, gun, "dark", p + d * (7.2 + 0.22 * i), d, [(0.283, 0.0), (0.286, 0.05), (0.283, 0.10)], 24)
     a, M = math.radians(yaw), np.eye(4)
     M[:3, :3] = s * np.array([[math.cos(a), -math.sin(a), 0], [math.sin(a), math.cos(a), 0], [0, 0, 1]])
     M[:3, 3] = at
     out = Stock()
-    out.take(st, M=M)
+    out.take(st, M=M, rename=lambda p: p if p == "body" else name if p == "top" else name + "_" + p)
     return out
 
 
@@ -393,7 +397,7 @@ def underneath(h, fire):
         for a, b in ((0.0, x1 * 0.34), (x1 * 0.34, x1 * 0.67), (x1 * 0.67, x1)):
             armour(h, flat((a, y - 1.2, 5.35), (b, y - 1.2, 5.35), (b, y + 1.2, 5.35), (a, y + 1.2, 5.35), O), 0, 1, 0, 1, kind=h.rng.choice(["plain", "hatch", "open"], p=(0.5, 0.2, 0.3)), tile=0.02, step=1.2)
     for x, y, r in ((0.0, -9.0, 2.1), (5.6, -3.6, 2.5), (5.6, 5.6, 2.5), (0.0, 11.4, 2.1)):
-        nozzle(h, (x, y, 4.75), (0, 0, -1), r, fire)
+        nozzle(h, (x, y, 4.75), (0, 0, -1), r, fire, "lifters")
     for x in (3.0, 9.0):
         P = np.stack([np.full(2, x), np.array([-13.0, 14.0]), np.full(2, 5.1)], -1)
         tube(h, "body", "steel", P, 0.28, 4, twist=math.pi / 4, tone=0.3)
@@ -401,19 +405,19 @@ def underneath(h, fire):
 
 def foot(h, down):
     """The two left legs: a barrel, a polished rod, a pad as wide as a house."""
-    for x, y in ((10.9, -10.6), (10.9, 12.0)):
+    for x, y, n in (*FEET[0], "F"), (*FEET[1], "B"):
         lift = V(0, 0, 3.7 * (1 - down))
         turned(h, "body", "shell", (x, y, 6.2), (0, 0, -1), [(2.5, 0.0), (2.5, 1.3), (2.2, 1.5), (2.0, 1.55), (2.0, 2.3), (2.15, 2.4), (2.15, 2.9), (1.8, 3.0), (1.3, 3.0)], 64, tone=0.4)
-        turned(h, "legs", "chrome", V(x, y, 3.9) + lift, (0, 0, -1), [(1.15, -1.0), (1.15, 2.9)], 56)
+        turned(h, "rod_" + n, "chrome", V(x, y, 3.9) + lift, (0, 0, -1), [(1.15, -1.0), (1.15, 2.9)], 56)
         c = V(x, y, 0.0) + lift
-        turned(h, "legs", "mech", c, (0, 0, 1), [(0.0, 0.62), (1.7, 0.62), (1.7, 1.15), (1.45, 1.5), (1.2, 1.55)], 56)
-        turned(h, "legs", "shell", c, (0, 0, 1), [(3.2, 0.0), (3.35, 0.10), (3.35, 0.34), (3.0, 0.62), (1.6, 0.78)], 8, tone=0.3)
+        turned(h, "pad_" + n, "mech", c, (0, 0, 1), [(0.0, 0.62), (1.7, 0.62), (1.7, 1.15), (1.45, 1.5), (1.2, 1.55)], 56)
+        turned(h, "pad_" + n, "shell", c, (0, 0, 1), [(3.2, 0.0), (3.35, 0.10), (3.35, 0.34), (3.0, 0.62), (1.6, 0.78)], 8, tone=0.3)
         for i in range(8):
             a = math.tau * (i + 0.5) / 8
             w = V(math.cos(a), math.sin(a), 0)
             if i % 2:
-                ram(h, "legs", c + w * 2.75 + V(0, 0, 0.62), c + w * 1.5 + V(0, 0, 1.9 + 0.6 * down), 0.17)
-            tube(h, "legs", "steel", [c + w * 1.7 + V(0, 0, 0.80), c + w * 3.1 + V(0, 0, 0.42)], 0.14, 6)
+                ram(h, "pad_" + n, c + w * 2.75 + V(0, 0, 0.62), c + w * 1.5 + V(0, 0, 1.9 + 0.6 * down), 0.17)
+            tube(h, "pad_" + n, "steel", [c + w * 1.7 + V(0, 0, 0.80), c + w * 3.1 + V(0, 0, 0.42)], 0.14, 6)
 
 
 def portal(h):
@@ -474,7 +478,7 @@ def doors(h, open_):
         t, s = np.meshgrid(spread(6, 0.05), spread(5, 0.05), indexing="ij")
         low = drop - 0.75 * (1 - np.abs(s * 2 - 1))
         P = np.stack([a + (b - a) * s, np.full_like(s, y0 - 0.9), 19.4 + (low - 19.4) * t], -1)
-        plate(h, "door", "steel", P, np.broadcast_to((0.0, -1, 0), P.shape), 0.35, 0.04, back=True, tone=0.4)
+        plate(h, "drop", "steel", P, np.broadcast_to((0.0, -1, 0), P.shape), 0.35, 0.04, back=True, tone=0.4)
 
 
 def hold(m, h):
@@ -502,31 +506,51 @@ def hold(m, h):
     tube(m, "body", "steel", bend([(0, -6.4, 14.4), (0.28, -6.4, 13.9), (0, -6.4, 13.4), (-0.35, -6.4, 13.8)], 20), np.linspace(0.13, 0.05, 20), 10)
 
 
+HINGE, SILL = (0, -17.3, FLOOR - 0.15), (0, -34.6, 0.25)                                  # the gangway: where it turns, where it touches the sand
+JACK = (5.0, -16.9, 7.2)
+
+
 def ramp(m, h, down):
-    """The gangway: beams, treads, two jacks. It folds up against the gate."""
-    top, foot_ = V(0, -17.3, FLOOR - 0.15), V(0, -34.6, 0.25)
-    if down < 1:
-        a = math.radians(-27 + 112 * (1 - down))
-        foot_ = top + V(0, -math.cos(a), math.sin(a)) * np.linalg.norm(foot_ - top) * (0.62 + 0.38 * down)
-    d = unit(foot_ - top)
+    """The gangway: beams, treads, two jacks. In two halves: once up, the second hangs folded on the outer side of the first."""
+    top, sill = V(*HINGE), V(*SILL)
+    d = unit(sill - top)
     n = unit(np.cross((1.0, 0, 0), d))
-    n = n * (1 if n[2] > 0 or down < 0.5 else -1)
-    L = np.linalg.norm(foot_ - top)
-    k = max(int(L / 2.3), 2)
+    n = n * np.sign(n[2])
+    L = np.linalg.norm(sill - top)
+    k = 8
+    M, half = Stock(), Stock()
+    M.rng, half.rng = m.rng, h.rng
     for i in range(k):
         a, b = top + d * L * i / k, top + d * L * (i + 1) / k
+        part = "ramp_a" if i < k // 2 else "ramp_b"
         for x0, x1 in ((0.0, 1.9), (1.9, 3.6)):
             sk = flat(a + V(x0, 0, 0), b + V(x0, 0, 0), b + V(x1, 0, 0), a + V(x1, 0, 0), top - n * 50)
             P, N, U = cell(sk, 0, 1, 0, 1, gap=0.03, step=1.0)
-            plate(h, "ramp", "mech", P, N, 0.28, 0.04, back=True, uv=U)
+            plate(half, part, "mech", P, N, 0.28, 0.04, back=True, uv=U)
         for q in np.arange(0.2, 2.2, 0.42):
-            tube(m, "ramp", "steel", [a + d * q + V(-3.4, 0, 0) + n * 0.03, a + d * q + V(3.4, 0, 0) + n * 0.03], 0.05, 6)
-    w, t = np.meshgrid(spread(5, 0.06), np.linspace(0, 1, 14), indexing="ij")
-    P = V(3.6, 0, 0) + top + (foot_ - top) * t[..., None] + V(1, 0, 0) * (w * 0.55)[..., None] + n * (0.42 * (1 - 0.6 * t ** 4))[..., None]
-    plate(h, "ramp", "shell", P, np.broadcast_to(n, P.shape), 1.0, 0.06, back=True, tone=0.4)
+            tube(M, part, "steel", [a + d * q + V(-3.4, 0, 0) + n * 0.03, a + d * q + V(3.4, 0, 0) + n * 0.03], 0.05, 6)
+    for part, t0, t1 in (("ramp_a", 0.0, 0.497), ("ramp_b", 0.503, 1.0)):
+        w, t = np.meshgrid(spread(5, 0.06), np.linspace(t0, t1, 8), indexing="ij")
+        P = V(3.6, 0, 0) + top + (sill - top) * t[..., None] + V(1, 0, 0) * (w * 0.55)[..., None] + n * (0.42 * (1 - 0.6 * t ** 4))[..., None]
+        plate(half, part, "shell", P, np.broadcast_to(n, P.shape), 1.0, 0.06, back=True, tone=0.4)
+    c = top + (sill - top) * 0.5 + V(3.6, 0, 0) - n * 0.55
+    for part, x in (("ramp_a", -0.10), ("ramp_b", 0.30)):                                   # the hinge between the two
+        turned(half, part, "steel", c + V(x, 0, 0), (1, 0, 0), [(0.0, 0.0), (0.24, 0.0), (0.24, 0.36), (0.0, 0.36)], 24)
     for q in np.arange(1.2, L - 0.6, 1.9):
-        turned(h, "ramp", "lamp", top + d * q + V(3.72, 0, 0) + n * 0.42, n, [(0.07, 0.0), (0.06, 0.05), (0, 0.06)], 10)
-    ram(h, "ramp", V(5.0, -16.9, 7.2), top + d * L * 0.42 + V(3.9, 0, 0) - n * 0.3, 0.30)
+        if abs(q - L / 2) > 0.3:
+            turned(half, "ramp_a" if q < L / 2 else "ramp_b", "lamp", top + d * q + V(3.72, 0, 0) + n * 0.42, n, [(0.07, 0.0), (0.06, 0.05), (0, 0.06)], 10)
+    ram(half, "jack", V(*JACK), top + d * L * 0.42 + V(3.9, 0, 0) - n * 0.3, 0.30)
+    if down < 1:                                                                          # folding: first the second half, then the whole
+        turn = lambda p, a: (lambda c, s: np.array([[1, 0, 0, 0], [0, c, -s, p[1] - c * p[1] + s * p[2]], [0, s, c, p[2] - s * p[1] - c * p[2]], [0, 0, 0, 1.0]]))(math.cos(a), math.sin(a))
+        A, B = turn(top, -math.radians(110) * (1 - down)), turn(c, math.radians(174) * (1 - down))
+        for st, to in ((M, m), (half, h)):
+            for part, X in (("ramp_a", A), ("ramp_b", A @ B)):
+                one = Stock()
+                one.heaps = {k: v for k, v in st.heaps.items() if k[0] == part}
+                to.take(one, M=X)
+        ram(h, "jack", V(*JACK), (A @ np.r_[top + d * L * 0.42 + V(3.9, 0, 0) - n * 0.3, 1.0])[:3], 0.30)
+        return
+    m.take(M), h.take(half)
 
 
 def deck(m):
@@ -555,24 +579,25 @@ def deck(m):
     # stores and a jib crane on the right side
     for p, l in (((-9.6, 2.0, DECK + 0.1), 4.2), ((-9.6, 6.6, DECK + 0.1), 4.2), ((-9.6, 2.2, DECK + 2.05), 4.2), ((9.7, 0.6, DECK + 0.1), 3.6)):
         crate(m, p, l, 1.9, 1.9, "bone" if l < 4 else "shell")
-    c = V(-8.6, 13.6, DECK)
+    c = V(*CRANE[0])
     turned(m, "body", "shell", c, (0, 0, 1), [(1.5, 0.0), (1.5, 0.5), (1.15, 0.7), (1.0, 4.4), (1.3, 4.6), (1.3, 5.4), (0.9, 5.7), (0, 5.7)], 40)
-    a, b, e = c + V(0, 0, 5.2), c + V(-3.0, -7.0, 10.6), c + V(-6.6, -13.0, 10.2)
-    for p, s, w0, w1 in ((a, b, 0.62, 0.42), (b, e, 0.42, 0.20)):
+    a, b, e = (c + V(*q) for q in CRANE[1:])
+    for q, p, s, w0, w1 in (("boom", a, b, 0.62, 0.42), ("jib", b, e, 0.42, 0.20)):
         for x in (-1, 1):
             side = unit(np.cross(s - p, (0, 0, 1.0))) * x
-            tube(m, "body", "shell", [p + side * w0, s + side * w1], 0.16, 4, twist=math.pi / 4, tone=0.4)
-            tube(m, "body", "shell", [p + side * w0 * 0.6 + V(0, 0, w0 * 1.5), s + side * w1 * 0.6 + V(0, 0, w1 * 1.5)], 0.11, 4, twist=math.pi / 4, tone=0.4)
+            tube(m, q, "shell", [p + side * w0, s + side * w1], 0.16, 4, twist=math.pi / 4, tone=0.4)
+            tube(m, q, "shell", [p + side * w0 * 0.6 + V(0, 0, w0 * 1.5), s + side * w1 * 0.6 + V(0, 0, w1 * 1.5)], 0.11, 4, twist=math.pi / 4, tone=0.4)
             for k in range(8):
                 g = lambda t: p + (s - p) * t + side * (w0 + (w1 - w0) * t)
                 u = lambda t: p + (s - p) * t + side * 0.6 * (w0 + (w1 - w0) * t) + V(0, 0, 1.5 * (w0 + (w1 - w0) * t))
-                tube(m, "body", "steel", [g(k / 8), u((k + 0.5) / 8), g((k + 1) / 8)], 0.05, 6)
-    joint(m, "body", b, unit(np.cross(b - a, (0, 0, 1.0))), 0.62, 0.8)
-    ram(m, "body", c + V(-0.6, -1.2, 3.0), a + (b - a) * 0.55 - V(0, 0, 0.3), 0.26)
-    tube(m, "body", "steel", [e, e - V(0, 0, 5.2)], 0.05, 8)
-    tube(m, "body", "steel", bend([e - V(0, 0, 5.2), e - V(-0.35, 0, 5.8), e - V(0, 0, 6.4), e - V(0.4, 0, 5.9)], 20), np.linspace(0.16, 0.06, 20), 10)
+                tube(m, q, "steel", [g(k / 8), u((k + 0.5) / 8), g((k + 1) / 8)], 0.05, 6)
+    joint(m, "jib", b, unit(np.cross(b - a, (0, 0, 1.0))), 0.62, 0.8)
+    ram(m, "lift", c + V(-0.6, -1.2, 3.0), a + (b - a) * 0.55 - V(0, 0, 0.3), 0.26)
+    tube(m, "cable", "steel", [e, e - V(0, 0, 5.2)], 0.05, 8)
+    tube(m, "hook", "steel", bend([e - V(0, 0, 5.2), e - V(-0.35, 0, 5.8), e - V(0, 0, 6.4), e - V(0.4, 0, 5.9)], 20), np.linspace(0.16, 0.06, 20), 10)
 
 
+CRANE = ((-8.6, 13.6, DECK), (0, 0, 5.2), (-3.0, -7.0, 10.6), (-6.6, -13.0, 10.2))            # its foot; from there: where the boom turns, where the jib does, its end
 FIN_X, FIN_Y = 7.5, 9.2
 
 
@@ -658,9 +683,9 @@ def bridge(m):
 
 def rear(m, h, fire):
     """The heel: three engines, a box that hangs from its winch."""
-    nozzle(m, (0, 21.2, 33.2), (0, 1, 0), 2.3, fire)
-    nozzle(h, (6.4, 21.0, 33.2), (0, 1, 0), 2.0, fire)
-    nozzle(h, (8.4, 16.6, 7.0), (0, 1, 0), 1.0, fire)
+    nozzle(m, (0, 21.2, 33.2), (0, 1, 0), 2.3, fire, "pushers")
+    nozzle(h, (6.4, 21.0, 33.2), (0, 1, 0), 2.0, fire, "pushers")
+    nozzle(h, (8.4, 16.6, 7.0), (0, 1, 0), 1.0, fire, "pushers")
     for x in (-1.1, 1.1):
         for y in (14.6, 17.4):
             tube(m, "body", "steel", [(x * 0.5, 16.0, 30.6), (x, y, 25.6)], 0.045, 8)
@@ -668,13 +693,21 @@ def rear(m, h, fire):
     crate(m, (0, 16.0, 23.6), 4.4, 2.4, 2.0, "bone")
 
 
-def build(pose=STAND, right=None):
+# where they stand, which way they look, how large; the two at the foot have their mirrors on the right
+TURRETS = dict(foot_F=((12.4, -11.9, 9.0), 28, 1.0), foot_M=((12.6, 1.4, 9.1), 88, 0.85), deck_R=((-7.4, -12.0, DECK + 0.1), 8, 0.8), deck_L=((8.4, -11.6, DECK + 0.1), -6, 0.8))
+
+
+def drawn(pose):
+    """What stands in the middle, and its left half."""
     m, h = Stock(), Stock()
     waist(h), head(h), horn(h), tip(m), underneath(h, pose["fire"]), foot(h, pose["legs"]), portal(h), doors(h, pose["door"]), hold(m, h), ramp(m, h, pose["ramp"]), deck(m), bridge(m), rear(m, h, pose["fire"])
-    h.take(turret((12.4, -11.9, 9.0), 28, 1.0))
-    h.take(turret((12.6, 1.4, 9.1), 88, 0.85))
-    m.take(turret((-7.4, -12.0, DECK + 0.1), 8, 0.8))
-    m.take(turret((8.4, -11.6, DECK + 0.1), -6, 0.8))
+    for name, (at, yaw, size) in TURRETS.items():
+        (m if name[:4] == "deck" else h).take(turret(at, yaw, size, name=name))
+    return m, h
+
+
+def build(pose=STAND, right=None):
+    m, h = drawn(pose)
     st = Stock()
     st.take(m), st.take(h), st.take(h, mirror=True)
     return st

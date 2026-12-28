@@ -165,9 +165,9 @@ def mouth(st):
     for s in (1, -1):
         f = np.array([0.34 * s, float(Y(0.80)), -0.03])
         turned(st, "body", "coal", f + (0, 0.10, 0), (0, -1, 0), [(0.21, 0.0), (0.01, 0.01)], 32)
-        turned(st, "body", "steel", f, (0, -1, 0), [(0.07, -0.02), (0.065, 0.05), (0.03, 0.12), (0.003, 0.14)], 32)
+        turned(st, "inlet", "steel", f, (0, -1, 0), [(0.07, -0.02), (0.065, 0.05), (0.03, 0.12), (0.003, 0.14)], 32)
         for i in range(15):
-            fan_blade(st, "body", f, np.array([1.0, 0, 0]), np.array([0, 0, 1.0]), np.array([0, -1.0, 0]), math.tau * i / 15 * s, 0.06, 0.21, 0.028, s)
+            fan_blade(st, "inlet", f, np.array([1.0, 0, 0]), np.array([0, 0, 1.0]), np.array([0, -1.0, 0]), math.tau * i / 15 * s, 0.06, 0.21, 0.028, s)
 
 
 def fan_blade(st, part, at, x, y, ax, a, r0, r1, wide, way=1, pitch=(30, 62), sweep=0.5, thick=0.005):
