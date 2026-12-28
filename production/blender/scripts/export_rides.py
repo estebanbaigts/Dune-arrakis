@@ -67,13 +67,14 @@ def told(name):
 
 def mesh(name, out):
     S, W, t = SHIPS[name], importlib.import_module(name + "_shape"), time.time()
-    full = G.parts(W.build(W.RIDE))
+    full = G.outwards(G.parts(W.build(W.RIDE)))
     light = G.seen(full, 64)
     solid = {k: p.keep(~np.isin(p.mat, [i for i, s in enumerate(p.stuffs) if s == "glass"])) for k, p in G.leave_out(full, light).items()}
     count = lambda d: sum(len(p.F) for p in d.values())
     near = {k: G.lighter(p, S["near"]) for k, p in solid.items()}
     near = G.unfold(near, S["size"])
     far = {k: G.lighter(p, S["far"], 0.35, 0.6) for k, p in near.items()}
+    near, far = ({k: G.shaded(p, solid[k], reach) for k, p in some.items()} for some, reach in ((near, 0.010), (far, 0.05)))
     print(f"{name}: {count(full)} triangles, {count(solid)} that show, near {count(near)} ({sum(len(p.P) for p in near.values())} points), far {count(far)} ({sum(len(p.P) for p in far.values())}); {time.time() - t:.0f} s", flush=True)
     keep = {}
     for size, d in (("near", near), ("far", far)):

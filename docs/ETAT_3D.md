@@ -232,7 +232,24 @@ Deux autres vaisseaux dessinés dans Blender. Formes et sons validés par le pro
 - **La raie**, l'éclaireur : petite, plate, rapide, elle rase le sable. Deux hélices dans des anneaux, des ailes en plaques qui ondulent, deux canons sous les cornes, un dard électrique au bout de la queue (`lib/ray_shape.py`, `ray_sound.py`).
 - **L'Enclume**, le gros porteur : une machine, pas un animal, le propriétaire y tient. 66 m de long, 30 m de large. Elle se pose sur quatre pieds, ouvre une porte et une rampe sur sa soute, et la raie se pose sur son pont. Grue, tour, deux tourelles sur le pont, quatre au pied (`lib/anvil_shape.py`, `anvil_sound.py`).
 
-**Pas encore fait** : leurs mouvements, leurs films, leurs fichiers `.glb` pour le site.
+**Leurs fichiers pour le jeu** sont dans `production/blender/exports/ships/` :
+
+| Fichier | Pour qui | Triangles | Images |
+|---|---|---|---|
+| `ray.glb` | ordinateur | 133 980 de près, 36 501 de loin | 4096 |
+| `ray_light.glb` | téléphone | 38 198 | 2048 |
+| `anvil.glb` | ordinateur | 339 221 de près, 108 889 de loin | 4096 |
+| `anvil_light.glb` | téléphone | 78 458 | 2048 |
+
+- **`ships.js`** les conduit, son mode d'emploi est en tête du fichier. Un squelette chacun, aucune animation enregistrée : tout est calculé, donc tout se règle et s'enchaîne.
+  - La raie : `wings('rest' | 'hover' | 'flight' | 'skim')`, `lean` et `climb`, l'onde qui court le long des ailes et finit dans la queue, `strike()` (la queue passe par-dessus le dos, `now.spark` vaut 1 quand le dard se décharge), `lie()` (posée sur le ventre, dans la pente), `clear()` (l'air sous son ventre), `skim()` (le bout d'aile qui touche le sable, avec de quoi creuser son sillon).
+  - L'Enclume : `legs`, `gate`, `ramp` entre 0 et 1, elle y va à son rythme ; `stand()` règle chaque pied et la rampe sur le sable ; `height()` donne sa hauteur quand elle est posée ; `press()` laisse la marque de ses pieds ; `crane` ; `aim()` et `fire()` pour ses six tourelles, avec le recul. La raie se pose en `info.deck.spots`, son origine à `-info.size.belly` au-dessus.
+  - `power` règle chaque lumière à part : yeux, réacteurs, sustentation, braise, dard, lampes, soute.
+- **`fire.js`** : les flammes, les tirs, l'éclair du dard, le sable soufflé sous les réacteurs. Le reste (grains, sillons) vient de `exports/rides/`.
+- **Essai** : `production/blender/exports/ships/essai/`, avec les sons. La raie est posée sur le pont de l'Enclume, on change de vaisseau avec Tab. Three.js se met dans `exports/rides/essai/lib/`, comme pour les autres pages.
+- **Refaire** : `python export_ships.py mesh|paint|pack --ship ray|anvil --out DIR`, `paint` deux fois (la seconde avec `--which light --size 2048`), `relight` pour refaire seulement ce qui brille, puis `node pack_ships.mjs DIR ../exports/ships`. Les os et ce qu'ils portent sont dans `lib/ship_rigs.py`.
+- **Dans le jeu** : la soute est éclairée par ses propres lampes, déjà peintes dans l'image des lumières. Il n'y a pas de sol pour marcher : le pont est à `info.deck.high`, le plancher de la soute à `info.gate.floor`, la rampe va de `info.ramp.top` à `info.ramp.sill`.
+- **Pas mesuré** : les images par seconde sur une vraie carte graphique.
 
 - **Sons** : `production/blender/exports/ray/sounds/` et `production/blender/exports/anvil/sounds/`, WAV mono 48 kHz, une seule vraie prise par moment, à sa vitesse d'origine (sources dans `SOURCES.md`, à côté).
   - La raie, en boucle : `idle`, `flight`. Une fois : `start rise skim turn pass guns sting leave stop`.
