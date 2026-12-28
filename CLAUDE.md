@@ -33,7 +33,7 @@ Deux sessions de code travaillent en même temps, toutes les deux sur `main` : `
 
 **En cours** dans la session « Jeu à sortir sur Windows et Mac » :
 
-- **Le nouvel affichage du jeu**, d'après une maquette validée par le propriétaire (« Yes »), morceau par morceau, il essaie chacun avant le suivant. La boussole est faite. Restent : le score de la manche toujours visible en haut à droite ; la solidité en bas à gauche (14 crans pour le vaisseau, 3 pour soi à pied, un par balle) ; une seule action au centre en bas et un seul message à la fois ; plus d'« Ocrane » ni d'« English » pendant le jeu ; sur téléphone, la ligne du bruit ne doit plus passer sur les phrases.
+- **Le nouvel affichage du jeu**, d'après une maquette validée par le propriétaire (« Yes »), morceau par morceau, il essaie chacun avant le suivant. La boussole est faite. Le score en haut à droite et la solidité en bas à gauche (14 crans pour le vaisseau, 3 pour soi, un par balle) aussi, le 28 décembre, sans avoir pu revoir la maquette, restée dans l'autre session : à essayer. Restent : une seule action au centre en bas et un seul message à la fois ; sur téléphone, la ligne du bruit ne doit plus passer sur les phrases.
 - **La carte** (touche M) et **les touches plus simples** (les armes sur 1, 2 et 3, la roue sur N), demandées par lui : faites, testées, et réunies le 28 décembre avec la Lame et la Rafale, qui sont sur la carte et la boussole. Il doit les essayer (« À valider », plus bas).
 - **Une version à installer sur Windows et Mac** : pas commencée. Il y manquera un écran titre, des réglages (souris, touches, qualité) et la manette.
 
@@ -160,6 +160,7 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 | `src/audio/Deep.ts`, `src/audio/sand/` | ce qu'on en entend, et les pas dans le sable |
 | `production/web/make_sand_sound.py` (nouveau) | fabrique ces sons à partir de vrais enregistrements libres |
 | `src/interface/Compass.ts`, `src/experience/play/Bearings.ts` (nouveaux) | la boussole en haut de l'écran ; où est chaque chose, et à quelle distance |
+| `src/interface/Gauges.tsx` (nouveau) | les crans de solidité et le score de la manche |
 | `src/interface/Plan.tsx`, `src/experience/world/Plan.ts` (nouveaux) | la carte : ce qu'on y lit et comment on la touche ; son relief |
 | `src/interface/Wheel.tsx` (nouveau) | la roue : l'ordre des phrases (`ROUND`), comment on vise |
 | `src/interface/SandLine.ts` (nouveau) | la ligne de sable qui montre le bruit et son approche, puis les anneaux qui passent |
@@ -191,7 +192,7 @@ Les pierres du titre écrivent OCRANE : celles de la branche `blender` (`product
 Ce qu'il a validé avec l'ancien ver vaut pour le Gouffre : on le voit venir de loin, il plonge, plus un bruit, puis l'explosion ; de vrais bruits de sable ; il n'apparaît que si on fait du bruit ; une jauge dit qu'il approche ; trop près, on meurt.
 
 - **La Lame et la Rafale** : demandées par lui, faites et testées, à essayer et à écouter, seul puis à deux ; leur coût reste à mesurer avec `#stats`.
-- **La carte** (touche M, ou son bouton) : faite d'après la maquette, à essayer. Ensuite, pour le nouveau HUD, morceau par morceau : les jauges et le score, puis les messages un par un. La **boussole** est validée (« boussole valide »).
+- **La carte** (touche M, ou son bouton) : faite d'après la maquette, à essayer. Ensuite, pour le nouveau HUD, morceau par morceau : **les jauges et le score** (`npm run test:gauges`), faits, à essayer ; puis les messages un par un. La **boussole** est validée (« boussole valide »).
 - **Les touches plus simples**, demandées par lui : les armes sur 1, 2 et 3 (X et G ne servent plus), et une **roue** sur N pour tout ce qu'on dit sans parler, dont trois repères à montrer. À essayer, seul puis à deux.
 - **Les trois tenues** (les Spires, les Voiles, les Muets ; en anglais « the Spires », « the Sails », « the Silent ») : posées dans le jeu, avec leurs mains à quinze os et la récolte à genoux de Blender : à regarder. Dans les fichiers et le code, elles s'appellent encore `sentinel`, `bearer`, `elder`.
 - **Les trois armes à pied** : faites et testées avec des joueurs simulés, à essayer, seul puis à deux. Leurs noms sont proposés, pas décidés. Leurs sons sont ceux de Blender (vrais tirs, vraies culasses, la douille et le chargeur qui tombent dans le sable) : à écouter.
@@ -240,7 +241,7 @@ Le site devient un jeu en ligne léger, à sa demande. Après « Jouer à plusie
 
 ### Vérifier
 
-`npm run build`, puis `npx vite preview --port 4173`, puis `npm run test:play`, `test:arrival`, `test:loading`, `test:pace`, `test:map`, `test:hunt`, `test:harvester`, `test:spice`, `test:steps`, `test:rides`, `test:sietch`, `test:folk`, `test:pilots`, `test:chart`, `test:film`, `test:craft`, et avec le serveur en marche `test:rooms`, `test:together`, `test:voice`, `test:guns`, `test:arms`, la fin de `test:rides` et celle de `test:spice` (détails dans `docs/ARCHITECTURE.md`, « Tests »). Trois navigateurs au plus en même temps sans carte graphique. Un essai qui appuie sur des touches passe par `tests/still.mjs` : sans écran, une souris vraiment capturée fait attendre chaque touche plusieurs secondes. Si un fichier de `public/assets/` apparaît, disparaît ou change de nom : `npm run assets:packs`.
+`npm run build`, puis `npx vite preview --port 4173`, puis `npm run test:play`, `test:arrival`, `test:loading`, `test:pace`, `test:map`, `test:gauges`, `test:hunt`, `test:harvester`, `test:spice`, `test:steps`, `test:rides`, `test:sietch`, `test:folk`, `test:pilots`, `test:chart`, `test:film`, `test:craft`, et avec le serveur en marche `test:rooms`, `test:together`, `test:voice`, `test:guns`, `test:arms`, la fin de `test:rides` et celle de `test:spice` (détails dans `docs/ARCHITECTURE.md`, « Tests »). Trois navigateurs au plus en même temps sans carte graphique. Un essai qui appuie sur des touches passe par `tests/still.mjs` : sans écran, une souris vraiment capturée fait attendre chaque touche plusieurs secondes. Si un fichier de `public/assets/` apparaît, disparaît ou change de nom : `npm run assets:packs`.
 
 ## Pour comprendre le projet
 

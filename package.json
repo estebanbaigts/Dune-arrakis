@@ -19,6 +19,7 @@
     "test:folk": "node tests/folk_test.mjs",
     "test:pilots": "node tests/pilots_test.mjs",
     "test:craft": "node tests/craft_test.mjs",
+    "test:gauges": "node tests/gauges_test.mjs",
     "test:guns": "node tests/guns_test.mjs",
     "test:harvester": "node tests/harvester_test.mjs",
     "test:hunt": "node tests/hunt_test.mjs",

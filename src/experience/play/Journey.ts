@@ -20,7 +20,7 @@ import { NOTHING, type Ask, type Kind } from '../rides/Drive';
 import type { Garage, Mount } from '../rides/Garage';
 import type { Pocket } from '../spice/Pocket';
 import type { Guns } from './Guns';
-import { Harm } from './Harm';
+import { BEARS, Harm } from './Harm';
 import { engulfs, Hunt, type Prey, type Sign } from './Hunt';
 import { Pilot } from './Pilot';
 import type { Solids } from './Solids';
@@ -169,6 +169,8 @@ export interface Report {
   hurt: number;
   down: boolean;
   mends: number;
+  /** hits the craft one is in can still take, or oneself out of it; null: nobody shoots at one yet */
+  bears: { of: 'craft' | 'body'; left: number } | null;
   /** someone shot one, on foot: it is dark */
   felled: 'foot' | 'craft' | null;
   /** one has just opened one's eyes again: in the sietch, or where one began */
@@ -311,7 +313,7 @@ export class Journey {
   onGive: ((grams: number) => void) | null = null;
   pocket: Pocket | null = null;
   private tellsOf = -1;
-  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, mounts: null, saddle: null, ridden: 0, rideable: false, near: false, away: 0, bearing: 0, coming: false, landed: true, landing: false, gliding: false, pending: false, asks: 0, soft: false, softs: 0, jets: false, fires: 0, looking: false, looks: 0, dives: 0, stirs: 'nothing', whence: 0, score: 0, shots: 0, hot: false, blocked: 0, hurt: 0, down: false, mends: 0, felled: null, woke: null, works: 0, whither: 0, found: false, rock: 0, rockward: 0, rested: false, deck: false, rides: false, shelf: 0, shelfward: 0, opens: false, perched: false, flown: 0, home: false, door: null, spice: 0, got: 0, rich: null, spent: false, kneels: 0, closer: false, cup: 0, stored: 0, camp: 'rock', brings: 0, toward: 0, gives: false, given: 0, scores: [0, 0], won: null, stowed: 0, eaten: 0, burnt: 0, pocket: 0, whereto: 0, bursts: false, onit: false, left: 0, told: 0, arms: false, armed: null, rounds: 0, loads: false, aims: false, peace: false, drill: { draws: 0, swaps: 0, loads: 0, aims: 0 }, volley: 0 };
+  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, mounts: null, saddle: null, ridden: 0, rideable: false, near: false, away: 0, bearing: 0, coming: false, landed: true, landing: false, gliding: false, pending: false, asks: 0, soft: false, softs: 0, jets: false, fires: 0, looking: false, looks: 0, dives: 0, stirs: 'nothing', whence: 0, score: 0, shots: 0, hot: false, blocked: 0, hurt: 0, down: false, mends: 0, bears: null, felled: null, woke: null, works: 0, whither: 0, found: false, rock: 0, rockward: 0, rested: false, deck: false, rides: false, shelf: 0, shelfward: 0, opens: false, perched: false, flown: 0, home: false, door: null, spice: 0, got: 0, rich: null, spent: false, kneels: 0, closer: false, cup: 0, stored: 0, camp: 'rock', brings: 0, toward: 0, gives: false, given: 0, scores: [0, 0], won: null, stowed: 0, eaten: 0, burnt: 0, pocket: 0, whereto: 0, bursts: false, onit: false, left: 0, told: 0, arms: false, armed: null, rounds: 0, loads: false, aims: false, peace: false, drill: { draws: 0, swaps: 0, loads: 0, aims: 0 }, volley: 0 };
   /** direction of the gaze, which leads the craft: azimuth, 0 the north, a quarter turn the east; height; radians */
   azimuth = 0;
   pitch = 0;
@@ -854,6 +856,7 @@ export class Journey {
     r.hurt = harm.hurt;
     r.down = harm.down;
     r.mends = harm.left;
+    r.bears = this.mode === 'arriving' ? null : this.outside ? { of: 'body', left: harm.stands } : { of: 'craft', left: harm.down ? 0 : BEARS.craft * (1 - harm.hurt) };
     r.felled = harm.out !== null ? harm.fate : null;
     this.awake += dt;
     r.woke = this.awake < WAKES.told && this.mode === 'walking' ? this.where : null;

@@ -11,6 +11,7 @@ import type { Heard } from '../experience/company/Company';
 import type { Mic } from '../audio/Speech';
 import { Compass } from './Compass';
 import { Credits } from './Credits';
+import { Score, Vigour, type Bearer } from './Gauges';
 import { Microphone } from './Mouth';
 import { Names } from './Names';
 import { Plan } from './Plan';
@@ -278,6 +279,8 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const sight = useRef<Sight | null>(null);
   const reticle = useRef<ReticleHandle>(null);
   const [arms, setArms] = useState({ there: false, armed: false, aims: false });
+  const [vigour, setVigour] = useState<{ of: Bearer; left: number } | null>(null);
+  const [brought, setBrought] = useState({ rock: 0, machine: 0 });
   const [news, setNews] = useState('');
   const talk = useRef<TalkHandle>(null);
   const [alone, setAlone] = useState(true);
@@ -368,6 +371,11 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
       setSoft(r.soft);
       setArms((a) => (a.there === r.arms && a.armed === controls.armed && a.aims === r.aims ? a : { there: r.arms, armed: controls.armed, aims: r.aims }));
       setAlone(!world.company?.guests.size);
+      const { bears } = r;
+      const left = bears ? Math.round(10 * bears.left) / 10 : 0;
+      setVigour((v) => (bears ? (v && v.of === bears.of && v.left === left ? v : { of: bears.of, left }) : null));
+      const [rock, machine] = r.scores.map(Math.round);
+      setBrought((b) => (b.rock === rock && b.machine === machine ? b : { rock, machine }));
       setTaught((t) => {
         const walk = m.used.walk > 14;
         const fly = m.used.fly > 16;
@@ -505,6 +513,8 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
       {chart && <Plan world={world} touch={touch} onClose={fold} />}
       {roll && <Roll name={name} here={here} scores={scores} />}
       <canvas ref={trace} className="sand-line" aria-hidden="true" />
+      <Score camp={camp} {...brought} />
+      {vigour && <Vigour {...vigour} />}
       <p className="flight">
         <span ref={spice} />
         <span ref={height} />

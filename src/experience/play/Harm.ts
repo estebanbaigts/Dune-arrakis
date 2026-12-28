@@ -1,5 +1,5 @@
 /** Hits that bring a craft down; that are too much for someone on foot. */
-const BEARS = { craft: 14, body: 3 } as const;
+export const BEARS = { craft: 14, body: 3 } as const;
 /**
  * It mends by itself, seconds: after so long without a hit, that long for all of it; brought down as it stood there with
  * nobody in it, that long before it can leave. What someone took on foot is forgotten after so long.
@@ -86,6 +86,11 @@ export class Harm {
     this.body = 0;
     this.fell(by);
     return true;
+  }
+
+  /** Hits oneself can still take, on foot. */
+  get stands() {
+    return this.out !== null ? 0 : BEARS.body - this.body;
   }
 
   private fell(by: number) {

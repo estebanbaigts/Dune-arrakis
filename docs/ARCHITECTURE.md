@@ -147,6 +147,12 @@ A strip of the horizon at the top of the picture, 150 degrees of it: where one l
 
 Held upright, a phone has no room for it between the buttons: it hangs lower, and all that is under it (`--sky`, in `site.css`). The name of the site and the other language are hidden while one plays; they are in the pause.
 
+### What one can still take, and the round
+
+At the bottom, on the left (`Vigour`, in `interface/Gauges`): a notch for each bolt one can still take, fourteen for the craft one is in, three for oneself on foot or on a machine. The numbers are those of `play/Harm` (`BEARS`), so they cannot differ. A craft left alone mends, and its notches fill up little by little; what one took on foot is forgotten at once, after ten seconds. The last third is amber.
+
+At the top, on the right (`Score`): what each side has brought in this round, one's own first and green, the other amber, as the names over their heads. A line is full once its side has won. Both are hidden by the map and the pause.
+
 ### The map
 
 M, or its button, opens the desert seen from straight above (`interface/Plan`). The key is the one that writes an M: it is elsewhere on a French keyboard. Its picture is drawn once, from the very heights one walks on (`world/Plan`): the erg over the country around it. On it: oneself and what one looks at, the pocket and what is left in it, one's craft, one's two machines of the sand, the harvester, the sietch, everybody who can be seen on the list; beside it the same with distances, and the round. A machine that waits by the craft is under its mark, unless one goes to it: the list has both. The one one rides is not there: it is where one is.
@@ -547,6 +553,12 @@ npm run test:map
 ```
 
 The map: M on both keyboards, its button, Escape; everything where it really is, the relief the right way round; a click, the list, the compass; it slides, comes closer; two fingers; nothing on anything else, in four sizes of window. The machines of the sand: by the craft, away from it, chosen, ridden. And the wheel, alone.
+
+```bash
+npm run test:gauges
+```
+
+The notches and the round: one goes with each bolt, they mend, the last are amber; what is brought is written, one's own side first; nothing on anything else, on foot, on a machine and in flight, in four windows. `mouse`, `ride`, `small`, `upright` or `thumb` runs one part.
 
 ```bash
 npm run test:pace

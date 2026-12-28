@@ -234,6 +234,8 @@ export interface Words {
     far(metres: number, side: 'left' | 'right' | null): string;
   };
   /** two sides want the spice; where each brings it */
+  /** so many bolts more, out of so many, before the craft falls, or oneself */
+  vigour: Record<'craft' | 'body', (left: number, all: number) => string>;
   camps: {
     names: Record<Camp, string>;
     /** what each does with it */
@@ -490,6 +492,7 @@ export const WORDS: Record<Lang, Words> = {
       shelf: (metres, side) => `A landing in the rock, ${metres} m ${side ? `to your ${side}` : 'ahead'}: one can land on it`,
       far: (metres, side) => `A rock in the desert: the Hollow, where the Watchers live, ${(metres / 1000).toFixed(1)} km ${side ? `to your ${side}` : 'ahead'}`,
     },
+    vigour: { craft: (left, all) => `Your swift can take ${left} more of ${all} hits`, body: (left, all) => `You can take ${left} more of ${all} hits` },
     camps: {
       names: { rock: 'Watchers', machine: 'Reapers' },
       aim: { rock: 'They bring the ember to the basin of the Hollow', machine: 'They bring the ember to the harvester' },
@@ -761,6 +764,7 @@ export const WORDS: Record<Lang, Words> = {
       shelf: (metres, side) => `Une plateforme dans la roche, à ${metres} m ${side ? `sur la ${side === 'left' ? 'gauche' : 'droite'}` : 'devant'} : on peut s’y poser`,
       far: (metres, side) => `Un rocher dans le désert : le Creux, refuge des Veilleurs, à ${(metres / 1000).toFixed(1).replace('.', ',')} km ${side ? `sur la ${side === 'left' ? 'gauche' : 'droite'}` : 'devant'}`,
     },
+    vigour: { craft: (left, all) => `Votre martinet tient encore ${left} balle${left > 1 ? 's' : ''} sur ${all}`, body: (left, all) => `Vous tenez encore ${left} balle${left > 1 ? 's' : ''} sur ${all}` },
     camps: {
       names: { rock: 'Veilleurs', machine: 'Moissonneurs' },
       aim: { rock: 'Ils portent la braise au bassin du Creux', machine: 'Ils portent la braise à la moissonneuse' },
