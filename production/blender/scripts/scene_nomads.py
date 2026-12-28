@@ -1,12 +1,11 @@
 """The three nomads in one .blend, to look at them in Blender: the near meshes of the game, the whole skeleton, one action per move.
 
-    python production/blender/scripts/scene_nomads.py --out nomads.blend        (after export_nomads.py parts, bake and pack, for the three)
+    python production/blender/scripts/scene_nomads.py --out nomads.blend        (after export_nomads.py near, skin, light, bake and pack --out production/blender/cache/nomads/light/pack, for the three)
 
 Built from the same caches as the files of the website. The pictures are packed into the .blend."""
 from __future__ import annotations
 
 import argparse
-import pickle
 import sys
 from pathlib import Path
 
@@ -22,15 +21,15 @@ import nomad_mount as NM  # noqa: E402
 FR = dict(spires="Spires", voiles="Voiles", muets="Muets")
 
 
-def material(who, atlas):
-    m = bpy.data.materials.new(f"{FR[who]}_{atlas}")
+def material(who, sheet):
+    m = bpy.data.materials.new(f"{FR[who]}_{sheet}")
     m.use_nodes = True
     t = m.node_tree
     b = t.nodes["Principled BSDF"]
 
     def picture(kind, colour):
         n = t.nodes.new("ShaderNodeTexImage")
-        n.image = bpy.data.images.load(str(X.KEEP / "pack" / f"fremen_{X.GAME[who]}_{atlas}_near_{kind}.png"))
+        n.image = bpy.data.images.load(str(X.KEEP / "pack" / f"fremen_{X.GAME[who]}_near_{sheet}_{kind}.png"))
         n.image.colorspace_settings.name = "sRGB" if colour else "Non-Color"
         n.image.pack()
         return n
@@ -45,9 +44,22 @@ def material(who, atlas):
     return m
 
 
+def worn(n, me, rig, idx, w):
+    """One mesh on the skeleton."""
+    ob = bpy.data.objects.new(me.name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    groups = [ob.vertex_groups.new(name=q) for q in n.names]
+    for i in range(len(idx)):
+        for j, v in zip(idx[i], w[i]):
+            if v > 0:
+                groups[j].add([i], float(v), "ADD")
+    ob.parent = rig
+    ob.modifiers.new("Skeleton", "ARMATURE").object = rig
+
+
 def nomad(who, x):
     n = NM.mounted(who)
-    z = pickle.loads((X.KEEP / f"{who}_parts.pickle").read_bytes())
+    z = X.read(who, "near")
     arm = bpy.data.armatures.new(FR[who])
     rig = bpy.data.objects.new(FR[who], arm)
     bpy.context.scene.collection.objects.link(rig)
@@ -64,28 +76,19 @@ def nomad(who, x):
         if up and name != "held":
             arm.edit_bones[name].parent = arm.edit_bones[up]
     bpy.ops.object.mode_set(mode="OBJECT")
-    mats = {a: material(who, a) for a in X.ATLAS}
-    for part, us in z["near"].items():
-        atlas = next(a for a, ps in X.ATLAS.items() if part in ps)
-        k = np.cumsum([0] + [len(u["p"]) for u in us])
-        p = np.concatenate([u["p"] for u in us])
-        t = np.concatenate([u["t"] + o for u, o in zip(us, k)])
-        me = bpy.data.meshes.new(f"{FR[who]}_{part.title()}")
-        me.from_pydata(p.tolist(), [], t.tolist())
-        me.uv_layers.new(name="UVMap").data.foreach_set("uv", np.concatenate([u["uv"] for u in us]).astype(np.float32).ravel())
-        me.materials.append(mats[atlas])
-        for poly in me.polygons:
-            poly.use_smooth = True
-        ob = bpy.data.objects.new(me.name, me)
-        bpy.context.scene.collection.objects.link(ob)
-        idx, w = np.concatenate([u["idx"] for u in us]), np.concatenate([u["w"] for u in us])
-        groups = [ob.vertex_groups.new(name=q) for q in n.names]
-        for i in range(len(p)):
-            for j, v in zip(idx[i], w[i]):
-                if v > 0:
-                    groups[j].add([i], float(v), "ADD")
-        ob.parent = rig
-        ob.modifiers.new("Skeleton", "ARMATURE").object = rig
+    for sheet, parts in X.SHEETS.items():
+        for part in parts:
+            m = z["part"] == X.L.PARTS.index(part)
+            if not m.any():
+                continue
+            used, t = np.unique(z["t"][m], return_inverse=True)
+            me = bpy.data.meshes.new(f"{FR[who]}_{part}")
+            me.from_pydata(z["p"][used].tolist(), [], t.reshape(-1, 3).tolist())
+            me.uv_layers.new(name="UVMap").data.foreach_set("uv", z["uv"][m].astype(np.float32).ravel())
+            me.materials.append(bpy.data.materials.get(f"{FR[who]}_{sheet}") or material(who, sheet))
+            me.shade_smooth()
+            me.set_sharp_from_angle(angle=np.radians(48))
+            worn(n, me, rig, z["idx"][used], z["w"][used])
     rest = {q: arm.bones[q].matrix_local.copy() for q in n.names}
     e = NM.CARRY[who] or "R"
     rig.animation_data_create()

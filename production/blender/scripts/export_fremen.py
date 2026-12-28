@@ -301,8 +301,8 @@ def one(obs):
     return [obs[0]]
 
 
-def _paint(low, high, size, kinds, out, name, reach, samples):
-    """Rays go from the light skin to the full figure, and bring back what they meet."""
+def _paint(low, high, size, kinds, out, name, reach, samples, cage=None):
+    """Rays go from the light skin to the full figure, and bring back what they meet. cage: where each one starts, when `reach` is not the same everywhere."""
     sc = bpy.context.scene
     mat = low.data.materials[0]
     node = mat.node_tree.nodes.active
@@ -318,7 +318,7 @@ def _paint(low, high, size, kinds, out, name, reach, samples):
         sc.cycles.samples = samples[kind]
         what = dict(colour="EMIT", shine="EMIT", relief="NORMAL", shade="AO")[kind]
         t = time.time()
-        bpy.ops.object.bake(type=what, use_selected_to_active=bool(high), cage_extrusion=reach, max_ray_distance=3 * reach, margin=max(4, size[0] // 170), margin_type="EXTEND", use_clear=True, normal_space="TANGENT")
+        bpy.ops.object.bake(type=what, use_selected_to_active=bool(high), **(dict(use_cage=True, cage_object=cage.name) if cage else dict(cage_extrusion=reach, max_ray_distance=3 * reach)), margin=max(4, size[0] // 170), margin_type="EXTEND", use_clear=True, normal_space="TANGENT")
         a = np.empty(size[0] * size[1] * 4, np.float32)
         im.pixels.foreach_get(a)
         np.save(KEEP / f"{out}_{kind}.npy", a.reshape(size[1], size[0], 4)[::-1, :, :3].astype(np.float16))

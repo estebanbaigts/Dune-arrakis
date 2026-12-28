@@ -32,8 +32,21 @@ def _sown(p, f, step):
     return np.concatenate(out)
 
 
-def envelope(pieces, h=CELL, around=AROUND):
-    """pieces: [(points, faces)]. What is inside is lost: only what the eye can reach is kept."""
+def _hollow(air, h, wide):
+    """The empty room inside wide clothes: a ball twice `wide` across fits in it, and cannot get there from outside."""
+    deep = ndi.distance_transform_edt(air) * h > wide
+    lab, _ = ndi.label(deep)
+    out = lab == lab[0, 0, 0]
+    room = deep & ~out
+    if room.any():                                                             # both grow back to the walls, each as far as it meets the other
+        for _ in range(int(np.ceil(1.8 * wide / h))):
+            out |= ndi.binary_dilation(out, mask=air & ~room)
+            room |= ndi.binary_dilation(room, mask=air & ~out)
+    return room
+
+
+def envelope(pieces, h=CELL, around=AROUND, hollow=None):
+    """pieces: [(points, faces)]. What is inside is lost: only what the eye can reach is kept. hollow: the room inside wide clothes is filled too (see _hollow)."""
     lo = np.min([p.min(0) for p, _ in pieces], 0) - 6 * h - around
     hi = np.max([p.max(0) for p, _ in pieces], 0) + 6 * h + around
     shape = tuple(np.ceil((hi - lo) / h).astype(int)[::-1] + 1)
@@ -45,6 +58,10 @@ def envelope(pieces, h=CELL, around=AROUND):
     lab, _ = ndi.label(d > 0)
     air = lab == lab[0, 0, 0]
     del lab, full, d
+    if hollow:
+        air &= ~_hollow(air, h, hollow)
+        lab, _ = ndi.label(air)
+        air = lab == lab[0, 0, 0]
     # back by as much as it was swollen, seen from the air alone
     d = ndi.distance_transform_edt(~air).astype(np.float32) * h                                # inside: how far from the air
     solid = d > around - 0.5 * h

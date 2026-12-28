@@ -442,17 +442,35 @@ python production/blender/scripts/film_planet.py --edit film.mp4                
 
 ### The nomads, for the website
 
-After `lib/nomad_mount.py` (the outfits on their skeleton), three steps in Python, then one in Node, for each of `spires`, `voiles`, `muets`:
+After `lib/nomad_mount.py` (the outfits on their skeleton), five steps in Python, then one in Node, for each of `spires`, `voiles`, `muets`. Ten to fifteen minutes for one outfit on four cores; never two `light` or `bake` at once.
 
 ```
-python production/blender/scripts/export_nomads.py parts --who spires     # light meshes in three sizes, unwrapped, with their weights
-python production/blender/scripts/export_nomads.py bake  --who spires     # their pictures, from the full outfit (about 5 minutes)
-python production/blender/scripts/export_nomads.py pack  --who spires     # moves and meshes, in cache/nomads/light/pack
+python production/blender/scripts/export_nomads.py near  --who spires     # for close by: every real piece, made light one by one, and its place in the pictures
+python production/blender/scripts/export_nomads.py skin  --who spires     # for further away: one closed skin, in two sizes
+python production/blender/scripts/export_nomads.py light --who spires     # how much open sky each point of the pictures sees, over six poses
+python production/blender/scripts/export_nomads.py bake  --who spires     # colour, relief and shine, from the full outfit
+python production/blender/scripts/export_nomads.py pack  --who spires --out production/blender/cache/nomads/light/pack
 node production/blender/scripts/pack_nomads.mjs production/blender/cache/nomads/light/pack production/blender/exports/nomads sentinel
 python production/blender/scripts/scene_nomads.py --out nomades.blend     # all three in one .blend, rigged, one action per move
 ```
 
-`pack_nomads.mjs` needs `@gltf-transform/core` and `extensions` 4, `meshoptimizer` 1 and `sharp`. The tongues of felt are too fine to be baked: they are flat strips whose pictures are painted (`painted` in `export_nomads.py`).
+`pack_nomads.mjs` needs `@gltf-transform/core` and `extensions` 4, `meshoptimizer` 1 and `sharp`; `near` calls `thin_nomads.mjs`, which needs `meshoptimizer` too.
+
+- **Pieces, not a skin** (`lib/nomad_light.py`): close by, each lame, strap, cord and finger keeps its own shape, simplified alone to less than a millimetre. What no pose ever shows is taken out. A cloth seen from both sides is drawn from both.
+- **Tongues of felt** (the Muets): each one is a flat ribbon between its two real edges, laid straight in the picture, so the grain of the felt follows it. In the full figure they are inside out: `near` finds that from their volume, and `bake` turns them (otherwise their relief is reversed and dust settles inside them). One more row starts under the collar (`_yoke`, in `lib/nomad_mount.py`): with the arms down, the suit showed there.
+- **From further away** (`skin`): what is worn on the head has a closed skin of its own, and each skin follows only the bones of the pieces it is made of. In one skin, the spikes of the shoulder melted into the helmet and stretched like a flag when the head turned.
+- **Felt from further away**: the tongues stay, one in two then one in five, wider and with fewer bends (`TONGUES`). A closed skin over them was pale and smooth, and the coat seemed to change as one walked up to it.
+- **Wide clothes from further away**: the skin of the Voiles had an inner wall, which came through as dark holes: the room inside is filled before the skin is made (`HOLLOW`, `_hollow` in `lib/fremen_light.py`), and pleats that nearly touch become one cloth, their folds painted on it (`AROUND`). Without that the skin had a thousand small holes, and could not go under 28,000 triangles.
+- **Felt that hangs around the trunk**: with the nearest bones, a tongue of the Muets went from the chest to the arm and back, and broke in zigzags as soon as the arm moved. The coat follows the spine, then the hips and thighs, and only what starts on a shoulder goes a little with it (`_bind`); the few tongues that lay on an arm held apart, and floated alone once it was down, are left out (`_aside`).
+- **The head of the Muets**: seen from the side there was only sky between the mirror and the mane. A hood of felt (`_hood`) is stretched from the rim of the mirror to the skull, gathered behind a rolled border, and goes down into the collar: with the head, then with the neck.
+- **Dyed cloths** (`GIVES`): the game divides their colour by `WOVEN` (`src/content/looks.ts`) before it dyes them. The picture is brought to that number, or the player's colour comes out too bright (the Muets: by half).
+- **The scarf of the Voiles** tore on both sides: with the nearest bones, one point went with the neck and the next one with the shoulder (up to 12 cm between two neighbours). Its foot now follows the neckline it hides, smoothed all the way round, and its top the neck and the chin (`_wound`): 3 mm at most, and the neckline stays hidden in the nine moves.
+- **Borders in steps**: the cloths cut out of the body had borders that went up and down by 5 mm. `_even` draws each border as one line, 6 mm away at most, and the cloth follows for two centimetres.
+- **Clothes that crossed** (`lib/nomad_mount.py`): trousers and jacket of the Voiles go in under the sash all around and move with it there (`_waist`: only its belt counts, not the ends of cloth rolled inside it, which are taken out, and the trousers are drawn up under it where they were too short); their skirt, hidden by the wide trousers but for a few folds that came through, is left out. The felt robe of the Spires stops above the lames of the knees (`_hem`), the last lames of three tails are left out (`_clear`) and the suit is drawn in at the knees (`_knees`).
+- **The sail and the ropes** (`panels`, `CORDS`): a panel of the sail is one cloth drawn from both sides; its two sides, two millimetres apart, crossed once simplified. A rope keeps regular turns: straight at rest, it lost them, and became a wide blade as soon as it bent.
+- **Room in the pictures** (`lib/flat_charts.py`): pieces are cut along their sharp edges, unrolled and set side by side. Hands, the helmet and the eye get more room (`DEAR`), the inner side of a lame less (`INNER`).
+- **Light in the folds** (`lit`, `bounced`): measured with rays in six poses and averaged, with the light that pale cloth sends back. A single pose left black patches wherever an arm had touched the body. An open cloth has one place in the pictures for its two sides and keeps the light of the brighter one; the veil of the Voiles, dark under the hat and pale behind, has its two sides drawn apart (`LINED`).
+- **Phones**: the same pieces, 32,000 triangles close by. What one looks at first stays whole (`WHOLE`).
 
 ## Rendering
 

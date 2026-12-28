@@ -12,6 +12,8 @@ Le jeu s'appelle **Ocrane**. Rien ne doit être repris de Dune, ni d'un autre fi
 
 **Perdu avec la machine d'une session précédente, à refaire** : les mouvements et les fichiers de la raie et de l'Enclume, et la nouvelle peinture des quatre machines.
 
+**Les trois tenues ont été refaites le 28 décembre**, par l'autre session de ce compte (« finit les tenus ») : corps et images bien plus nets, mêmes noms et même format. Les six fichiers de `production/blender/exports/nomads/` ont remplacé ceux du jeu le même jour, sans rien changer au code (`public/assets/models/fremen/` sur `main`). Pour les refaire : `docs/BLENDER_PIPELINE.md`, « The nomads, for the website » (`export_nomads.py`, `lib/nomad_light.py`, `lib/flat_charts.py`, `pack_nomads.mjs`), dix à quinze minutes par tenue. Reste l'avis du propriétaire dans le jeu.
+
 **Ce que le propriétaire demande pour tous les modèles** : « faut que la matière du modèle Blender soit la même que sur le site ». Trois réparations, dans `lib/game_ready.py`, sont à reprendre pour chaque machine :
 
 - `outwards()` retourne les pièces dont les faces regardent vers l'intérieur (elles sortaient noires). Le miroir d'une pièce doit avoir sa propre copie des faces.
@@ -56,7 +58,7 @@ Ce que je lui ai promis :
 - des tenues fines de près, allégées seulement de loin, contrôlées sous tous les angles et dans chaque geste, avec les images du navigateur à côté de celles de Blender ;
 - pour chaque arme, un vrai modèle à nous et ses gestes : dégainer, viser, tirer, recharger, ranger, l'index séparé sur la détente.
 
-**Depuis (26 décembre, soir)** : le squelette complet, les trois tenues montées, le ramassage de la braise et les fichiers pour le jeu sont faits (`production/blender/exports/nomads/`, mode d'emploi dans `docs/ETAT_3D.md`, « Les nomades, pour le code »). Le reste de cette page sur les nomades est l'histoire du plan.
+**Depuis** : le squelette complet, les trois tenues montées, le ramassage de la braise et les fichiers pour le jeu sont faits le 26 décembre au soir, puis les corps et les images refaits le 28 (`production/blender/exports/nomads/`, mode d'emploi dans `docs/ETAT_3D.md`, « Les nomades, pour le code »). Le reste de cette page sur les nomades est l'histoire du plan.
 
 ## La suite, dans l'ordre
 
