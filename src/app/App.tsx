@@ -5,7 +5,7 @@ import { Sound } from '../audio/Sound';
 import { HEARING, type Mic } from '../audio/Speech';
 import { flags } from '../content/flags';
 import { placeAt, SCREENS, shareAt } from '../content/scenes';
-import type { Call } from '../content/calls';
+import { PINGS, type Call } from '../content/calls';
 import { keepLook, look as worn, type Look } from '../content/looks';
 import { invent, keepName, name as called, ROOMS } from '../content/rooms';
 import type { Region } from '../content/regions';
@@ -393,7 +393,9 @@ export function App() {
   /** One calls out to the others, or writes to them; to send them somewhere is to look at the place. */
   const speak = (call: Call | null, text: string) => {
     const experience = world.current;
-    if (!experience?.company?.speak({ call, text, at: call === 'there' ? experience.aim() : null })) return cockpit.current?.tell(words.together.lost);
+    const word = { call, text, at: PINGS.includes(call) && experience ? experience.aim() : null };
+    if (!room.current) experience?.company?.point(word);
+    else if (!experience?.company?.speak(word)) return cockpit.current?.tell(words.together.lost);
     cockpit.current?.say(call, text);
     sound.current?.calls.whistle(call);
   };
@@ -460,6 +462,7 @@ export function App() {
       return false;
     };
     c.onLetGo = (code, at) => cockpit.current?.letGo(code, at);
+    c.onPlan = () => cockpit.current?.plan();
     c.onLayout = setKeys;
     c.take();
     const heard = sound.current;
@@ -509,6 +512,22 @@ export function App() {
     sound.current?.hear(false);
     sound.current?.speech.shut(true);
     setPlay('paused');
+  };
+  /** The map: the mouse is for it. Alone, everything waits; among others, nothing can. */
+  const spread = (open: boolean) => {
+    const experience = world.current;
+    if (!experience?.playing) return;
+    if (open) {
+      controls.current?.give();
+      if (room.current) return;
+      experience.paused = true;
+      sound.current?.hear(false);
+    } else {
+      controls.current?.take();
+      if (!experience.paused) return;
+      experience.paused = false;
+      sound.current?.hear(true);
+    }
   };
   const carryOn = () => {
     if (!world.current) return;
@@ -651,6 +670,7 @@ export function App() {
           onSay={speak}
           mic={mic}
           onMic={(what, at) => void speakUp(what, at)}
+          onPlan={spread}
           onResume={carryOn}
           onLeave={leave}
           camp={look.camp}

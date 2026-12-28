@@ -4,7 +4,7 @@ import type { Controls, Hold } from '../experience/play/Controls';
 import { STICK } from '../experience/play/Controls';
 import type { Journey, Report } from '../experience/play/Journey';
 import { STARTUP, useWords, type Words } from '../content/words';
-import { RULES } from '../experience/arms/kinds';
+import { KINDS, RULES } from '../experience/arms/kinds';
 import { GOAL, type Camp } from '../content/camps';
 import type { Call } from '../content/calls';
 import type { Heard } from '../experience/company/Company';
@@ -13,6 +13,7 @@ import { Compass } from './Compass';
 import { Credits } from './Credits';
 import { Microphone } from './Mouth';
 import { Names } from './Names';
+import { Plan } from './Plan';
 import { Reticle, type ReticleHandle } from './Reticle';
 import { Roll } from './Roll';
 import { Invitation } from './Together';
@@ -31,6 +32,8 @@ export interface CockpitHandle {
   /** a key is pressed: true when it was for the others */
   key(code: string, at: number): boolean;
   letGo(code: string, at: number): void;
+  /** the map is asked for */
+  plan(): void;
 }
 
 interface Props {
@@ -49,6 +52,8 @@ interface Props {
   /** one's own microphone; its key goes down, comes up, or a thumb touches it */
   mic: Mic;
   onMic(what: 'down' | 'up' | 'tap', at?: number): void;
+  /** the map is opened, or closed */
+  onPlan(open: boolean): void;
   onResume(): void;
   onLeave(): void;
   /** the side one is on; one may go over to the other */
@@ -98,6 +103,8 @@ const WALKS = 500;
 const KNOWS = 4;
 /** On a machine of the sand, slower than this, km/h, one is told how to get off. */
 const SLOW = 12;
+/** What one may be doing when one opens the map. */
+const SPREADS = new Set<Report['mode']>(['walking', 'kneeling', 'riding', 'ready', 'flying']);
 /** Seconds for which one is told who came, and who left. */
 const NEWS = 5;
 
@@ -191,15 +198,15 @@ const wind = (r: Report, words: Words, hunted = false): Line[] =>
 /** How the arm one carries is used, as long as one does not know. */
 function drill(r: Report, ahead: string, trigger: string, touch: boolean, words: Words): Line[] {
   const { arms } = words;
-  if (!r.armed) return r.drill.draws < 1 && !r.coming && !r.down ? [{ key: 'X', text: touch ? arms.tapDraw : arms.draw, tap: 'arm' }, { key: 'R', text: words.call, tap: 'call' }] : [];
+  if (!r.armed) return r.drill.draws < 1 && !r.coming && !r.down ? [{ key: '1 2 3', text: touch ? arms.tapDraw : arms.draw, tap: 'arm' }, { key: 'R', text: words.call, tap: 'call' }] : [];
   if (r.blocked > 0) return [{ text: words.guns.blocked(Math.ceil(r.blocked)) }];
   const say: Line[] = [];
   if (!r.loads && r.drill.loads < LEARNT && r.rounds <= EMPTIES * RULES[r.armed].holds) say.push({ key: ahead === 'Z' ? 'A' : 'Q', text: arms.load, tap: 'load' });
   if (r.armed === 'needle' && r.aims && r.volley < SHOT) say.push({ ...(touch ? {} : { key: words.shift }), text: touch ? arms.tapAim : arms.breath });
   if (r.volley < FIRES) say.push({ key: trigger, text: touch ? words.guns.hold : words.guns.fire });
   if (r.drill.aims < LEARNT && !r.aims) say.push(touch ? { text: arms.tapAim } : { key: words.rightClick, text: arms.aim });
-  if (r.drill.swaps < LEARNT) say.push({ key: 'G', text: arms.next, tap: 'next' });
-  if (r.drill.draws < 3 && r.volley >= FIRES) say.push({ key: 'X', text: arms.away, tap: 'arm' });
+  if (r.drill.swaps < LEARNT) say.push({ key: '1 2 3', text: arms.next, tap: 'next' });
+  if (r.drill.draws < 3 && r.volley >= FIRES) say.push({ key: `${KINDS.indexOf(r.armed) + 1}`, text: arms.away, tap: 'arm' });
   return say.slice(0, 2);
 }
 
@@ -244,7 +251,7 @@ function Thumb({ ref, controls, hold, place, name, lit = false, children }: Thum
 }
 
 /** Everything written over the open desert: what one can do, how fast and how high one is. */
-export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world, controls, keys, touch, paused, salon, name, mic, onSay, onMic, onResume, onLeave, camp, onCamp }, ref) {
+export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world, controls, keys, touch, paused, salon, name, mic, onSay, onMic, onPlan, onResume, onLeave, camp, onCamp }, ref) {
   const words = useWords();
   const [said, setSaid] = useState<Line[]>([]);
   const [mode, setMode] = useState<Report['mode']>('arriving');
@@ -276,6 +283,21 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const [alone, setAlone] = useState(true);
   /** one looks at who is here */
   const [roll, setRoll] = useState(false);
+  /** one looks at the map: not while one is on one's way, nor while one dies */
+  const [chart, setChart] = useState(false);
+  const spread = () => {
+    const r = world.journey?.report;
+    if (chart || paused || !r || r.felled || !SPREADS.has(r.mode)) return;
+    setRoll(false);
+    setChart(true);
+    onPlan(true);
+  };
+  const latest = useRef(onPlan);
+  latest.current = onPlan;
+  const fold = useCallback(() => {
+    setChart(false);
+    latest.current(false);
+  }, []);
   const here = useCallback(() => world.roll(), [world]);
   const scores = useCallback(() => world.journey?.tally.totals ?? ([0, 0] as const), [world]);
   /** the microphone, which swells as one speaks; one knows its key */
@@ -304,14 +326,17 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
     key(code, at) {
       if (code === LIST) setRoll(true);
       if (salon && code === SPEAK) onMic('down', at);
-      return code === LIST || (salon !== null && code === SPEAK) || (talk.current?.key(code) ?? false);
+      return code === LIST || (salon !== null && code === SPEAK) || (talk.current?.key(code, at) ?? false);
     },
     letGo(code, at) {
       if (code === LIST) setRoll(false);
       if (code === SPEAK) onMic('up', at);
+      talk.current?.letGo(code, at);
     },
+    plan: spread,
     update(journey, dt) {
       const r = journey.report;
+      if (chart && (r.felled || r.stirs === 'takes' || r.stirs === 'snaps')) fold(); // among others, nothing waits
       const m = memory.current;
       controls.kneels = r.mode === 'kneeling';
       controls.armed = r.armed !== null && r.mode === 'walking';
@@ -363,6 +388,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
 
   useEffect(() => {
     if (paused) setRoll(false);
+    if (paused) setChart(false);
     if (paused) resume.current?.focus({ preventScroll: true });
   }, [paused]);
 
@@ -375,7 +401,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const teach = riding ? !taught.ride : walking ? !taught.walk && mode === 'walking' : !taught.fly && (mode === 'ready' || mode === 'flying');
 
   return (
-    <div className={`cockpit${touch ? ' is-touch' : ''}${paused ? ' is-paused' : ''}`}>
+    <div className={`cockpit${touch ? ' is-touch' : ''}${paused ? ' is-paused' : ''}${chart ? ' is-mapped' : ''}`}>
       <Reticle ref={reticle} touch={touch} onLoad={() => controls.press('load')} />
       <canvas ref={strip} className="compass" aria-hidden="true" />
       <div className="say" aria-live="polite">
@@ -420,22 +446,22 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
         <path className="hit" d="M-10 -10L-5 -5M10 -10L5 -5M-10 10L-5 5M10 10L5 5" />
       </svg>
       <p className="news" role="status">{news}</p>
-      {salon && (
-        <Talk
-          ref={talk}
-          touch={touch}
-          alone={alone}
-          paused={paused}
-          onSay={onSay}
-        >
-          {!touch && (mic !== 'off' || (!spoke && !alone)) && (
-            <p ref={(el) => void (mouth.current = el)} className={`talk-key speak is-${mic}`} role="status">
-              <kbd>B</kbd> {mic === 'open' ? words.voice.on : mic === 'asks' ? words.voice.asks : words.voice.open}
-              {mic !== 'off' && <Microphone open />}
-            </p>
-          )}
-        </Talk>
-      )}
+      <Talk
+        ref={talk}
+        controls={controls}
+        solo={!salon}
+        touch={touch}
+        alone={alone}
+        paused={paused}
+        onSay={onSay}
+      >
+        {salon && !touch && (mic !== 'off' || (!spoke && !alone)) && (
+          <p ref={(el) => void (mouth.current = el)} className={`talk-key speak is-${mic}`} role="status">
+            <kbd>B</kbd> {mic === 'open' ? words.voice.on : mic === 'asks' ? words.voice.asks : words.voice.open}
+            {mic !== 'off' && <Microphone open />}
+          </p>
+        )}
+      </Talk>
       {salon && touch && (
         <button
           ref={(el) => void (mouth.current = el)}
@@ -455,6 +481,28 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
           </svg>
         </button>
       )}
+      {!paused && (
+        <button
+          type="button"
+          className={touch ? 'bubble plan-button' : 'plan-key'}
+          aria-label={words.plan.open}
+          onClick={(e) => {
+            e.currentTarget.blur(); // the keys are for the desert
+            spread();
+          }}
+        >
+          {touch ? (
+            <svg viewBox="-12 -12 24 24" aria-hidden="true">
+              <path d="M-9 -6L-3 -8.5L3 -6L9 -8.5V6L3 8.5L-3 6L-9 8.5ZM-3 -8.5V6M3 -6V8.5" />
+            </svg>
+          ) : (
+            <>
+              <kbd>M</kbd> {words.plan.name}
+            </>
+          )}
+        </button>
+      )}
+      {chart && <Plan world={world} touch={touch} onClose={fold} />}
       {roll && <Roll name={name} here={here} scores={scores} />}
       <canvas ref={trace} className="sand-line" aria-hidden="true" />
       <p className="flight">
@@ -462,7 +510,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
         <span ref={height} />
         <span ref={speed} />
       </p>
-      {touch && !paused && (
+      {touch && !paused && !chart && (
         <>
           <div ref={ring} className="stick" aria-hidden="true">
             <i ref={knob} />
@@ -556,7 +604,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
             </div>
           )}
           <dl>
-            {[...(touch ? words.controlsTouch : words.controls(keys)), ...(salon ? (touch ? [...words.voice.controlsTouch, ...words.talk.controlsTouch] : [...words.voice.controls, ...words.talk.controls]) : []), ...(touch ? words.together.controlsTouch : words.together.controls)].map(([k, what]) => (
+            {[...(touch ? words.controlsTouch : words.controls(keys)), ...(touch ? words.plan.controlsTouch : words.plan.controls), ...(salon ? (touch ? [...words.voice.controlsTouch, ...words.talk.controlsTouch] : [...words.voice.controls, ...words.talk.controls]) : []), ...(touch ? words.together.controlsTouch : words.together.controls)].map(([k, what]) => (
               <div key={k}>
                 <dt>{k}</dt>
                 <dd>{what}</dd>

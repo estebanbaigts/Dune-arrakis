@@ -48,7 +48,7 @@ import { flags } from '../../content/flags';
 import { Guns } from '../play/Guns';
 import { Harm } from '../play/Harm';
 import type { Gather } from '../play/Gather';
-import { bearings } from '../play/Bearings';
+import { bearings, over, places, type Goal } from '../play/Bearings';
 import { Journey } from '../play/Journey';
 import { Cast } from '../company/Cast';
 import { Company, type Mark } from '../company/Company';
@@ -245,6 +245,8 @@ export class Experience {
   /** the last time one asked to see oneself, or not to */
   private asked: object | null = null;
   playing = false;
+  /** where one chose to go, on the map */
+  toward: Goal | null = null;
   /** everything stops but the wind */
   paused = false;
   /** what the visitor asks for; read once per picture */
@@ -754,6 +756,7 @@ export class Experience {
         this.pace.hold();
       }
       this.playing = true;
+      this.toward = null;
       this.paused = false;
       company!.mirror.close();
       this.temporal.reset();
@@ -793,7 +796,16 @@ export class Experience {
 
   /** For the compass: which way one looks, and where what one may go to is. */
   bearings() {
-    return this.playing ? bearings(this.journey!, this.camera, this) : null;
+    const now = this.around();
+    if (!now) return null;
+    if (!this.toward || !over(this.toward, now, this.journey!, this.company)) return bearings(now);
+    this.toward = null;
+    return bearings(this.around()!);
+  }
+
+  /** For the map: where everything one may go to is, and oneself. */
+  around() {
+    return this.playing ? places(this.journey!, this.camera, this) : null;
   }
 
   /** Who is here, and what they do. */

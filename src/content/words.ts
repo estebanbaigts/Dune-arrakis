@@ -3,6 +3,7 @@ import type { Camp } from './camps';
 import { createContext, useContext } from 'react';
 import type { Doing } from '../experience/company/Guest';
 import type { Kind } from '../experience/rides/Drive';
+import type { Sought } from '../experience/play/Bearings';
 import type { Call } from './calls';
 import { flags } from './flags';
 import type { Cloak, Who } from './looks';
@@ -129,9 +130,13 @@ export interface Words {
     close: string;
     /** each call, by its name in content/calls.ts */
     calls: Record<Call, string>;
-    /** the place someone means; one means it oneself */
-    there(name: string): string;
-    mine: string;
+    /** what is on the wheel, as one opens it, points at something to say, at a place to show */
+    points: string;
+    says: string;
+    shows: string;
+    /** a place one shows, by the call that does it; and who shows it */
+    spots: Partial<Record<Call, string>>;
+    there(what: string, name: string): string;
     you: string;
     /** the keys, for the pause */
     controls: Rows;
@@ -284,6 +289,28 @@ export interface Words {
   /** the compass: the eight directions, from the north, the way the clock turns; how a decimal is written */
   compass: readonly string[];
   comma: string;
+  /** the map: what is on it, the round, where one goes, and how one says so with a mouse or a finger */
+  plan: {
+    name: string;
+    title: string;
+    open: string;
+    close: string;
+    you: string;
+    kinds: Record<Exclude<Sought, 'ride' | 'friend' | 'foe' | 'traitor'>, string>;
+    round(goal: number): string;
+    /** the side one is on */
+    ours(camp: string): string;
+    goal: string;
+    none: string;
+    kept: string;
+    forget: string;
+    choose: string;
+    /** what the mouse does, then what two fingers do */
+    drag: Rows;
+    touch: string;
+    controls: Rows;
+    controlsTouch: Rows;
+  };
   teach(keys: string): { walk: string; fly: string; ride: string };
   teachTouch: { walk: string; fly: string; ride: string };
   controls(keys: string): Rows;
@@ -383,12 +410,15 @@ export const WORDS: Record<Lang, Words> = {
       write: 'Write to the others',
       send: 'Send',
       close: 'Close',
-      calls: { come: 'Come here!', follow: 'Follow me', there: 'Go over there', board: 'Get your swift', worm: 'The Maw is coming!', still: 'Don’t move', yes: 'OK', wait: 'Wait for me' },
-      there: (name) => `Over there, says ${name}`,
-      mine: 'Over there',
+      calls: { come: 'Come here!', follow: 'Follow me', there: 'Go over there', board: 'Get your swift', worm: 'The Maw is coming!', still: 'Don’t move', yes: 'OK', wait: 'Wait for me', spice: 'Ember here', foe: 'Enemy there' },
+      points: 'Point at what to say',
+      says: 'Let go to say it',
+      shows: 'Let go to show the place you look at',
+      spots: { there: 'Over there', spice: 'Ember', foe: 'Enemy' },
+      there: (what, name) => `${what}, says ${name}`,
       you: 'You',
-      controls: [['T', 'talk to the others'], ['1 to 8', 'call them: come here, follow me…']],
-      controlsTouch: [['The bubble', 'call the others, or write to them']],
+      controls: [['T', 'write to the others']],
+      controlsTouch: [['The bubble', 'the wheel: call the others, show them a place, write to them']],
     },
     voice: {
       open: 'Speak into the microphone',
@@ -508,6 +538,25 @@ export const WORDS: Record<Lang, Words> = {
     above: (metres) => `${metres} m above the sand`,
     compass: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
     comma: '.',
+    plan: {
+      name: 'Map',
+      title: 'The desert',
+      open: 'Open the map',
+      close: 'Close the map',
+      you: 'You',
+      kinds: { spice: 'Ember pocket', craft: 'Your swift', harvester: 'The harvester', sietch: 'The Hollow', spot: 'The place you chose' },
+      round: (goal) => `Round · ${goal} g`,
+      ours: (camp) => `${camp} · you`,
+      goal: 'Where you are going',
+      none: 'Nowhere yet',
+      kept: 'It stays marked on the compass.',
+      forget: 'Forget it',
+      choose: 'Choose where to go',
+      drag: [['Wheel', 'Closer, farther'], ['Drag', 'Move the map']],
+      touch: 'Touch the map to choose where to go',
+      controls: [['M', 'The map: click on it to choose where to go']],
+      controlsTouch: [['The folded map', 'See the desert, choose where to go']],
+    },
     teach: (keys) => ({
       walk: `${keys} to walk, the mouse to look around, Shift to run`,
       fly: `${keys} to fly, the mouse to steer, Space to climb, C to land, Shift to glide`,
@@ -519,18 +568,18 @@ export const WORDS: Record<Lang, Words> = {
       ride: 'Left thumb up to go, down to brake, right thumb to steer',
     },
     controls: (keys) => [
-      [keys, 'Walk, fly, ride: go, brake, turn'],
-      ['Mouse', 'Look, steer; in a glide, down to dive, up to glide again'],
+      [keys, 'Walk, fly, ride'],
       ['Click or F', 'Hold to fire'],
+      ['Mouse', 'Look, steer; in a glide, down to dive, up to glide again'],
       ['V or right click', 'Hold to look around; on foot, to aim'],
-      [`X, G, ${keys[0] === 'Z' ? 'A' : 'Q'}`, 'Weapon: in hand or on your back, another one, load it'],
+      [`1, 2, 3, ${keys[0] === 'Z' ? 'A' : 'Q'}`, 'Your three weapons, the same key puts it away; load it'],
+      ['N', 'Hold for the wheel: call the others, show a place'],
       ['Shift', 'Run, glide, back to the wings'],
       ['Space', 'Take off, climb; in a glide, light or put out the jets'],
       ['C', 'Land where you are; on foot, the wind step: not a sound'],
       ['E', 'Step aboard, step out; get on a machine, get off; take ember'],
       ['R', 'Call the swift'],
       ['Wheel', 'Closer, farther'],
-      ['Esc', 'Pause'],
     ],
     controlsTouch: [
       ['Left thumb', 'Walk, fly, ride: go, brake, turn'],
@@ -632,12 +681,15 @@ export const WORDS: Record<Lang, Words> = {
       write: 'Écrire aux autres',
       send: 'Envoyer',
       close: 'Fermer',
-      calls: { come: 'Viens !', follow: 'Suis-moi', there: 'Va là-bas', board: 'Prends ton martinet', worm: 'Le Gouffre arrive !', still: 'Ne bouge plus', yes: 'D’accord', wait: 'Attends-moi' },
-      there: (name) => `Là-bas, dit ${name}`,
-      mine: 'Là-bas',
+      calls: { come: 'Viens !', follow: 'Suis-moi', there: 'Va là-bas', board: 'Prends ton martinet', worm: 'Le Gouffre arrive !', still: 'Ne bouge plus', yes: 'D’accord', wait: 'Attends-moi', spice: 'Braise ici', foe: 'Ennemi là-bas' },
+      points: 'Visez ce que vous voulez dire',
+      says: 'Relâchez pour le dire',
+      shows: 'Relâchez pour montrer l’endroit que vous regardez',
+      spots: { there: 'Là-bas', spice: 'Braise', foe: 'Ennemi' },
+      there: (what, name) => `${what}, dit ${name}`,
       you: 'Vous',
-      controls: [['T', 'parler aux autres'], ['1 à 8', 'les appeler : viens, suis-moi…']],
-      controlsTouch: [['La bulle', 'appeler les autres, ou leur écrire']],
+      controls: [['T', 'écrire aux autres']],
+      controlsTouch: [['La bulle', 'la roue : appeler les autres, leur montrer un endroit, leur écrire']],
     },
     voice: {
       open: 'Parler au micro',
@@ -757,6 +809,25 @@ export const WORDS: Record<Lang, Words> = {
     above: (metres) => `${metres} m au-dessus du sable`,
     compass: ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'],
     comma: ',',
+    plan: {
+      name: 'Carte',
+      title: 'Le désert',
+      open: 'Ouvrir la carte',
+      close: 'Fermer la carte',
+      you: 'Vous',
+      kinds: { spice: 'Poche de braise', craft: 'Votre martinet', harvester: 'La moissonneuse', sietch: 'Le Creux', spot: 'Le lieu choisi' },
+      round: (goal) => `Manche · ${goal} g`,
+      ours: (camp) => `${camp} · vous`,
+      goal: 'Votre destination',
+      none: 'Aucune pour l’instant',
+      kept: 'Elle reste marquée sur la boussole.',
+      forget: 'L’effacer',
+      choose: 'Choisir où aller',
+      drag: [['Molette', 'S’approcher, s’éloigner'], ['Glisser', 'Déplacer la carte']],
+      touch: 'Touchez la carte pour choisir où aller',
+      controls: [['M', 'La carte : un clic dessus choisit où aller']],
+      controlsTouch: [['La carte pliée', 'Voir le désert, choisir où aller']],
+    },
     teach: (keys) => ({
       walk: `${keys} pour marcher, la souris pour regarder, Maj pour courir`,
       fly: `${keys} pour voler, la souris pour diriger, Espace pour monter, C pour se poser, Maj pour planer`,
@@ -768,18 +839,18 @@ export const WORDS: Record<Lang, Words> = {
       ride: 'Pouce gauche vers le haut pour avancer, vers le bas pour freiner, pouce droit pour tourner',
     },
     controls: (keys) => [
-      [keys, 'Marcher, voler ; sur une machine : avancer, freiner, tourner'],
-      ['Souris', 'Regarder, diriger ; en plané, vers le bas pour plonger, vers le haut pour planer'],
+      [keys, 'Marcher, voler, rouler'],
       ['Clic ou F', 'Maintenir pour tirer'],
+      ['Souris', 'Regarder, diriger ; en plané, vers le bas pour plonger, vers le haut pour planer'],
       ['V ou clic droit', 'Maintenir pour regarder autour ; à pied, pour viser'],
-      [`X, G, ${keys[0] === 'Z' ? 'A' : 'Q'}`, 'Arme : en main ou dans le dos, en changer, recharger'],
+      [`1, 2, 3, ${keys[0] === 'Z' ? 'A' : 'Q'}`, 'Vos trois armes, la même touche la range ; recharger'],
+      ['N', 'Maintenir pour la roue : appeler les autres, montrer un endroit'],
       ['Maj', 'Courir, planer, reprendre les ailes'],
       ['Espace', 'Décoller, monter ; en plané, allumer ou éteindre les réacteurs'],
       ['C', 'Se poser là où l’on est ; à pied, le pas du vent : sans un bruit'],
       ['E', 'Monter à bord, sortir ; monter sur une machine, en descendre ; prendre de la braise'],
       ['R', 'Rappeler le martinet'],
       ['Molette', 'Plus près, plus loin'],
-      ['Échap', 'Pause'],
     ],
     controlsTouch: [
       ['Pouce gauche', 'Marcher, voler ; sur une machine : avancer, freiner, tourner'],

@@ -176,13 +176,21 @@ export class Arms {
     // ---- in one's hands, or on one's back
     if (free && this.ready) {
       const swaps = this.wheels(wish.zoom) || (wish.next ? 1 : 0);
-      if (home && (wish.arm || (swaps && this.drawn))) this.peace = PEACE;
+      const asked = wish.take === null ? null : KINDS[wish.take];
+      if (home && (wish.arm || asked || (swaps && this.drawn))) this.peace = PEACE;
       else if (wish.arm) {
         this.put(this.drawn);
         if (this.drawn) this.learnt.draws++;
-      } else if (swaps && this.drawn) {
+      } else if (asked && !this.drawn) {
+        this.kind = asked;
+        this.put(false);
+        this.learnt.draws++;
+      } else if (asked && asked === (this.next ?? this.kind)) {
+        this.next = null;
+        this.put(true);
+      } else if ((asked || swaps) && this.drawn) {
         const n = KINDS.length;
-        this.next = KINDS[(KINDS.indexOf(this.next ?? this.kind) + swaps + n) % n];
+        this.next = asked ?? KINDS[(KINDS.indexOf(this.next ?? this.kind) + swaps + n) % n];
         this.loading = null;
         this.left = 0;
         this.learnt.swaps++;

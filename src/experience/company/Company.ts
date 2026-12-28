@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Armoury } from '../arms/Arm';
 import { RULES, type ArmKind } from '../arms/kinds';
-import { GATHER, type Word } from '../../content/calls';
+import { GATHER, type Call, type Word } from '../../content/calls';
 import { plainLook, tellLook, type Look } from '../../content/looks';
 import type { Note } from '../../net/Lines';
 import type { Craft } from '../craft/Craft';
@@ -97,7 +97,7 @@ export interface Mark {
   x: number;
   y: number;
   says: Word | null;
-  there: boolean;
+  there: Call | null;
   /** one means it oneself */
   mine: boolean;
   /** one hears them speak */
@@ -125,6 +125,8 @@ export interface Here {
   /** none: oneself, or nobody knows yet */
   away: number | null;
   turn: number;
+  /** where they are; none: the same */
+  at: Readonly<THREE.Vector3> | null;
   /** their microphone is open; one hears them speak */
   open: boolean;
   speaks: boolean;
@@ -168,7 +170,7 @@ export class Company {
   private readonly utters: Word[] = [];
   private readonly spoken = new Map<number, { word: Word; over: number; shown: number; times: number[] }>();
   /** the places people mean, one each, and until when */
-  private readonly places = new Map<number, { name: string; place: number; at: THREE.Vector3; until: number }>();
+  private readonly places = new Map<number, { name: string; place: number; at: THREE.Vector3; until: number; call: Call | null }>();
   /** something of theirs has changed since the last picture */
   stirs = false;
   readonly bodies: Body[] = [];
@@ -267,6 +269,11 @@ export class Company {
   *everyone(): Generator<[number, Guest]> {
     yield* this.guests;
     yield* this.crew.all;
+  }
+
+  /** They are still in this desert, whether one can say where or not. */
+  knows(id: number) {
+    return this.guests.has(id) || this.crew.all.has(id);
   }
 
   /** Somebody lives in that rock. `calm`: for those who asked their machine to move less. */
@@ -491,8 +498,13 @@ export class Company {
   speak(word: Word) {
     if (!this.me || this.utters.length > 3) return false;
     this.utters.push(word);
-    if (word.at) this.mean(this.me, '', 0, word.at);
+    this.point(word);
     return true;
+  }
+
+  /** One shows a place, be it to nobody but oneself. */
+  point({ at, call }: Word) {
+    if (at) this.mean(this.me, '', 0, at, call);
   }
 
   private heed(id: number, { name, place, above, shown }: Guest, word: Word) {
@@ -501,15 +513,15 @@ export class Company {
     if (times.length >= SHOUTS.most) return;
     times.push(now);
     this.spoken.set(id, { word, over: now + HEARD.over, shown: now + (GATHER.includes(word.call) ? HEARD.shown : HEARD.over), times });
-    if (word.at) this.mean(id, name, place, word.at);
+    if (word.at) this.mean(id, name, place, word.at, word.call);
     const v = this.v.copy(above).sub(this.eye);
     const away = shown ? v.length() : 0;
     this.onHeard?.({ ...word, name, place, away, side: away > 1 ? v.dot(this.right) / away : 0 });
   }
 
   /** They mean that place. */
-  private mean(id: number, name: string, place: number, [x, z]: [number, number]) {
-    this.places.set(id, { name, place, at: new THREE.Vector3(x, this.land.height(x, z) + OVER, z), until: this.clock() + HEARD.shown });
+  private mean(id: number, name: string, place: number, [x, z]: [number, number], call: Call | null) {
+    this.places.set(id, { name, place, call, at: new THREE.Vector3(x, this.land.height(x, z) + OVER, z), until: this.clock() + HEARD.shown });
   }
 
   /** Tells one of them how to open a line. */
@@ -801,12 +813,12 @@ export class Company {
     const from = this.stands(journey);
     const ahead = camera.getWorldDirection(this.v);
     const azimuth = Math.atan2(ahead.x, -ahead.z);
-    const all: Here[] = [{ id: this.me, place: this.mine, name: '', look: this.look, doing, held: journey.gather.held, stored: journey.gather.stored, away: null, turn: 0, open: this.open, speaks: this.speaks(0), friend: false, shame: journey.harm.shame > 0, bot: false }];
+    const all: Here[] = [{ id: this.me, place: this.mine, name: '', look: this.look, doing, held: journey.gather.held, stored: journey.gather.stored, away: null, turn: 0, at: null, open: this.open, speaks: this.speaks(0), friend: false, shame: journey.harm.shame > 0, bot: false }];
     for (const [id, g] of this.everyone()) {
       const { place, name, look, doing, riches, shown, above, open, shame } = g;
       const { x, y, z } = above;
       const turn = Math.atan2(x - from.x, from.z - z) - azimuth;
-      all.push({ id, place, name, look, doing, ...riches, away: shown ? Math.hypot(x - from.x, y - from.y, z - from.z) : null, turn: Math.atan2(Math.sin(turn), Math.cos(turn)), open, speaks: this.speaks(id), friend: this.friend(g), shame, bot: g.bot });
+      all.push({ id, place, name, look, doing, ...riches, away: shown ? Math.hypot(x - from.x, y - from.y, z - from.z) : null, turn: Math.atan2(Math.sin(turn), Math.cos(turn)), at: shown ? above : null, open, speaks: this.speaks(id), friend: this.friend(g), shame, bot: g.bot });
     }
     return all;
   }
@@ -819,11 +831,11 @@ export class Company {
       if (!g.shown || (g.bot && !(g.named = this.close(g, camera.position, now)))) continue;
       const said = this.spoken.get(id);
       const speaks = this.speaks(id);
-      this.mark(marks, camera, g.above, speaks || now < g.hostile || (said !== undefined && now < said.shown), { id, place: g.place, name: g.name, says: said && now < said.over ? said.word : null, there: false, mine: false, speaks, friend: this.friend(g), foe: g.look !== null && g.look.camp !== this.look.camp, shame: g.shame, hostile: now < g.hostile });
+      this.mark(marks, camera, g.above, speaks || now < g.hostile || (said !== undefined && now < said.shown), { id, place: g.place, name: g.name, says: said && now < said.over ? said.word : null, there: null, mine: false, speaks, friend: this.friend(g), foe: g.look !== null && g.look.camp !== this.look.camp, shame: g.shame, hostile: now < g.hostile });
     }
-    for (const [id, { name, place, at, until }] of this.places) {
+    for (const [id, { name, place, at, until, call }] of this.places) {
       if (now > until) this.places.delete(id);
-      else this.mark(marks, camera, at, true, { id: -id, place, name, says: null, there: true, mine: id === this.me, speaks: false, friend: false, foe: false, shame: false, hostile: false });
+      else this.mark(marks, camera, at, true, { id: -id, place, name, says: null, there: call ?? 'there', mine: id === this.me, speaks: false, friend: false, foe: false, shame: false, hostile: false });
     }
     return marks;
   }
