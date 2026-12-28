@@ -217,10 +217,10 @@ def lighter_bolts(p, error, least, bolts):
     return Part(p.name, join("P"), join("N"), join("piece"), join("tone"), join("src"), np.concatenate([a.F, b.F + len(a.P)]), join("mat"), p.stuffs, None if p.UV is None else join("UV"))
 
 
-def lighter(p, error, turn=0.5, fold=0.0, target=0, rim=12.0, glow=1.0):
+def lighter(p, error, turn=0.5, fold=0.0, target=0, rim=12.0, glow=1.0, whole=()):
     """Fewer triangles: the surface strays by less than `error` (metres). turn: how much a normal that turns by one radian matters beside that; fold: the same for its place in the pictures; rim: the same for how near
     the edge of its blade it is, which says where the metal is worn;
-    glow: how much finer what glows is kept."""
+    glow: how much finer what glows is kept; whole: the stuffs that lose nothing."""
     F, mat = [], []
     blade = np.zeros(len(p.P))
     blade[p.F[np.isin(p.mat, [i for i, s in enumerate(p.stuffs) if s == "blade"])]] = 1
@@ -229,6 +229,9 @@ def lighter(p, error, turn=0.5, fold=0.0, target=0, rim=12.0, glow=1.0):
     P, ones, at = np.ascontiguousarray(p.P, np.float32), np.ones(A.shape[1], np.float32), lambda a, kind: a.ctypes.data_as(kind)
     for m in np.unique(p.mat):
         idx = np.ascontiguousarray(p.F[p.mat == m].ravel(), np.uint32)
+        if p.stuffs[m] in whole:
+            F.append(p.F[p.mat == m]), mat.append(np.full(len(idx) // 3, m))
+            continue
         dst = np.zeros_like(idx)
         # the length of an attribute is measured against the error: a weight of one is one metre
         n = _simplify(at(dst, _u), at(idx, _u), len(idx), at(P, _f), len(P), 12, at(A, _f), 4 * A.shape[1], at(ones, _f), len(ones), None, target, error * (glow if p.stuffs[m] in GLOW else 1),

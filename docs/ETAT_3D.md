@@ -261,7 +261,7 @@ Les deux machines qui roulent et glissent sur le sable. Formes et sons validés 
 
   Le propriétaire a abandonné ce film le 27 décembre : il veut les mouvements dans le jeu. Le code reste, les images n'ont pas été calculées en entier.
 - **Fichiers pour le jeu** : `production/blender/exports/rides/`.
-  - `lame.glb` (3,5 Mo, 93 429 triangles de près, 33 086 de loin), `rafale.glb` (5,2 Mo, 130 866 et 47 286) ; `_light` pour téléphone (1,1 et 1,6 Mo). Une pièce mobile = un nœud posé là où il tourne ; ce qui plie sur une bosse a une forme `give` (1 = 10 cm). Tout le reste est dans les `extras` de la racine.
+  - `lame.glb` (3,8 Mo, 93 314 triangles de près, 33 114 de loin), `rafale.glb` (5,6 Mo, 131 034 et 56 785) ; `_light` pour téléphone (1,2 et 1,9 Mo). Repeintes le 28 décembre : plus de pièces rondes noires, numéros entiers ; reprendre aussi `rides.js`, qui tient les numéros au-dessus de la tôle. Une pièce mobile = un nœud posé là où il tourne ; ce qui plie sur une bosse a une forme `give` (1 = 10 cm). Tout le reste est dans les `extras` de la racine.
   - `rides.js` : les charge et les conduit. `update(dt, { gas, steer, brake })` et une fonction qui donne la hauteur du sable suffisent ; ressorts, virages, sauts, dérapages en sortent. `seat(someone)` assied un nomade de `exports/nomads`, mains sur le guidon. Vitesse, adhérence et poids en l'air se règlent en haut du fichier (`DRIVE`, `FALL`, `PRESS`).
   - `furrows.js` : la trace de chaque patin et de la roue, dans une image de même format que `uTracks` (`world/Heave.ts`) : hauteur, pente est et nord, part remuée. `spray.js` : grains et poussière.
   - `essai/` : une page pour conduire les deux, sur 1 km² des dunes du jeu. Son désert (`desert.js`) n'est que pour l'essai.

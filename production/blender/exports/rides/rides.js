@@ -30,7 +30,11 @@ const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0);
 export async function loadRide(url, loader) {
   const { scene } = await loader.loadAsync(url);
   const root = scene.getObjectByName('lame') ?? scene.getObjectByName('rafale') ?? scene.children[0], info = root.userData;
-  root.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = !o.material.transparent; });
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = o.receiveShadow = !o.material.transparent;
+    if (o.material.name.endsWith('mark')) { o.material.polygonOffset = true; o.material.polygonOffsetFactor = o.material.polygonOffsetUnits = -2; }
+  });
   return { info, spawn: (ground) => new Ride(root, info, ground) };
 }
 

@@ -277,3 +277,17 @@ def build(pose=RIDE, right=None):
         mark(paint, "body", "12", skin, 0.845, 0.40, 0.105, lift=0.0095, side=s)
         st.take(paint, mirror=s < 0)
     return st
+
+
+def sink(p, by=0.022):
+    """Lightened a lot, the drum under the plates of the ring would come through them: it steps back, where nobody sees it."""
+    d = p.P - HUB
+    along = d @ AXIS
+    out = d - along[:, None] * AXIS
+    r = np.linalg.norm(out, axis=1)
+    mech = np.zeros(len(p.P), bool)
+    mech[p.F[p.mat == p.stuffs.index("mech")]] = True
+    drum = np.array([len(np.unique((np.arctan2(*(out[p.piece[:, 0] == k][:, [0, 2]].T)) * 8 / np.pi).astype(int))) > 12 for k in np.unique(p.piece[:, 0])])
+    drum = mech & drum[np.unique(p.piece[:, 0], return_inverse=True)[1]] & (r > R + 0.006) & (np.abs(along) < 0.35)
+    p.P = p.P - np.where(drum[:, None], out / np.maximum(r, 1e-9)[:, None] * np.minimum(by, r - R - 0.004)[:, None], 0)
+    return p

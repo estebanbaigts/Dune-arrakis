@@ -28,7 +28,7 @@ GIVE = 0.1                                                                      
 # how far the surface may stray, near and far (metres); the size of the picture; what turns so fast that sand does not stay on it; parts painted smaller than the rest
 SHIPS = dict(
     lame=dict(near=0.0020, far=0.020, size=2048, whirl=("wheel",)),
-    rafale=dict(near=0.0032, far=0.026, size=2048, whirl=("fans",)),
+    rafale=dict(near=0.0032, far=0.014, size=2048, whirl=("fans",)),
 )
 
 
@@ -73,7 +73,9 @@ def mesh(name, out):
     count = lambda d: sum(len(p.F) for p in d.values())
     near = {k: G.lighter(p, S["near"]) for k, p in solid.items()}
     near = G.unfold(near, S["size"])
-    far = {k: G.lighter(p, S["far"], 0.35, 0.6) for k, p in near.items()}
+    far = {k: G.lighter(p, S["far"], 0.35, 0.6, whole=("mark",)) for k, p in near.items()}
+    if hasattr(W, "sink"):
+        far["body"] = W.sink(far["body"])
     near, far = ({k: G.shaded(p, solid[k], reach) for k, p in some.items()} for some, reach in ((near, 0.010), (far, 0.05)))
     print(f"{name}: {count(full)} triangles, {count(solid)} that show, near {count(near)} ({sum(len(p.P) for p in near.values())} points), far {count(far)} ({sum(len(p.P) for p in far.values())}); {time.time() - t:.0f} s", flush=True)
     keep = {}
@@ -128,6 +130,8 @@ def pack(name, out):
                 if not on.any():
                     continue
                 q, key = p.keep(on), f"{k}|{size}|{kind}"
+                if kind == "mark":                                                         # paint stays on top of the steel, which strays by as much once lightened
+                    q.P = q.P + q.N * SHIPS[name][size] * 0.7
                 put(key + "|p", (site(q.P) - np.array(pins.get(k, (0, 0, 0)))).astype(np.float32))
                 put(key + "|n", site(q.N).astype(np.float32))
                 put(key + "|uv", np.c_[q.UV[:, 0], 1 - q.UV[:, 1]].astype(np.float32))

@@ -8,9 +8,7 @@ Le jeu s'appelle **Ocrane**. Rien ne doit être repris de Dune, ni d'un autre fi
 
 À lire en premier, à tenir à jour à chaque envoi. La suite de la page est plus ancienne : en cas de doute, c'est cette partie qui compte.
 
-**Envoyé sur `blender`** : le Gouffre, les trois nomades, le Creux, la planète, la moissonneuse ; les formes et les vrais sons des trois armes, du martinet, de la raie et de l'Enclume ; la Lame et la Rafale avec leurs fichiers pour le jeu (`production/blender/exports/rides/`) ; **le martinet avec ses fichiers pour le jeu** (`production/blender/exports/martinet/`, page « Le martinet, pour le code » de `docs/ETAT_3D.md`) ; **la raie et l'Enclume avec leurs mouvements et leurs fichiers** (`production/blender/exports/ships/`, page « La raie et l'Enclume, pour le code »).
-
-**Reste à refaire** : la peinture de la Lame et de la Rafale. Leur maillage est déjà réparé dans `export_rides.py` ; il faut relancer `mesh`, `paint` et `pack`.
+**Envoyé sur `blender`** : le Gouffre, les trois nomades, le Creux, la planète, la moissonneuse ; les formes et les vrais sons des trois armes, du martinet, de la raie et de l'Enclume ; la Lame et la Rafale, repeintes, avec leurs fichiers pour le jeu (`production/blender/exports/rides/`) ; **le martinet avec ses fichiers pour le jeu** (`production/blender/exports/martinet/`, page « Le martinet, pour le code » de `docs/ETAT_3D.md`) ; **la raie et l'Enclume avec leurs mouvements et leurs fichiers** (`production/blender/exports/ships/`, page « La raie et l'Enclume, pour le code »).
 
 **Ce que le propriétaire demande pour tous les modèles** : « faut que la matière du modèle Blender soit la même que sur le site ». Trois réparations, dans `lib/game_ready.py`, sont à reprendre pour chaque machine :
 
@@ -18,14 +16,15 @@ Le jeu s'appelle **Ocrane**. Rien ne doit être repris de Dune, ni d'un autre fi
 - `shaded()` rend à la forme allégée l'ombrage de la forme complète : sans lui, chaque plaque paraît capitonnée.
 - `lighter(rim=…, glow=…)` garde le bord usé des lames et les anneaux de braise.
 
+Dans une version légère, ce qui est posé à quelques millimètres d'une autre pièce passe au travers : la peinture garde toutes ses faces (`lighter(whole=…)`) et se soulève un peu, le dessous s'enfonce (`sink()` dans `lib/rafale_shape.py`).
+
 Après un `mesh`, toujours refaire `paint` **et** `pack`. Comparer avec un rendu de Blender sous la lumière de la page d'essai. Dans la page, `lit=1` allume les feux (`lit` seul les éteint).
 
 **La suite, dans l'ordre**, en montrant et en attendant son accord avant chaque envoi :
 
-1. **La Lame et la Rafale** : à repeindre, leurs fichiers envoyés ont encore des pièces rondes noires.
-2. **Les trois armes à pied** : leurs `.glb`, matières cuites, mains, viseur, bouche, chargeur et levier aux mêmes places que dans le jeu (`src/experience/arms/` sur `main`). Le propriétaire veut qu'elles remplacent celles du jeu.
-3. **Les tirs** de la Lame et de la Rafale.
-4. Ses retours après essai dans le jeu. Il ne veut plus de films : « je veux juste les mouvements, je testerai en jeu et te ferai des retours ».
+1. **Les trois armes à pied** : leurs `.glb`, matières cuites, mains, viseur, bouche, chargeur et levier aux mêmes places que dans le jeu (`src/experience/arms/` sur `main`). Le propriétaire veut qu'elles remplacent celles du jeu.
+2. **Les tirs** de la Lame et de la Rafale.
+3. Ses retours après essai dans le jeu. Il ne veut plus de films : « je veux juste les mouvements, je testerai en jeu et te ferai des retours ».
 
 **Ce qu'il aime, ce qu'il refuse** : agressif, discret, beau, méchant, bien plus complexe et cinématographique ; rien qui ressemble à un jouet. De vrais enregistrements, une seule prise par moment, à sa vitesse, aucun cri de bête sur une machine. Tout ce qui touche le sable y laisse sa trace, chaque patin la sienne.
 
