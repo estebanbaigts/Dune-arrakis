@@ -279,10 +279,10 @@ def hose(st, part, points, r, stuff="rubber", ribs=None, n=None):
     tube(st, part, stuff, X, rr, 12)
 
 
-def turned(st, part, stuff, at, axis, profile, sides=48, tone=None):
-    """(radius, height) turned round an axis through `at`."""
+def turned(st, part, stuff, at, axis, profile, sides=48, tone=None, x=None):
+    """(radius, height) turned round an axis through `at`; x: where its first line lies, so that it does not spin on itself when the piece moves."""
     ax = unit(axis)
-    x = unit(np.cross(ax, (0.0, 0.0, 1.0) if abs(ax[2]) < 0.9 else (1.0, 0.0, 0.0)))
+    x = unit(np.cross(ax, (0.0, 0.0, 1.0) if abs(ax[2]) < 0.9 else (1.0, 0.0, 0.0))) if x is None else unit(x - ax * (np.asarray(x, float) @ ax))
     y = np.cross(ax, x)
     # every corner is rounded a little
     pr = []
@@ -301,18 +301,18 @@ def turned(st, part, stuff, at, axis, profile, sides=48, tone=None):
     st.add(part, stuff, V, F, np.stack(np.broadcast_arrays(pr[:, 1:], a[None] * pr[:, :1], 0.0), -1), tone)
 
 
-def ram(st, part, a, b, r, share=0.55, body=None):
-    """A hydraulic ram from a to b: body, polished rod, eyes, collars. body: its length, when the rod slides."""
+def ram(st, part, a, b, r, share=0.55, body=None, up=None):
+    """A hydraulic ram from a to b: body, polished rod, eyes, collars. body: its length, when the rod slides; up: across its pins."""
     a, b = np.asarray(a, float), np.asarray(b, float)
     d, L = unit(b - a), np.linalg.norm(b - a)
     k = body or L * share
     turned(st, part, "mech", a, d, [(0.0, r * 0.2), (r * 0.7, r * 0.2), (r * 0.8, r * 1.2), (r, r * 1.6), (r, k * 0.42), (r * 1.14, k * 0.42 + r * 0.1), (r * 1.14, k * 0.42 + r * 0.7), (r, k * 0.42 + r * 0.8),
-                                  (r, k - r * 1.4), (r * 1.2, k - r * 1.2), (r * 1.2, k - r * 0.3), (r * 0.8, k), (0.0, k)], 24)
-    turned(st, part, "chrome", a, d, [(0.0, k * 0.9), (r * 0.52, k * 0.9), (r * 0.52, L - r), (0.0, L - r)], 20)
-    side = unit(np.cross(d, (0.0, 0.0, 1.0) if abs(d[2]) < 0.9 else (1.0, 0.0, 0.0)))
+                                  (r, k - r * 1.4), (r * 1.2, k - r * 1.2), (r * 1.2, k - r * 0.3), (r * 0.8, k), (0.0, k)], 24, x=up)
+    turned(st, part, "chrome", a, d, [(0.0, k * 0.9), (r * 0.52, k * 0.9), (r * 0.52, L - r), (0.0, L - r)], 20, x=up)
+    side = unit(np.cross(d, up if up is not None else (0.0, 0.0, 1.0) if abs(d[2]) < 0.9 else (1.0, 0.0, 0.0)))
     for p in (a, b):
-        turned(st, part, "steel", p - side * r * 0.9, side, [(0.0, 0.0), (r * 1.1, 0.0), (r * 1.1, r * 1.8), (0.0, r * 1.8)], 20)
-        turned(st, part, "mech", p - side * r * 1.15, side, [(0.0, 0.0), (r * 0.55, 0.0), (r * 0.55, r * 2.3), (0.0, r * 2.3)], 8)
+        turned(st, part, "steel", p - side * r * 0.9, side, [(0.0, 0.0), (r * 1.1, 0.0), (r * 1.1, r * 1.8), (0.0, r * 1.8)], 20, x=None if up is None else d)
+        turned(st, part, "mech", p - side * r * 1.15, side, [(0.0, 0.0), (r * 0.55, 0.0), (r * 0.55, r * 2.3), (0.0, r * 2.3)], 8, x=None if up is None else d)
 
 
 # ---------------------------------------------------------- feathers and scales ---

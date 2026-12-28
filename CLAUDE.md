@@ -4,28 +4,28 @@ Cette page est pour le compte Claude qui reprend les modèles 3D, sur la branche
 
 Le jeu s'appelle **Ocrane**. Rien ne doit être repris de Dune, ni d'un autre film ou d'un autre jeu. Noms à employer partout où un joueur lit : le Gouffre (la créature), la braise (l'épice), le martinet (le vaisseau), le Creux (le Sietch), un nomade, les Veilleurs et les Moissonneurs (les deux camps). Dans le code et les fichiers, les anciens noms restent.
 
-## Reprise rapide (27 décembre 2026, au soir)
+## Reprise rapide (28 décembre 2026)
 
-Écrite par le compte code à la demande du propriétaire, d'après la session « Blender Météo, armes et vaisseaux », pour qu'un autre compte puisse continuer même si elle s'arrête en plein travail. À lire en premier, à tenir à jour à chaque envoi. La suite de la page est plus ancienne : en cas de doute, c'est cette partie qui compte.
+À lire en premier, à tenir à jour à chaque envoi. La suite de la page est plus ancienne : en cas de doute, c'est cette partie qui compte.
 
-**Envoyé sur `blender`** (dernier envoi : `7ec8da3`) : le Gouffre, les trois nomades, le Creux, la planète, la moissonneuse ; les formes et les vrais sons des trois armes, du martinet, de la raie et de l'Enclume ; la Lame et la Rafale avec leurs fichiers pour le jeu (`production/blender/exports/rides/`). Le compte code les a posées dans le jeu : `src/experience/rides/` sur `main`.
+**Envoyé sur `blender`** : le Gouffre, les trois nomades, le Creux, la planète, la moissonneuse ; les formes et les vrais sons des trois armes, du martinet, de la raie et de l'Enclume ; la Lame et la Rafale avec leurs fichiers pour le jeu (`production/blender/exports/rides/`) ; **le martinet avec ses fichiers pour le jeu** (`production/blender/exports/martinet/`, page « Le martinet, pour le code » de `docs/ETAT_3D.md`).
 
-**Fait mais pas envoyé au moment où ces lignes sont écrites.** Ce travail n'existe que dans la machine de cette session : regarder `git log` ; s'il n'y est pas, il est à refaire.
+**Perdu avec la machine d'une session précédente, à refaire** : les mouvements et les fichiers de la raie et de l'Enclume, et la nouvelle peinture des quatre machines.
 
-- **La raie et l'Enclume** : mouvements écrits, conduites et essayées au clavier ; fichiers `production/blender/exports/ships/` (`ray.glb`, `anvil.glb`, leurs `_light`, `ships.js`, `fire.js`), page « La raie et l'Enclume, pour le code » de `docs/ETAT_3D.md`.
-- **La peinture des quatre machines** (raie, Lame, Rafale, Enclume) : les pièces rondes sortaient noires dans le navigateur, parce que leurs faces regardaient vers l'intérieur au moment de cuire les ombres. Réparé par `outwards()`, dans `lib/game_ready.py`, puis nouvelle peinture (une quarantaine de minutes) et nouvel empaquetage. **Les fichiers de la Lame et de la Rafale déjà envoyés sont donc à remplacer.**
-- **Le nouveau martinet**, passé devant tout le reste (« faut changer le nouveau modele du martinet du coup aussi »), c'est **ce qui est en cours** : squelette fait (4 à 6 mm d'écart sur 22 m d'envergure), branché dans l'export, découpé et déplié ; dans la page d'essai, il se lève, bat des ailes, décolle, plane et plonge. La page a pris la lumière du jeu, pour le comparer aux images de Blender que le propriétaire a validées. À 18 h 52 UTC, les deux peintures (téléphone, puis ordinateur) étaient lancées. Il reste : vérifier la ressemblance, empaqueter, finir sa page « pour le code », envoyer. **L'accord est déjà donné pour cet envoi-là** : « me fait pas de film juste commit et push quand c bon ».
+**Ce que le propriétaire demande pour tous les modèles** : « faut que la matière du modèle Blender soit la même que sur le site ». Trois réparations, dans `lib/game_ready.py`, sont à reprendre pour chaque machine :
 
-**La suite, dans l'ordre :**
+- `outwards()` retourne les pièces dont les faces regardent vers l'intérieur (elles sortaient noires). Le miroir d'une pièce doit avoir sa propre copie des faces.
+- `shaded()` rend à la forme allégée l'ombrage de la forme complète : sans lui, chaque plaque paraît capitonnée.
+- `lighter(rim=…, glow=…)` garde le bord usé des lames et les anneaux de braise.
 
-1. **Le martinet** : `martinet.glb` et `martinet_light.glb` dans `production/blender/exports/martinet/`, au format de `exports/rides`. Le jeu a besoin de :
-   - pièces ou os nommés, posés là où ils tournent : `arm`, `fore`, `hand` et les lames de chaque aile ; hanche, genou, cheville et serres des deux pattes, car chaque pied se pose sur sa pente ; la queue ; les deux turbines ; la verrière à part ; la braise de l'œil et des réacteurs à part, elle s'allume ;
-   - les poses : posé ailes repliées, allumage, battement complet, ailes bloquées pour planer, piqué ailes collées, pattes rentrées, tendues, posées ;
-   - des repères : bouche des canons, sortie des réacteurs, siège, plante des pieds, centre ; et, dans `docs/ETAT_3D.md`, les battements par seconde, la taille ailes ouvertes et repliées, la hauteur de la coque quand il est posé.
-2. **La raie, l'Enclume, la Lame et la Rafale repeintes** : montrer, demander l'accord, envoyer.
-3. **Les trois armes à pied** : leurs `.glb`, matières cuites, mains, viseur, bouche, chargeur et levier aux mêmes places que dans le jeu (`src/experience/arms/` sur `main`). Le propriétaire veut qu'elles remplacent celles du jeu.
-4. **Les tirs** de la Lame et de la Rafale.
-5. Ses retours après essai dans le jeu. Il ne veut plus de films : « je veux juste les mouvements, je testerai en jeu et te ferai des retours ».
+Après un `mesh`, toujours refaire `paint` **et** `pack`. Comparer avec un rendu de Blender sous la lumière de la page d'essai. Dans la page, `lit=1` allume les feux (`lit` seul les éteint).
+
+**La suite, dans l'ordre**, en montrant et en attendant son accord avant chaque envoi :
+
+1. **La raie et l'Enclume** : mouvements, puis fichiers dans `production/blender/exports/ships/`. **La Lame et la Rafale** : à repeindre, leurs fichiers envoyés ont encore des pièces rondes noires.
+2. **Les trois armes à pied** : leurs `.glb`, matières cuites, mains, viseur, bouche, chargeur et levier aux mêmes places que dans le jeu (`src/experience/arms/` sur `main`). Le propriétaire veut qu'elles remplacent celles du jeu.
+3. **Les tirs** de la Lame et de la Rafale.
+4. Ses retours après essai dans le jeu. Il ne veut plus de films : « je veux juste les mouvements, je testerai en jeu et te ferai des retours ».
 
 **Ce qu'il aime, ce qu'il refuse** : agressif, discret, beau, méchant, bien plus complexe et cinématographique ; rien qui ressemble à un jouet. De vrais enregistrements, une seule prise par moment, à sa vitesse, aucun cri de bête sur une machine. Tout ce qui touche le sable y laisse sa trace, chaque patin la sienne.
 
@@ -63,7 +63,7 @@ Ce que je lui ai promis :
 1. Le squelette complet et les mains, puis les tenues **une par une** : les Spires d'abord, puis les Voiles, puis les Muets. Images et courts films à chaque fois.
 2. Version légère, exemple Three.js, page d'essai, scène Blender avec l'armature pour son Mac, documentation. Le montrer, attendre son accord, envoyer.
 3. Les armes : demander d'abord lesquelles le compte code a prévues, dessiner des formes, les montrer, puis construire.
-4. Le martinet : forme et sons validés le 27 décembre (`docs/ETAT_3D.md`, « Le martinet, pour le code »). Restent son film, sa version légère et sa page d'essai.
+4. Le martinet : forme et sons validés le 27 décembre (`docs/ETAT_3D.md`, « Le martinet, pour le code »). Ses fichiers pour le jeu et sa page d'essai sont faits le 28 décembre. Pas de film.
    La raie (l'éclaireur) et l'Enclume (le gros porteur) : formes et sons validés le 27 décembre (`docs/ETAT_3D.md`, « La raie et l'Enclume, pour le code »). Restent leurs mouvements, demandés le 27 décembre (sans film), puis leurs fichiers pour le jeu.
    La Lame (la moto) et la Rafale (le quad, sur quatre patins, poussé par une turbine) : formes et sons validés le 27 décembre (`docs/ETAT_3D.md`, « La Lame et la Rafale, pour le code »). Leurs mouvements sont écrits (`lib/sand_ride.py`, `lib/sand_play.py`) et leurs fichiers pour le jeu sont faits (`production/blender/exports/rides/`, page d'essai dans `essai/`). Leur film est abandonné : le propriétaire veut les mouvements dans le jeu, pas de film. Reste son avis après essai. Chaque patin doit laisser sa trace dans le sable, le propriétaire l'a demandé.
 5. La scène finale (désert calme, soleil qui descend, tempête), puis les finitions (vitesse, téléphone, sons).

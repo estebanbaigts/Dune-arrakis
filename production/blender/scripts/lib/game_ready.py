@@ -107,6 +107,43 @@ def seen(all_, rays=64, far=None):
     return out
 
 
+def outwards(all_, rays=10, far=1.0):
+    """Turns over every piece whose faces look inwards: it would be painted, and lit, from its dark side. Of the two sides of a piece, the outer one has more room before it."""
+    from embreex import rtcore_scene as rtcs
+    from embreex.mesh_construction import TriangleMesh
+    V = np.concatenate([p.P[p.F] for p in all_.values()]).astype(np.float32)
+    scene = rtcs.EmbreeScene()
+    TriangleMesh(scene, V)
+    n = np.cross(V[:, 1] - V[:, 0], V[:, 2] - V[:, 0])
+    area = np.linalg.norm(n, axis=1)
+    n /= np.maximum(area[:, None], 1e-20)
+    rng, room = np.random.default_rng(6), np.zeros(len(V))
+    for _ in range(rays):
+        r = rng.dirichlet((1.2, 1.2, 1.2), len(V)).astype(np.float32)
+        d = n + 0.9 * unit3(rng.normal(size=(len(V), 3)))
+        d = (d / np.linalg.norm(d, axis=1, keepdims=True)).astype(np.float32)
+        o = (V * r[:, :, None]).sum(1)
+        for side in (1, -1):
+            hit = scene.run(o + n * side * 1e-4, d * side, query="DISTANCE")
+            room += side * np.minimum(hit, far)
+    at, turned = 0, 0
+    for p in all_.values():
+        k = slice(at, at + len(p.F))
+        at += len(p.F)
+        of = pieces(p)
+        bad = np.bincount(of, room[k] * area[k]) < 0
+        f = bad[of]
+        p.F[f] = p.F[f][:, ::-1]
+        p.N[np.unique(p.F[f])] *= -1
+        turned += f.sum()
+    print(f"{turned} of {at} triangles looked inwards", flush=True)
+    return all_
+
+
+def unit3(a):
+    return a / np.linalg.norm(a, axis=1, keepdims=True)
+
+
 def leave_out(all_, light, least=1):
     """Drops what is not seen, but for the neighbours of what is."""
     out = {}
@@ -120,22 +157,111 @@ def leave_out(all_, light, least=1):
     return out
 
 
-def lighter(p, error, turn=0.5, fold=0.0, target=0):
-    """Fewer triangles: the surface strays by less than `error` (metres). turn: how much a normal that turns by one radian matters beside that; fold: the same for its place in the pictures."""
+def sewn(p):
+    """The points that were cut apart to lay the pictures flat, made one again."""
+    _, f, i = np.unique(np.c_[np.round(p.P * 2e4), np.round(p.N * 6)].astype(np.int64), axis=0, return_index=True, return_inverse=True)
+    return Part(p.name, p.P[f], p.N[f], p.piece[f], p.tone[f], p.src[f], i.reshape(-1)[p.F], p.mat, p.stuffs)
+
+
+def sound(p):
+    """Without the triangles that have no surface, or that are there twice: Blender falls over them."""
+    T = p.P[p.F]
+    ok = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1) > 1e-9
+    one = np.zeros(len(ok), bool)
+    one[np.unique(np.sort(p.F, 1), axis=0, return_index=True)[1]] = True
+    return p.keep(ok & one)
+
+
+def pieces(p):
+    """Which piece each triangle belongs to."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    _, same = np.unique(np.round(p.P * 2e4).astype(np.int64), axis=0, return_inverse=True)
+    T = same.reshape(-1)[p.F]
+    m = T.max() + 1
+    return connected_components(coo_matrix((np.ones(2 * len(T)), (np.r_[T[:, 0], T[:, 1]], np.r_[T[:, 1], T[:, 2]])), shape=(m, m)), directed=False)[1][T[:, 0]]
+
+
+def not_small(p, least):
+    """Without the pieces that measure less than this, bolts first."""
+    of = pieces(p)
+    lo, hi = np.full((of.max() + 1, 3), 9e9), np.full((of.max() + 1, 3), -9e9)
+    for a in range(3):
+        np.minimum.at(lo, of, p.P[p.F[:, a]]), np.maximum.at(hi, of, p.P[p.F[:, a]])
+    return p.keep(np.linalg.norm(hi - lo, axis=1)[of] > least)
+
+
+def lighter(p, error, turn=0.5, fold=0.0, target=0, rim=12.0, glow=1.0):
+    """Fewer triangles: the surface strays by less than `error` (metres). turn: how much a normal that turns by one radian matters beside that; fold: the same for its place in the pictures; rim: the same for how near
+    the edge of its blade it is, which says where the metal is worn;
+    glow: how much finer what glows is kept."""
     F, mat = [], []
-    A = [p.N * turn * error] + ([p.UV * fold * error] if p.UV is not None else [])
+    blade = np.zeros(len(p.P))
+    blade[p.F[np.isin(p.mat, [i for i, s in enumerate(p.stuffs) if s == "blade"])]] = 1
+    A = [p.N * turn * error, p.piece[:, 2:3] * blade[:, None] * rim * error] + ([p.UV * fold * error] if p.UV is not None else [])
     A = np.ascontiguousarray(np.concatenate(A, 1), np.float32)
     P, ones, at = np.ascontiguousarray(p.P, np.float32), np.ones(A.shape[1], np.float32), lambda a, kind: a.ctypes.data_as(kind)
     for m in np.unique(p.mat):
         idx = np.ascontiguousarray(p.F[p.mat == m].ravel(), np.uint32)
         dst = np.zeros_like(idx)
         # the length of an attribute is measured against the error: a weight of one is one metre
-        n = _simplify(at(dst, _u), at(idx, _u), len(idx), at(P, _f), len(P), 12, at(A, _f), 4 * A.shape[1], at(ones, _f), len(ones), None, target, error,
+        n = _simplify(at(dst, _u), at(idx, _u), len(idx), at(P, _f), len(P), 12, at(A, _f), 4 * A.shape[1], at(ones, _f), len(ones), None, target, error * (glow if p.stuffs[m] in GLOW else 1),
                       mo.SIMPLIFY_ERROR_ABSOLUTE | mo.SIMPLIFY_SPARSE | mo.SIMPLIFY_PRUNE, None)
         F.append(dst[:n].reshape(-1, 3).astype(np.int64))
         mat.append(np.full(n // 3, m))
     q = Part(p.name, p.P, p.N, p.piece, p.tone, p.src, np.concatenate(F), np.concatenate(mat), p.stuffs, p.UV)
     return q.keep(slice(None))
+
+
+def shaded(p, like, reach, inside=0.18, fold=0.82):
+    """Gives each corner of a lightened part the normal the full one (`like`) has a little inside its triangle. A corner that stands on the rounded edge of a plate would else
+    spread the slant of that edge over the whole plate, which then looks padded."""
+    from embreex import rtcore_scene as rtcs
+    from embreex.mesh_construction import TriangleMesh
+    scene = rtcs.EmbreeScene()
+    TriangleMesh(scene, like.P[like.F].astype(np.float32))
+    T = p.P[p.F]
+    n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+    area = np.linalg.norm(n, axis=1)
+    n = n / np.maximum(area[:, None], 1e-20)
+    own = p.N[p.F]
+    face = np.where(area[:, None] > 1e-10, n, unit3(own.mean(1) + 1e-12))
+    flat = np.repeat(face[:, None], 3, 1)
+    C = flat.copy()
+    at = (T * (1 - inside) + T.mean(1, keepdims=True) * inside).reshape(-1, 3)
+    d = np.repeat(face, 3, 0)
+    best = np.full(len(at), 9e9)
+    for side in (1, -1):                                                                    # the nearest of what lies above and below
+        r = scene.run(at.astype(np.float32), (d * side).astype(np.float32), output=1)
+        hit = np.flatnonzero((r["primID"] >= 0) & (r["tfar"] < reach))
+        u, v = r["u"][hit, None], r["v"][hit, None]
+        f = like.F[r["primID"][hit]]
+        m = like.N[f[:, 0]] * (1 - u - v) + like.N[f[:, 1]] * u + like.N[f[:, 2]] * v
+        m /= np.maximum(np.linalg.norm(m, axis=1, keepdims=True), 1e-20)
+        ok = ((m * d[hit]).sum(1) > 0.5) & (r["tfar"][hit] < best[hit])
+        best[hit[ok]] = r["tfar"][hit[ok]]
+        C.reshape(-1, 3)[hit[ok]] = m[ok]
+    # corners that nearly agree at a point share one normal; the others stay apart, as along a fold
+    c, F = C.reshape(-1, 3), p.F.ravel()
+    out, group = c.copy(), np.zeros(len(F), np.int64)
+    weight = np.repeat(np.sqrt(area) + 1e-9, 3)
+    left = np.ones(len(F), bool)
+    for turn in range(1, 7):
+        i = np.flatnonzero(left)
+        if not len(i):
+            break
+        big = i[np.lexsort((-weight[i], F[i]))]
+        lead = np.full(len(p.P), -1)
+        first = np.r_[True, F[big][1:] != F[big][:-1]]
+        lead[F[big[first]]] = big[first]
+        near = i[(c[i] * c[lead[F[i]]]).sum(1) > (fold if turn < 6 else -2)]
+        total = np.zeros((len(p.P), 3))
+        np.add.at(total, F[near], c[near] * weight[near, None])
+        out[near] = total[F[near]] / np.maximum(np.linalg.norm(total[F[near]], axis=1, keepdims=True), 1e-20)
+        group[near], left[near] = turn, False
+    _, first, new = np.unique(F * 8 + group, return_index=True, return_inverse=True)
+    v = F[first]
+    return Part(p.name, p.P[v], out[first], p.piece[v], p.tone[v], p.src[v], new.reshape(-1, 3), p.mat, p.stuffs, None if p.UV is None else p.UV[v])
 
 
 def unfold(all_, size, gap=3, share=None):

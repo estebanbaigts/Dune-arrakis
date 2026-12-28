@@ -1,6 +1,6 @@
 # Où en sont les modèles 3D
 
-Tenu par le compte Blender. Dernière mise à jour : 27 décembre 2026, la Lame et la Rafale comprises. **Pour reprendre le travail : `CLAUDE.md`, à la racine de cette branche.**
+Tenu par le compte Blender. Dernière mise à jour : 28 décembre 2026, le nouveau martinet compris. **Pour reprendre le travail : `CLAUDE.md`, à la racine de cette branche.**
 
 Cette copie, sur la branche `blender`, est la plus récente. Celle de `main` est en retard.
 
@@ -8,6 +8,7 @@ Cette copie, sur la branche `blender`, est la plus récente. Celle de `main` est
 |---|---|---|---|
 | Dunes | `arrakis_environment.blend` | `models/erg/erg_horizon.glb`, `light/ground*`, `textures/` | validé le 23 décembre : dunes refaites à partir de vrais déserts, arène et épice |
 | Pierres du titre (OCRANE) et blocs tombés | `ocrane_letters.blend` | `models/letters/` | en place : posées par le compte code le 26 décembre |
+| **Le nouveau martinet** (remplace l'ornithoptère) | fait par `export_martinet.py` (pas de `.blend`) | rien pour l'instant ; ses fichiers attendent dans `production/blender/exports/martinet/` | prêt pour le jeu depuis le 28 décembre (voir plus bas) |
 | Ornithoptère | `ornithopter.blend` | `models/ornithopter/` | en place : on peut y monter et voler ; la suite du vol est dans le `CLAUDE.md` de `main`, « Reprise du code » |
 | Épice | `spice.blend` | `models/spice/` | en place : on la voit grain par grain et on la ramasse |
 | Ver des sables | `sandworm.blend` | `models/sandworm/` | en place : il sort du sable et on le chevauche |
@@ -186,14 +187,29 @@ Ils entrent dans `public/assets/models/planet/` en même temps que le code qui l
 
 ## Le martinet, pour le code
 
-Nouveau vaisseau, dessiné de zéro dans Blender : un oiseau de proie mécanique, vingt-six lames par aile, deux réacteurs, des serres, une braise dans l'œil (`lib/swift_shape.py`, `swift_matter.py`, `swift_motion.py`). Forme et sons validés par le propriétaire.
+Le nouveau vaisseau, à la place de l'ornithoptère : un oiseau de proie mécanique, vingt-six lames par aile, deux réacteurs, deux pattes à serres, une braise dans l'œil (`lib/swift_shape.py`, `swift_matter.py`, `swift_motion.py`, `swift_rig.py`). Forme et sons validés par le propriétaire.
 
-**Pas encore fait** : aucun fichier `.glb` pour le site. Rien à changer dans le jeu pour l'instant, sauf pour les sons.
-
-- **Sons** : `production/blender/exports/martinet/sounds/`, WAV mono 48 kHz, faits de vrais enregistrements libres de droits (sources dans `SOURCES.md`, à côté). À jouer en boucle : `turbine_idle`, `turbine_flight`. Les autres une fois : `turbine_start wing_open wing_beat takeoff legs sand_drag dive talons gun guns blow flyby flyby_far`.
-- Pas de cri ni de grondement : c'est une machine, le propriétaire y tient.
-- **Images** : `production/blender/renders/reviews/martinet_*.jpg`.
-- **Refaire** : `python design_martinet.py look|moves|desert --help`, `python film_martinet.py frames|sound --help`. Jamais deux images du désert à la fois (7 Go de mémoire chacune).
+- **Fichiers** : `production/blender/exports/martinet/`. `martinet.glb` pour ordinateur (9,8 Mo, 237 000 triangles de près, 92 000 de loin), `martinet_light.glb` pour téléphone (3,7 Mo, 90 000). GLB ordinaires, compressés avec meshopt. Il entre dans `public/assets/models/` en même temps que le code qui le lit.
+- **Exemple prêt à lire** : `martinet.js`, à côté d'eux ; son en-tête dit comment s'en servir. `essai/` : une page pour le réveiller, voler, planer, piquer et se poser sur les dunes du jeu (elle attend three et ses `addons` dans `rides/essai/lib/`, pas envoyés). Essayé avec three 0.188 dans Chromium sans carte graphique ; images par seconde sur une vraie machine : pas encore mesurées.
+- **Repère** : mètres, x vers sa gauche, y vers le haut, z devant. L'origine est son cœur, comme pour l'ancien. Au repos du fichier (ailes ouvertes, pattes rentrées), aucun os n'est tourné : chacun est posé là où il pivote.
+- **Un squelette, trois maillages** : `hull`, `wing_L`, `wing_R`, chacun en `_near` et `_far` (`_light` pour téléphone). Changer de taille vers 45 m. 341 os :
+  - aile : `arm` > `fore` > `hand`, avec `elbow` et `wrist` ; `blade_…`, un par lame ; `cover_…`, les écailles qui les couvrent ; `ram_…`, les vérins de l'épaule ;
+  - patte : `thigh` (hanche) > `shin` (genou) > `foot` (cheville) > `toe0_0` … `toe0_5` > `claw0` : 0 devant, 1 dehors, 2 dedans, 3 derrière ; `knee` et `ankle` sont leurs axes ;
+  - queue : `blade_tail_…` et `cover_tail_…` ; turbines : `fan`, qui tourne autour de z ;
+  - tous finissent par `_L` ou `_R`. `load`, la seule forme des ailes, plie les lames vers le haut quand elles portent ; les poses la règlent déjà.
+- **Poses**, dans les animations. Les ailes (avec la queue) et les pattes sont séparées : une d'ailes va avec n'importe laquelle de pattes, et on passe de l'une à l'autre par un fondu.
+  - Ailes : `perched` (posé, repliées), `wake` (3,4 s : un frisson, puis elles se déverrouillent ; il finit debout, ailes à demi ouvertes), `beat` (un battement, en boucle), `glide` (bloquées, plané), `dive` (collées à la coque, piqué), `brake` (dressées pour se poser).
+  - Pattes : `legs_tucked` (rentrées), `legs_reach` (tendues, serres ouvertes), `legs_stand` (posées).
+- **Battement** : 0,8 par seconde (un battement en 1,25 s), bien plus lent que l'ancien. Un peu plus vite au décollage et en montée.
+- **Taille** : 22,15 m ailes ouvertes, 8,63 m ailes repliées, 6,62 m en piqué, 14,91 m de long. Posé, son cœur est à 3,47 m du sol, le ventre à 2,40 m, le haut du dos à 4,52 m. Tout est dans les `extras` de la racine (`size`).
+- **Chaque pied sur sa pente** : `plant(sol, k)` plie la hanche et le genou pour que chaque serre trouve son sable et se couche dessus. Mesures dans `extras.leg` : place de la hanche, longueur des deux os, cheville, épaisseur du pied.
+- **Repères**, des nœuds vides : `muzzle_L/R` (bouche des canons), `jet_L/R` (sortie des réacteurs ; direction et rayon dans `extras.jet`), `sole_L/R` (dessous des pieds, posé), `seat` (le siège), `eye` (l'œil du pilote), `centre`.
+- **Ce qui s'allume**, une matière chacun, à régler par `emissiveIntensity` : `martinet_eye` (l'œil), `martinet_jets` (réacteurs et turbines), `martinet_embers` (braise des articulations, lampes de la cabine). La verrière est à part : `martinet_glass`. La flamme derrière les réacteurs est à dessiner par le code.
+- **La même matière que dans Blender** : comparée sous le même angle et la même lumière (`renders/reviews/martinet_blender_navigateur.jpg`). `martinet_throat` (gorge des réacteurs) et `martinet_inside` (cabine) sont volontairement sombres et rougies : `martinet.js` les allume avec `jets` et `embers`. Écart qui reste, visible à moins de 5 m : la braise n'éclaire pas vraiment ce qui l'entoure.
+- **Pas fait** : aucun volume simple pour les chocs ; le recul des canons.
+- **Sons** : `production/blender/exports/martinet/sounds/`, WAV mono 48 kHz, faits de vrais enregistrements libres de droits (sources dans `SOURCES.md`, à côté). À jouer en boucle : `turbine_idle`, `turbine_flight`. Les autres une fois : `turbine_start wing_open wing_beat takeoff legs sand_drag dive talons gun guns blow flyby flyby_far`. Pas de cri ni de grondement : c'est une machine, le propriétaire y tient.
+- **Images** : `production/blender/renders/reviews/martinet_*.jpg` ; dans le navigateur : `martinet_jeu.jpg`.
+- **Refaire** : `export_martinet.py mesh`, `paint`, `paint --which light --size 2048`, puis `pack` (`--out dossier`), puis `node pack_martinet.mjs dossier ../exports/martinet`. Environ une demi-heure sur quatre cœurs. Images de Blender : `python design_martinet.py look|moves|desert --help` ; sons : `python film_martinet.py sound`. Jamais deux images du désert à la fois (7 Go de mémoire chacune).
 
 ## La raie et l'Enclume, pour le code
 

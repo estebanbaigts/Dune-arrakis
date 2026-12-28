@@ -21,6 +21,8 @@ SPAN_ARM, FORE, HAND = 1.75, 2.35, 2.15
 FLIGHT = dict(arm=(-16, 13), fore=(6, 7), hand=(33, 2), fan=(42, 93), rise=0.075, roll=7, legs="tucked", tail=1.0, spread=1.0)
 STRIKE = dict(arm=(-8, 34), fore=(4, 16), hand=(30, -4), fan=(38, 95), rise=0.085, roll=8, legs="reach", tail=1.25, spread=1.05)
 PERCH = dict(arm=(66, 11), fore=(-52, -2), hand=(82, -5), fan=(85, 91), rise=0.012, roll=7, legs="stand", tail=0.45, spread=0.9)
+STOOP = dict(arm=(72, 8), fore=(74, -1), hand=(85, -3), fan=(86, 91), rise=0.02, roll=8, legs="tucked", tail=0.35, spread=0.9)     # the dive: wings laid back along the hull
+GLIDE = dict(FLIGHT, rise=0.095)                                                          # wings locked, open
 
 
 def Y(s):
@@ -317,13 +319,13 @@ def sleeve(st, part, a, b, up, c0, c1, h0, h1, frames, ahead=0.30, bulge=0.12, s
     return skin, aft
 
 
-def joint(st, part, at, axis, r, h):
+def joint(st, part, at, axis, r, h, along=None):
     """A turning joint: a drum of rings, a slit of fire, a crown of bolts."""
     ax = unit(axis)
     turned(st, part, "mech", at, ax, [(0.0, -h), (r * 0.62, -h), (r * 0.70, -h * 0.86), (r * 0.98, -h * 0.80), (r, -h * 0.70), (r, -h * 0.16), (r * 0.93, -h * 0.14), (r * 0.93, h * 0.14), (r, h * 0.16),
-                                     (r, h * 0.70), (r * 0.98, h * 0.80), (r * 0.70, h * 0.86), (r * 0.62, h), (0.0, h)], 64)
-    turned(st, part, "ember", at, ax, [(r * 0.935, -h * 0.05), (r * 0.945, 0.0), (r * 0.935, h * 0.05)], 64)
-    x = unit(np.cross(ax, (1.0, 0.2, 0.1)))
+                                     (r, h * 0.70), (r * 0.98, h * 0.80), (r * 0.70, h * 0.86), (r * 0.62, h), (0.0, h)], 64, x=along)
+    turned(st, part, "ember", at, ax, [(r * 0.935, -h * 0.05), (r * 0.945, 0.0), (r * 0.935, h * 0.05)], 64, x=along)
+    x = unit(np.cross(ax, (1.0, 0.2, 0.1) if along is None else along))
     y = np.cross(ax, x)
     for side in (1, -1):
         for n, k, rr in ((16, 0.83, 0.055), (8, 0.42, 0.075)):
@@ -331,9 +333,9 @@ def joint(st, part, at, axis, r, h):
             hh = h * (0.83 if k > 0.6 else 1.0)
             P = at + ax * side * hh + k * r * (np.cos(a)[:, None] * x + np.sin(a)[:, None] * y)
             bolts(st, part, P, np.broadcast_to(ax * side, P.shape), r=r * rr, stuff="steel", sides=6)
-        turned(st, part, "steel", at + ax * side * h * 0.98, ax * side, [(0.0, 0.03 * r), (r * 0.24, 0.03 * r), (r * 0.26, 0.10 * r), (r * 0.20, 0.16 * r), (0.0, 0.16 * r)], 32)
+        turned(st, part, "steel", at + ax * side * h * 0.98, ax * side, [(0.0, 0.03 * r), (r * 0.24, 0.03 * r), (r * 0.26, 0.10 * r), (r * 0.20, 0.16 * r), (0.0, 0.16 * r)], 32, x=along)
     for side in (1, -1):
-        turned(st, part, "steel", at + ax * side * h * 0.45, ax, [(r * 0.99, -h * 0.13), (r * 1.05, -h * 0.10), (r * 1.05, h * 0.10), (r * 0.99, h * 0.13)], 64)
+        turned(st, part, "steel", at + ax * side * h * 0.45, ax, [(r * 0.99, -h * 0.13), (r * 1.05, -h * 0.10), (r * 1.05, h * 0.10), (r * 0.99, h * 0.13)], 64, x=along)
 
 
 def wing(pose):
@@ -350,13 +352,13 @@ def wing(pose):
     sleeve(st, "arm", S + d1 * 0.16, E - d1 * 0.10, n1, 0.98, 0.72, 0.21, 0.155, (0.0, 0.26, 0.52, 0.78, 1.0))
     sleeve(st, "fore", E + d2 * 0.10, W - d2 * 0.09, n2, 0.70, 0.50, 0.15, 0.105, (0.0, 0.2, 0.4, 0.6, 0.8, 1.0))
     sleeve(st, "hand", W + d3 * 0.08, H, n3, 0.48, 0.16, 0.10, 0.030, (0.0, 0.18, 0.38, 0.58, 0.78, 1.0))
-    joint(st, "arm", E, unit(n1 + n2), 0.215, 0.20)
-    joint(st, "fore", W, unit(n2 + n3), 0.155, 0.145)
+    joint(st, "arm", E, unit(n1 + n2), 0.215, 0.20, d1)
+    joint(st, "fore", W, unit(n2 + n3), 0.155, 0.145, d2)
     # what moves it, underneath
     a1, a2, a3 = np.cross(n1, d1), np.cross(n2, d2), np.cross(n3, d3)
-    ram(st, "arm", S + d1 * 0.35 - n1 * 0.30 + a1 * 0.12, E - d1 * 0.05 - n1 * 0.215 + a1 * 0.18, 0.052)
-    ram(st, "arm", S + d1 * 0.30 - n1 * 0.27 - a1 * 0.06, E - d1 * 0.25 - n1 * 0.20 - a1 * 0.02, 0.036)
-    ram(st, "fore", E + d2 * 0.18 - n2 * 0.19 + a2 * 0.16, W - d2 * 0.02 - n2 * 0.15 + a2 * 0.13, 0.036)
+    ram(st, "arm", S + d1 * 0.35 - n1 * 0.30 + a1 * 0.12, E - d1 * 0.05 - n1 * 0.215 + a1 * 0.18, 0.052, up=n1)
+    ram(st, "arm", S + d1 * 0.30 - n1 * 0.27 - a1 * 0.06, E - d1 * 0.25 - n1 * 0.20 - a1 * 0.02, 0.036, up=n1)
+    ram(st, "fore", E + d2 * 0.18 - n2 * 0.19 + a2 * 0.16, W - d2 * 0.02 - n2 * 0.15 + a2 * 0.13, 0.036, up=n2)
     hose(st, "arm", [S - n1 * 0.18 + a1 * 0.30, S + d1 * 0.7 - n1 * 0.27 + a1 * 0.34, E - n1 * 0.23 + a1 * 0.28, E + d2 * 0.5 - n2 * 0.20 + a2 * 0.24], 0.022, ribs=0.03, n=480)
     hose(st, "arm", [S - n1 * 0.20 + a1 * 0.22, S + d1 * 0.8 - n1 * 0.29 + a1 * 0.24, E - n1 * 0.25 + a1 * 0.22, E + d2 * 0.7 - n2 * 0.20 + a2 * 0.20], 0.016, "mech", n=110)
 
@@ -373,7 +375,7 @@ def wing(pose):
             j = st.rng.uniform(-1, 1)
             feather(st, part, r + back * 0.0 - up * 0.012, way, up, L * (1 + 0.012 * j), w, c + 0.012 * j, rise * (L / 6) ** 1.0, roll, "blade", cuts=int(st.rng.integers(cut + 1)), thick=0.030 if L > 3 else 0.022, hollow=0.055)
             # the quill, held in a socket
-            turned(st, part, "mech", r - way * 0.10 + up * 0.0, way, [(0.0, 0.0), (0.040, 0.0), (0.048, 0.02), (0.048, 0.16), (0.036, 0.19), (0.036, 0.30), (0.028, 0.33), (0.0, 0.33)], 20)
+            turned(st, part, "mech", r - way * 0.10 + up * 0.0, way, [(0.0, 0.0), (0.040, 0.0), (0.048, 0.02), (0.048, 0.16), (0.036, 0.19), (0.036, 0.30), (0.028, 0.33), (0.0, 0.33)], 20, x=up * math.cos(roll) + unit(np.cross(up, unit(way))) * math.sin(roll))
             if covers:
                 for side, k1, k2 in ((1, 0.36, 0.20), (-1, 0.30, 0.0)):
                     la = min(L * k1, 1.55) + 0.12
@@ -403,9 +405,9 @@ def wing(pose):
     turned(st, "body", "ember", ROOT + (0.02, 0, 0), (0, 1, 0), [(0.303, -0.018), (0.306, 0.0), (0.303, 0.018)], 64)
     for k in (-0.17, 0.17):
         turned(st, "body", "steel", ROOT + (0.02, k, 0), (0, 1, 0), [(0.325, -0.05), (0.350, -0.04), (0.350, 0.04), (0.325, 0.05)], 64)
-    turned(st, "arm", "steel", S - d1 * 0.02, d1, [(0.0, 0.0), (0.24, 0.0), (0.26, 0.04), (0.26, 0.10), (0.21, 0.13), (0.21, 0.20), (0.17, 0.24), (0.0, 0.24)], 48)
-    ram(st, "arm", ROOT + (-0.10, -0.40, -0.62), S + d1 * 0.62 - n1 * 0.19 - a1 * 0.14, 0.060, body=0.62)
-    ram(st, "arm", ROOT + (-0.10, 0.42, -0.58), S + d1 * 0.62 - n1 * 0.19 + a1 * 0.20, 0.050, body=0.60)
+    turned(st, "arm", "steel", S - d1 * 0.02, d1, [(0.0, 0.0), (0.24, 0.0), (0.26, 0.04), (0.26, 0.10), (0.21, 0.13), (0.21, 0.20), (0.17, 0.24), (0.0, 0.24)], 48, x=n1)
+    ram(st, "arm", ROOT + (-0.10, -0.40, -0.62), S + d1 * 0.62 - n1 * 0.19 - a1 * 0.14, 0.060, body=0.62, up=(0, 1, 0))
+    ram(st, "arm", ROOT + (-0.10, 0.42, -0.58), S + d1 * 0.62 - n1 * 0.19 + a1 * 0.20, 0.050, body=0.60, up=(0, 1, 0))
     return st
 
 
@@ -497,7 +499,7 @@ def leg(pose):
         nn *= np.sign((nn * (X - B - (C - B) * (t0 + a * 0.1)[..., None])).sum(-1, keepdims=True))
         plate(st, "leg", "shell", X, nn, 0.014, 0.004, uv=np.stack([a * 0.2, w * 0.1, np.maximum(a ** 5, np.abs(w) ** 5)], -1))
     for x in (0.062, -0.062):
-        ram(st, "leg", B + d * 0.10 - f * 0.175 + side * x * 1.2, C - d * 0.16 - f * 0.120 + side * x * 1.2, 0.037, 0.6)
+        ram(st, "leg", B + d * 0.10 - f * 0.175 + side * x * 1.2, C - d * 0.16 - f * 0.120 + side * x * 1.2, 0.037, 0.6, up=f)
     hose(st, "leg", [B - f * 0.12 + side * 0.11, B + d * LS * 0.35 - f * 0.17 + side * 0.12, C - d * 0.2 - f * 0.09 + side * 0.08], 0.015, ribs=0.022, n=400)
     hose(st, "leg", [B - f * 0.12 - side * 0.11, B + d * LS * 0.4 - f * 0.18 - side * 0.12, C - d * 0.2 - f * 0.09 - side * 0.08], 0.013, n=60)
     spur = B - f * 0.10
@@ -530,16 +532,15 @@ def leg(pose):
             tt = np.clip(t0 + q * 0.90 / n * 1.5, 0, 1) * 39
             base = np.stack([np.interp(tt, np.arange(40), J[:, c]) for c in range(3)], -1)
             tan = unit(np.stack([np.interp(tt, np.arange(40), T[:, c]) for c in range(3)], -1))
-            u_ = np.cross(across, tan)
-            u_ *= np.sign((u_ * floor).sum(-1, keepdims=True) + 1e-9)
+            u_ = np.cross(tan, across)
             rr = np.interp(tt, np.arange(40), r) * (1.10 + 0.16 * q) + 0.008 * np.exp(-(w * 4) ** 2)
             X = base + across * (rr * np.sin(w * 1.35))[..., None] + u_ * (rr * np.cos(w * 1.35))[..., None]
             nn = unit(X - base)
             plate(st, "leg", "shell", X, nn, 0.010, 0.003, uv=np.stack([q * 0.1, w * 0.06, np.maximum(q ** 5, np.abs(w) ** 5)], -1))
         for i in (13, 26):
-            turned(st, "leg", "steel", J[i] - across * r[i] * 1.32 - floor * 0.01, across, [(0.0, 0.0), (r[i] * 0.55, 0.0), (r[i] * 0.62, 0.012), (r[i] * 0.62, r[i] * 2.64 - 0.012), (r[i] * 0.55, r[i] * 2.64), (0.0, r[i] * 2.64)], 24)
+            turned(st, "leg", "steel", J[i] - across * r[i] * 1.32 - floor * 0.01, across, [(0.0, 0.0), (r[i] * 0.55, 0.0), (r[i] * 0.62, 0.012), (r[i] * 0.62, r[i] * 2.64 - 0.012), (r[i] * 0.55, r[i] * 2.64), (0.0, r[i] * 2.64)], 24, x=T[i])
         e, te = J[-1], T[-1]
-        up_ = unit(floor - te * (floor @ te))
+        up_ = unit(np.cross(te, across))
         cl = 0.50 * long * big
         claw = bend([e - te * 0.05, e + te * cl * 0.34 + up_ * 0.045, e + te * cl * 0.74 - up_ * 0.02, e + te * cl * 0.94 - up_ * cl * 0.46], 30)
         tube(st, "leg", "steel", claw, np.r_[np.linspace(0.068, 0.050, 12), 0.050 * (1 - np.linspace(0.02, 0.97, 18)) ** 0.75] * big, 18, flat=1.25, up=up_, tone=0.75)
