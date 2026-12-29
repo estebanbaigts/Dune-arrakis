@@ -196,13 +196,15 @@ def not_small(p, least):
     return p.keep(big(p, least))
 
 
-def welded(p):
-    """One point for each place, whatever its normals: only then does a small piece lose its edges. `shaded` gives them back."""
-    _, f, i = np.unique(np.c_[np.round(p.P * 2e4), np.zeros(len(p.P))].astype(np.int64), axis=0, return_index=True, return_inverse=True)
+def welded(p, pictures=False):
+    """One point for each place, whatever its normals: only then does a small piece lose its edges. `shaded` gives them back.
+    pictures: one for each place in the pictures too, which it then keeps."""
+    key = np.c_[np.round(p.P * 2e5), np.round(p.UV * 8192)] if pictures else np.c_[np.round(p.P * 2e4), np.zeros(len(p.P))]
+    _, f, i = np.unique(key.astype(np.int64), axis=0, return_index=True, return_inverse=True)
     i = i.reshape(-1)
     N = np.zeros((len(f), 3))
     np.add.at(N, i, p.N)
-    return Part(p.name, p.P[f], unit3(N + 1e-9), p.piece[f], p.tone[f], p.src[f], i[p.F], p.mat, p.stuffs)
+    return Part(p.name, p.P[f], unit3(N + 1e-9), p.piece[f], p.tone[f], p.src[f], i[p.F], p.mat, p.stuffs, p.UV[f] if pictures else None)
 
 
 def lighter_bolts(p, error, least, bolts):
@@ -382,6 +384,8 @@ class Painter:
         self.tex.image = image
         t.nodes.active = self.tex
         surface = self.out.inputs["Surface"]
+        for l in list(self.e.inputs["Strength"].links):
+            t.links.remove(l)
         self.e.inputs["Strength"].default_value = 1.0
         if what == "relief":
             t.links.new(self.was, surface)
@@ -393,6 +397,10 @@ class Painter:
             for l in list(self.e.inputs["Color"].links):
                 t.links.remove(l)
             self.e.inputs["Color"].default_value = (0, 0, 0, 1)
+            strong = self.main.inputs["Emission Strength"] if self.main else None
+            if strong is not None and strong.is_linked:                                     # it glows by itself
+                self._to("Emission Color", self.e.inputs["Color"], (0.0, 0.0, 0.0, 1.0))
+                t.links.new(strong.links[0].from_socket, self.e.inputs["Strength"])
         elif what == "color":
             self._to("Base Color", self.e.inputs["Color"], (0.0, 0.0, 0.0, 1.0))
         elif what == "alpha":
@@ -404,17 +412,18 @@ class Painter:
         t.links.new(self.e.outputs[0], surface)
 
 
-def paint(all_, size, big=1.0, whirl=(), samples=24, fire=1.0, only=None):
+def paint(all_, size, big=1.0, whirl=(), samples=24, fire=1.0, only=None, matters=None):
     """The pictures of the whole machine, as they are seen from any side: color (linear), shade (dark corners, roughness, metal), light (what glows, 1 is SHINE), relief
     (how the normal leans), alpha. whirl: parts that turn, on which sand does not lie and which throw no shade on the others.
-    only: some of these pictures."""
+    only: some of these pictures. matters: what makes the matters by their name, if they are not those of the ships."""
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
     c = sc.cycles
     c.device, c.use_denoising, c.max_bounces = "CPU", False, 4
     b = sc.render.bake
     b.margin, b.use_clear, b.use_selected_to_active, b.normal_space = 0, False, False, "TANGENT"
-    lying, still = swift_matter.materials(fire, big), swift_matter.materials(fire, big)
+    matters = matters or (lambda: swift_matter.materials(fire, big))
+    lying, still = matters(), matters()
     for m in still.values():
         for n in m.node_tree.nodes:
             if n.type == "SEPXYZ" and n.inputs[0].is_linked and n.inputs[0].links[0].from_node.type == "NEW_GEOMETRY":
@@ -498,3 +507,54 @@ def lamplight(all_, size, which, lamps, big=1.0, power=2200.0, color=(1.0, 0.66,
     full = a[..., 3] > 0.5
     d, near = distance_transform_edt(~full, return_indices=True)
     return a[..., :3][tuple(near)], d < 4
+
+
+def gleam(all_, size, matters, glows, samples=64):
+    """What the parts that glow (`glows`: their matters) throw on all the others, with no other light: linear. What glows itself is left out.
+    A picture is painted from straight above each place, where a mirror sees nothing of its neighbours: metal is taken for something dull of the same colour."""
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    c = sc.cycles
+    c.device, c.samples, c.max_bounces, c.use_denoising = "CPU", samples, 3, False
+    sc.world = bpy.data.worlds.new("dark")
+    sc.world.use_nodes = True
+    sc.world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0
+    b = sc.render.bake
+    b.margin, b.use_clear, b.use_selected_to_active = 0, False, False
+    b.use_pass_direct = b.use_pass_indirect = b.use_pass_color = True
+    im = bpy.data.images.new("gleam", size, size, alpha=True, float_buffer=True)
+    im.colorspace_settings.name, im.generated_color = "Non-Color", (0, 0, 0, 0)
+    mats = matters()
+    dull = bpy.data.images.new("dull", 8, 8)                                                # what glows is painted somewhere else
+    for k, m in mats.items():
+        tex = m.node_tree.nodes.new("ShaderNodeTexImage")
+        tex.image = dull if k in glows else im
+        m.node_tree.nodes.active = tex
+        main = next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if main and k not in glows:
+            for name, v in (("Metallic", 0.0), ("Roughness", 0.7), ("Normal", None)):
+                for l in list(main.inputs[name].links):
+                    m.node_tree.links.remove(l)
+                if v is not None:
+                    main.inputs[name].default_value = v
+    box = bpy.data.collections.new("gleam")
+    sc.collection.children.link(box)
+    for o in list(sc.collection.all_objects):
+        o.hide_render = True
+    ob = _object(joined(all_), mats, box)
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.bake(type="DIFFUSE")
+    a = np.empty(size * size * 4, np.float32)
+    im.pixels.foreach_get(a)
+    a = a.reshape(size, size, 4)[::-1]
+    full = a[..., 3] > 0.5
+    # the grain of the few rays, smoothed inside each piece
+    from scipy.ndimage import gaussian_filter, median_filter
+    rgb = np.stack([median_filter(a[..., i], 3) * full for i in range(3)], -1)
+    w = gaussian_filter(full.astype(np.float32), 0.8)
+    rgb = np.stack([gaussian_filter(rgb[..., i], 0.8) for i in range(3)], -1) / np.maximum(w, 1e-3)[..., None]
+    near = distance_transform_edt(~full, return_distances=False, return_indices=True)
+    return np.clip(rgb[tuple(near)], 0, None)

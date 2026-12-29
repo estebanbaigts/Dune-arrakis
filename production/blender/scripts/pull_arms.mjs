@@ -1,5 +1,6 @@
 // The three arms as the game builds them (src/experience/arms), written out for Blender: every piece, how it is loaded, where the hands go.
 //   node production/blender/scripts/pull_arms.mjs <a checkout of main, after npm ci>     → production/blender/cache/arms/
+// and, for the test page, how the game holds and loads them, as plain scripts                → production/blender/exports/arms/essai/jeu/
 import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -38,3 +39,9 @@ for (const kind of K.KINDS) {
   console.log(kind, parts.map((p) => `${p.part}:${p.corners / 3}`).join(' '));
 }
 writeFileSync(join(out, 'common.json'), JSON.stringify({ holds: H.HOLDS, wheel: S.WHEEL, bore: S.BORE, hinge: S.HINGE, rings: S.RINGS }));
+
+// ---- the same files, as they are, without their types: the test page moves the arms as the game does
+const page = join(out, '../../exports/arms/essai/jeu');
+mkdirSync(page, { recursive: true });
+for (const [name, path] of [['kinds', 'arms/kinds'], ['Loading', 'arms/Loading'], ['Bearing', 'arms/Bearing'], ['Hands', 'company/Hands']])
+  writeFileSync(join(page, `${name}.js`), `// from src/experience/${path}.ts on main, by scripts/pull_arms.mjs: do not change it here\n${stripTypeScriptTypes(source(`${path}.ts`), { mode: 'transform' }).replace(/from '\.{1,2}\/(?:\w+\/)?(\w+)'/g, "from './$1.js'")}`);

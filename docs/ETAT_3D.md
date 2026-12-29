@@ -294,10 +294,18 @@ Les deux machines qui roulent et glissent sur le sable. Formes et sons validés 
 
 Le Ressac, l'Aiguille et la Crécelle ont de nouvelles formes, dessinées dans Blender : métal sombre, plaques vissées, braise à nu, bandes rouges (`lib/arms_breaker.py`, `arms_needle.py`, `arms_rattle.py`). Les mains, le viseur, la bouche, le chargeur, le levier et le couvercle restent aux places du jeu ; les gestes viennent de `Loading.ts` et `kinds.ts` (`pull_arms.mjs` les lit sur `main`).
 
-**Pas encore fait** : aucun fichier `.glb` pour le site (les matières sont à cuire en images). Rien à changer dans le jeu pour l'instant, sauf pour les sons.
+- **Fichiers pour le jeu** (29 décembre) : `production/blender/exports/arms/` : `breaker.glb` (le Ressac, 2,8 Mo, 44 058 triangles de près, 12 974 de loin), `needle.glb` (l'Aiguille, 2,9 Mo, 46 498 et 14 842), `rattle.glb` (la Crécelle, 2,4 Mo, 31 907 et 9 800) ; `_light` pour téléphone (0,9, 1,0 et 0,8 Mo).
+  - Une pièce mobile = un nœud au nom de `PARTS` (`body store bolt trigger spin lid`), gardé dans les axes de l'arme : les matrices de `Arm.ts` s'y appliquent telles quelles, `Bearing.ts` et `Loading.ts` aussi. Chaque nœud contient `<pièce>_near` et `<pièce>_far` (dès 9 m), le téléphone n'a que `_far`.
+  - Matières cuites depuis Blender (couleur, ombre et rugosité et métal, relief, braise) : `breaker`, `breaker_ember` (le feu), `breaker_cell` (les fenêtres des coups restants), `breaker_glass` (le viseur du Ressac, transparent). L'image d'émission de la première est la lueur que la braise jette sur le métal voisin.
+  - `_share`, sur les fenêtres : elles s'éteignent quand il reste moins de coups que cette part ; au-delà de 1, c'est une place le long de l'arme, en millimètres, pour la lumière qui court sur l'Aiguille. `_hot`, sur le métal : ce qui rougit au bout quand l'arme a trop tiré.
+  - `extras` de la racine : bouche, éjection, places des mains, roue, charnière.
+- **Exemple** : `arms.js`, à côté d'eux : `loadArm`, `put(matrice)`, `see(distance)`, `move(dt, …)`, `muzzle()`. Les quelques lignes de shader qui font vivre la braise y sont.
+- **Essai** : `essai/`, les trois armes dans les mains d'un nomade, sur les dunes : tirer, viser, recharger, tourner autour, avec les sons. `essai/jeu/` est la copie sans types de quatre fichiers de `main`, refaite par `pull_arms.mjs`. Three.js au même endroit que pour les vaisseaux. Essayé dans Chromium sans carte graphique : les mains tombent à leur place à chaque moment, les trois armes tirent, se vident et se rechargent. Images par seconde sur une vraie machine : pas encore mesurées.
+- **À faire côté code** : charger ces `.glb` à la place de `Shapes.ts` et `Forge.ts`, et leur donner la lumière du jeu.
+- **Refaire** : `python export_arms.py mesh|paint|gleam|pack --kind breaker|needle|rattle --out dossier`, dans cet ordre, puis `node pack_arms.mjs dossier ../exports/arms`. Cinq minutes par arme.
 
 - **Sons** : `production/blender/exports/arms/sounds/`, WAV mono 48 kHz, refaits le 27 décembre avec de vrais enregistrements libres de droits (sources dans `SOURCES.md`, à côté). Mêmes noms et mêmes gestes qu'avant, il suffit de remplacer les fichiers : `shot_breaker`, `shot_needle`, `shot_rattle`, les gestes aux noms de `Handled` (`draw away cloth free slide home back snap wakes whirl empty`), plus `latch rack shell thud`.
-- **Images** : `production/blender/renders/reviews/arme_*.jpg`.
+- **Images** : `production/blender/renders/reviews/arme_*.jpg` (Blender) ; `armes_matiere.jpg` (Blender à gauche, le navigateur à droite, même lumière) ; `armes_en_main.jpg` (la page d'essai).
 - Refaire : `node production/blender/scripts/pull_arms.mjs <copie de main après npm ci>`, puis `python build_arms.py look|studio|board|film|sound --help`.
 
 ## Détails
