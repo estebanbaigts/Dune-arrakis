@@ -282,7 +282,12 @@ Les deux machines qui roulent et glissent sur le sable. Formes et sons validés 
   - Essayé avec three 0.188 dans Chromium sans carte graphique : 48 trajets de 20 s, aucun passage sous le sable. Images par seconde sur une vraie machine : pas encore mesurées.
 - **Refaire** : `export_rides.py mesh`, `paint`, puis `pack` (`--ship lame|rafale --out dossier`), puis `node pack_rides.mjs dossier ../exports/rides`.
 
-**Pas encore fait** : les tirs de leurs canons.
+- **Leurs tirs** (`guns.js`, à côté de `rides.js`) : `new Guns(machine, { spray, furrows })`, puis `update(dt, camera, { fire, aim })` à chaque image.
+  - Chaque coup part à l'instant où on l'entend dans le vrai enregistrement (`sounds/guns.wav`) : une rafale, c'est la prise entière, 20 coups pour la Lame, 13 pour la Rafale, un canon après l'autre. Si on lâche avant la fin, `onEnd` donne l'instant où il ne reste que l'écho (`essai/voice.js` montre le passage). À la fin, les canons sont rouges et refusent de tirer une bonne seconde (`heat`, `hot`).
+  - Les canons reculent dans leur manchon et rougissent, sans changer les fichiers `.glb` ; la machine encaisse chaque coup ; douilles éjectées qui tombent et restent 30 s sur le sable ; éclair, souffle sous la bouche, balles traçantes.
+  - Chaque impact lève le sable et laisse un petit cratère (`furrows.pit`), gardé et redessiné quand on s'en approche ; les 160 derniers.
+  - `meets(de, vers)` : à remplir par le jeu pour ce qu'une balle peut toucher d'autre que le sable ; `onHit`, `onRound` pour les dégâts et le réseau ; `sight()` donne le point visé ; `aim` fait tourner les balles de 9 degrés au plus.
+  - Dans la page d'essai : clic ou F, bouton « Tir » au téléphone. Planche : `production/blender/renders/reviews/lame_rafale_tirs.jpg`.
 
 - **Sons** : `production/blender/exports/lame/sounds/` et `production/blender/exports/rafale/sounds/`, WAV mono 48 kHz, une seule vraie prise par moment, à sa vitesse d'origine (sources dans `SOURCES.md`, à côté).
   - La Lame, en boucle : `idle`, `engine`. Une fois : `start threat leave dig ride jump pass guns stop`.

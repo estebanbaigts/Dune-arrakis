@@ -26,6 +26,7 @@ export class Voice {
     if (!this.c) return;
     for (const p of Object.values(this.playing)) { p.g.gain.setTargetAtTime(0, this.c.currentTime, 0.15); p.s.stop(this.c.currentTime + 1); }
     this.playing = {};
+    this._file(name, 'guns').then((b) => { (this.shots ??= {})[name] = b; });
     this.once('start');
     for (const what of Object.keys(ONCE[name])) this._file(name, what);
     for (const what of Object.keys(LOOPS[name])) {
@@ -47,6 +48,28 @@ export class Voice {
     const s = new AudioBufferSourceNode(c, { buffer: b }), g = new GainNode(c, { gain: k * loud });
     s.connect(g).connect(this.out);
     s.start();
+  }
+
+  /** The burst, whole; let go, it gives way to its own last echoes. */
+  async fire(name) {
+    const b = this.c && (this.shots ?? {})[name];
+    if (!b) return;
+    const s = new AudioBufferSourceNode(this.c, { buffer: b }), g = new GainNode(this.c, { gain: 0.8 });
+    s.connect(g).connect(this.out);
+    s.start();
+    this.burst = { s, g };
+  }
+
+  cease(name, echo) {
+    const { c, burst: old } = this, b = c && (this.shots ?? {})[name];
+    if (!b || !old) return;
+    const t = c.currentTime + 0.05, s = new AudioBufferSourceNode(c, { buffer: b }), g = new GainNode(c, { gain: 0 });
+    old.g.gain.setTargetAtTime(0, t, 0.025);
+    old.s.stop(t + 0.3);
+    s.connect(g).connect(this.out);
+    g.gain.setTargetAtTime(0.8, t, 0.02);
+    s.start(t, echo);
+    this.burst = null;
   }
 
   hear(ride) {

@@ -27,6 +27,8 @@
   #wait p { margin: 0; color: var(--dim); }
   #bar { width: min(280px, 70vw); height: 2px; background: var(--line); justify-self: center; }
   #go { justify-self: center; background: var(--ember); color: #24150b; border-color: var(--ember); font-weight: 600; padding: 12px 34px; }
+  #dot { position: fixed; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--ink); box-shadow: 0 0 3px rgba(40, 20, 8, .8); pointer-events: none; }
+  #dot.hot { border-color: #ff4a26; background: #ff4a26; }
   [hidden] { display: none; }
   #bar i { display: block; height: 100%; width: 0; background: var(--ember); }
   .pad { position: fixed; bottom: max(22px, env(safe-area-inset-bottom)); display: none; }
@@ -36,11 +38,12 @@
   #steer { left: max(20px, env(safe-area-inset-left)); width: 168px; height: 84px; border: 1px solid var(--line); border-radius: 42px; background: var(--plate); }
   #steer i { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px; border-radius: 50%; background: rgba(246, 233, 216, .82); }
   #right { right: max(20px, env(safe-area-inset-right)); }
-  #right button { width: 86px; height: 86px; border-radius: 50%; margin-left: 10px; }
+  #right button { width: 76px; height: 76px; padding: 0; border-radius: 50%; margin-left: 10px; }
   #right button.on { background: var(--ember); color: #24150b; border-color: var(--ember); }
 </style>
 </head>
 <body>
+<div id="dot"></div>
 <div id="top">
   <button data-ride="lame" aria-pressed="true">La Lame</button>
   <button data-ride="rafale" aria-pressed="false">La Rafale</button>
@@ -48,9 +51,9 @@
   <button id="view">Vue</button>
   <button id="back">Replacer</button>
 </div>
-<div id="said"><div id="speed"><span>0</span><small>km/h</small></div><div id="keys">Flèches ou ZQSD pour conduire, espace pour freiner. V change la vue, R replace la machine, 1 et 2 changent de machine.</div></div>
+<div id="said"><div id="speed"><span>0</span><small>km/h</small></div><div id="keys">Flèches ou ZQSD pour conduire, espace pour freiner. Clic ou F pour tirer. V change la vue, R replace la machine, 1 et 2 changent de machine.</div></div>
 <div class="pad" id="steer"><i></i></div>
-<div class="pad" id="right"><button id="brake">Frein</button><button id="gas">Gaz</button></div>
+<div class="pad" id="right"><button id="fire">Tir</button><button id="brake">Frein</button><button id="gas">Gaz</button></div>
 <div id="wait"><h1>La Lame et la Rafale</h1><p id="step">Les dunes arrivent</p><div id="bar"><i></i></div><button id="go" hidden>Rouler</button></div>
 <script type="module" src="./essai.js"></script>
 </body>

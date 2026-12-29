@@ -4,6 +4,7 @@
  *   const furrows = new Furrows(renderer);                       // one for the whole desert, however many machines
  *   furrows.press(mine, dt);                                     // every frame, for each machine of rides.js
  *   furrows.update(eye);                                         // then once: it draws what is new, around the eye
+ *   furrows.pit(x, z, radius, deep);                             // where a round has struck (guns.js): kept, and drawn when the eye comes near
  *   furrows.texture, furrows.at                                  // a picture that repeats itself: at = (x, z of its middle, 1 / its side)
  *
  * Each point of the picture holds the same four numbers as the tracks the game already draws: metres added, rise per metre to the east (+x) and to the
@@ -36,6 +37,7 @@ export class Furrows {
     this.texture = this.full.texture;
     this.at = new Vector3(0, 0, 1 / side);
     this.feet = new Map();
+    this.pits = [];
     this.camera = new OrthographicCamera(0, 1, 1, 0, -1, 1);
 
     // ---- a piece of furrow: a strip across the way of a foot; `aside` goes from -2 to 2 half widths
@@ -66,6 +68,11 @@ varying vec4 vShape; varying vec3 vMore; varying vec2 vPlace;
 float hash(vec2 p) { return fract(sin(dot(mod(p, 289.0), vec2(12.9898, 78.233))) * 43758.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.0), f.x), f.y) * 2.0 - 1.0; }
 void main() {
+  if (vShape.w > 1.5) {                                        // a pit: a bowl, its rim, the sand thrown round it
+    float r = length(vShape.xy) * (1.0 + 0.16 * noise(vPlace * 9.0)), bowl = smoothstep(1.15, 0.75, r), rim = exp(-pow((r - 1.25) / 0.28, 2.0)) * (0.8 + 0.4 * noise(vPlace * 14.0));
+    gl_FragColor = vec4(-vShape.z * (1.0 - 0.8 * min(r * r, 1.0)) * bowl + vShape.z * 0.42 * rim, max(bowl, 0.8 * rim), 0.0, bowl);
+    return;
+  }
   float b = vShape.x + 0.07 * noise(vPlace * 3.0), a = abs(b), deep = vShape.z, slip = vMore.y, load = clamp(0.35 + 0.65 * vMore.z, 0.0, 1.9);
   float flat_ = smoothstep(1.22, 0.92, a), floor_, crest;
   if (vShape.w < 0.5) {
@@ -154,6 +161,28 @@ void main() {
     });
   }
 
+  /** A round has struck there. radius, deep: metres. The oldest ones are forgotten. */
+  pit(x, z, radius = 0.12, deep = 0.06) {
+    this.pits.push({ x, z, radius, deep, drawn: false });
+    if (this.pits.length > 160) this.pits.shift();
+  }
+
+  _pits(x, n) {
+    const reach = this.side / 2 - 0.6;
+    for (const p of this.pits) {
+      if (Math.max(Math.abs(p.x - x), Math.abs(-p.z - n)) > reach) { p.drawn = false; continue; }
+      if (p.drawn || this.count >= MOST) continue;
+      p.drawn = true;
+      const i = this.count++;
+      [[-2, -2], [2, -2], [-2, 2], [2, 2]].forEach(([a, b], j) => {
+        const v = 4 * i + j;
+        this.place.setXY(v, p.x + a * p.radius, -p.z + b * p.radius);
+        this.shape.setXYZW(v, a, b, p.deep, 2);
+        this.more.setXYZ(v, p.radius, 0, 1);
+      });
+    }
+  }
+
   update(eye) {
     const { renderer, side, size } = this, cell = side / size, x = Math.round(eye.x / cell / 64) * cell * 64, n = Math.round(-eye.z / cell / 64) * cell * 64;
     const was = renderer.getRenderTarget(), auto = renderer.autoClear;
@@ -171,6 +200,7 @@ void main() {
       this.at.set(x, -n, 1 / side);
       changed = true;
     }
+    this._pits(x, n);
     if (this.count) {
       const g = this.strips.children[0].geometry;
       for (const a of [this.place, this.shape, this.more]) { a.clearUpdateRanges(); a.addUpdateRange(0, this.count * 4 * a.itemSize); a.needsUpdate = true; }
