@@ -314,7 +314,9 @@ export class Arms {
   }
 
   private fire(who: number, kind: ArmKind, from: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>, eye?: Readonly<THREE.Vector3>) {
-    this.onShot?.(kind, this.guns.loose(who, kind, from, way, eye));
+    // it leaves whether or not anyone is there to hear it
+    const heard = this.guns.loose(who, kind, from, way, eye);
+    this.onShot?.(kind, heard);
   }
 
   /** What is there, that way; whoever goes across is shot at where they will be. */

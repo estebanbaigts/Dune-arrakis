@@ -181,6 +181,19 @@ async function mouse() {
   await page.keyboard.up('KeyF');
   await page.waitForTimeout(300);
 
+  // in a browser that plays no sound, nobody listens to the arms
+  await page.evaluate(() => {
+    const { arms, guns } = window.__ARRAKIS__.journey;
+    guns.bolts.clear();
+    window.listens = arms.onShot;
+    arms.onShot = null;
+  });
+  await page.keyboard.down('KeyF');
+  check(await until(page, () => window.__ARRAKIS__.journey.guns.bolts.bolts.length > 0, null, 3000), 'without any sound, what one shoots still leaves');
+  await page.keyboard.up('KeyF');
+  await page.evaluate(() => void (window.__ARRAKIS__.journey.arms.onShot = window.listens));
+  await page.waitForTimeout(300);
+
   const wide = (await state(page)).fov;
   await page.mouse.down({ button: 'right' });
   check(await until(page, () => window.__ARRAKIS__.journey.arms.aim === 1, null, 3000), 'the right button brings it to one\u2019s eye');

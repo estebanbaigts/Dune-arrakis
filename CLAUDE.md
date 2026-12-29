@@ -27,7 +27,7 @@ Deux comptes Claude travaillent sur ce projet en même temps : un « compte Blen
 
 ### Le code (`main`)
 
-En ligne et testé : tout ce que décrit « Reprise du code » plus bas. Les derniers arrivés, le 27 décembre : la boussole, les sons du martinet, la main qu'on voit prendre la braise, puis **la Lame et la Rafale** (la moto et la machine à quatre patins) ; le 28 : **la carte**, les armes sur 1, 2 et 3, la roue des phrases sur N, puis **le nouveau martinet**. À essayer par le propriétaire.
+En ligne et testé : tout ce que décrit « Reprise du code » plus bas. Les derniers arrivés, le 27 décembre : la boussole, les sons du martinet, la main qu'on voit prendre la braise, puis **la Lame et la Rafale** (la moto et la machine à quatre patins) ; le 28 : **la carte**, les armes sur 1, 2 et 3, la roue des phrases sur N, puis **le nouveau martinet**. À essayer par le propriétaire. Le 29 : à pied, une balle part même dans un navigateur qui ne joue aucun son.
 
 Deux sessions de code travaillent en même temps, toutes les deux sur `main` : `git fetch` avant tout, et regarder `git log`.
 
