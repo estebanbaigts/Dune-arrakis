@@ -98,8 +98,8 @@ export interface Around {
 export type Errand = 'seeks' | 'gathers' | 'returns' | 'brings' | 'gives' | 'fights' | 'breaks' | 'flees' | 'leaves';
 
 /** The craft as its flight needs it, with nothing to see: what everyone sees of it, here too, is in company/Guest.ts. */
-const unseen = ({ rig, startup, wings }: Craft) =>
-  ({ rig, startup, power: new Power(wings), group: new THREE.Group(), beat: { at: 0, rate: 0, blades: () => [] }, pose() {}, flow() {} }) as unknown as Craft;
+const unseen = ({ make, startup }: Craft) =>
+  ({ make, startup, power: new Power(), group: new THREE.Group(), beat: { at: 0, rate: 0, much: 0 }, fan: 0, pose() {}, flow() {} }) as unknown as Craft;
 
 /**
  * Somebody the game plays, on the machine that leads them all: what they are after, and how they go about it. They hold the

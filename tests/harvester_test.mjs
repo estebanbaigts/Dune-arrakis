@@ -163,7 +163,7 @@ async function computer() {
     });
     return { least, fast, feet: f.stance.standing, grounded: f.grounded };
   });
-  check(craft.least > 6 && craft.grounded && craft.feet === 6, `an ornithopter that stands in its way steps aside (${craft.least.toFixed(1)} m from the iron, at most ${craft.fast.toFixed(1)} m/s, ${craft.feet} feet on the sand)`);
+  check(craft.least > 6 && craft.grounded && craft.feet === 2, `an ornithopter that stands in its way steps aside (${craft.least.toFixed(1)} m from the iron, at most ${craft.fast.toFixed(1)} m/s, ${craft.feet} feet on the sand)`);
 
   // ---- bolts
   const struck = await page.evaluate(() => {

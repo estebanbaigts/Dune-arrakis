@@ -5,11 +5,9 @@ import { EYES } from '../play/Walker';
 import type { Camp } from '../../content/camps';
 import type { Look } from '../../content/looks';
 import type { Craft } from '../craft/Craft';
-import { mixGait, rate } from '../craft/Gait';
-import type { Pose } from '../craft/Rig';
-import { CRANK, FULL } from '../craft/Startup';
+import { Moves } from '../craft/Moves';
 import type { Body } from '../core/Temporal';
-import type { Flown } from '../play/Flight';
+import { STANDING, type Flown } from '../play/Flight';
 import { Legs } from '../play/Legs';
 import type { Land } from '../world/Land';
 import { DIES, Figure, STILL } from './Figure';
@@ -91,8 +89,7 @@ export class Guest {
   moved = false;
   private readonly legs: Legs;
   private known = false;
-  private beats = 0;
-  private readonly tail = { pitch: 0, yaw: 0 };
+  private readonly moves = new Moves();
   private readonly p = new THREE.Vector3();
   private readonly q = new THREE.Quaternion();
   private last = '';
@@ -106,7 +103,7 @@ export class Guest {
   on: Machine | null = null;
 
   constructor(readonly craft: Craft, private readonly land: Land, private readonly uniforms: Record<string, THREE.IUniform>, box: THREE.BoxGeometry, phone: boolean) {
-    this.legs = new Legs(craft.rig, land);
+    this.legs = new Legs(craft.make.info, land);
     this.figure = new Figure(uniforms, phone);
     this.shades = {
       craft: new Shade({ ...uniforms, ...craft.shadow }, 'craft', box),
@@ -138,7 +135,7 @@ export class Guest {
   private hide() {
     this.known = this.onFoot = false;
     this.figure.arm?.hide();
-    this.craft.group.visible = this.craft.blur.group.visible = this.figure.group.visible = false;
+    this.craft.group.visible = this.figure.group.visible = false;
     this.shades.craft.mesh.visible = this.shades.figure.mesh.visible = false;
     this.on = null;
     for (const m of this.machines) this.away(m);
@@ -320,15 +317,15 @@ export class Guest {
   /** What Flight.apply does, from what they say of it. */
   private fly(dt: number, c: Flown, fresh: boolean) {
     const { craft, legs, p, q } = this;
-    const { startup, power, group } = craft;
-    const { smoothstep, radToDeg } = THREE.MathUtils;
+    const { power, group } = craft;
+    const { smoothstep } = THREE.MathUtils;
     const [x, , z] = c.at;
     const high = c.at[1] - c.ground;
     const sand = this.land.height(x, z, c.at[1]);
     p.set(x, c.at[1] + (sand - c.ground) * (1 - smoothstep(high, ...SAME)), z);
     q.set(...c.turn);
     this.body.before.copy(group.matrixWorld);
-    const asleep = c.clock === 0 && c.stands && craft.blur.on === false;
+    const asleep = c.clock === 0 && c.stands && craft.beat.rate === 0;
     const same = !fresh && asleep && group.position.distanceTo(p) < 1e-3 && group.quaternion.angleTo(q) < 1e-3;
     if (same) return; // it stands there, and nobody is in it
     this.moved = true;
@@ -345,27 +342,7 @@ export class Guest {
     group.updateMatrixWorld(true);
     if (fresh) this.body.before.copy(group.matrixWorld);
 
-    const { Hover, Cruise, Climb } = craft.rig.file.modes;
-    const g = mixGait(mixGait(Hover, Cruise, c.gait[0]), Climb, c.gait[1]);
-    const t = c.clock;
-    const beating = t < CRANK ? 0 : t < FULL ? startup.rate(t) : power.rate(rate(g));
-    this.beats += beating * dt;
-    const wings = (at: number, side: 1 | -1) => (t < FULL ? startup.blades(t, at) : power.blades(g, at, c.load, side * c.lift));
-    const flown = power.beaten;
-    const k = 1 - Math.exp(-dt * 1.8);
-    this.tail.pitch += (flown * (g.tail - Hover.tail + radToDeg(c.nose) * 0.35) - (1 - flown) * 1.6 * (c.load - 1) - this.tail.pitch) * k;
-    this.tail.yaw += (radToDeg(c.spin) * 0.42 - this.tail.yaw) * k;
-    const pose: Pose = {
-      blades: wings(this.beats, 1),
-      right: flown < 1 ? wings(this.beats, -1) : undefined,
-      legs: c.legs,
-      steps: legs.steps,
-      tailPitch: this.tail.pitch * (1 - c.hold),
-      tailYaw: this.tail.yaw * (1 - c.hold),
-    };
-    craft.pose(pose, startup.lamps(t, power.flame));
-    craft.beat = { at: this.beats, rate: beating, blades: (at) => wings(at, 1) };
-    craft.flow(dt * (6 + 16 * c.thrust));
+    this.moves.step(dt, craft, { ...c, over: p.y - sand - STANDING }, legs.steps);
   }
 
   dispose() {

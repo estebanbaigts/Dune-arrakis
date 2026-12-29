@@ -181,7 +181,7 @@ async function meet() {
   await computer.keyboard.press('KeyE');
   check(await until(phone, () => [...window.__ARRAKIS__.company.guests.values()].every((g) => g.shown && !g.onFoot)), `one steps aboard: nobody is left on the sand (${lap()})`);
   check(await until(computer, () => window.__ARRAKIS__.journey.mode === 'ready'), 'it wakes up');
-  check(await until(phone, () => [...window.__ARRAKIS__.company.guests.values()][0]?.craft.blur.on), 'the other sees its wings beat');
+  check(await until(phone, () => [...window.__ARRAKIS__.company.guests.values()][0]?.craft.beat.rate > 0), 'the other sees its wings beat');
   await computer.keyboard.down('Space');
   await until(computer, () => window.__ARRAKIS__.journey.report.height > 12);
   await computer.keyboard.down('KeyW');

@@ -11,7 +11,6 @@ import idle from './martinet/turbine_idle.mp3';
 import start from './martinet/turbine_start.mp3';
 import stroke from './martinet/wing_beat.mp3';
 import open from './martinet/wing_open.mp3';
-import wings from './martinet/wings.mp3';
 import slide from './sand/slide.mp3';
 import steps from './sand/steps.mp3';
 
@@ -19,14 +18,12 @@ import steps from './sand/steps.mp3';
 // where each comes from is in martinet/SOURCES.md. The wind around it: public/assets/sound.
 
 /** What lasts repeats itself exactly after so many seconds, from START of its file on. */
-const TURNS = { wings: 4, idle: 191999 / 48000, flight: 191999 / 48000, air: 8.8 } as const;
+const TURNS = { idle: 191999 / 48000, flight: 191999 / 48000, air: 8.8 } as const;
 const START = 0.2;
-/** Beats per second in the file of the wings. */
-const BEATS = 15;
-/** Slower than that, beats per second, one hears each stroke, more and more; how loud; how fast it is played, the slowest and the quickest. */
-const ONE = { by: [3.5, 8], loud: 0.6, quick: [1, 2.4] } as const;
-/** How loud: the wings at full beat; the engines that drive them; the jets. */
-const LOUD = { wings: 0.5, idle: 0.24, flight: 0.58 } as const;
+/** One hears each stroke of the wings, from that share of a beat on; how loud, when they beat in full and when they only stir; how fast it is played for one beat a second. */
+const BEAT = { at: 0.08, loud: 0.75, stirs: 0.35, quick: 1.12 } as const;
+/** How loud: the engines that drive them; the jets. */
+const LOUD = { idle: 0.24, flight: 0.58 } as const;
 /** How fast the engines still turn once woken, before they settle; and when nothing asks for them any more. */
 const PACE = { woken: 1.42, let: 0.55 } as const;
 /** Real steps in sand, one after the other in the file (production/web/make_sand_sound.py): how many, one for so many seconds, how loud. */
@@ -44,7 +41,7 @@ const GALE = { low: 430, high: 1650, hiss: 2600, from: 22, to: 114 };
 const HUSH = 0.7;
 /** metres per second: how fast one hears it come */
 const SOUND = 340;
-const LOOPS = { wings, idle, flight } as const;
+const LOOPS = { idle, flight } as const;
 const ONCE = { start, open, stroke, takeoff, legs, talons, drag, dive, steps, slide } as const;
 type LoopName = keyof typeof TURNS;
 type OnceName = keyof typeof ONCE;
@@ -64,7 +61,7 @@ const WAKE: readonly Piece[] = [
   ['start', FIRE, 0, 5, 0.6, 1],
   ['legs', 1.95, 0, 0.14, 0.45, 1.2],
   ['legs', 2.13, 0, 0.14, 0.45, 1.1],
-  ['open', 3.06, 0, 3.19, 0.85, 1.125],
+  ['open', 3.9, 0, 3.19, 0.85, 1.125],
 ];
 /** They go back to rest: let go, drawn in, locked. */
 const REST: readonly Piece[] = [
@@ -72,7 +69,7 @@ const REST: readonly Piece[] = [
   ['open', 0.1, 0.5, 1.4, 0.65, 1.2],
   ['open', 1.21, 1.97, 1.22, 0.85, 1],
 ];
-/** The leaves shut, and the three pairs lock, one after the other. */
+/** The feathers shut, then the shoulders, the elbows and the wrists lock, one after the other. */
 const LOCK: readonly Piece[] = [
   ['open', 0, 1.45, 0.5, 0.5, 1.05],
   ['open', 0.47, 1.97, 0.28, 0.5, 1.14],
@@ -81,13 +78,13 @@ const LOCK: readonly Piece[] = [
 ];
 /** They slam open against the air, as one stroke does. */
 const SPREAD: readonly Piece[] = [...LOCK, ['stroke', 0.3, 0.2, 1.3, 0.7, 1.1]];
-/** Three bolts let go. */
+/** They are let go. */
 const FREE: readonly Piece[] = [
   ['open', 0, 0, 0.26, 0.7, 1.12],
   ['open', 0.07, 0, 0.26, 0.55, 1.04],
   ['open', 0.14, 0, 0.55, 0.8, 0.95],
 ];
-/** A dive: the leaves go back along the hull, and the engines are pushed far beyond what they are made for. */
+/** A dive: the feathers go back along the hull, and the engines are pushed far beyond what they are made for. */
 const DIVE: readonly Piece[] = [
   ['open', 0, 0.5, 0.7, 0.7, 1.12],
   ['open', 0.6, 1.97, 0.5, 0.5, 1.2],
@@ -102,7 +99,7 @@ const IGNITE: readonly Piece[] = [
   ['start', 0.36, 1.7, 2.9, 0.55, 1.2],
   ['start', 0.64, 0, 1, 0.9, 1],
 ];
-/** The pawls of the winches, pair after pair, and the last pair that locks. */
+/** The pawls of the winches, one leg after the other, and the last one that locks. */
 const FOLD: readonly Piece[] = [
   ['legs', 0, 0, 0.98, 0.7, 1],
   ['legs', 0.86, 0.05, 0.93, 0.6, 0.94],
@@ -156,9 +153,8 @@ export class Voice {
   /** it stood on something a moment ago; there is stone under it, not sand */
   private stood = true;
   private hard = false;
-  /** beats so far, and when they were last counted; when it may next be heard to drag the sand along: the clock of the sound */
-  private beats = 0;
-  private told = 0;
+  /** strokes of its wings so far; when it may next be heard to drag the sand along: the clock of the sound */
+  private strokes = -1;
   private skims = 0;
   private wanted = false;
   private clock = 0;
@@ -336,7 +332,7 @@ export class Voice {
     return { out, sources };
   }
 
-  /** Six legs that fold; they come out a little faster. */
+  /** Two legs that fold; they come out a little faster. */
   legs(folded: boolean) {
     this.play(folded ? FOLD : UNFOLD);
   }
@@ -345,7 +341,7 @@ export class Voice {
     this.play(this.hard ? TOUCH : [...TOUCH, ...SETTLES]);
   }
 
-  /** The wings lock, pair after pair; or they are let go. */
+  /** The wings lock, joint after joint; or they are let go. */
   lock(locked: boolean) {
     if (!locked) this.calm(0.3);
     this.play(locked ? LOCK : FREE);
@@ -406,17 +402,11 @@ export class Voice {
     // wings locked and jets out, nothing works any more: one glides, and hears the air
     const { beaten, lit } = power;
     const still = running ? (1 - beaten) * (1 - lit) : 0;
-    const beating = f.beating / BEATS;
-    const many = clamp((f.beating - ONE.by[0]) / (ONE.by[1] - ONE.by[0]));
-    this.aim('wings', LOUD.wings * many * (running ? beaten : clamp(beating) ** 0.7), clamp(beating, 0.4, 1.6));
-    // slower than that, one hears each of them
-    const before = Math.floor(this.beats);
-    this.beats += f.beating * clamp(c.currentTime - this.told, 0, 0.1);
-    this.told = c.currentTime;
-    if (many < 1 && Math.floor(this.beats) > before) {
-      const quick = ONE.quick[0] + (ONE.quick[1] - ONE.quick[0]) * clamp(f.beating / ONE.by[1]);
-      this.play([['stroke', 0, 0.12, 1.4, ONE.loud * (1 - many) * (running ? beaten : 1), quick * (0.96 + 0.08 * Math.random())]]);
-    }
+    // each stroke of the wings, as one sees it
+    const { at, much } = f.craft.beat;
+    const strokes = Math.floor(at - BEAT.at);
+    if (strokes === this.strokes + 1 && much > 0.02) this.play([['stroke', 0, 0.12, 1.4, (BEAT.stirs + (BEAT.loud - BEAT.stirs) * much) * Math.min(1, 8 * much), BEAT.quick * clamp(f.beating, 0.75, 1.2) * (0.97 + 0.06 * Math.random())]]);
+    this.strokes = strokes;
     // the engines: the recording of their waking dies away as these take over, which then settle
     const turbine = running ? 1 : clamp(t / CRANK) ** 1.5;
     const taken = this.wake ? clamp((t - FIRE - 4.1) / 0.8) : running ? 1 : turbine;
@@ -440,7 +430,7 @@ export class Voice {
     const carried = Math.max(0.95 * clamp(speed / 105) ** 2.4, (0.6 + 0.4 * (1 - power.spread)) * still * clamp(speed / 60) ** 1.5);
     this.aim('air', carried + 0.7 * f.rush * clamp(speed / 105) ** 2, 0.8 + 0.42 * clamp(speed / 118));
     this.blow(running ? f.rush : 0, speed);
-    if (f.engines === 'dozing' && this.clock > 4.9 && t <= 4.9) this.play(REST);
+    if (f.engines === 'dozing' && this.clock > CRANK && t <= CRANK) this.play(REST);
     this.clock = t;
 
     const near = 1 / (1 + (away / 22) ** 1.2);

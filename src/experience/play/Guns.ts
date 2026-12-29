@@ -8,7 +8,7 @@ import type { Flight } from './Flight';
 import type { Solids } from './Solids';
 
 /** Where its two guns end, in the axes of the craft: aside, up, ahead, metres. Measured on the model of Blender. */
-const MUZZLE = { out: 0.87, up: -1.22, ahead: 9.66 } as const;
+const MUZZLE = { out: 0.496, up: -0.703, ahead: 5.28 } as const;
 /** Shots per second, one gun after the other; metres per second; how far a bolt goes, metres. */
 export const GUNS = { rate: 8, fast: 620, far: 1000 } as const;
 /** How far from where the nose points they can turn, radians; how far from there a bolt may stray. */
@@ -18,7 +18,7 @@ const HEAT = { shot: 1 / 32, cools: 0.4, waits: 0.3, again: 0.04 } as const;
 /** Whoever is that close to where one looks is aimed at: metres around the middle of their craft, around themselves; and radians, with a mouse, with a thumb. */
 const HELPS = { craft: 2.4, body: 0.6, mouse: 0.01, thumbs: 0.05 } as const;
 /** What a bolt must meet to hit. The hull, then the wings once they are out: half their width, height, length, metres. Someone on foot: metres around their waist. */
-const HULL = new THREE.Vector3(3.2, 2.8, 8.4);
+const HULL = new THREE.Vector3(2.8, 2.6, 8.8);
 const WINGS = new THREE.Vector3(11.5, 1.4, 3.2);
 const BODY = { mouse: 1.1, thumbs: 1.7 } as const;
 /** What one aims at is no closer than this, metres: the craft itself is in between. */

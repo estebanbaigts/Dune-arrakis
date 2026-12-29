@@ -202,7 +202,7 @@ const scenarios = {
   // the visit waits for it at the gate; without it, it stops on the pass, where one may call it again
   async 'an ornithopter that never arrives'(page) {
     let gone = true;
-    await page.route(/packs\/play-phone|craft_light\.glb/, (route) => (gone ? route.fulfill({ status: 503, body: '' }) : route.continue()));
+    await page.route(/packs\/play-phone|martinet_light\.glb/, (route) => (gone ? route.fulfill({ status: 503, body: '' }) : route.continue()));
     await page.goto(url);
     await ready(page);
     const progress = () => page.evaluate(() => window.__ARRAKIS__.state.progress);

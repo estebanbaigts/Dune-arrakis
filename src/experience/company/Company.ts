@@ -41,6 +41,8 @@ const WORDS = { moving: 0.1, still: 1 };
 const AGAIN = 6;
 /** Farther than this from the eye, metres, nobody sees whether a craft casts a shadow on itself. */
 const SHADED = 900;
+/** The wings of a craft that close are followed on their own from one picture to the next, metres. */
+const WINGED = 70;
 
 /** Seconds for which what someone said stays over their head; for which one is shown whoever calls one to them, or the place they mean. */
 const HEARD = { over: 7, shown: 25 };
@@ -315,7 +317,7 @@ export class Company {
     const g = new Guest(this.craft.twin(), this.land, this.uniforms, this.box, this.cast.phone);
     if (this.armoury) this.solid.add(g.equip(this.armoury).group);
     this.solid.add(g.craft.group, g.figure.group);
-    this.air.add(g.craft.blur.group, g.shades.craft.mesh, g.shades.figure.mesh);
+    this.air.add(g.shades.craft.mesh, g.shades.figure.mesh);
     return g;
   }
 
@@ -729,8 +731,8 @@ export class Company {
       const away = at.distanceTo(this.eye);
       craft.settle(this.land.height(at.x, at.z, at.y));
       if (away < SHADED || !craft.shadow.uCraftShadow.value) craft.update(renderer, sun);
-      craft.choose(camera, focal);
-      craft.blur.group.visible = craft.blur.on;
+      craft.choose(camera);
+      for (const limb of craft.limbs) if (limb.stirs && away < WINGED) this.bodies.push(limb);
       const { x, y, z, w } = craft.shadow.uCraftAt.value;
       if (away < SHADED) shades.craft.lay(this.v.set(x, y, z), w, sun, this.land, this.eye);
       else shades.craft.mesh.visible = false;

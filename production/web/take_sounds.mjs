@@ -10,14 +10,12 @@ import { fileURLToPath } from 'node:url';
 const RATE = 48000;
 /** Seconds of itself that what is played over and over has before it and after it: wherever a player starts, it can jump back by one turn. */
 const MARGIN = 0.25;
-/** The wings of the craft beat much faster than those of the film: its one stroke, that many times faster, that often a second, for one turn of so many seconds; what makes no two of them the same: were they, one would hear a note, not wings. */
-const WINGS = { from: 0.22, to: 0.62, quick: 3, every: 15, turn: 4, loud: 0.16, late: 0.004, high: 0.25 };
 /** What was not made to be played over and over, and is: its last seconds melt into its first ones, that long. */
 const MELTS = 0.5;
 /** Which are finer than the others, 128 kbit/s in place of 96, in one ear as in the other: where each comes from is worked out as one hears it; which are played over and over; which are not taken: nothing plays them; from which second to which a long one is of use; what is made out of them. */
 const WHOSE = {
   arms: { fine: /^shot_/ },
-  martinet: { fine: /^(turbine|gun|blow|wing)/, turns: /^turbine_(idle|flight)$/, make: { wings: ({ wing_beat }) => around(flutter(wing_beat)) } },
+  martinet: { fine: /^(turbine|gun|blow|wing)/, turns: /^turbine_(idle|flight)$/ },
   lame: { fine: /^(idle|engine|ride|start)$/, turns: /^(idle|engine)$/, not: /^(pass|guns|threat|leave|jump)$/, cut: { start: [0, 4], stop: [8, 9.5] }, make: { ride: ({ ride }) => around(melt(ride)) } },
   rafale: { fine: /^(idle|flight|start|wind)$/, turns: /^(idle|wind|glide)$/, not: /^(pass|guns|leave)$/, cut: { start: [1.4, 7], stop: [11, 15] }, make: { flight: ({ flight }) => around(melt(flight)), skates: ({ skates }) => around(melt(skates)) } },
 };
@@ -52,28 +50,6 @@ function melt(samples) {
     out[i] = Math.sin(k) * samples[i] + Math.cos(k) * samples[samples.length - n + i];
   }
   return out;
-}
-
-/** One stroke of a wing of ten metres, made into the beat of the small ones. The same every time it is made. */
-function flutter(stroke) {
-  const { quick, every, turn, loud, late, high } = WINGS;
-  const out = new Float32Array(turn * RATE);
-  let seed = 7;
-  const chance = () => ((seed = (seed * 48271) % 2147483647) / 2147483647) * 2 - 1;
-  for (let k = 0; k < turn * every; k++) {
-    const speed = quick * Math.exp(high * chance());
-    const much = 1 + loud * chance();
-    const at = Math.round((k / every + late * chance()) * RATE);
-    const n = Math.floor(((WINGS.to - WINGS.from) * RATE) / speed);
-    for (let i = 0; i < n; i++) {
-      const x = WINGS.from * RATE + i * speed;
-      const j = Math.floor(x);
-      const edge = Math.min(1, i / 96, (n - i) / (0.3 * n));
-      out[(at + i + out.length) % out.length] += much * edge * (stroke[j] + (stroke[j + 1] - stroke[j]) * (x - j));
-    }
-  }
-  const top = out.reduce((a, v) => Math.max(a, Math.abs(v)), 0);
-  return out.map((v) => (0.9 * v) / top);
 }
 
 function pack(name, samples) {

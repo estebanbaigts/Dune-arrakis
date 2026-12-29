@@ -127,13 +127,13 @@ const follows = (name, what, after = 0, slack = 0.2) => heard(name, at(what) + a
 const [wakes, runs, leaves] = [at('waking'), at('running'), at('leaves')];
 console.log(`     ${Object.entries(told).map(([k, v]) => `${k} ${v.map((x) => x.toFixed(1)).join(' ')}`).join(', ')}`);
 check(follows('start', 'waking', 1.2), 'the engines catch as they do in the picture');
-check(follows('open', 'waking', 3.06), 'the wings are let out when one sees them go');
-check(heard('stroke', wakes + 5.6, runs).length >= 3, `one hears their first strokes one by one (${heard('stroke', wakes + 5.6, runs).length})`);
+check(follows('open', 'waking', 3.9), 'the wings are let out when one sees them go');
+check(heard('stroke', wakes + 5.6, runs).length === 2, `one hears their first strokes one by one (${heard('stroke', wakes + 5.6, runs).length})`);
 check(heard('stroke', wakes, wakes + 5.5).length === 0, 'and none before they beat');
 check(follows('takeoff', 'leaves', 0.06) && follows('stroke', 'leaves'), 'it leaves the sand: a stroke, and all that it throws up');
 check(heard('takeoff').length === 1, 'once');
 check(follows('legs', 'folds') && follows('legs', 'folds', 1.84), 'its legs fold, and lock');
-check([0.47, 0.56, 0.65].every((s) => follows('open', 'locks', s, 0.12)), 'its wings lock, pair after pair');
+check([0.47, 0.56, 0.65].every((s) => follows('open', 'locks', s, 0.12)), 'its wings lock, joint after joint');
 check(heard('start', at('sparks') + 0.2, at('sparks') + 0.9).length >= 2, 'one jet, then the other');
 check(follows('dive', 'dives', 0.1), 'it howls in a dive');
 check(heard('dive').length === 1 && follows('open', 'spreads', 0.47, 0.12), 'its wings slam open at the end of it');
@@ -142,7 +142,7 @@ const [guns, echo] = [heard('gun').length, heard('guns')];
 check(guns >= 9 && guns <= 15, `its guns: ${guns} in a second and a half`);
 check(echo.length === guns, 'and what the desert would answer to each, if it were the last');
 check(follows('talons', 'touches') && follows('drag', 'touches'), 'it lands: its feet take hold, the sand slides');
-check(follows('open', 'dozing', (8.9 - 4.9) / 1.45, 0.35), 'it goes back to sleep: its wings are drawn in');
+check(follows('open', 'dozing', (8.9 - 5.6) / 1.45, 0.35), 'it goes back to sleep: its wings are drawn in');
 check(heard('start').every((p) => p.at < runs || (p.at > at('sparks') && p.at < at('sparks') + 1)), 'nothing wakes it again');
 check(mode === 'walking', 'one stands beside it');
 

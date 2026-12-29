@@ -18,7 +18,7 @@ const devices = {
 
 /** What the first picture does without: the gate up close, the far country; then the ornithopter and the sounds; then what lives under the sand; then the two machines one rides; then what digs it; then the spice from very near; last, the rock the Fremen live in. */
 const LATER = ['models/letters/gate.glb', 'models/erg/erg_horizon.glb'];
-const PLAY = /^(models\/ornithopter|sound)/;
+const PLAY = /^(models\/martinet|sound)/;
 const DEEP = /^models\/gouffre/;
 const RIDES = /^models\/rides/;
 const TOIL = /^models\/harvester/;

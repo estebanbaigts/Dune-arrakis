@@ -269,7 +269,7 @@ async function deck() {
     return { says, t, least, a, d, high: c.y - X.site.sietch.told.level, feet: f.stance.standing, height: f.height, noise: J.tremor.noise, heed: J.tremor.heed, mode: J.mode };
   });
   check(/Une plateforme dans la roche, à \d+ m/.test(landed.says), `in front of it one is told that there is a place to land (${landed.says.split('\n').find((l) => /plateforme/.test(l)) ?? landed.says})`);
-  check(landed.mode === 'ready' && Math.abs(landed.high - 45 - 2.7) < 0.5 && landed.feet === 6, `one lands on it, on all six feet (${landed.t.toFixed(0)} s, ${landed.high.toFixed(1)} m up, ${landed.feet} feet, at ${landed.a.toFixed(0)}, ${landed.d.toFixed(0)})`);
+  check(landed.mode === 'ready' && Math.abs(landed.high - 45 - 3.5) < 0.5 && landed.feet === 2, `one lands on it, on both feet (${landed.t.toFixed(0)} s, ${landed.high.toFixed(1)} m up, ${landed.feet} feet, at ${landed.a.toFixed(0)}, ${landed.d.toFixed(0)})`);
   check(landed.least > 4, `without touching the rock (${landed.least.toFixed(1)} m at the closest)`);
   check(landed.noise < 0.02 && landed.heed < 0.05, `nothing under the sand hears it up there (${landed.noise.toFixed(3)})`);
 
@@ -362,7 +362,7 @@ async function deck() {
     const [a, d] = X.site.walk.own(f.position.x, f.position.z);
     return { t, least, a, d, high: f.position.y - X.site.sietch.told.level, grounded: f.grounded, feet: f.stance.standing };
   });
-  check(calls.grounded && Math.abs(calls.high - 47.7) < 0.6 && calls.feet === 6 && calls.least > 3.5, `called from up there, it lands up there (${calls.t.toFixed(0)} s, ${calls.high.toFixed(1)} m, at ${calls.a.toFixed(0)}, ${calls.d.toFixed(0)}, ${calls.least.toFixed(1)} m from the rock at the closest)`);
+  check(calls.grounded && Math.abs(calls.high - 48.5) < 0.6 && calls.feet === 2 && calls.least > 3.5, `called from up there, it lands up there (${calls.t.toFixed(0)} s, ${calls.high.toFixed(1)} m, at ${calls.a.toFixed(0)}, ${calls.d.toFixed(0)}, ${calls.least.toFixed(1)} m from the rock at the closest)`);
   await page.close();
 }
 

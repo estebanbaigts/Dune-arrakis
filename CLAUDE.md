@@ -27,7 +27,7 @@ Deux comptes Claude travaillent sur ce projet en même temps : un « compte Blen
 
 ### Le code (`main`)
 
-En ligne et testé : tout ce que décrit « Reprise du code » plus bas. Les derniers arrivés, le 27 décembre : la boussole, les sons du martinet, la main qu'on voit prendre la braise, puis **la Lame et la Rafale** (la moto et la machine à quatre patins) ; le 28 : **la carte**, les armes sur 1, 2 et 3, la roue des phrases sur N. À essayer par le propriétaire.
+En ligne et testé : tout ce que décrit « Reprise du code » plus bas. Les derniers arrivés, le 27 décembre : la boussole, les sons du martinet, la main qu'on voit prendre la braise, puis **la Lame et la Rafale** (la moto et la machine à quatre patins) ; le 28 : **la carte**, les armes sur 1, 2 et 3, la roue des phrases sur N, puis **le nouveau martinet**. À essayer par le propriétaire.
 
 Deux sessions de code travaillent en même temps, toutes les deux sur `main` : `git fetch` avant tout, et regarder `git log`.
 
@@ -42,22 +42,22 @@ Deux sessions de code travaillent en même temps, toutes les deux sur `main` : `
 La suite, dans l'ordre :
 
 1. **Les machines de Blender dans le jeu**, demandées par le propriétaire (« rajouter le vaisseau, la moto et le quad dans le jeu, y aura deux autres vaisseaux à mettre dans le jeu quand Blender aura fait les animations », puis « ajoute le nouveau modèle du martinet stp »).
-   - **La Lame et la Rafale : faites** (`src/experience/rides/`, `docs/ARCHITECTURE.md`, « The machines of the sand », `npm run test:rides`). Il en reste : reprendre leurs `.glb` quand Blender aura envoyé les nouveaux (il repeint les pièces rondes, trop noires) : les copier de `production/blender/exports/rides/` dans `public/assets/models/rides/`, sans rien changer d'autre ; leurs canons ne tirent pas, Blender n'a pas encore fait leurs tirs ; et une question au propriétaire : aujourd'hui elles attendent près du martinet, faut-il les gagner, ou pouvoir les rappeler ?
-   - **Le nouveau martinet ensuite**, à la place de l'actuel (`src/experience/craft/`, `public/assets/models/ornithopter/`). Blender le finit le 27 décembre au soir, et l'enverra seul sur `blender` (accord déjà donné) : `git fetch`, puis lire sa page « pour le code » dans `docs/ETAT_3D.md`. Le jeu a besoin de : ailes `arm`, `fore`, `hand` et lames, deux pattes avec hanche, genou et cheville, queue, turbines, verrière à part, braise qui s'allume ; les poses posé, battement, plané, piqué, pattes rentrées, tendues, posées ; la place des canons, des réacteurs, du siège et des pieds. Le vol ne change pas (`play/Flight.ts`). À refaire avec la nouvelle forme : les pattes (`play/Legs.ts`, six aujourd'hui, deux demain), l'allumage (`craft/Startup.ts`), le battement, bien plus lent (`craft/Gait.ts`, et le son `wings` de `take_sounds.mjs`, qui disparaît), les volumes pleins (`HULL`), la place sur la plateforme du Creux.
-   - **La raie (l'éclaireur) et l'Enclume (le gros porteur)** en dernier : leurs mouvements et leurs fichiers sont faits côté Blender, pas encore envoyés.
-2. **Les armes à pied de Blender à la place des actuelles**, demandé par lui (« faudra remplacer les modèles d'armes actuels par ceux de Blender »). Leurs `.glb` n'existent pas encore ; leurs sons sont déjà dans le jeu. Mains, viseur, bouche, chargeur et levier sont aux mêmes places : la forme change (`src/experience/arms/Forge.ts`, `Shapes.ts`), pas les gestes.
+   - **La Lame et la Rafale : faites** (`src/experience/rides/`, `docs/ARCHITECTURE.md`, « The machines of the sand », `npm run test:rides`). Il en reste : reprendre leurs `.glb` repeints, envoyés par Blender le 29 décembre (`84903cf`) : les copier de `production/blender/exports/rides/` dans `public/assets/models/rides/`, et lire ce que son `rides.js` a changé ; leurs canons ne tirent pas, Blender n'a pas encore fait leurs tirs ; et une question au propriétaire : aujourd'hui elles attendent près du martinet, faut-il les gagner, ou pouvoir les rappeler ?
+   - **Le nouveau martinet : fait**, le 28 décembre (`src/experience/craft/`, `docs/ARCHITECTURE.md`, « The open desert ») : la forme, les matières et les mouvements de Blender, deux pattes, un battement lent qu'on entend coup par coup ; la façon de piloter n'a pas changé. Ses `.glb` sont copiés tels quels de `production/blender/exports/martinet/` dans `public/assets/models/martinet/` ; l'ancien ornithoptère est enlevé. Il doit l'essayer, et son coût est à mesurer avec `#stats`.
+   - **La raie (l'éclaireur) et l'Enclume (le gros porteur)** en dernier : envoyés par Blender le 28 décembre (`361a9bd`, `production/blender/exports/ships/`), mode d'emploi dans `docs/ETAT_3D.md` de la branche `blender`, « La raie et l'Enclume, pour le code ». Pas encore dans le jeu.
+2. **Les armes à pied de Blender à la place des actuelles**, demandé par lui (« faudra remplacer les modèles d'armes actuels par ceux de Blender »). Leurs `.glb` sont envoyés depuis le 29 décembre (`d296ac7`, `production/blender/exports/arms/`), mode d'emploi dans `docs/ETAT_3D.md` de la branche `blender`, « Les armes à pied, pour le code » ; pas encore dans le jeu. Leurs sons sont déjà dans le jeu. Mains, viseur, bouche, chargeur et levier sont aux mêmes places : la forme change (`src/experience/arms/Forge.ts`, `Shapes.ts`), pas les gestes.
 3. **Météo dynamique et temps accéléré** (jour, nuit, vent, tempête de sable) : demandé par le propriétaire au compte Blender (« serait bien »), pas commencé, tout dans `src/`. L'heure du jeu est la même pour tous (`hour` de `Experience`) : s'en servir, pour que tous aient le même temps.
 4. **La fluidité** : mesures à refaire sur son Mac avec `#stats` (chiffres plus bas).
 5. **La planète** : du sol pour les trois régions qui n'en ont pas.
 
 ### Blender (branche `blender`)
 
-Sa page de reprise est le `CLAUDE.md` de la branche `blender` (`git show origin/blender:CLAUDE.md`), et l'état de chaque modèle est dans `docs/ETAT_3D.md` de cette branche. Vu d'ici, le 27 décembre au soir, dernier envoi du compte Blender `7ec8da3` (puis `04534bf`, la page de reprise seule) :
+Sa page de reprise est le `CLAUDE.md` de la branche `blender` (`git show origin/blender:CLAUDE.md`), et l'état de chaque modèle est dans `docs/ETAT_3D.md` de cette branche. Vu d'ici, le 28 décembre :
 
-1. **Le nouveau martinet** passe devant tout le reste, à la demande du propriétaire (pas de film, « juste commit et push quand c'est bon ») : il se lève, bat des ailes et décolle déjà dans la page d'essai ; il reste à le peindre, l'empaqueter, l'envoyer.
-2. **La raie et l'Enclume** : mouvements, sons et fichiers faits (`exports/ships/`), peinture en train d'être refaite, **rien d'envoyé** : ce travail n'existe que dans la session « Blender Météo, armes et vaisseaux » tant qu'elle n'a pas poussé.
-3. **La Lame et la Rafale** : fichiers déjà envoyés, à remplacer par les repeints.
-4. **Les trois armes à pied** : leurs `.glb`, matières à cuire en images. Le jeu les attend.
+1. **Le nouveau martinet** : envoyé, et mis dans le jeu le 28 décembre.
+2. **La raie et l'Enclume** : refaites et envoyées le 28 décembre (`361a9bd`).
+3. **La Lame et la Rafale** : repeintes et envoyées (`84903cf`). Leurs tirs sont en cours.
+4. **Les trois armes à pied** : envoyées (`d296ac7`).
 5. Ce dont le code a besoin dans chaque `.glb` : pièces qui bougent séparées et nommées, mètres, y vers le haut, l'avant vers +z, une version pour téléphone, et leur page « pour le code » dans `docs/ETAT_3D.md`.
 6. Le ménage de `public/assets/` sur `main` : `models/sandworm/` (15 Mo) et `sound/` sauf `air.mp3` ne sont plus lus par rien.
 
@@ -165,7 +165,8 @@ L'ornithoptère a deux façons de voler (résumé dans `docs/ARCHITECTURE.md`, �
 | `src/interface/Wheel.tsx` (nouveau) | la roue : l'ordre des phrases (`ROUND`), comment on vise |
 | `src/interface/SandLine.ts` (nouveau) | la ligne de sable qui montre le bruit et son approche, puis les anneaux qui passent |
 | `src/experience/particles/Shiver.ts`, `shaders/shiver.glsl.ts` | les grains qui sautent sous les pieds |
-| `src/experience/play/Legs.ts`, `craft/Reach.ts` (nouveaux) | les six pattes : où chaque pied se plante, comment la patte se plie pour l'atteindre |
+| `src/experience/play/Legs.ts` | les deux pattes : où chaque pied se plante |
+| `src/experience/craft/Make.ts`, `Joints.ts`, `Moves.ts`, `Gait.ts` | le martinet de Blender : sa lecture, ses os et le mélange de ses mouvements, ce qu'il fait à chaque moment ; vitesse du battement (`GAITS`), son ampleur au sol (`STIRS`) |
 | `src/experience/play/Controls.ts`, `Journey.ts` | touches et boutons (`Wish`), caméra, `Report` lu par l'interface et le son |
 | `src/experience/particles/Rush.ts`, `shaders/rush.glsl.ts` (nouveaux) | le sable de l'air qui file à côté de soi, et quelques voiles au loin |
 | `src/audio/Voice.ts`, `src/audio/martinet/` | les sons du vaisseau, ceux de Blender : quel morceau, à quel moment, à quelle force (en haut du fichier) ; le vent qui hurle avec la vitesse (`blow`) |
@@ -181,10 +182,11 @@ Tests passés sur cette version : jeu (ordinateur, téléphone, mouvement rédui
 
 Le propriétaire a demandé des noms à nous. Partout où un joueur lit : la planète et le jeu s'appellent **Ocrane** (« Le sable écoute »), le ver **le Gouffre**, l'épice **la braise**, l'ornithoptère **le martinet**, le Sietch **le Creux**, un Fremen **un nomade**. Dans le code, les fichiers et cette page, les anciens noms restent (`docs/ARCHITECTURE.md`, « Names »). Ne plus écrire les anciens dans `src/content/words.ts`.
 
-Les pierres du titre écrivent OCRANE : celles de la branche `blender` (`production/blender/exports/letters`), posées avec leur code. À faire ensuite par le compte Blender : des formes à nous pour le vaisseau.
+Les pierres du titre écrivent OCRANE : celles de la branche `blender` (`production/blender/exports/letters`), posées avec leur code. Le vaisseau a sa forme à nous depuis le 28 décembre.
 
 ### À valider par le propriétaire
 
+- **Le nouveau martinet** : demandé par lui (« ajoute le nouveau modèle du martinet stp », « Commencer le martinet »), fait et testé, à essayer et à écouter : l'allumage, le battement lent, les deux pattes, le piqué, l'atterrissage, la plateforme du Creux.
 - **Vue libre**, **rappel du vaisseau**, **dunes à pied** : faits et testés.
 - **Monter à bord, sortir** : la caméra tourne autour du vaisseau au lieu de le traverser, et l'image ne saute plus à la fin.
 - **Le Gouffre** (la chasse) : mis en ligne à sa demande (« passe a la mise en ligne du gouffre »), à regarder, à écouter et à essayer sur son Mac et son téléphone, seul puis à deux ; son coût reste à mesurer avec `#stats`.
@@ -211,7 +213,7 @@ Ce qu'il a validé avec l'ancien ver vaut pour le Gouffre : on le voit venir de 
 - **Le rectangle autour de la moissonneuse** (vu sur son Mac) : corrigé, à regarder sur ce Mac.
 - **L'épice à bord d'un vaisseau avalé** : perdue maintenant, comme demandé.
 
-Le tir et la moissonneuse sont validés (« Tir et moissonneuse validés »), l'épice aussi (« L'épice c'est validé »), et les sons du martinet (« jsuis ok pour les sons ») : ceux de Blender. Le battement rapide des ailes est fait à partir de son grand coup d'aile, en attendant la nouvelle forme.
+Le tir et la moissonneuse sont validés (« Tir et moissonneuse validés »), l'épice aussi (« L'épice c'est validé »), et les sons du martinet (« jsuis ok pour les sons ») : ceux de Blender.
 
 L'intro a été validée avec l'ancien ver (« Intro validée ») : la sentinelle devant lui, avalé une seule fois, noir, la gueule se rouvre sur le site. Ce déroulé est à garder tel quel.
 

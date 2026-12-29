@@ -10,7 +10,6 @@ import { Land } from '../world/Land';
 import type { Relief } from '../world/Relief';
 import { SandDetail } from '../world/SandDetail';
 import { RockDetail } from '../world/RockDetail';
-import { SHUTTER } from '../craft/Blur';
 import { Craft, onSand } from '../craft/Craft';
 import { Harvester } from '../harvester/Harvester';
 import { Plume } from '../harvester/Plume';
@@ -142,6 +141,9 @@ function once<T>(work: () => Promise<T>) {
       throw e;
     }));
 }
+
+/** The film is open that long at each picture, seconds: what goes by leaves a trace of it. */
+const SHUTTER = 1 / 48;
 
 /**
  * The world of Arrakis: one scene, one camera, one clock. Everything drawn is
@@ -385,7 +387,7 @@ export class Experience {
     const followed = ahead('play', (share) => onShare(0.9 * share));
     const { renderer, camera, shared } = this;
     const { land } = this.desert;
-    const craft = await Craft.load(`${base}/models/ornithopter`, renderer, shared, this.print, this.phone);
+    const craft = await Craft.load(`${base}/models/martinet`, renderer, shared, this.print, this.phone);
     if (!followed) onShare(0.9);
     const dust = new Dust(shared, land, this.phone);
     const rush = new Rush(shared, this.phone);
@@ -394,7 +396,7 @@ export class Experience {
     const smoke = new Dust(shared, land, this.phone, this.phone ? PUFFS.phone : PUFFS.computer);
     smoke.mesh.renderOrder++;
     // the shaders are prepared apart, while the visit goes on
-    await Promise.all([craft.compile(renderer, camera, this.solid, this.air), ...[dust.mesh, rush.group, shiver.mesh, bolts.mesh].map((o) => renderer.compileAsync(o, camera, this.air))]);
+    await Promise.all([craft.compile(renderer, camera, this.solid), ...[dust.mesh, rush.group, shiver.mesh, bolts.mesh].map((o) => renderer.compileAsync(o, camera, this.air))]);
     const solids = await Solids.of(this.stones);
     const journey = new Journey(craft, land, solids);
     journey.calm = this.still;
@@ -417,7 +419,7 @@ export class Experience {
     journey.walker.others = (at, speed, wants) => company.bump(at, speed, wants);
     journey.hulls = (near, long, wide) => company.hulls(near, long, wide);
     this.solid.add(craft.group, this.company.solid);
-    this.air.add(craft.blur.group, dust.mesh, smoke.mesh, bolts.mesh, shiver.mesh, rush.group, this.company.air);
+    this.air.add(dust.mesh, smoke.mesh, bolts.mesh, shiver.mesh, rush.group, this.company.air);
     this.limit = Infinity;
     this.pace.hold(20);
     onShare(1);
@@ -644,7 +646,7 @@ export class Experience {
       show(part);
       yield;
     }
-    for (const part of [...craft.blur.group.children, ...air]) {
+    for (const part of air) {
       show(part, true);
       yield;
     }
@@ -1033,9 +1035,8 @@ export class Experience {
         const { x, y, z } = craft.group.position;
         craft.settle(desert.land.height(x, z, y));
         craft.update(renderer, sun);
-        craft.choose(camera, this.post.target.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))));
+        craft.choose(camera);
       }
-      craft.blur.group.visible = near && craft.blur.on;
       this.dust!.mesh.visible = near;
     }
     if (this.garage) {
@@ -1180,6 +1181,7 @@ export class Experience {
     const stirs = (harvester !== null && harvester.stirred !== this.toiled) || (craft !== null && craft.stirred !== this.stirred) || (this.journey?.hunt?.stirs ?? false) || (this.company?.stirs ?? false) || (this.garage?.stirs ?? false) || (this.site?.stirs ?? false);
     this.toiled = harvester?.stirred ?? -1;
     this.bodies.length = 0;
+    if (craft) this.bodies.push(...craft.limbs.filter((l) => l.stirs));
     if (harvester) this.bodies.push(harvester);
     if (this.garage) this.bodies.push(...this.garage.bodies);
     if (this.company?.solid.visible) this.bodies.push(...this.company.bodies);

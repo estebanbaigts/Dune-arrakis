@@ -166,7 +166,7 @@ async function run(view) {
     };
     return { gate: apart(0.562), pass: apart(1) };
   });
-  check(hidden.gate === 0 && hidden.pass > 300, `${view.name}: the ornithopter is never seen to appear (${hidden.gate} pixels of it when it is set down, ${hidden.pass} from the pass)`);
+  check(hidden.gate === 0 && hidden.pass > 200, `${view.name}: the ornithopter is never seen to appear (${hidden.gate} pixels of it when it is set down, ${hidden.pass} from the pass)`);
   // nor through a fallen block, and no stone shows its underside
   const beside = await page.evaluate(() => {
     const x = window.__ARRAKIS__;

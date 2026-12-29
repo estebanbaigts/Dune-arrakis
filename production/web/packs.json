@@ -42,14 +42,13 @@
  },
  "play": {
   "both": [
-   "models/ornithopter/craft.json",
    "sound/air.mp3"
   ],
   "phone": [
-   "models/ornithopter/craft_light.glb"
+   "models/martinet/martinet_light.glb"
   ],
   "computer": [
-   "models/ornithopter/craft.glb"
+   "models/martinet/martinet.glb"
   ]
  },
  "deep": {

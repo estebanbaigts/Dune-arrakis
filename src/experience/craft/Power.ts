@@ -1,6 +1,4 @@
-import { mixBlade, step, type Wings } from './Gait';
-import type { Blades, Gait } from './Rig';
-import { swell } from './Startup';
+import { STIRS, WAKES, step, swell, type Wings } from './Gait';
 
 // What carries the craft: its wings, which beat, or the air alone, once they are
 // locked, spread and still. Only then may the jets be lit, and put out, as often
@@ -8,9 +6,9 @@ import { swell } from './Startup';
 // one to the other, second by second; the sounds follow the same numbers
 // (audio/Voice).
 
-/** Seconds after the order at which the bolt of each pair of wings slams home, or lets it go. */
+/** Seconds after the order at which the shoulder, the elbow and the wrist lock, one after the other; the time they take to be let go. */
 const HOME = [0.47, 0.56, 0.65] as const;
-const FREE = [0, 0.07, 0.14] as const;
+const FREE = 0.55;
 /** the wings lose their beat in that time; they find it again between these two moments */
 const SLOW = 0.46;
 const AGAIN = [0.08, 0.92] as const;
@@ -21,13 +19,13 @@ const JET = [0.34, 0.64] as const;
 /** light of a jet that is only kept alive; seconds one that is put out takes to fade */
 const IDLE = 0.34;
 const FADE = 0.1;
-/** Seconds after the order between which each pair of wings goes back along the hull, the last one first; comes out again, the first one first. */
+/** Seconds after the order between which each part of a wing goes back along the hull, the wrist first; comes out again, the shoulder first. */
 const BACK = [[0.14, 0.72], [0.07, 0.63], [0, 0.54]] as const;
 const OUT = [[0, HOME[0]], [0.05, HOME[1]], [0.1, HOME[2]]] as const;
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(Math.max(x, a), b);
 
-/** A blade springs when its bolt slams home, `s` seconds ago: degrees. */
+/** A wing springs when its lock slams home, `s` seconds ago: degrees. */
 const spring = (s: number) => 2.6 * Math.sin(2 * Math.PI * clamp(s / 0.5)) * Math.exp(-Math.max(s, 0) / 0.16);
 
 export class Power {
@@ -45,15 +43,13 @@ export class Power {
   flame: [number, number] = [0, 0];
   /** the wings lie back along the hull, or are about to: only locked ones do */
   swept = false;
-  /** seconds since they were asked to, or to come out; where they were then, pair after pair: 0 out .. 1 back */
+  /** seconds since they were asked to, or to come out; where each part of them was then: 0 out .. 1 back */
   turned = 9;
   private were: [number, number, number] = [0, 0, 0];
   onSweep: ((swept: boolean) => void) | null = null;
   onLock: ((locked: boolean) => void) | null = null;
   onIgnite: (() => void) | null = null;
   onDouse: (() => void) | null = null;
-
-  constructor(private readonly wings: Wings) {}
 
   /** The wings are not on their way from one to the other: they may be asked to change. */
   get settled() {
@@ -79,7 +75,7 @@ export class Power {
     this.onLock?.(locked);
   }
 
-  /** 0 this pair is spread .. 1 it lies along the hull. */
+  /** 0 this part of them is spread .. 1 it lies along the hull. */
   private back(i: number) {
     const to = this.swept ? 1 : 0;
     const [from, until] = (this.swept ? BACK : OUT)[i];
@@ -147,27 +143,19 @@ export class Power {
     return full * this.beaten;
   }
 
-  /** 0 this pair beats .. 1 it is locked. */
-  private held(i: number) {
-    return this.locked ? swell(this.since, 0.04, HOME[i]) : 1 - swell(this.since, FREE[i], FREE[i] + 0.44);
+  /** 0 they beat .. 1 they are locked. */
+  private get held() {
+    return this.locked ? swell(this.since, 0.04, HOME[2]) : 1 - swell(this.since, 0, FREE);
   }
 
-  /** The wings of one side after `beats`; `load` and `lift`: see Wings.locked. */
-  blades(gait: Gait, beats: number, load: number, lift: number): Blades {
-    if (!this.locked && this.since > 1) return this.wings.beat(gait, beats, 1);
-    const locked = this.wings.locked(load, lift).map((b, i) => {
-      const k = this.back(i);
-      const blade = k > 0 ? mixBlade(b, this.wings.swept[i], k) : b;
-      if (!this.swept) blade.bend += this.were[i] * spring(this.turned - OUT[i][1]); // it takes the air
-      return blade;
-    }) as Blades;
-    if (this.locked && this.since > 1.2) return locked;
-    const free = this.wings.beat(gait, beats, this.beaten ** 1.5);
-    return free.map((b, i) => {
-      const k = this.held(i);
-      const blade = mixBlade(b, locked[i], k);
-      if (this.locked) blade.bend += spring(this.since - HOME[i]);
-      return blade;
-    }) as Blades;
+  /** What the wings do. `sand`, `brakes`: see nearSand. */
+  wings({ sand, brakes }: { sand: number; brakes: number }): Wings {
+    const { held, spread } = this;
+    const free = 1 - held;
+    const wake = free * sand * (1 - STIRS);
+    const brake = free * (1 - sand) * brakes;
+    // it springs as it locks, and as it takes the air at the end of a dive
+    const bend = (this.locked ? spring(this.since - HOME[2]) : 0) + (this.swept ? 0 : this.were[1] * spring(this.turned - OUT[2][1]));
+    return { wake, woken: WAKES, beat: free - wake - brake, glide: held * spread, dive: held * (1 - spread), brake, bend };
   }
 }

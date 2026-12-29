@@ -465,7 +465,7 @@ async function visit(phone) {
   const power = () => page.evaluate(() => { const { flight, report } = window.__ARRAKIS__.journey; return { lit: Math.max(...flight.power.flame), beats: flight.beating, gliding: report.gliding, jets: report.jets, speed: report.speed, up: flight.up }; });
   const until = (test) => page.waitForFunction(test, null, { timeout: PATIENCE }).then(() => true, () => false);
   const wings = await power();
-  say(wings.lit === 0 && wings.beats > 5 && !wings.gliding && !wings.jets, `on its wings, no flame (${wings.beats.toFixed(0)} beats a second)`);
+  say(wings.lit === 0 && wings.beats > 0.7 && wings.beats < 1.3 && !wings.gliding && !wings.jets, `on its wings, no flame (${wings.beats.toFixed(2)} beats a second)`);
   const thumb = (label) => page.locator('.thumbs').getByLabel(label).tap();   // a tip may say the same words
   // high enough for all that follows, however long this machine takes between two pictures
   await page.evaluate(() => { window.__ARRAKIS__.journey.flight.position.y += 420; });
@@ -549,7 +549,7 @@ async function visit(phone) {
   else await page.keyboard.press('ShiftLeft');
   await until(() => { const { flight } = window.__ARRAKIS__.journey; return flight.beating > 5 && Math.max(...flight.power.flame) < 0.02; });
   const again = await power();
-  say(!again.gliding && !again.jets && again.beats > 5 && again.lit < 0.02, `back on its wings, the jets cold (${again.beats.toFixed(0)} beats, flame ${again.lit.toFixed(2)})`);
+  say(!again.gliding && !again.jets && again.beats > 0.7 && again.beats < 1.3 && again.lit < 0.02, `back on its wings, the jets cold (${again.beats.toFixed(2)} beats, flame ${again.lit.toFixed(2)})`);
 
   // above the steepest sand around, away from the stones: it lands where one asks, not where it is flat
   const slope = await page.evaluate(([x, , z]) => {
@@ -590,26 +590,30 @@ async function visit(phone) {
   await quicken(null);
   const [at, took] = [await read(), (await clock()) - asked];
   const aside = Math.hypot(at.craft[0] - above.craft[0], at.craft[2] - above.craft[2]);
-  say(landed && slope > 20 && at.over > 2 && at.over < 3.6 && aside < 15 && took < 12, `one touch and it lands where it is, on a slope of ${slope.toFixed(0)}° (${took.toFixed(1)} s from ${above.over.toFixed(0)} m, ${aside.toFixed(0)} m aside, ${at.over.toFixed(2)} m from its heart to the sand)`);
+  say(landed && slope > 20 && at.over > 2.7 && at.over < 4.3 && aside < 15 && took < 12, `one touch and it lands where it is, on a slope of ${slope.toFixed(0)}° (${took.toFixed(1)} s from ${above.over.toFixed(0)} m, ${aside.toFixed(0)} m aside, ${at.over.toFixed(2)} m from its heart to the sand)`);
   // the legs, from the very numbers the graphics card reads: the sole of each foot against the sand under it, once the hull has settled
-  await until(() => window.__ARRAKIS__.journey.flight.stance.standing === 6);
+  await until(() => window.__ARRAKIS__.journey.flight.stance.standing === 2);
   await page.waitForTimeout(500);
   const calmed = await wingsAre();
   say(calmed.rush === 0 && !calmed.air, 'on the sand nothing streams past any more');
   const soles = await page.evaluate(() => {
     const { craft, desert: { land }, journey: { flight } } = window.__ARRAKIS__;
-    const [data, file, v] = [craft.bones.image.data, craft.rig.file, flight.position.clone()];
-    const right = data.length - 12 * craft.rig.parents.length;
-    return [0, right].flatMap((from) => ['fore', 'mid', 'hind'].map((name, i) => {
-      const [x, , z] = file.legs[name].joints[4];
-      const o = from + 12 * (33 + 10 * i + 6); // the bone at the ball of the foot
-      v.fromArray([0, 4, 8].map((k) => data[o + k] * x + data[o + k + 1] * file.ground + data[o + k + 2] * z + data[o + k + 3]));
-      if (from) v.x = -v.x;
+    const [data, make, v] = [craft.bones.image.data, craft.make, flight.position.clone()];
+    return ['foot_L', 'foot_R'].map((name) => {
+      const b = make.bone(name);
+      // how Blender has that foot turned when it stands; right under its ankle, in the numbers its points are written in
+      const stands = craft.group.quaternion.clone().identity();
+      for (let i = b; i >= 0; i = make.parents[i]) {
+        const k = make.moved.legs.indexOf(i);
+        if (k >= 0) stands.premultiply(craft.group.quaternion.clone().fromArray(make.clips.legs_stand.turns, 4 * k));
+      }
+      const [x, y, z] = v.set(0, -make.info.leg.sole, 0).applyQuaternion(stands.invert()).toArray().map((far, k) => (far - make.binds[3 * b + k]) / make.scale);
+      v.fromArray([0, 4, 8].map((k) => data[12 * b + k] * x + data[12 * b + k + 1] * y + data[12 * b + k + 2] * z + data[12 * b + k + 3]));
       v.applyQuaternion(craft.group.quaternion).add(craft.group.position);
       return v.y - land.height(v.x, v.z);
-    }));
+    });
   });
-  say(soles.every((h) => h > -0.12 && h < 0.03), `each of its six feet stands on its own ground (soles ${soles.map((h) => Math.round(100 * h)).join(', ')} cm from the sand)`);
+  say(soles.every((h) => h > -0.12 && h < 0.03), `each of its two feet stands on its own ground (soles ${soles.map((h) => Math.round(100 * h)).join(', ')} cm from the sand)`);
   await page.waitForTimeout(500);
   if (phone) await push('Sortir');
   else await page.keyboard.press('KeyE');

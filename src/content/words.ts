@@ -321,8 +321,8 @@ export interface Words {
   startup: readonly string[];
 }
 
-/** When each part of the ornithopter wakes up, seconds of the score: same numbers as Startup.ts and as the sound. */
-export const STARTUP = [0.8, 1.55, 1.95, 3.06, 4.62, 5.6] as const;
+/** When each part of the martinet wakes up, seconds of the score: same numbers as Startup.ts and as the sound. */
+export const STARTUP = [0.8, 1.35, 1.95, 3.9, 5.6] as const;
 
 export const WORDS: Record<Lang, Words> = {
   en: {
@@ -595,7 +595,7 @@ export const WORDS: Record<Lang, Words> = {
       ['Double arrow', 'Run, glide, back to the wings'],
       ['Flame', 'In a glide, light or put out the jets'],
     ],
-    startup: ['Sensors', 'Beacons', 'Headlights', 'Wings unfolding', 'Wings in place', 'Wings beating'],
+    startup: ['Sensors', 'Engines', 'Embers', 'Wings unfolding', 'Wings beating'],
   },
   fr: {
     signature: 'Le sable écoute.',
@@ -867,7 +867,7 @@ export const WORDS: Record<Lang, Words> = {
       ['Double flèche', 'Courir, planer, reprendre les ailes'],
       ['Flamme', 'En plané, allumer ou éteindre les réacteurs'],
     ],
-    startup: ['Capteurs', 'Balises', 'Phares', 'Déploiement des ailes', 'Ailes en place', 'Battement des ailes'],
+    startup: ['Capteurs', 'Moteurs', 'Braises', 'Déploiement des ailes', 'Battement des ailes'],
   },
 };
 

@@ -42,13 +42,13 @@ const REACH = 21.5;
 /** the hull one cannot walk through: half its length and half its width */
 const HULL = { long: 7.4, wide: 2.3 };
 /** heights of its heart between which it leaves one room to walk under it, metres */
-const OVERHEAD = [3.2, 6] as const;
+const OVERHEAD = [4, 6.8] as const;
 /** seconds; and as many more for each radian the eye goes round the craft beyond a quarter of a turn */
 const GLIDE = { board: 3.4, leave: 2.6, round: 0.5 };
 /** one steps out on the side one looks to; looking farther aside than this, radians, on the side one sees */
 const FLANK = 0.8;
 /** where the score of the start-up is taken up again by a craft that has been awake before, seconds: its lamps are on, its wings unfold */
-const SOONER = 2.9;
+const SOONER = 3.6;
 /** the camera goes round the craft that wakes up, between these two moments of the score */
 const ROUND = [2.6, FULL - 0.4] as const;
 /** share of the lean of the craft that the eye takes when its wings are locked */
