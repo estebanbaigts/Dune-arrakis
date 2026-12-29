@@ -42,7 +42,7 @@ async function visit(device) {
   page.on('request', (r) => /fremen_/.test(r.url()) && page.brought.push(r.url().match(/fremen_(\w+)\.glb/)[1]));
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 300)));
-  await page.goto(`${url}?lang=fr#play`);
+  await page.goto(`${url}?lang=fr&clock=0#play`);
   const button = page.getByRole('button', { name: 'Entrer', exact: true }).first();
   await button.waitFor({ timeout: PATIENCE });
   await page.waitForFunction(() => window.__ARRAKIS__?.journey, null, { timeout: PATIENCE });

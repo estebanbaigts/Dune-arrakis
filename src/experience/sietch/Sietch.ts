@@ -125,6 +125,10 @@ async function band(url: string, colour: boolean) {
   return t;
 }
 
+/** The sun has turned that much, radians: the shadows it throws are drawn again; that much, and it is another hour. */
+const CREEPS = 0.0035;
+const LEAPS = 0.05;
+
 /**
  * The sietch of the Blender scene: a rock two hundred metres high, a cleft one
  * walks through, a court open to the sky, a great door, and the hall of the
@@ -234,6 +238,7 @@ export class Sietch {
         uTall: 1000,
       }),
       uSunLight: shared.uSunE as THREE.IUniform<THREE.Vector3>,
+      uDay: shared.uDay as THREE.IUniform<THREE.Vector3>,
     };
     this.uniforms = uniforms;
     const make = (vertexShader: string, fragmentShader: string, more: THREE.ShaderMaterialParameters = {}) => new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, ...more, defines: { LAMPS_: many, ...more.defines } });
@@ -451,6 +456,8 @@ export class Sietch {
     const all = rock.map((b) => b.sizes[0]); // all of the same size: between two sizes, light would come through
     casts.near.draw(renderer, root, u.uSunAt.value, [...all, ...solid], 0.05);
     casts.far.draw(renderer, root, u.uSunAt.value, [...rock.map((b) => b.sizes[b.sizes.length - 1]), ...solid], 0.2);
+    this.drawn.near.copy(sun);
+    this.drawn.far.copy(sun);
     casts.court.draw(renderer, root, COURT_SUN, [...all, ...solid], 0.06);
     const metal = meshes(this.hall).filter((o) => o.material === of.metal && !(o as THREE.InstancedMesh).isInstancedMesh);
     casts.well.draw(renderer, root, WELL_SUN, [...blocks.filter((b) => b.part === 'hall').map((b) => b.sizes[0]), ...rock.map((b) => b.sizes[b.sizes.length - 1]), ...metal], 0.12);
@@ -461,10 +468,23 @@ export class Sietch {
     return this.blocks.filter((b) => b.part !== 'hall').map((b) => b.sizes[b.sizes.length - 1]);
   }
 
-  /** Was it drawn for that sun? */
-  litBy(sun: THREE.Vector3) {
-    return this.sun.distanceToSquared(sun) < 1e-6;
+  /** The sun has moved on: the court and the wells keep theirs, only the shadows of the outside are drawn again, one map for each picture. */
+  follow(renderer: THREE.WebGLRenderer, sun: THREE.Vector3) {
+    const { root, uniforms: u, blocks, casts, drawn } = this;
+    this.sun.copy(sun);
+    u.uSunAt.value.copy(sun).applyMatrix3(u.uTurned.value).normalize();
+    const far = drawn.near.angleTo(sun) > LEAPS; // it was another hour
+    for (const which of ['near', 'far'] as const) {
+      if (drawn[which].angleTo(sun) < CREEPS) continue;
+      root.updateMatrixWorld(true);
+      const solid = this.outer.filter((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).material !== this.materials.flame) as THREE.Mesh[];
+      const rock = blocks.filter((b) => b.part !== 'hall').map((b) => b.sizes[which === 'near' ? 0 : b.sizes.length - 1]);
+      casts[which].draw(renderer, root, u.uSunAt.value, [...rock, ...solid], which === 'near' ? 0.05 : 0.2);
+      drawn[which].copy(sun);
+      if (!far) return;
+    }
   }
+  private readonly drawn = { near: new THREE.Vector3(0, 1, 0), far: new THREE.Vector3(0, 1, 0) };
 
   /** What the water, the wet stone and the metal of the hall show: the hall itself, drawn once from its middle. */
   mirror(renderer: THREE.WebGLRenderer) {
@@ -483,7 +503,11 @@ export class Sietch {
     stage.add(root);
     eye.position.copy(MIDDLE).applyMatrix4(root.matrixWorld);
     stage.add(eye);
+    // always as in the middle of the day: the picture is dimmed afterwards
+    const day = u.uDay.value.clone();
+    u.uDay.value.set(1, 1, 1);
     eye.update(renderer, stage);
+    u.uDay.value.copy(day);
     u.uRoom.value = this.cube.texture;
     for (const o of hidden) o.visible = true;
     stage.remove(root);
@@ -548,6 +572,14 @@ export class Sietch {
     const court = x * ease(60, 30, p.z);
     const inner = ease(-52, -72, p.z) * ease(-230, -200, p.z) * x;
     return 1.2 * cleft * (1 - court) + 0.4 * court * (1 - inner) + 1.55 * inner + 0.9 * deck.inside(p.x, p.y, -p.z);
+  }
+
+  /** 0..1: how little the hour changes there: the hall and the cave have their own lamps, the court and the cleft some of them, that tell only by night. */
+  shut(position: THREE.Vector3, night: boolean) {
+    const p = this.p.copy(position).applyMatrix4(this.uniforms.uOwn.value);
+    const x = ease(110, 60, Math.abs(p.x)) * ease(110, 60, p.y);
+    const inner = ease(-52, -72, p.z) * ease(-230, -200, p.z) * x;
+    return Math.max(inner, night ? 0.45 * x * ease(185, 165, p.z) : 0, deck.inside(p.x, p.y, -p.z));
   }
 
   /** Everything the card has never seen, a piece at a time. */

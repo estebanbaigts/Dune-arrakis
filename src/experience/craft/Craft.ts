@@ -284,6 +284,18 @@ export class Craft {
     return this.noise.texture;
   }
 
+  /** 0..1: how far its eyes are open; then its landing light may be lit. */
+  get awake() {
+    return Math.min(this.fires.eye.x, 1);
+  }
+
+  /** How strongly its jets burn, and where they do. */
+  burns(side: number, target: THREE.Vector3) {
+    const { x, y, z, w } = (this.own.uFlames.value as THREE.Vector4[])[side];
+    target.set(x, y, z);
+    return w / FLAME.lights;
+  }
+
   /** The joints and the lamps. To call whenever they change. */
   pose(p: Pose, lamps: Lamps) {
     const { joints, watched, were, fires, jets } = this;

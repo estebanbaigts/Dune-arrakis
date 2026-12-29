@@ -195,6 +195,7 @@ void main() {
     }
   }
   vec3 light = rho / PI * (skyIrradiance(n) * bounced(vOpen * open, rho) + uSunE * max(nl, 0.0) * sun);
+  if (uLampsLit > 0) light += rho / PI * lampsOn(vWorld, n);
   float d;
   vec3 col = throughAir(light, vWorld, d);
   gl_FragColor = vec4(clamp(col, 0.0, 6e4), packDistance(d));

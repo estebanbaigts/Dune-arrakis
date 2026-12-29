@@ -178,9 +178,9 @@ export class Walk {
     const [f, g] = [(a - cell.from_[0]) / cell.step, (b - cell.from_[1]) / cell.step];
     const [i, j] = [Math.floor(g), Math.floor(f)];
     const { six } = this;
-    const { uSunLight, uTurn_ } = this.sietch.uniforms;
+    const { uSunLight, uTurn_, uDay } = this.sietch.uniforms;
     const inside = b > HALL;
-    const sun = inside ? WELL : uSunLight.value.toArray();
+    const sun = inside ? WELL.map((v, m) => v * uDay.value.getComponent(m)) : uSunLight.value.toArray();
     const much = inside ? 1 : 2 - THREE.MathUtils.clamp((b - COURT) / 18, 0, 1);
     let [sum, seen] = [0, 0];
     six.fill(0);
@@ -209,7 +209,7 @@ export class Walk {
       glow[1].setComponent(m, Math.max(0.8 * e(5), all - over));
       const lean = Math.hypot(p, q);
       glow[2].setComponent(m, 0.7 * lean);
-      glow[5].setComponent(m, inside ? WELL[m] : sun[m] * HIGH[m]);
+      glow[5].setComponent(m, inside ? sun[m] : sun[m] * HIGH[m]);
       if (m === 0) glow[3].set(...this.way.set(p, 0.25 * lean + 1e-3, -q).applyMatrix3(uTurn_.value).normalize().toArray(), 0);
     }
     glow[1].w = Math.min(1, seen / sum);

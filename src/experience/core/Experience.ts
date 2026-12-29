@@ -3,7 +3,10 @@ import { Armoury } from '../arms/Arm';
 import { Arms } from '../arms/Arms';
 import { Litter } from '../arms/Litter';
 import { KINDS } from '../arms/kinds';
-import { Daylight } from '../lighting/Daylight';
+import { Daylight, FIRST } from '../lighting/Daylight';
+import { DAY, fromClock, Heavens, shareOf } from '../lighting/Heavens';
+import { Lamps, LIGHTS } from '../lighting/Lamps';
+import { Stars } from '../lighting/Stars';
 import { Shades } from '../lighting/Shades';
 import { Desert } from '../world/Desert';
 import { Land } from '../world/Land';
@@ -14,7 +17,7 @@ import { Craft, onSand } from '../craft/Craft';
 import { Harvester } from '../harvester/Harvester';
 import { Plume } from '../harvester/Plume';
 import { CANNONS } from '../rides/Cannon';
-import { Garage } from '../rides/Garage';
+import { Garage, type Machine } from '../rides/Garage';
 import { harvesterOnSand } from '../harvester/Rows';
 import { Stones } from '../objects/Stones';
 import { Site } from '../sietch/Site';
@@ -148,6 +151,14 @@ function once<T>(work: () => Promise<T>) {
 
 /** The film is open that long at each picture, seconds: what goes by leaves a trace of it. */
 const SHUTTER = 1 / 48;
+/** Where the lamp of a craft is, in its own axes, metres, and how much it looks down; those of the machines: how high, how far ahead. */
+const BEAM = { up: -0.55, ahead: 5.1, dips: 0.24, low: 0.012, lame: [0.82, 1.7], rafale: [1.25, 2.6] } as const;
+/** The floods of the harvester, one for each side: where, and which way they look, in its axes. */
+const FLOODS = [[0, 21, 40, 0, -0.42, 0.9], [18, 17, 4, 0.75, -0.65, 0.1], [-18, 17, 4, -0.75, -0.65, 0.1], [0, 13, -43, 0, -0.42, -0.9]] as const;
+/** The sun is that far from where the shadows have it, radians: it is another hour. */
+const LEAPS = 0.15;
+/** One starts to play: seconds the light takes to go from that of the visit to that of the hour. */
+const GOES_BY = 6;
 
 /**
  * The world of Arrakis: one scene, one camera, one clock. Everything drawn is
@@ -220,6 +231,17 @@ export class Experience {
   private knelt = false;
   private sifted = 0;
   hour = () => Date.now() / 1000;
+  /** the sun, the moon and the stars */
+  private readonly heavens = new Heavens({ elevation: FIRST.sun, azimuth: SUN_AZIMUTH });
+  private stars: Stars | null = null;
+  /** those of the machines, the shots, what burns */
+  private lamps!: Lamps;
+  /** the hour it is over the desert, a share of a day since midnight; null: the one of the clock (tests set it) */
+  daytime: number | null = null;
+  /** seconds the desert is ahead of the clock: someone asked for another hour */
+  private readonly ahead = flags.hour === null ? 0 : fromClock(flags.hour) * DAY.lasts - (this.hour() % DAY.lasts);
+  /** one comes from the light of the visit: how far it still is from that of the hour, a share of a day; how far one is on the way */
+  private readonly late = { from: 0, share: 1 };
   private readonly bodies: Body[] = [];
   private toiled = -1;
   /** the harvester is there */
@@ -319,7 +341,9 @@ export class Experience {
     this.relief = land.erg.relief(POINTS, land.radius);
     const shades = new Shades(land, this.relief, phone ? 256 : 512);
     step(0.4);
+    this.lamps = new Lamps(this.behind, phone);
     const shared: Record<string, THREE.IUniform> = (this.shared = {
+      ...this.lamps.uniforms,
       ...light.uniforms,
       ...land.uniforms,
       ...shades.uniforms,
@@ -357,8 +381,10 @@ export class Experience {
     );
     this.sky.frustumCulled = false;
     this.sky.renderOrder = 5; // after the ground: saves fill
-    this.solid.add(this.desert.solid, this.stones.group, this.sky);
-    this.air.add(this.desert.drift.group, this.crests.mesh);
+    this.stars = new Stars(shared, phone ? 1300 : 2600);
+    Object.assign((this.sky.material as THREE.ShaderMaterial).uniforms, this.stars.uniforms);
+    this.solid.add(this.desert.solid, this.stones.group, this.sky, this.stars.points);
+    this.air.add(this.desert.drift.group, this.crests.mesh, this.lamps.mesh);
 
     this.draw(0);
     this.diagnostics.ready = true;
@@ -397,6 +423,7 @@ export class Experience {
     const rush = new Rush(shared, this.phone);
     const shiver = new Shiver(shared, this.phone);
     const bolts = new Bolts(shared, this.phone);
+    bolts.onLight = this.lamps.flash;
     const smoke = new Dust(shared, land, this.phone, this.phone ? PUFFS.phone : PUFFS.computer);
     smoke.mesh.renderOrder++;
     // the shaders are prepared apart, while the visit goes on
@@ -752,6 +779,15 @@ export class Experience {
     this.pace.hold();
   }
 
+  /** The hour it is over the desert, a share of a day since midnight. */
+  get share() {
+    if (this.daytime !== null) return this.daytime;
+    if (flags.halted) return flags.hour === null ? this.heavens.first : fromClock(flags.hour);
+    const now = shareOf(this.hour() + this.ahead);
+    const { from, share } = this.late;
+    return share < 1 ? shareOf(DAY.lasts * (now + from * (1 - THREE.MathUtils.smootherstep(share, 0, 1)))) : now;
+  }
+
   /** One goes over to that side, in the middle of it all. */
   side(camp: Camp) {
     const { company, journey } = this;
@@ -786,6 +822,11 @@ export class Experience {
         this.pace.hold();
       }
       this.playing = true;
+      // the light of the visit is that of a morning: the hours go by until it is that of now, by the shortest way
+      this.late.share = 1;
+      const gap = this.heavens.first - this.share;
+      this.late.from = gap - Math.round(gap);
+      this.late.share = this.still || region || !this.running || this.curtain.light < 1 ? 1 : 0;
       this.toward = null;
       this.paused = false;
       company!.mirror.close();
@@ -953,6 +994,8 @@ export class Experience {
 
   private go(dt: number, wish: Wish) {
     const { flight } = this.journey!;
+    this.late.share = Math.min(1, this.late.share + dt / GOES_BY);
+    this.lamps.step(dt);
     this.pocket?.step(this.hour());
     this.journey!.step(dt, wish, this.camera.aspect);
     this.company!.own.step(dt, this.journey!);
@@ -1038,11 +1081,15 @@ export class Experience {
       camera.updateMatrixWorld(true);
       this.light.set(stage.sun[1], stage.sun[0]);
     } else {
-      this.light.set(sunHeight ?? (seen ? LIGHT.sun : this.arrival!.sunHeight(s.progress, s.dawn)), SUN_AZIMUTH);
       if (this.playing) {
+        const { sun, moon } = this.heavens.at(this.share);
+        this.light.set(sun.elevation, sun.azimuth, moon);
         this.journey!.sun.copy(this.light.uniforms.uSunDir.value);
+        this.journey!.glare = this.light.glare;
         this.journey!.aim(camera);
-      } else if (seen) seen.aim(camera);
+      } else this.light.set(sunHeight ?? (seen ? LIGHT.sun : this.arrival!.sunHeight(s.progress, s.dawn)), SUN_AZIMUTH);
+      if (this.playing) this.stars!.update(this.heavens, this.pace.scale);
+      else if (seen) seen.aim(camera);
       else if (s.progress > PASS) this.second.pose(s.progress - PASS, camera);
       else this.arrival!.pose(s.progress, camera);
     }
@@ -1051,11 +1098,13 @@ export class Experience {
     if (this.knelt) this.temporal.reset(); // one had lost sight of the desert
     this.knelt = false;
     const sun = this.light.uniforms.uSunDir.value;
-    this.detail.aim(this.light.azimuth);
+    this.detail.aim(this.light.azimuth, !this.playing || stage ? 0.5 : this.late.share < 1 ? 8 : 2);
     this.stand();
     desert.land.heave.update(renderer);
     this.site?.draw(renderer, camera, sun, this.post.target.height);
-    desert.update(renderer, camera, sun, !this.running);
+    // another hour all at once: nobody must see the shadows run after it
+    const leaps = this.running && this.late.share >= 1 && this.light.uniforms.uSunE.value.y > 0.02 && desert.shades.far(sun) > LEAPS;
+    desert.update(renderer, camera, sun, !this.running || leaps);
     if (craft) {
       const near = !this.bare && (!!stage || this.playing || s.progress > HIDDEN);
       craft.group.visible = near;
@@ -1086,6 +1135,7 @@ export class Experience {
     }
     this.gouffre?.shade(renderer, sun);
     this.work(sun);
+    this.kindle();
     this.storm?.update(camera.position, sun);
     if (this.pocket) this.spilt.uPocket.value.copy(this.pocket.stain);
     if (!this.playing) this.spilt.uPocket.value.w = 0;
@@ -1101,7 +1151,9 @@ export class Experience {
     if (craft) for (const side of [0, 1]) craft.exhaust(side, camera, u.uJets.value[side], u.uHeats.value[side]);
     u.uTime.value = moving;
     this.hasten(moving);
-    this.expose(this.playing ? this.journey!.iris + (this.site?.iris(camera.position) ?? 0) : seen ? LIGHT.exposure : this.iris(s.progress));
+    // where walls hide the sky, the eye is open as it always was there, whatever the hour
+    const other = this.light.usual - this.light.exposure;
+    this.expose(this.playing ? this.journey!.iris + (this.site?.iris(camera.position) ?? 0) + other * (this.site?.shut(camera.position, other < 0) ?? 0) : seen ? LIGHT.exposure : this.iris(s.progress));
     if (this.playing) this.journey!.guns!.draw(u.uExposure.value);
     u.uHeat.value = this.still ? 0 : 0.35 + 0.5 * Math.min(1, s.progress);
     renderer.info.reset();
@@ -1167,6 +1219,35 @@ export class Experience {
     post.render(renderer, both);
   }
 
+  /** When the night comes, those who are awake light their lamps. */
+  private kindle() {
+    const { lamps, camera, company, craft, harvester, v, w } = this;
+    lamps.begin(camera.position, this.playing && !this.stage ? this.light.dark : 0);
+    if (lamps.dark > 0) {
+      const flies = (c: Craft) => {
+        if (!c.group.visible) return;
+        c.group.getWorldDirection(w).y -= BEAM.dips;
+        lamps.add(LIGHTS.craft, v.set(0, BEAM.up, BEAM.ahead).applyMatrix4(c.group.matrixWorld), c.awake, w.normalize());
+        for (const side of [0, 1]) lamps.add(LIGHTS.jet, v, c.burns(side, v));
+      };
+      const drives = ({ kind, ride }: Machine) => {
+        const [up, ahead] = BEAM[kind];
+        ride.group.getWorldDirection(w).y -= BEAM.low;
+        lamps.add(LIGHTS[kind], v.set(0, up, ahead).applyMatrix4(ride.group.matrixWorld), 1, w.normalize());
+      };
+      if (craft) flies(craft);
+      if (this.garage?.on) drives(this.garage.on);
+      if (company) {
+        for (const [, g] of company.everyone()) if (g.shown) flies(g.craft);
+        for (const m of company.driven()) drives(m);
+      }
+      if (harvester && this.working) for (const [x, y, z, a, b, c] of FLOODS) lamps.add(LIGHTS.flood, v.set(x, y, z).applyMatrix4(harvester.matrix), 1, w.set(a, b, c).transformDirection(harvester.matrix));
+    }
+    lamps.end();
+  }
+  private readonly v = new THREE.Vector3();
+  private readonly w = new THREE.Vector3();
+
   /** The harvester, where the hour wants it. */
   private work(sun: THREE.Vector3) {
     const { harvester, camera, plume } = this;
@@ -1220,7 +1301,7 @@ export class Experience {
       strays = ((craft.moved - this.moved) * this.canvas.height) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * away);
       [this.stirred, this.moved] = [craft.stirred, craft.moved];
     }
-    if (!temporal.begin(camera, sun, exposure, this.desert.shades.settled, craft?.group.matrixWorld ?? null, stirs, strays, gouffre?.links ?? NOBODY, this.bodies)) return;
+    if (!temporal.begin(camera, sun, exposure, this.desert.shades.settled ? 'still' : this.desert.shades.close ? 'close' : 'far', craft?.group.matrixWorld ?? null, stirs, strays, gouffre?.links ?? NOBODY, this.bodies)) return;
     const { target } = this.post;
     const e = camera.projectionMatrix.elements;
     const [x, y] = [e[8], e[9]];

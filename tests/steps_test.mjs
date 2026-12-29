@@ -34,7 +34,7 @@ async function solo(who, lang, name, device, wants = 'geyser') {
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(`${who}: ${e}`));
   page.on('console', (m) => m.type() === 'error' && errors.push(`${who}: ${m.text().slice(0, 300)}`));
-  await page.goto(`${url}?lang=${lang}#play`);
+  await page.goto(`${url}?lang=${lang}&clock=0#play`);
   const enter = page.getByRole('button', { name, exact: true }).first();
   await enter.waitFor({ timeout: PATIENCE });
   await until(page, () => window.__ARRAKIS__?.journey, null, PATIENCE);

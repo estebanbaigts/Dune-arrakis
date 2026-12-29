@@ -57,7 +57,7 @@ The ornithopter is brought after everything else, while one is still in the vall
 | `src/audio` | `Sound` (one output, opened by a gesture), `Wind` (synthesised), `Voice` (one's craft, the steps), `Flyby` (the craft of the others, as they go by), and in `martinet` the recordings of Blender they are heard by; `Deep` (the Gouffre), and in `sand` what it and the steps are heard by, made out of real recordings (`production/web/make_sand_sound.py`); `Reel` (the sound of the film, made by `production/web/make_film_sound.py`), `Shots` (the guns, and what they strike), `Arms` (the arms one carries, and in `arms` the recordings of Blender they are heard by), `Works` (the harvester), `Hand` (the fingers in the spice), `Spout` (a pocket that bursts), `Calls` (whistles, synthesised), `Folk` (the people of the sietch, synthesised), `Speech` (one's own microphone, and the voices of the others where they are) |
 | `src/experience/core` | `Experience` (loop), `files` and `Pack` (loading), `Temporal` (pictures that complete one another), `Pace` (how many pixels this machine can draw), `Post` (glow, hot air, tone curve), `Curtain` (the eyes shut for a moment), `gently` (long work, a little at a time) |
 | `src/experience/scenes` | One file per scene: route, gaze, lens, sun, exposure; `camera` places what one looks at in the picture, whatever the screen |
-| `src/experience/lighting` | `Daylight` (Blender's light), `Sweep` (shadows of the dunes) and `Shades` (three of them, finer and finer around the eye), `Bounce` (light the dunes throw back), `SunMap` (shadows of the stones), `Shelter` (sky they hide) |
+| `src/experience/lighting` | `Daylight` (Blender's light, and that of the other hours), `Heavens` (where the sun and the moon stand), `Air` (the colour of a sky nobody measured), `Stars`, `Lamps` (what is lit by night), `Sweep` (shadows of the dunes) and `Shades` (three of them, finer and finer around the eye), `Bounce` (light the dunes throw back), `SunMap` (shadows of the stones), `Shelter` (sky they hide) |
 | `src/experience/play` | The open desert: `Travel` (from the visit to the craft), `Journey` (who one is, where the camera stands), `Controls` (keys, mouse, thumbs), `Walker`, `Flight`, `Pilot` (brings the craft back to a visitor who calls it), `Tremor` (the noise one makes in the sand, and the wind's step, which makes none), `Hunt` (what the Gouffre makes of it), `Guns` (what one shoots at, and what a bolt meets), `Harm` (what the bolts of the others do to one), `Gather` (one kneels on the spice and takes it), `Solids` (the stones and the harvester one bumps into) |
 | `src/experience/craft` | The ornithopter: the model of Blender (`Make`), its joints and its moves (`Joints`, `Gait`, `Moves`), start-up (`Startup`), wings locked and jets (`Power`), light and shadow (`Craft`) |
 | `src/experience/harvester` | `Harvester` (its points, light and shadow), `Skeleton` (its joints), `Links` (the shoes and cutters that go round), `Rows` (where the hour wants it), `Plume` (its dust), `kit` (its materials) |
@@ -86,6 +86,18 @@ Difference with the Cycles render of the same view, same sun, without the stones
 | Around the pass, under the sun | +34 to +37 |
 
 The pass is brighter on purpose: the browser draws the sun's disc and its glare, which the reference render clamps. To redo the comparison: `window.__ARRAKIS__.matchBlender()`.
+
+### A day of forty minutes
+
+In the open desert the sun moves: twenty-five minutes of day, fifteen of night, from the clock of the world alone (`hour()` of `Experience`), so that everyone has the same hour without a word from the server. The visit keeps its morning; from there one comes to the hour it is in six seconds, at once for those who asked their machine to move less. `?hour=22.5` starts at an hour, `?clock=0` stops the sun: in the light of the visit, or at that hour.
+
+- **Where they stand** (`Heavens`): the sun goes round on one circle, through the place it had in Blender's morning, up to 54°. It lingers near the horizon, where the light is at its best, and hurries when it is high. A full moon, ours, comes out opposite, a little before the sun is gone. The stars (`Stars`) turn around the same pole.
+- **One light at a time.** All that is drawn reads one key light: its direction, what it brings. From -3° down that is the moon. The change is made while neither brings anything, so no shadow ever leaps.
+- **Hours nobody measured** (`REST` in `Daylight`): Blender measured the sun from 1.2 to 14°. Below and above, the nearest sky of Blender is taken, and changed by the ratio of what a simple model of the air (`Air`) says of both hours. What the sun brings, the light of the sky, how open the eye is, how far one sees and the tint of the haze are written there, hour by hour; everything else follows.
+- **The eye** opens as the light goes, but not all the way: the sand is some thirteen times darker at the end of dusk than at noon. What shines by itself (flames, lamps, the ember, the glass of a craft) is told in the light of the picture (`uBright`), and looks the same at any hour.
+- **What is lit** (`Lamps`, `lamp.glsl.ts`): the landing light of a craft that is awake, its jets, the headlight of a machine one rides, the floods of the harvester, every shot. Eight at most, four on a phone, the ones that matter most to the eye; every surface reads them, and the dust shows their beams (`beam.glsl.ts`). They light up as the sun goes under the horizon. The flame of a shot hands its light over to the next one, so that a burst glows and never makes the whole picture flicker. By day there is none, and they cost nothing.
+- **The sietch** keeps its own light: its lamps are the same, only what comes through its wells and its door follows the hour (`uDay`). The eye that opens there is the one of the visit (`Sietch.shut`).
+- **Shadows follow** a sun that creeps (`Shades`, `SunMap`, `Sietch.follow`): one pass or one map per picture, a degree behind at most. `Temporal` goes on averaging while the light only creeps, thirty pictures instead of seventy-two; at rest it no longer stops drawing, since the light never does.
 
 ## Sand: three sizes of the same wind
 
@@ -456,6 +468,12 @@ npm run test:arrival
 ```
 
 At 1440 x 900 and 390 x 844: thirteen stops along the visit, every letter of the header readable at each of them, camera always above the sand and away from the fallen blocks, never a jump, not even from one scene to the next, an ornithopter that is never seen to appear (with it or without it, the picture is the same when it is set down), stones rooted in the dunes, same picture whichever way one comes from, no trail behind what moves, texts at the right moment, nothing overflowing, no error. Pictures go to `tests/output/`. Playwright must be installed on the machine. All the suites run in Chromium. The pictures and the shaders were also looked at in Firefox and in WebKit for Linux, the engine of Safari; Safari itself, on a Mac or an iPhone, and keys, fingers and sound anywhere but in Chromium still have to be checked.
+
+```bash
+npm run test:sky
+```
+
+A whole day, hour by hour: how long the sun is up, what throws the shadows, that the light never leaps, that no hour is black nor blinding, the stars; what lights the sand by night and nothing by day, the shots, the harvester, the rock and its hall; how one comes in from the visit, and back. `day`, `lamps`, `harvester`, `rock`, `enter` or `calm` runs one part. All the other tests stop the sun (`?clock=0`).
 
 ```bash
 npm run test:film

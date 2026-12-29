@@ -41,7 +41,7 @@ async function visitor(who, address, device, look = [0, 0]) {
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(`${who}: ${e}`));
   page.on('console', (m) => m.type() === 'error' && errors.push(`${who}: ${m.text().slice(0, 300)}`));
-  await page.goto(address);
+  await page.goto(address.includes('clock=') ? address : address.replace('?', '?clock=0&'));
   return page;
 }
 
@@ -97,7 +97,7 @@ async function answers(page) {
 
 /** Alone, on the sand, far enough from the craft, an arm at hand. */
 async function alone(who, lang, device, word) {
-  const page = await visitor(who, `${url}?lang=${lang}#play`, device);
+  const page = await visitor(who, `${url}?lang=${lang}&clock=0#play`, device);
   const enter = page.getByRole('button', { name: word, exact: true }).first();
   await enter.waitFor({ timeout: PATIENCE });
   await until(page, () => window.__ARRAKIS__?.journey, null, PATIENCE);
@@ -467,7 +467,7 @@ async function pair(cloaks, far) {
     await blind(page);
     return address;
   };
-  const a = await visitor('Liet', `${url}?lang=en&rooms#play`, small, [0, cloaks[0]].flat());
+  const a = await visitor('Liet', `${url}?lang=en&clock=0&rooms#play`, small, [0, cloaks[0]].flat());
   const link = await enter(a, 'Liet');
   const b = await visitor('Chani', link.replace('?', '?lang=en&'), small, [1, cloaks[1]].flat());
   await enter(b, 'Chani');

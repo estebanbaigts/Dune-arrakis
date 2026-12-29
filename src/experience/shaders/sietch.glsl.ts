@@ -116,10 +116,12 @@ ${SHADE}
 uniform mat3 uTurned;                           // from the world to the axes of the sietch
 uniform vec3 uSunAt, uSunLight;                 // towards the sun, in the axes of the sietch; what it brings
 uniform mat3 uTurn_;                            // from those axes to the world
+uniform vec3 uDay;                              // what is left of the light of the day, that falls through the wells
+#define WELL_ (uDay * vec3(${WELL.map((x) => x.toFixed(1))}))
 uniform vec2 uMost;                             // the brightest that is written on the points: of the sun, of the lamps
 uniform sampler2D uNoise_; uniform samplerCube uRoom; uniform float uTime_;
 varying vec3 vAt, vN, vWorld_;
-const vec3 LAMP_ = vec3(${LAMPS.map((x) => x.toFixed(3))}), WELL_ = vec3(${WELL.map((x) => x.toFixed(1))}), WELL_SUN_ = vec3(${WELL_SUN.toArray().map((x) => x.toFixed(5))});
+const vec3 LAMP_ = vec3(${LAMPS.map((x) => x.toFixed(3))}), WELL_SUN_ = vec3(${WELL_SUN.toArray().map((x) => x.toFixed(5))});
 const vec3 SENT = vec3(1.42, 0.95, 0.60);       // the colour that light takes from one wall to the next
 vec3 skyOn(vec3 n_) { vec3 n = uTurn_ * n_; return skyIrradiance(n); }
 // what the lamps bring: far from them, the light has gone from wall to wall, and has taken their colour
@@ -128,7 +130,7 @@ vec3 lampOn(float lamp) { return LAMP_ * lamp * mix(vec3(1.14, 0.88, 0.57), vec3
 vec3 room(vec3 p, vec3 d, float lod) {
   const vec3 C = vec3(-1.0, 7.0, -132.0), LO = vec3(-39.0, -0.5, -178.0), HI = vec3(37.0, 48.0, -64.0);
   vec3 a = (LO - p) / d, b = (HI - p) / d, m = max(a, b); float t = max(min(min(m.x, m.y), m.z), 0.0);
-  return textureLod(uRoom, p + d * t - C, lod).rgb;
+  return textureLod(uRoom, p + d * t - C, lod).rgb * mix(0.45, 1.0, uDay.g);
 }
 float ggx(vec3 n, vec3 v, vec3 l, float rough, float f0) {
   vec3 h = normalize(v + l); float nh = max(dot(n, h), 0.0), nl = max(dot(n, l), 0.0), nv = max(dot(n, v), 0.02), a = rough * rough, a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0;
@@ -308,6 +310,7 @@ void main() {
   }
   float high = lit_ > 0.0 && dot(n, COURT_SUN_) > 0.0 ? lit_ * dot(n, COURT_SUN_) * courtOn(vAt, flat_) * mix(open, 1.0, 0.5) : 0.0;
   light = rho / PI_ * ((skyOn(n) * bounced(seen * open, rho) + uSunLight * SENT * back + lamps) * relief + uSunLight * (max(nl, 0.0) * sun + COURT_ * high));
+  if (uLampsLit > 0) light += rho / PI_ * lampsOn(vWorld_, uTurn_ * n);
   if (worn > 0.01 && sun > 0.0) light += uSunLight * sun * worn * ggx(n, v, uSunAt, 0.5, 0.04);
 #endif
   ${written}
@@ -400,7 +403,7 @@ export const plainVertex = `uniform mat4 uOwn; varying vec3 vAt, vN, vWorld_; vo
 /** The sun of a well in the dust of the hall: how much of its way a glance spends inside. */
 export const shaftFragment = /* glsl */ `
 precision highp float;
-uniform mat3 uTurned; uniform vec4 uWell; uniform float uTime_; uniform sampler2D uNoise_; uniform vec3 uEyeAt; varying vec3 vAt;
+uniform mat3 uTurned; uniform vec3 uDay; uniform vec4 uWell; uniform float uTime_; uniform sampler2D uNoise_; uniform vec3 uEyeAt; varying vec3 vAt;
 const vec3 D = vec3(${WELL_SUN.toArray().map((x) => x.toFixed(5))});
 void main() {
   vec3 o = uEyeAt - vec3(uWell.x, 60.0, -uWell.y), d = normalize(vAt - uEyeAt), a = d - D * dot(d, D), b = o - D * dot(o, D);
@@ -410,7 +413,7 @@ void main() {
   if (t2 <= t1) discard;
   float s = 0.0, w = 0.0; for (int i = 0; i < 5; i++) { vec3 p = uEyeAt + d * mix(t1, t2, (float(i) + 0.5) / 5.0); float r = length((p - vec3(uWell.x, 60.0, -uWell.y)) - D * dot(p - vec3(uWell.x, 60.0, -uWell.y), D)) / uWell.z; float n = texture(uNoise_, vec2(p.x + p.z, p.y * 0.6) / 34.0 + vec2(0.0012, -0.0018) * uTime_).r; s += smoothstep(1.0, 0.72, r) * smoothstep(0.25, 0.75, n + 0.12) * mix(1.25, 0.65, smoothstep(0.0, 50.0, p.y)); w += 1.0; }
   float phase = 0.75 + 1.5 * pow(max(dot(d, D), 0.0), 6.0);
-  gl_FragColor = vec4(vec3(1.0, 0.88, 0.68) * uWell.w * phase * (s / w) * (t2 - t1), 0.0);
+  gl_FragColor = vec4(vec3(1.0, 0.88, 0.68) * uDay * uWell.w * phase * (s / w) * (t2 - t1), 0.0);
 }`;
 
 

@@ -180,7 +180,7 @@ async function visit(phone) {
   const shot = (n) => page.screenshot({ path: join(out, `play_${name}_${n}.png`) });
 
   // ---- the arrival, without the film (film_test.mjs)
-  await page.goto(`${url}?lang=fr#play`);
+  await page.goto(`${url}?lang=fr&clock=0#play`);
   await page.waitForFunction(() => window.__ARRAKIS__?.diagnostics.ready, null, { timeout: 60000 });
   await page.waitForTimeout(400);
   say(!(await page.evaluate(() => !!window.__SOUND__)), 'not a sound before one has touched the page');
@@ -681,7 +681,7 @@ async function visit(phone) {
 async function calm() {
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const page = await browser.newPage({ viewport: { width: 480, height: 270 }, reducedMotion: 'reduce' });
-  await page.goto(`${url}?lang=fr#play`);
+  await page.goto(`${url}?lang=fr&clock=0#play`);
   await page.getByRole('button', { name: 'Entrer', exact: true }).waitFor({ timeout: PATIENCE });
   await page.evaluate(() => {
     const { journey } = window.__ARRAKIS__;

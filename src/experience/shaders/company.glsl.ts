@@ -131,6 +131,7 @@ void main() {
   if (sun > 0.0 && uGouffreAt.w > 0.0) sun *= shadowOf(uGouffreShadow, uGouffreMatrix, uGouffreSoft, 0.0, vWorld, flat_);
   if (sun > 0.0) sun *= shadowOf(uCraftShadow, uCraftMatrix, uCraftSoft, 0.0, vWorld, flat_);
   if (sun > 0.0) light += uSunE * sun * (body * nl + tint * glint(n, v, nl, nv, rough, f0, spread));
+  if (uLampsLit > 0) light += lampsOn(vWorld, n) * (body + 0.12 * tint * f0) * shine.r;
   float d;
   vec3 col = throughAir(light, vWorld, d);
   gl_FragColor = vec4(clamp(col, 0.0, 6e4), -packDistance(d));

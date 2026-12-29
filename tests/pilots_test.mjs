@@ -35,7 +35,7 @@ async function visit(room = '') {
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 300)));
-  await page.goto(`${url}?lang=fr${room}#play`);
+  await page.goto(`${url}?lang=fr&clock=0${room}#play`);
   const button = page.getByRole('button', { name: room ? 'Entrer ensemble' : 'Entrer', exact: true }).first();
   await button.waitFor({ timeout: PATIENCE });
   await page.waitForFunction(() => window.__ARRAKIS__?.journey, null, { timeout: PATIENCE });
@@ -361,7 +361,7 @@ async function shared() {
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(`${name}: ${e}`));
     page.on('console', (m) => m.type() === 'error' && errors.push(`${name}: ${m.text().slice(0, 300)}`));
-    await page.goto(address);
+    await page.goto(address.includes('clock=') ? address : address.replace('?', '?clock=0&'));
     const open = page.getByRole('button', { name: 'Play together' });
     await open.waitFor({ timeout: PATIENCE });
     await page.waitForFunction(() => !document.querySelector('.ways button:disabled') && window.__ARRAKIS__?.journey, null, { timeout: PATIENCE });
@@ -399,7 +399,7 @@ async function shared() {
     return [page, to];
   };
   const until = (page, what, arg, timeout = 40000) => page.waitForFunction(what, arg, { timeout, polling: 60 }).then(() => true, () => false);
-  const [a, link] = await enter(`${url}?lang=en&rooms#play`, 'Nour');
+  const [a, link] = await enter(`${url}?lang=en&clock=0&rooms#play`, 'Nour');
   const [b] = await enter(link.replace('?', '?lang=en&'), 'Ilan');
   const where = (page) => page.evaluate(() => Object.fromEntries([...crew.all].map(([id, g]) => [id, { at: g.craft.group.position.toArray(), name: g.name }])));
   const gap = (p, q) => Math.max(...Object.keys(p).map((id) => (q[id] ? Math.hypot(...p[id].at.map((x, i) => x - q[id].at[i])) : Infinity)));

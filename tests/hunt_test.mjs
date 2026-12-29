@@ -80,7 +80,7 @@ const pages = await Promise.all(
     const page = await (await browser.newContext({ viewport: { width: 320, height: 200 } })).newPage();
     page.on('pageerror', (e) => errors.push(`${who}: ${e}`));
     page.on('console', (m) => m.type() === 'error' && errors.push(`${who}: ${m.text().slice(0, 300)}`));
-    await page.goto(`${url}?lang=en#play`);
+    await page.goto(`${url}?lang=en&clock=0#play`);
     await page.waitForFunction(() => window.__ARRAKIS__?.running, null, { timeout: 120000 });
     await page.evaluate(() => window.__ARRAKIS__.stop());
     await page.waitForFunction(() => window.__ARRAKIS__.gouffre, null, { timeout: 120000 });

@@ -223,6 +223,9 @@ function halton(i: number, base: number) {
   return r;
 }
 
+/** From one picture to the next the light only creeps: the sun turns less than that, radians; the eye opens or closes less, share. */
+const CREEPS = { sun: 0.0004, eye: 0.0006 };
+
 /**
  * The desert does not move, only the eye does. So nothing already seen is
  * thrown away: each picture is drawn coarse, shifted by a fraction of a pixel,
@@ -278,6 +281,8 @@ export class Temporal {
     uExposure: { value: 1 },
   };
   private lightMoves = false;
+  /** it does, but as slowly as the hours go by: more pictures may be averaged */
+  private creeps = false;
   /** how each joint of the Gouffre was turned */
   private readonly turns = Array.from({ length: CHAIN }, () => new THREE.Quaternion());
   private readonly q = new THREE.Quaternion();
@@ -327,7 +332,7 @@ export class Temporal {
    * its parts from where the craft as a whole takes them, pixels of the finished picture;
    * `chain`: the joints of the Gouffre; `guests`: what others move.
    */
-  begin(camera: THREE.PerspectiveCamera, sun: THREE.Vector3, exposure: number, settled: boolean, body: THREE.Matrix4 | null, stirs: boolean, strays: number, chain: readonly Link[], guests: readonly Body[] = []): boolean {
+  begin(camera: THREE.PerspectiveCamera, sun: THREE.Vector3, exposure: number, settled: 'still' | 'close' | 'far', body: THREE.Matrix4 | null, stirs: boolean, strays: number, chain: readonly Link[], guests: readonly Body[] = []): boolean {
     this.follow(chain);
     this.meet(guests, camera);
     this.now.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -341,9 +346,12 @@ export class Temporal {
       this.uniforms.uCraft.value.set(heart.x, heart.y, heart.z, heart.length() < AWAY ? SPAN : 0);
     } else this.uniforms.uCraft.value.w = 0;
     const l = this.lightBefore;
-    this.lightMoves = !settled || Math.abs(l.x - sun.x) + Math.abs(l.y - sun.y) + Math.abs(l.z - sun.z) > 1e-6 || Math.abs(l.w - exposure) > 1e-6 * exposure;
+    const turned = Math.abs(l.x - sun.x) + Math.abs(l.y - sun.y) + Math.abs(l.z - sun.z);
+    const opened = Math.abs(l.w - exposure) / exposure;
+    this.lightMoves = settled === 'far' || turned > CREEPS.sun || opened > CREEPS.eye;
+    this.creeps = settled !== 'still' || turned > 1e-6 || opened > 1e-6;
     l.set(sun.x, sun.y, sun.z, exposure);
-    if (this.steady && !this.lightMoves && this.count >= 72) return false;
+    if (this.steady && !this.lightMoves && !this.creeps && this.count >= 72) return false;
     this.index = (this.index % 128) + 1;
     this.shift.set(halton(this.index, 2) - 0.5, halton(this.index, 3) - 0.5);
     this.turn.value = (this.index * 0.618034) % 1;
@@ -403,6 +411,7 @@ export class Temporal {
     // a true average at rest; a short memory as soon as something moves
     if (!this.steady) this.count = Math.min(this.count, 7);
     else if (this.lightMoves) this.count = Math.min(this.count, 11);
+    else if (this.creeps) this.count = Math.min(this.count, 30);
     u.uRate.value = this.count === 0 ? 1 : 1 / (this.count + 1);
     this.count++;
     const previous = renderer.getRenderTarget();

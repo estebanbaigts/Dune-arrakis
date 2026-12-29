@@ -191,7 +191,7 @@ void main() {
   vec3 light = body * skyIrradiance(n) * open + around(reflect(-v, n), rough) * tint * (f0 * ab.x + ab.y) * open;
   float sun = nl > 0.0 ? sunOn(flat_) : 0.0;
   if (sun > 0.0) light += uSunE * sun * (body * nl + tint * glint(n, v, nl, nv, rough, f0, spread));
-  light += fired(n) * (body + 0.12 * tint * f0) * shine.r + uGlows * fire;
+  light += (fired(n) + lampsOn(vWorld, n)) * (body + 0.12 * tint * f0) * shine.r + uGlows * fire;
 #endif
   float d;
   vec3 col = throughAir(light, vWorld, d);

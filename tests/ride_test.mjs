@@ -56,7 +56,7 @@ async function visit(device, lang = 'fr', enter = 'Entrer') {
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => (m.type() === 'error' || /Not heard/.test(m.text())) && errors.push(m.text().slice(0, 300)));
-  await page.goto(`${url}?lang=${lang}#play`);
+  await page.goto(`${url}?lang=${lang}&clock=0#play`);
   const button = page.getByRole('button', { name: enter, exact: true }).first();
   await button.waitFor({ timeout: PATIENCE });
   await page.waitForFunction(() => window.__ARRAKIS__?.journey, null, { timeout: PATIENCE });
@@ -612,14 +612,14 @@ async function two() {
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 300)));
-    await page.goto(address);
+    await page.goto(address.includes('clock=') ? address : address.replace('?', '?clock=0&'));
     await page.getByRole('button', { name: 'Play together' }).waitFor({ timeout: PATIENCE });
     await page.waitForFunction(() => !document.querySelector('.ways button:disabled'), null, { timeout: PATIENCE });
     await page.getByRole('button', { name: 'Play together' }).click();
     return page;
   };
   const until = (page, what, arg, timeout = PATIENCE) => page.waitForFunction(what, arg, { timeout, polling: 100 }).then(() => true, () => false);
-  const a = await visitor(`${url}?lang=en&rooms#play`, [0, 0, 0]);
+  const a = await visitor(`${url}?lang=en&clock=0&rooms#play`, [0, 0, 0]);
   const link = await a.getByLabel('Link to this desert').inputValue();
   await a.getByLabel('Your name').fill('Nour');
   await a.getByRole('button', { name: 'Enter together' }).click();
@@ -650,6 +650,7 @@ async function two() {
         }
         X.onJourney(J, 0.05);
         last = now;
+        window.STEPPED = Date.now();
       }, 25);
     });
   // they are set down while one looks somewhere else: nobody looks here
@@ -661,13 +662,20 @@ async function two() {
   check((await Promise.all(both.map((p) => until(p, met)))).every(Boolean), 'two people in one desert, each with their machines');
   const theirs = (p) => p.evaluate(() => {
     const g = [...window.__ARRAKIS__.company.guests.values()][0];
-    return { doing: g.doing, on: g.on?.kind ?? null, v: g.on?.drive.v ?? 0, at: g.on ? [g.on.drive.x, g.on.drive.z] : null, machines: g.machines.filter((m) => m.shown).map((m) => [m.kind, m.drive.x, m.drive.z]), waist: g.figure.waist.toArray() };
+    return { when: window.STEPPED, doing: g.doing, on: g.on?.kind ?? null, v: g.on?.drive.v ?? 0, at: g.on ? [g.on.drive.x, g.on.drive.z] : null, machines: g.machines.filter((m) => m.shown).map((m) => [m.kind, m.drive.x, m.drive.z]), waist: g.figure.waist.toArray() };
   });
   check(await until(b, () => [...window.__ARRAKIS__.company.guests.values()][0].machines.filter((m) => m.shown).length === 2, null, 30000), 'one sees both of theirs, where they wait');
   await a.evaluate(() => { const J = window.__ARRAKIS__.journey; J.mount(J.garage.mounts[1]); window.WISH = { ahead: 1, side: 0.25 }; });
   check(await until(b, () => { const g = [...window.__ARRAKIS__.company.guests.values()][0]; return g.doing === 'rides' && g.on?.kind === 'rafale' && g.on.drive.v > 8; }, null, 30000), 'one gets on the Gale and goes: the other sees it');
   await a.waitForTimeout(2500);
-  const [real, seen] = await Promise.all([a.evaluate(() => { const { drive } = window.__ARRAKIS__.journey.garage.on; return [drive.x, drive.z, drive.v]; }), theirs(b)]);
+  // both at one moment: a page that is still getting its pictures ready stands still for seconds, and shows what it showed before
+  let real, seen, apart;
+  for (let k = 0; k < 100 && !(apart < 50); k++) {
+    [real, seen] = await Promise.all([a.evaluate(() => { const { drive } = window.__ARRAKIS__.journey.garage.on; return [drive.x, drive.z, drive.v, window.STEPPED]; }), theirs(b)]);
+    apart = Math.abs(seen.when - real[3]);
+    if (apart >= 50) await a.waitForTimeout(50);
+  }
+  check(apart < 50, `both pages are seen at one moment (${apart} ms apart)`);
   const off = Math.hypot(real[0] - seen.at[0], real[1] - seen.at[1]);
   check(off < Math.max(12, real[2] * 0.9), `where they are, or were a moment ago (${off.toFixed(1)} m at ${(3.6 * real[2]).toFixed(0)} km/h)`);
   check(Math.hypot(seen.waist[0] - seen.at[0], seen.waist[2] - seen.at[1]) < 1.5, 'they sit on it');

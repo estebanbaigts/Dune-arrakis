@@ -110,6 +110,7 @@ void main() {
     if (length(off - uSunDir * dot(off, uSunDir)) < uHullAt.w) sun *= shadowOf(uHullShadow, uHullMatrix, uHullSoft, 0.0, vWorld, flat_);
   }
   if (sun > 0.0) light += uSunE * sun * (body * nl + tint * glint(n, v, nl, nv, rough, f0, spread));
+  if (uLampsLit > 0) light += lampsOn(vWorld, n) * (body + 0.12 * tint * f0) * shine.r;
 #ifndef MARK
   light += texture2D(uEmber, vAt).rgb * uFire;
 #ifdef BARREL

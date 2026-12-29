@@ -46,7 +46,7 @@ async function visitor(who, address, device, look = [0, 0]) {
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(`${who}: ${e}`));
   page.on('console', (m) => (m.type() === 'error' || /Not heard/.test(m.text())) && errors.push(`${who}: ${m.text().slice(0, 300)}`));
-  await page.goto(address);
+  await page.goto(address.includes('clock=') ? address : address.replace('?', '?clock=0&'));
   return page;
 }
 
@@ -90,7 +90,7 @@ async function ready(page) {
   return came;
 }
 const solo = async (who, lang, name, device) => {
-  const page = await visitor(who, `${url}?lang=${lang}#play`, device);
+  const page = await visitor(who, `${url}?lang=${lang}&clock=0#play`, device);
   const enter = page.getByRole('button', { name, exact: true }).first();
   await enter.waitFor({ timeout: PATIENCE });
   await until(page, () => window.__ARRAKIS__?.journey, null, PATIENCE);
@@ -503,7 +503,7 @@ async function share() {
       if (left > 0.004) window.live(left, (t) => window.wish(t));
     }, 60);
   });
-  const a = await visitor('Nour', `${url}?lang=en&rooms#play`, small, [0, 3]);
+  const a = await visitor('Nour', `${url}?lang=en&clock=0&rooms#play`, small, [0, 3]);
   const link = await enter(a, 'Nour');
   check(await ready(a), 'the spice comes to the first one');
   await lives(a);

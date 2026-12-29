@@ -489,6 +489,7 @@ void main() {
 #ifdef SIETCH
   light += rho / PI * uSunE * COURT_ * suns.y * max(dot(uOwnTurn * n, COURT_SUN_), 0.0) * (1.0 - coat);
 #endif
+  if (uLampsLit > 0) light += rho / PI * lampsOn(vWorld, n);
   float d;
   vec3 col = throughAir(light, vWorld, d);
   gl_FragColor = vec4(clamp(col, 0.0, 6e4), packDistance(d));

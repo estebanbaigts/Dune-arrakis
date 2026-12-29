@@ -75,7 +75,7 @@ async function come(browser, code, name, device) {
     const get = media.getUserMedia.bind(media);
     media.getUserMedia = (what) => (window.asked++, get(what));
   });
-  await page.goto(`${url}?lang=en&salon=${code}&rooms#play`);
+  await page.goto(`${url}?lang=en&clock=0&salon=${code}&rooms#play`);
   await until(page, () => document.querySelector('.ways button') && !document.querySelector('.ways button:disabled'));
   await page.getByRole('button', { name: 'Play together' }).click();
   await page.getByLabel('Your name').fill(name);

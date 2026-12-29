@@ -48,7 +48,7 @@ async function shoot(frame, shot) {
   // a small window would get what a phone gets: the lighter Gouffre, half of the relief
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('pageerror', (e) => console.error(String(e)));
-  await page.goto(`${URL_}?lang=en#play`);
+  await page.goto(`${URL_}?lang=en&clock=0#play`);
   // nothing is drawn meanwhile: the craft, and what lives under the sand, come sooner
   await page.waitForFunction(() => window.__ARRAKIS__?.diagnostics.complete, null, { timeout: 300000 });
   await page.evaluate(() => window.__ARRAKIS__.stop());

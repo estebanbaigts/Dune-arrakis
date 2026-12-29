@@ -40,7 +40,7 @@ async function visitor(who, address, device, look = [0, 0]) {
   page.on('request', (r) => /fremen_/.test(r.url()) && page.fremen.push(r.url().match(/fremen_(\w+)\.glb/)[1]));
   page.on('pageerror', (e) => errors.push(`${who}: ${e}`));
   page.on('console', (m) => m.type() === 'error' && errors.push(`${who}: ${m.text().slice(0, 300)}`));
-  await page.goto(address);
+  await page.goto(address.includes('clock=') ? address : address.replace('?', '?clock=0&'));
   return page;
 }
 const until = (page, what, arg) => page.waitForFunction(what, arg, { timeout: PATIENCE, polling: 100 }).then(() => true, () => false);
@@ -517,10 +517,10 @@ async function line() {
     else if (answers === 'full') ws.close({ code: 4001 });
     else ws.send(JSON.stringify({ t: 'hi', you: 1, place: 0, who: [], worm: 0 }));
   });
-  await page.goto(`${url}?lang=en#play`);
+  await page.goto(`${url}?lang=en&clock=0#play`);
   await until(page, () => document.querySelector('.ways button') && !document.querySelector('.ways button:disabled'));
   check(await open(page).waitFor({ timeout: PATIENCE }).then(() => true, () => false), 'the site knows where the others meet, without being asked');
-  await page.goto(`${url}?lang=en&rooms#play`);
+  await page.goto(`${url}?lang=en&clock=0&rooms#play`);
   await page.reload();
   await until(page, () => document.querySelector('.ways button') && !document.querySelector('.ways button:disabled'));
   await page.evaluate(() => {

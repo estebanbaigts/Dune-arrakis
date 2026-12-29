@@ -50,7 +50,7 @@ async function visit(device, lang, enter) {
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => (m.type() === 'error' || /Not heard|harvester/i.test(m.text())) && errors.push(m.text().slice(0, 300)));
-  await page.goto(`${url}?lang=${lang}#play`);
+  await page.goto(`${url}?lang=${lang}&clock=0#play`);
   const button = page.getByRole('button', { name: enter, exact: true }).first();
   await button.waitFor({ timeout: PATIENCE });
   await page.waitForFunction(() => window.__ARRAKIS__?.journey, null, { timeout: PATIENCE });

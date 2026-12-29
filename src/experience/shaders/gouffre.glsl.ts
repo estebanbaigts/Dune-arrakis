@@ -110,6 +110,7 @@ void main() {
   vec3 lit = max(vec3(open), ((open * (2.0404 * rho - 0.3324) + (0.6417 - 4.7951 * rho)) * open + 2.7552 * rho + 0.6903) * open);
   vec3 light = rho / PI * skyIrradiance(n) * lit + around(reflect(-v, n), rough) * (f0 * ab.x + ab.y) * open + glow;
   if (sun > 0.0) light += uSunE * sun * (rho / PI * nl + f0 / f0.g * glint(n, v, nl, nv, rough, f0.g, 0.0));
+  if (uLampsLit > 0) light += lampsOn(vWorld, n) * (rho / PI + 0.12 * f0) * open;
   float d;
   vec3 col = throughAir(light, vWorld, d);
   gl_FragColor = vec4(clamp(col, 0.0, 6e4), -packDistance(d));

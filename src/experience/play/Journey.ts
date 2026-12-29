@@ -328,6 +328,8 @@ export class Journey {
   muzzle: (() => THREE.Vector3 | null) | null = null;
   /** stops added to the light of the day */
   iris = -1;
+  /** 0..1: how much the sun dazzles; the moon does not */
+  glare = 1;
   /** where the sun stands */
   readonly sun = new THREE.Vector3(0, 0.1, -1);
   /** the visitor asked their machine to move less: the horizon stays level */
@@ -805,9 +807,9 @@ export class Journey {
     const shade = this.shade(aspect);
     const iris =
       -0.42 -
-      0.62 * THREE.MathUtils.smoothstep(facing, 0.1, 0.92) * (1 - 0.65 * THREE.MathUtils.smoothstep(shade, 0.6, 1)) -
-      GLARE * THREE.MathUtils.smoothstep(-facing, 0.15, 0.85) * (1 - THREE.MathUtils.smoothstep(shade, 0.1, 0.5)) +
-      DARK * THREE.MathUtils.smoothstep(shade, 0.48, 1);
+      0.62 * this.glare * THREE.MathUtils.smoothstep(facing, 0.1, 0.92) * (1 - 0.65 * THREE.MathUtils.smoothstep(shade, 0.6, 1)) -
+      GLARE * this.glare * THREE.MathUtils.smoothstep(-facing, 0.15, 0.85) * (1 - THREE.MathUtils.smoothstep(shade, 0.1, 0.5)) +
+      DARK * this.glare * THREE.MathUtils.smoothstep(shade, 0.48, 1);
     const { pocket } = this;
     gather.pass(dt);
     // between walls the sietch itself says how much (Sietch.iris)

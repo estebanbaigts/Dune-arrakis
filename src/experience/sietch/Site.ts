@@ -227,6 +227,11 @@ export class Site implements Machine {
     return this.on ? this.sietch.iris(eye) : 0;
   }
 
+  /** 0..1: how little the hour of the desert changes the light there. */
+  shut(eye: THREE.Vector3, night: boolean) {
+    return this.on ? this.sietch.shut(eye, night) : 0;
+  }
+
   /** Everything the graphics card has never seen of it, and what is only drawn once. */
   *rehearse(renderer: THREE.WebGLRenderer, sun: THREE.Vector3, show: (part: THREE.Object3D) => void): Generator<void> {
     this.sietch.light(renderer, sun);
@@ -243,7 +248,7 @@ export class Site implements Machine {
     this.sun.set(sun.x, sun.z).normalize();
     this.towards.copy(sun);
     sietch.update(camera, tall);
-    if (!sietch.litBy(sun)) sietch.light(renderer, sun);
+    sietch.follow(renderer, sun);
   }
 
   /** The light around whoever stands there, their waist at `at`. */

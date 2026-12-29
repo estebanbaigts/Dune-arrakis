@@ -46,6 +46,9 @@ interface Spark {
   fine: boolean;
 }
 
+/** The flame at the mouth of an arm lights what is around like a ball that wide, metres. */
+const SPITS = 1.5;
+
 /** Everything that burns in the air for a moment: the bolts of the guns, the flame at their mouths, the sparks they strike. */
 export class Bolts {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
@@ -75,6 +78,9 @@ export class Bolts {
     this.close.add(this.fine.mesh, this.blaze.mesh);
   }
 
+  /** Something burns there, that wide, for so many seconds: what is around is lit by it. */
+  onLight: ((at: Readonly<THREE.Vector3>, wide: number, life: number) => void) | null = null;
+
   /** One leaves from there, that way. */
   shoot(from: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>, fast: number, life: number, who: number) {
     if (this.bolts.length >= this.most.bolts) this.bolts.shift();
@@ -86,6 +92,7 @@ export class Bolts {
   /** Out of an arm in someone's hands, or of a machine that goes that fast: the flame at its mouth, and what stays of it in the air. */
   spit(bolt: Bolt, arm: Shooter, from: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>, going?: Readonly<THREE.Vector3>) {
     bolt.out = arm;
+    this.onLight?.(from, SPITS, 0.07);
     this.blaze.light(arm, from, way, going, (at, out, count, fast) => {
       for (let i = 0; i < count; i++) {
         const v = this.v.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.75).add(out);
@@ -102,6 +109,7 @@ export class Bolts {
   /** A ball of light, for a moment. */
   flash(at: Readonly<THREE.Vector3>, wide: number, light: number, life: number, way?: Readonly<THREE.Vector3>) {
     this.spark(at, way ?? this.v.set(0, 0, 0), wide, light, life, 0);
+    this.onLight?.(at, wide * light, life);
   }
 
   /** Sparks struck out of something hard, which looks that way. */

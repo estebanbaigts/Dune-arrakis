@@ -18,6 +18,8 @@ const MIDDLE = 0.95;
 /** Nearer than this, metres, it is drawn with all its points; farther than that nobody sees its shadow on itself. */
 const NEAR = 24;
 const SHADED = 700;
+/** The sun may turn that far, radians, before the shadow of one that stands there is drawn again. */
+const CREEPS = 0.0015;
 /** How long its shadow may get, metres. */
 const FAR = 500;
 /** From one picture to the next it goes no farther than this, metres: it was put somewhere else. */
@@ -278,9 +280,11 @@ export class Ride implements Body {
     group.visible = true;
     if (away > SHADED && this.shadow.uCraftShadow.value) return void (shade.mesh.visible = false);
     const { last } = this;
-    // as long as nothing of it moves, nor the sun, its shadow stays as it is
-    if (this.stirs || rider || last.rider || last.near !== near || !last.sun.equals(sun) || !this.shadow.uCraftShadow.value) this.see(renderer, sun, rider);
-    last.sun.copy(sun);
+    // as long as nothing of it moves, and the sun hardly has, its shadow stays as it is
+    if (this.stirs || rider || last.rider || last.near !== near || last.sun.distanceTo(sun) > CREEPS || !this.shadow.uCraftShadow.value) {
+      this.see(renderer, sun, rider);
+      last.sun.copy(sun);
+    }
     [last.near, last.rider] = [near, rider !== null];
     shade.lay(heart, this.reach, sun, this.land, eye as THREE.Vector3);
   }

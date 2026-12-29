@@ -47,7 +47,7 @@ async function visitor(who, address, device, look = [0, 0]) {
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(`${who}: ${e}`));
   page.on('console', (m) => m.type() === 'error' && errors.push(`${who}: ${m.text().slice(0, 300)}`));
-  await page.goto(address);
+  await page.goto(address.includes('clock=') ? address : address.replace('?', '?clock=0&'));
   return page;
 }
 
@@ -104,7 +104,7 @@ async function photo(page, name) {
 
 /** Alone, with a mouse and keys. */
 async function mouse() {
-  const page = await visitor('mouse', `${url}?lang=en#play`, { viewport: { width: 900, height: 620 } });
+  const page = await visitor('mouse', `${url}?lang=en&clock=0#play`, { viewport: { width: 900, height: 620 } });
   const enter = page.getByRole('button', { name: 'Enter', exact: true }).first();
   await enter.waitFor({ timeout: PATIENCE });
   await until(page, () => window.__ARRAKIS__?.journey, null, PATIENCE);
@@ -191,7 +191,7 @@ async function mouse() {
 
 /** Alone, with two thumbs. */
 async function thumb() {
-  const page = await visitor('thumb', `${url}?lang=fr#play`, { viewport: { width: 740, height: 360 }, isMobile: true, hasTouch: true });
+  const page = await visitor('thumb', `${url}?lang=fr&clock=0#play`, { viewport: { width: 740, height: 360 }, isMobile: true, hasTouch: true });
   const enter = page.getByRole('button', { name: 'Entrer', exact: true }).first();
   await enter.waitFor({ timeout: PATIENCE });
   await until(page, () => window.__ARRAKIS__?.journey, null, PATIENCE);
@@ -245,7 +245,7 @@ async function pair(cloaks) {
     await blind(page);
     return address;
   };
-  const a = await visitor('Nour', `${url}?lang=en&rooms#play`, small, [0, cloaks[0]].flat());
+  const a = await visitor('Nour', `${url}?lang=en&clock=0&rooms#play`, small, [0, cloaks[0]].flat());
   const link = await enter(a, 'Nour');
   const b = await visitor('Ilan', link.replace('?', '?lang=en&'), small, [1, cloaks[1]].flat());
   await enter(b, 'Ilan');

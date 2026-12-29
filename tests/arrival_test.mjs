@@ -106,7 +106,8 @@ async function run(view) {
   for (const p of STOPS) {
     await seek(p);
     await page.waitForFunction(() => !window.__ARRAKIS__.reading, null, { timeout: 50000 }); // a picture takes seconds without a graphics card
-    await page.waitForTimeout(420); // colour of the header settles
+    // the colour of the header settles, however long this machine takes for it
+    await page.waitForFunction(() => document.querySelector('header').getAnimations({ subtree: true }).every((a) => a.playState !== 'running'), null, { timeout: 50000, polling: 60 });
     unread.push(...(await page.evaluate(hardToRead)).map((t) => `${t} at ${p}`));
     await page.screenshot({ path: join(out, `arrival_${view.name}_${String(Math.round(p * 100)).padStart(3, '0')}.png`) });
   }

@@ -185,8 +185,9 @@ void main() {
     // the mouth of the barrels, when they have shot too much
     burns = vec3(1.0, 0.11, 0.01) * 0.5 * pow(uHeat, 4.0) * smoothstep(uHot.x, uHot.y, vAt.z) * (0.5 + grain);
   }
-  light += uSunE * burns * 0.42;
-  if (uFlash.x > 0.0) light += uSunE * vec3(1.0, 0.55, 0.22) * uFlash.x * (body + 0.12 * tint * f0) * smoothstep(-200.0, 700.0, vAt.z);
+  if (uLampsLit > 0) light += lampsOn(vWorld, n) * (body + 0.12 * tint * f0);
+  light += uBright * burns * 0.42;
+  if (uFlash.x > 0.0) light += uBright * vec3(1.0, 0.55, 0.22) * uFlash.x * (body + 0.12 * tint * f0) * smoothstep(-200.0, 700.0, vAt.z);
   float d;
   vec3 col = throughAir(light, vWorld, d);
   gl_FragColor = vec4(clamp(col, 0.0, 6e4), -packDistance(d));

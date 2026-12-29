@@ -299,9 +299,10 @@ export class SandDetail {
     return detail;
   }
 
-  /** The shadow a crest throws depends on where the sun stands. */
-  aim(azimuth: number) {
-    if (Math.abs(azimuth - this.azimuth) >= 0.5) this.ripples(azimuth);
+  /** The shadow a crest throws depends on where the sun stands; `least`: how far it must have turned, degrees. */
+  aim(azimuth: number, least = 0.5) {
+    const off = Math.abs(azimuth - this.azimuth) % 360;
+    if (Math.min(off, 360 - off) >= least) this.ripples(azimuth);
   }
 
   private paint(...how: Parameters<typeof paint>) {
