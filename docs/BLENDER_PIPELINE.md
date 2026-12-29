@@ -422,6 +422,33 @@ node production/blender/scripts/pack_sietch.mjs pack <folder> production/blender
 - **The light is computed once**, by rays, for every point that is kept: the open sky, the sun that comes back from the walls, the lamps. It goes three times from wall to wall. Only the sun itself, the reflections and the water are drawn live.
 - **The court keeps the sun of its pictures**, high, from the south, as the hall keeps the sun of its wells: the sun of the game is too low for any of it to come down there. From the air, the court takes the light of everything else.
 
+### The Rampart of the north
+
+```bash
+python production/blender/scripts/simulate_rampart.py plan                               # where the canyon goes (kept in cache/rampart)
+python production/blender/scripts/simulate_rampart.py rock                               # the rock: thirteen minutes; --only try is a small piece, for tests
+python production/blender/scripts/simulate_rampart.py sand                               # the dunes around it, and the blocks that have fallen
+python production/blender/scripts/simulate_face.py                                       # the face of its cliffs: columns, cracks (textures/rock/cliff_height.png)
+python production/blender/scripts/build_rampart.py --shot mouth --res 1600x900 --samples 20 --detail 2.5 --out mouth.png    # front mouth bridge cirque slit tower fallen air
+```
+
+For the browser:
+
+```bash
+python production/blender/scripts/export_rampart.py rock <folder>
+node production/blender/scripts/pack_rampart.mjs lighten <folder>
+python production/blender/scripts/export_rampart.py light <folder>                       # under a minute; also what the sand sees of the sky
+node production/blender/scripts/pack_rampart.mjs pack <folder> production/blender/exports/rampart
+python production/blender/scripts/export_rampart.py ground production/blender/exports/rampart/ground
+python production/blender/scripts/export_rampart.py walk <folder> production/blender/exports/rampart
+python production/blender/scripts/export_rampart.py skins production/blender/exports/rampart
+```
+
+- **The rock is carved, not drawn**: beds of hard and soft stone, a river, then wind and falling blocks. The canyon was laid out by hand, its walls were not.
+- **One big calculation at a time.** A picture takes 8 GB of memory, `walk` 3 GB: together with the packing they do not fit in 16 GB.
+- **The site has it the other way round**: x and y are turned by half a turn, so that the evening sun of the game lights the side one comes from.
+- **What is far is lighter**, but the surface never strays by more than a metre where one walks (three on a phone).
+
 ### The planet
 
 ```bash
@@ -513,6 +540,8 @@ python production/blender/scripts/render_previews.py --shot CAM_BrinkAlong --lig
 | its dust, 1600×900, 1.5 million grains | 10 to 20 s per image, 538 images |
 | Harvester for the site: what is seen, light on each point, then packed | 5 min, then 12 s |
 | its plume for the site, six seconds | 6 min |
+| Rampart of the north: a picture, 1600×900, 20 spp | 2.5 to 4.5 min, 8 GB of memory |
+| Rampart of the north for the site: rock, light, ground, walk | about 5 min |
 
 Evaluating the veils in the shader instead of on a grid cost about 11 s per veil before the first ray; the grids replaced it.
 

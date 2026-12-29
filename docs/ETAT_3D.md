@@ -1,6 +1,6 @@
 # Où en sont les modèles 3D
 
-Tenu par le compte Blender. Dernière mise à jour : 28 décembre 2026, le nouveau martinet et les tenues refaites compris. **Pour reprendre le travail : `CLAUDE.md`, à la racine de cette branche.**
+Tenu par le compte Blender. Dernière mise à jour : 29 décembre 2026, le Rempart du nord compris. **Pour reprendre le travail : `CLAUDE.md`, à la racine de cette branche.**
 
 Cette copie, sur la branche `blender`, est la plus récente. Celle de `main` est en retard.
 
@@ -18,6 +18,7 @@ Cette copie, sur la branche `blender`, est la plus récente. Celle de `main` est
 | **Tenues des nomades** (ont remplacé les Fremen) : les Spires, les Voiles, les Muets | dessinées par `design_nomads.py`, montées et peintes par `export_nomads.py` ; `scene_nomads.py` les met dans une scène Blender | `models/fremen/` | en place dans le jeu depuis le 27 décembre ; **corps et images refaits le 28 décembre**, bien plus nets, mêmes noms et même format, en place sur le site depuis ce jour-là (voir « Les nomades, pour le code ») |
 | Armes tenues en main | aucun | rien | demandées le 26 décembre, pas commencées |
 | Sietch (le Creux) | fait par `build_sietch.py` | `models/sietch/` | en place : on y entre à pied, on se pose sur sa plateforme |
+| **Le Rempart du nord** (région de la planète) | fait par `build_rampart.py` (pas de `.blend`) | rien pour l'instant ; ses fichiers attendent dans `production/blender/exports/rampart/` | forme validée le 29 décembre, fichiers et page d'essai faits le même jour (voir plus bas) |
 | Planète (Ocrane) et ses sept biomes | faits par `build_planet.py` (pas de `.blend`) | `models/planet/` | en place : on la voit de l'espace, on descend dans quatre de ses régions |
 | Scène finale | aucun | rien | scène annoncée dans `src/content/scenes.ts`, pas commencée |
 
@@ -162,6 +163,33 @@ Les fichiers entrent dans `public/assets/models/sietch/` en même temps que le c
 - **Personnages** : `walk.lit(position, hemisphere, directional)` règle deux lumières sur celle qui règne à cet endroit. Sans elles, les Fremen sont noirs dans la salle.
 - **Poussière et brume** : pas de vent de sable dans le passage ni dans la salle.
 - **Pas encore fait** : un volume simple pour que le vaisseau et le ver ne traversent pas le rocher. En attendant, les tenir à plus de 350 m de sa place.
+
+## Le Rempart du nord, pour le code
+
+Une barrière de roche de 700 m de haut et de 18 km de long, percée d'un canyon : son entrée, un pont naturel, un cirque, une faille d'une quinzaine de mètres, puis la sortie. C'est la région `wall` de la planète. Les fichiers entrent dans `public/assets/` en même temps que le code qui les lit.
+
+- **Un lieu à lui**, avec son propre désert, comme les régions où l'on descend déjà : on n'y est pas dans le monde du Creux. Son sol est dans le format exact du sol du jeu.
+- **Fichiers** (`production/blender/exports/rampart/`) :
+  - `rampart.glb` pour ordinateur (12,7 Mo), `rampart_light.glb` pour téléphone (8,3 Mo) ;
+  - `cliff.webp`, `rampart_strata.png`, `rampart_beds.png` : sa pierre ; il lui faut aussi `sandstone.webp`, déjà sur le site (`textures/rock/`) ;
+  - `ground/` : `ground.json` et ses quatre feuilles (`fine`, `light`, `far`, `far_light`), à lire par `Land.ts` telles quelles ; `sky_view.png`, la part du ciel que voit le sable, comme `light/sky_view.png`. Les images `erg_masks` et `erg_relief` décrivent l'autre désert : ne pas les poser ici ;
+  - `rampart_walk.bin` et `.json` (3 Mo) : où est la roche, à pied, en vol et vue d'en haut.
+- **Exemple prêt à lire** : `rampart.js` ; son en-tête dit comment s'en servir (`loadRampart`, `loadWalk`).
+- **Place** : le modèle se pose tout seul. Il a été tourné d'un demi-tour pour que le soleil du jeu éclaire la face d'où l'on arrive. Le lieu est centré sur (0, 0) ; la barrière va de z = 0 à z = 3 100, l'entrée du canyon est vers (0, 0), la sortie vers le sud.
+- **Se poser** : devant l'entrée, en (−330, −930), le regard vers (−20, 200). Pour la grande vue : (863, −1814). Les repères de la page d'essai (`PLACES`, dans `essai/essai.js`) donnent le pont, le cirque et la faille.
+- **Marcher et rouler** : `walk.wall(x, z)` donne la distance à la roche la plus proche, blocs tombés compris ; négative, on est dedans. Arrêter un visiteur à 0,5 m, la Lame à 1,6 m, et la laisser glisser le long du mur (`stopped()` dans `essai/essai.js`).
+- **Voler** : `walk.solid(x, y, z)` donne la distance à la roche en volume : on passe sous le pont et dans la faille. Le vaisseau s'arrête quand elle est plus petite que lui.
+- **Se poser sur les hauteurs** : `walk.top(x, z)` donne le point le plus haut de la roche (le sable là où il n'y en a pas).
+- **Lumière** : `rampart.light({ sun, sunE, sky })` avant la première image et quand le soleil a bougé : les ombres du rocher sont redessinées. Pas à chaque image : une fois par seconde suffit si le temps est accéléré.
+- **La roche a deux côtés** (`DoubleSide`) et ses ombres sont dessinées avec sa version la plus fine : ne pas changer l'un ni l'autre, sinon des trous et des taches noires reviennent sur les parois.
+- **Ombre du rocher sur le sable** : `rampart.sunMap` (`glsl` et `uniforms`) donne `rampartSun(position, normale)`, à multiplier dans le shader du sable. Pour un personnage ou une machine, `sunny()` dans `essai/essai.js` cherche si le soleil l'atteint.
+- **L'œil s'ouvre** dans la faille et sous le pont : `opened()` dans `essai/essai.js` règle l'exposition sur la part de ciel, jusqu'à deux diaphragmes environ dans la faille.
+- **Air** : la brume, le ciel et l'ombre des dunes se branchent par `air`, comme pour le Sietch.
+- **Poids à l'écran** : selon l'endroit, 460 000 à 780 000 triangles sur ordinateur, 400 000 à 450 000 sur téléphone ; un seul morceau de 60 000 au-delà de 4,6 km. Les distances sont dans `REACH`, en haut de `rampart.js`.
+- **Page d'essai** : `essai/`, la Lame dans le canyon, ou un vol libre (F). Three.js se met dans `exports/rides/essai/lib/`, comme pour les autres pages.
+- **Essayé** avec three 0.188 dans Chromium sans carte graphique, en version ordinateur et téléphone : trajets de 6 à 14 secondes à l'entrée, sous le pont, dans le cirque, dans la faille et contre un bloc, sans jamais entrer dans la roche. Les images par seconde sur une vraie carte graphique restent à mesurer.
+- **Images** : `production/blender/renders/reviews/rempart_*.jpg` (Blender) ; `rempart_matiere.jpg` (le navigateur à gauche, Blender à droite, même lumière) ; `rempart_essai.jpg` (la page d'essai).
+- **Crédits** : ceux du sol sont dans `ground.json` (U.S. Geological Survey, Copernicus) ; à garder dans la page des crédits. La roche est entièrement calculée.
 
 ## La planète et ses biomes, pour le code
 

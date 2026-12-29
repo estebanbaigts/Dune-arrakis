@@ -4,11 +4,13 @@ Cette page est pour le compte Claude qui reprend les modèles 3D, sur la branche
 
 Le jeu s'appelle **Ocrane**. Rien ne doit être repris de Dune, ni d'un autre film ou d'un autre jeu. Noms à employer partout où un joueur lit : le Gouffre (la créature), la braise (l'épice), le martinet (le vaisseau), le Creux (le Sietch), un nomade, les Veilleurs et les Moissonneurs (les deux camps). Dans le code et les fichiers, les anciens noms restent.
 
-## Reprise rapide (28 décembre 2026)
+## Reprise rapide (29 décembre 2026)
 
 À lire en premier, à tenir à jour à chaque envoi. La suite de la page est plus ancienne : en cas de doute, c'est cette partie qui compte.
 
 **Envoyé sur `blender`** : le Gouffre, les trois nomades, le Creux, la planète, la moissonneuse ; les formes et les vrais sons des trois armes, du martinet, de la raie et de l'Enclume ; la Lame et la Rafale, repeintes, avec leurs fichiers pour le jeu et leurs tirs (`production/blender/exports/rides/`, `guns.js`) ; **le martinet avec ses fichiers pour le jeu** (`production/blender/exports/martinet/`, page « Le martinet, pour le code » de `docs/ETAT_3D.md`) ; **la raie et l'Enclume avec leurs mouvements et leurs fichiers** (`production/blender/exports/ships/`, page « La raie et l'Enclume, pour le code ») ; **les trois armes à pied avec leurs fichiers** (`production/blender/exports/arms/`, page « Les armes à pied, pour le code »), à brancher par le compte code à la place de `Shapes.ts`.
+
+**Le Rempart du nord** (29 décembre), première des trois régions de la planète où l'on ne pouvait pas descendre : forme validée (« C'est top »), matières, fichiers pour le jeu et page d'essai faits (`production/blender/exports/rampart/`, page « Le Rempart du nord, pour le code » de `docs/ETAT_3D.md`). Reste son avis après essai, puis les Murs jumeaux (`gorges`) et la Calotte blanche (`pole`), une à la fois.
 
 **Les trois tenues ont été refaites le 28 décembre**, par l'autre session de ce compte (« finit les tenus ») : corps et images bien plus nets, mêmes noms et même format. Les six fichiers de `production/blender/exports/nomads/` ont remplacé ceux du jeu le même jour, sans rien changer au code (`public/assets/models/fremen/` sur `main`). Pour les refaire : `docs/BLENDER_PIPELINE.md`, « The nomads, for the website » (`export_nomads.py`, `lib/nomad_light.py`, `lib/flat_charts.py`, `pack_nomads.mjs`), dix à quinze minutes par tenue. Reste l'avis du propriétaire dans le jeu.
 
