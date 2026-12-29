@@ -1,5 +1,5 @@
 # Construit le site et le met en ligne chaque fois que la branche main change :
-# https://estebanbaigts.github.io/Dune-arrakis/
+# https://ocrane.fr/
 name: Mise en ligne du site
 
 on:

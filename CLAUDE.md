@@ -69,7 +69,7 @@ Sa page de reprise est le `CLAUDE.md` de la branche `blender` (`git show origin/
 - Une machine neuve n'a ni carte graphique ni écran. Pour une image en pleine finesse depuis `window.__ARRAKIS__` (`X`) : `X.pace.share = X.pace.scale = 1; X.frame = ''; X.renderer.setPixelRatio(1); X.renderer.setSize(L, H, false); X.camera.aspect = L / H; X.sizeTargets(); X.temporal.reset()`, puis quelques `X.run`. Un son ne s'écoute pas ici, il se mesure : c'est le propriétaire qui écoute.
 - Les essais longs (`loading`, `arrival`, `pace`) se lancent seuls, `chart` partie par partie, les autres à trois au plus. Le serveur des salles : `npm --prefix server run dev`. Remettre en ligne le vrai serveur touche les joueurs : demander avant.
 - **La limite de la semaine** : le propriétaire veut que tout soit sauvé avant l'arrêt (« quand tu vois que t'as 98 % … mets à jour les repos et fais des claude.md pour main et blender »). Claude ne voit pas ce chiffre : c'est lui qui le dit. Donc tenir cette page et celle de `blender` à jour à chaque envoi, et envoyer souvent : une machine de cloud s'efface, ce qui n'est pas poussé est perdu.
-- Après un envoi : attendre la fin de « site.yml », puis regarder le vrai site, https://estebanbaigts.github.io/Dune-arrakis/.
+- Après un envoi : attendre la fin de « site.yml », puis regarder le vrai site, https://ocrane.fr/ (le domaine du propriétaire, donné le 29 décembre ; le dépôt, renommé, est sur https://github.com/estebanbaigts/Ocrane). Le serveur des salles n'accepte que les adresses de `DOORS`, dans `server/src/index.js`.
 
 ## Reprise du code : le détail
 
