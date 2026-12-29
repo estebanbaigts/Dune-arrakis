@@ -4,6 +4,7 @@ import type { Body } from '../core/Temporal';
 import type { Obstacle } from '../play/Walker';
 import type { Solids } from '../play/Solids';
 import type { Land } from '../world/Land';
+import { Cannon } from './Cannon';
 import { Drive, KINDS, NOTHING, type Ask, type Kind } from './Drive';
 import { Make, Ride } from './Ride';
 
@@ -30,14 +31,15 @@ const UNSEEN = 1800;
 /** What is lost of its speed when it may not go farther. */
 const BACK = 0.25;
 
-/** A machine of the sand: how it goes, what one sees of it. */
+/** A machine of the sand: how it goes, what one sees of it, its two guns. */
 export interface Machine {
   readonly kind: Kind;
   readonly drive: Drive;
   readonly ride: Ride;
+  readonly cannon: Cannon;
 }
 
-/** One of one's own two machines: how it goes, what one sees of it, where it waits. */
+/** One of one's own two machines, and where it waits. */
 export interface Mount extends Machine {
   readonly home: { x: number; z: number; heading: number };
 }
@@ -76,10 +78,11 @@ export class Garage {
     const make = this.makes.find((m) => m.kind === kind)!;
     // on the floor it stands on, where there are several
     const drive: Drive = new Drive(make.rules, (x, z) => this.land.height(x, z, drive ? drive.y + 1.5 : undefined));
-    const ride = new Ride(make, this.uniforms, this.land, this.box, this.phone);
+    const cannon = new Cannon(kind);
+    const ride = new Ride(make, this.uniforms, this.land, cannon, this.box, this.phone);
     this.solid.add(ride.group);
     this.air.add(ride.shade.mesh);
-    return { kind, drive, ride };
+    return { kind, drive, ride, cannon };
   }
   private readonly box = new THREE.BoxGeometry(1, 1, 1);
 
@@ -116,8 +119,9 @@ export class Garage {
   }
 
   /** Where it waits. */
-  private back({ drive, ride, home }: Mount) {
+  private back({ drive, ride, cannon, home }: Mount) {
     drive.put(home.x, home.z, home.heading);
+    cannon.rest();
     ride.appear();
     ride.pose(drive);
   }
@@ -148,8 +152,9 @@ export class Garage {
 
   /** One gets off, on its left side if there is room there; where one stands then. */
   dismount(target: THREE.Vector3) {
-    const { drive, kind } = this.on!;
+    const { drive, cannon, kind } = this.on!;
     drive.runs = false;
+    cannon.drop();
     this.on = null;
     const [s, c] = [Math.sin(drive.turn), Math.cos(drive.turn)];
     for (const side of [1, -1]) {
@@ -170,8 +175,9 @@ export class Garage {
     const looks = (this.since += dt) > LOST.every;
     if (looks) this.since = 0;
     for (const m of this.mounts) {
-      const { drive, ride, home } = m;
+      const { drive, ride, cannon, home } = m;
       const mine = m === this.on;
+      cannon.settle(dt);
       if (stirs) drive.wake();
       const [x, z] = [drive.x, drive.z];
       drive.update(dt, mine ? ask : NOTHING);

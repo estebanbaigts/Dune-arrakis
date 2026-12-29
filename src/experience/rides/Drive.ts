@@ -161,6 +161,13 @@ export class Drive {
     for (let i = 0; i < 480; i++) this.step(STEP, 0, 0); // it settles on its springs
   }
 
+  /** One of its guns pushes it back, so hard. */
+  kicks(by: number) {
+    if (!this.flying) this.v -= 0.05 * by;
+    this.vx.pitch += by * (this.flying ? 0.3 : 1);
+    this.vx.hips += 0.1;
+  }
+
   /** The sand has moved under it, or something moves it. */
   wake() {
     this.rests = false;

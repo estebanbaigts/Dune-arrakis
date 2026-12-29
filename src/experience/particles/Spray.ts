@@ -11,6 +11,9 @@ const LIVES = 2.2;
 /** All of it nearer than that, metres; no grain farther than this, only dust; and nothing at all from there on. */
 const SEEN = { all: 45, grains: 220, dust: 900 } as const;
 
+/** What a round lifts out of the sand is twice as large from so far, metres, and no larger than from there. */
+const FARTHER = { twice: 160, most: 400 } as const;
+
 const { clamp } = THREE.MathUtils;
 const between = (a: number, b: number) => a + (b - a) * Math.random();
 
@@ -75,11 +78,44 @@ export class Spray {
     this.dust.toss({ x, y, z, vx, vy, vz, size, grow, thick: Math.min(1.9 * thick, 0.95), life: 1.25 * life });
   }
 
+  /** The blast of a gun of a machine, right over the sand, `high` metres: a thread of smoke, and what it lifts; it goes that fast, east and south. */
+  blast(at: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>, high: number, [vx, vz]: readonly [number, number], eye: Readonly<THREE.Vector3>) {
+    const away = at.distanceTo(eye);
+    if (away > SEEN.dust) return;
+    if (Math.random() < 0.7 * this.much + 0.2) this.puff(at.x + 0.3 * way.x, at.y, at.z + 0.3 * way.z, 5 * way.x + 0.9 * vx, 0.5, 5 * way.z + 0.9 * vz, 0.05, between(0.5, 0.9), 0.1, between(0.4, 0.8));
+    const close = clamp(1.5 - high, 0, 1);
+    const [x, y, z] = [at.x + 0.5 * way.x, at.y - high, at.z + 0.5 * way.z];
+    for (let i = Math.round(46 * close * this.share(away)); i--; ) {
+      const [a, r] = [between(0, 2 * Math.PI), between(0.5, 3)];
+      this.grain(x + 0.2 * Math.cos(a), y + 0.02, z + 0.2 * Math.sin(a), r * Math.cos(a) + 2 * way.x + 0.5 * vx, between(0.3, 1.5), r * Math.sin(a) + 2 * way.z + 0.5 * vz, between(0.003, 0.008));
+    }
+    if (close > 0.1 && Math.random() < 0.5) this.puff(x, y + 0.08, z, 3 * way.x + 0.7 * vx, 0.35, 3 * way.z + 0.7 * vz, 0.16, between(1, 1.7), 0.2 * close, between(0.6, 1.1));
+  }
+
+  /** One of their rounds meets the sand: a jet that leans back towards the gun, a ring of dust around it. */
+  struck(at: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>, eye: Readonly<THREE.Vector3>) {
+    const away = at.distanceTo(eye);
+    if (away > SEEN.dust) return;
+    for (let i = Math.round(70 * this.share(away)); i--; ) {
+      const [a, r] = [between(0, 2 * Math.PI), 2.6 * Math.random() ** 2];
+      this.grain(at.x, at.y + 0.03, at.z, r * Math.cos(a) - way.x * between(0, 1.6), between(1.5, 8.5) * (1 - r / 4), r * Math.sin(a) - way.z * between(0, 1.6), between(0.006, 0.017));
+    }
+    // from afar only what is large is seen
+    const far = 1 + Math.min(away, FARTHER.most) / FARTHER.twice;
+    this.puff(at.x, at.y + 0.15, at.z, -0.5 * way.x, 3.4 * far, -0.5 * way.z, 0.14 * far, between(0.7, 1.1) * far, 0.55, between(0.9, 1.5));
+    this.puff(at.x, at.y + 0.12, at.z, between(-0.6, 0.6), 0.9, between(-0.6, 0.6), 0.22 * far, between(0.9, 1.5) * far, 0.42, between(1.2, 2.2));
+  }
+
+  /** What is worth throwing, that far from the eye, metres. */
+  private share(away: number) {
+    return this.much * (away > SEEN.grains ? 0 : away < SEEN.all ? 1 : SEEN.all / away);
+  }
+
   /** What a machine throws, for a moment; `eye`: who sees it. */
   throw(drive: Drive, dt: number, eye: Readonly<THREE.Vector3>) {
     const away = Math.hypot(drive.x - eye.x, drive.y - eye.y, drive.z - eye.z);
     if (away > SEEN.dust) return;
-    const share = this.much * (away > SEEN.grains ? 0 : away < SEEN.all ? 1 : SEEN.all / away);
+    const share = this.share(away);
     const [s, c] = [Math.sin(drive.turn), Math.cos(drive.turn)];
     const side = clamp((drive.v * drive.v * drive.bend) / 9.81, -1.5, 1.5);
     const v = Math.abs(drive.v);

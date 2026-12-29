@@ -3,6 +3,9 @@ import { sietchWind } from './sietch.glsl';
 
 /** Half widths of what pressed the sand, on each side of its middle, that a piece of furrow covers: with the sand thrown up beside it. */
 const REACH = '2.05';
+/** Half as wide as that, metres, and more: no furrow, but the hole a round leaves, as large as what is over it. */
+export const PIT = 10;
+const HOLE = '10.0';
 
 /** One piece of furrow after the other, each a strip of the ground laid over it (world/Furrows.ts). */
 export const furrowVertex = /* glsl */ `
@@ -25,7 +28,7 @@ varying float vSide;
 varying vec2 vSlope;           // of the country far away, which the light has no picture of here: east, north
 void main() {
   float age = uLasts.x - shape.w, left_ = 1.0 - smoothstep(uLasts.y, uLasts.z, age);
-  float t = position.z, t2 = t * t, t3 = t2 * t, half_ = abs(shape.x);
+  float t = position.z, t2 = t * t, t3 = t2 * t, hole = shape.x > 5.0 ? ${HOLE} : 0.0, half_ = abs(shape.x) - hole;
   vec2 a = vec2(from.z, -from.w), b = vec2(to.z, -to.w), gap = to.xy - from.xy;
   // from one end to the other as it was driven: the next piece takes over exactly there
   vec2 mid = from.xy + (3.0 * t2 - 2.0 * t3) * gap + shape.z * ((t3 - 2.0 * t2 + t) * a + (t3 - t2) * b);
@@ -45,7 +48,7 @@ void main() {
   w.y += longRipples(at, vWind, 0.5);
   vWorld = w;
   vSole = vec2(position.x * ${REACH} * wide, shape.y + t * shape.z);
-  vSide = sign(shape.x) * wide;
+  vSide = sign(shape.x) * wide + hole;
   vSlope = vec2(0.0);
   if (max(abs(at.x), abs(at.y)) > uSeam.x) vSlope = 0.25 * vec2(groundHeight(at + vec2(2.0, 0.0), 0) - groundHeight(at - vec2(2.0, 0.0), 0), groundHeight(at - vec2(0.0, 2.0), 0) - groundHeight(at + vec2(0.0, 2.0), 0));
   vStep = vec4(mix(load.x, load.y, t) * left_, slip, ahead.x, -ahead.y);
@@ -69,8 +72,15 @@ varying vec2 vSlope;
 struct Print { vec2 lean; float high, trod, sun; };
 // dry sand keeps no sharp edge
 float crumbled(vec2 q) { return sin(dot(q, vec2(9.1, 5.3))) * sin(dot(q, vec2(-4.7, 8.2)) + 1.1) + 0.45 * sin(dot(q, vec2(31.0, -17.0)) + 0.6) * sin(dot(q, vec2(19.0, 27.0)) + 2.0); }
+// the hole a round has left, from its middle: a bowl, and the rim thrown up around it
+float holeHigh(vec2 q, float deep, out float pressed) {
+  float r = length(q) / (vSide - ${HOLE}) * (1.0 + 0.13 * crumbled(0.8 * q)), rim = exp(-sq((r - 1.25) / 0.28)) * (0.9 + 0.25 * crumbled(1.4 * q)), bowl = smoothstep(1.15, 0.75, r);
+  pressed = max(bowl, 0.8 * clamp(rim, 0.0, 1.0));
+  return deep * (0.42 * max(rim, 0.0) - (1.0 - 0.8 * min(r * r, 1.0)) * bowl) * smoothstep(2.0, 1.7, r);
+}
 // metres the sand rose there, or fell; pressed: 1 under what went over it, less in what it threw up
 float furrowHigh(vec2 q, float deep, out float pressed) {
+  if (vSide > 5.0) return holeHigh(q, deep, pressed);
   float rough = crumbled(q), half_ = abs(vSide), b = q.x / half_ + 0.07 * rough, a = abs(b), low, crest;
   float under = smoothstep(1.22, 0.92, a);
   if (vSide > 0.0) {                                       // a skate: its keel cuts a line in the middle
@@ -91,7 +101,8 @@ float furrowHigh(vec2 q, float deep, out float pressed) {
 Print printOf(vec2 slope, vec3 v, float footprint, float deep) {
   Print p;
   // where it threw nothing, or hardly touched the sand, what is under it is seen: another furrow, maybe
-  if (deep < 0.004 || abs(vSole.x) > abs(vSide) * (1.9 + 0.12 * crumbled(vSole * 2.3))) discard;
+  float reach = vSide > 5.0 ? length(vSole) / (vSide - ${HOLE}) : abs(vSole.x / vSide);
+  if (deep < 0.004 || reach > 1.9 + 0.12 * crumbled(vSole * 2.3)) discard;
   vec2 ahead = vStep.zw, right = vec2(ahead.y, -ahead.x);
   float e = max(0.004, 0.5 * footprint), pressed, other;
   // what is low hides behind what is high

@@ -12,7 +12,7 @@ import { Legs } from '../play/Legs';
 import type { Land } from '../world/Land';
 import { DIES, Figure, STILL } from './Figure';
 import { Memory } from './Memory';
-import type { Drive, Kind } from '../rides/Drive';
+import type { Kind } from '../rides/Drive';
 import type { Garage, Machine } from '../rides/Garage';
 import type { Armed, Left, Moment, Ridden, Walked } from './said';
 import { Shade } from './Shade';
@@ -221,14 +221,16 @@ export class Guest {
       if (!mine.shown) mine.ride.appear();
       mine.shown = true;
       mine.drive.follow(dt, rides!);
+      mine.cannon.settle(dt);
       mine.ride.pose(mine.drive);
       this.moved = true;
     }
     for (const l of left) {
       const m = l.kind === mine?.kind || !near(l, BUILT.waits) ? undefined : find(l.kind);
       if (!m) continue;
-      const { drive, ride } = m;
+      const { drive, ride, cannon } = m;
       const [x, z] = l.at;
+      cannon.settle(dt);
       if (!m.shown || Math.hypot(drive.x - x, drive.z - z) > 0.4) {
         drive.put(x, z, Math.PI - l.turn);
         ride.appear();
@@ -245,12 +247,8 @@ export class Guest {
     if (!m.shown) return;
     m.shown = false;
     m.drive.runs = false;
+    m.cannon.rest();
     m.ride.hide();
-  }
-
-  /** Those of theirs that move, for what they leave in the sand. */
-  get drives(): Drive[] {
-    return this.on ? [this.on.drive] : [];
   }
 
   /** One may see one of those in their hands from now on. */

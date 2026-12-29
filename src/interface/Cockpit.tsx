@@ -198,8 +198,13 @@ function lines(r: Report, kept: boolean, landed: boolean, ahead: string, trigger
   }
   if (r.mode === 'riding') {
     const bring: Line[] = !spice.length && r.spice >= BRINGS && r.brings > 0 ? [{ text: camps.bring[r.camp](r.spice, r.brings, way(r.toward)) }] : [];
-    // how to get off: until one knows, and whenever one goes slowly
-    return [...spice, ...bring, ...(r.speed < SLOW || r.ridden < LEARNT ? [{ key: 'E', text: words.rides.off, tap: 'act' } as const] : [])];
+    if (r.blocked > 0) return [{ text: words.guns.blocked(Math.ceil(r.blocked)) }];
+    if (r.hot) return [{ text: words.guns.hot }];
+    const fire: Line[] = r.shots < SHOT ? [{ key: trigger, text: touch ? words.guns.hold : words.guns.fire, hint: true }] : [];
+    // how to get off: until one knows, in turn with how to shoot, and whenever one goes slowly
+    const slow = r.speed < SLOW;
+    const off: Line[] = slow || r.ridden < LEARNT ? [{ key: 'E', text: words.rides.off, tap: 'act', ...(!slow && { hint: true }) }] : [];
+    return [...spice, ...bring, ...(slow ? [...off, ...fire] : [...fire, ...off])];
   }
   if (r.mode === 'boarding' || r.mode === 'waking') {
     const now = STARTUP.filter((at) => r.score >= at).length - 1;
@@ -607,7 +612,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
                 <Next />
               </button>
             )}
-            {(mode === 'flying' || arms.armed) && (
+            {(mode === 'flying' || mode === 'riding' || arms.armed) && (
               <button
                 type="button"
                 aria-label={words.guns.fire}

@@ -16,8 +16,8 @@ const MELTS = 0.5;
 const WHOSE = {
   arms: { fine: /^shot_/ },
   martinet: { fine: /^(turbine|gun|blow|wing)/, turns: /^turbine_(idle|flight)$/ },
-  lame: { fine: /^(idle|engine|ride|start)$/, turns: /^(idle|engine)$/, not: /^(pass|guns|threat|leave|jump)$/, cut: { start: [0, 4], stop: [8, 9.5] }, make: { ride: ({ ride }) => around(melt(ride)) } },
-  rafale: { fine: /^(idle|flight|start|wind)$/, turns: /^(idle|wind|glide)$/, not: /^(pass|guns|leave)$/, cut: { start: [1.4, 7], stop: [11, 15] }, make: { flight: ({ flight }) => around(melt(flight)), skates: ({ skates }) => around(melt(skates)) } },
+  lame: { fine: /^(idle|engine|ride|start|guns)$/, turns: /^(idle|engine)$/, not: /^(pass|threat|leave|jump)$/, cut: { start: [0, 4], stop: [8, 9.5] }, make: { ride: ({ ride }) => around(melt(ride)) } },
+  rafale: { fine: /^(idle|flight|start|wind|guns)$/, turns: /^(idle|wind|glide)$/, not: /^(pass|leave)$/, cut: { start: [1.4, 7], stop: [11, 15] }, make: { flight: ({ flight }) => around(melt(flight)), skates: ({ skates }) => around(melt(skates)) } },
 };
 
 const [whose, branch = 'origin/blender'] = process.argv.slice(2);

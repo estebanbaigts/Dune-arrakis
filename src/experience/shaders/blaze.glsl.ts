@@ -73,7 +73,8 @@ void main() {
     // it swells twice before it is torn off
     wide *= 1.0 + 0.3 * sin(14.0 * u + 6.0 * chance);
     hot = 1.0 - abs(vUv.y) / max(wide, 0.02);
-    hot *= smoothstep(0.0, 0.05, u);
+    // nothing of it is cut where its picture ends
+    hot *= smoothstep(0.0, 0.05, u) * smoothstep(1.0, 0.82, u);
   }
   hot = clamp(hot, 0.0, 1.0) * (1.0 - 0.75 * vAge);
   if (hot <= 0.0 && ring <= 0.0) discard;

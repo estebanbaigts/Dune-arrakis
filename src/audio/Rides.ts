@@ -1,9 +1,12 @@
 import type { Company } from '../experience/company/Company';
 import type { Journey } from '../experience/play/Journey';
+import { CANNONS } from '../experience/rides/Cannon';
 import type { Drive, Kind } from '../experience/rides/Drive';
+import type { Machine } from '../experience/rides/Garage';
 import { raw } from '../experience/core/files';
 import dig from './lame/dig.mp3';
 import engine from './lame/engine.mp3';
+import volley from './lame/guns.mp3';
 import murmur from './lame/idle.mp3';
 import ride from './lame/ride.mp3';
 import kick from './lame/start.mp3';
@@ -12,6 +15,7 @@ import brake from './rafale/brake.mp3';
 import carve from './rafale/carve.mp3';
 import flight from './rafale/flight.mp3';
 import glide from './rafale/glide.mp3';
+import salvo from './rafale/guns.mp3';
 import idle from './rafale/idle.mp3';
 import skates from './rafale/skates.mp3';
 import cough from './rafale/start.mp3';
@@ -19,7 +23,7 @@ import dies from './rafale/stop.mp3';
 import wind from './rafale/wind.mp3';
 import clang from './sand/clang.mp3';
 
-// Real motorcycles, real propellers, real runners on ice and snow, each at its own speed, never faster nor slower: chosen by
+// Real motorcycles, real propellers, real runners on ice and snow, real guns, each at its own speed, never faster nor slower: chosen by
 // Blender and brought here by production/web/take_sounds.mjs; where each comes from is in lame/SOURCES.md and rafale/SOURCES.md.
 
 /** What lasts: its file; it repeats itself exactly after so many seconds, from START of its file on; how loud. */
@@ -28,7 +32,13 @@ const LASTS = {
   rafale: { idle: [idle, 8.5, 0.3], flight: [flight, 9.5, 0.75], glide: [glide, 5.1, 0.4], skates: [skates, 8.2, 0.36], wind: [wind, 12.5, 0.2] },
 } as const satisfies Record<Kind, Record<string, readonly [string, number, number]>>;
 const START = 0.2;
-const MOMENTS = { kick, cut, dig, cough, dies, brake, carve, clang } as const;
+/** A whole burst of its guns, and how loud: in one's own hands, in those of others next to one's ear. */
+const BURSTS: Record<Kind, readonly [name: Moment, own: number, other: number]> = { lame: ['volley', 0.7, 1.1], rafale: ['salvo', 0.36, 0.6] };
+/** Cut short, it makes way for its own echoes: seconds until it does, how fast it goes, how fast they come. */
+const CUTS = { after: 0.05, dies: 0.025, comes: 0.02 } as const;
+/** It carries farther than an engine: metres at which half of it is lost, beyond which one hears nothing; and one hears it late, metres per second. */
+const BANGS = { half: 90, last: 1200, speed: 343 } as const;
+const MOMENTS = { kick, cut, dig, cough, dies, brake, carve, clang, volley, salvo } as const;
 type Moment = keyof typeof MOMENTS;
 
 /** A piece of a recording: which one, from which second of it, for how many of them, how loud. */
@@ -71,9 +81,15 @@ const smooth = (x: number, a: number, b: number) => {
 
 /** One machine that somebody rides, as one hears it. */
 interface Heard {
+  from: Machine;
   drive: Drive;
   kind: Kind;
   out: GainNode;
+  /** its guns, which are heard farther; the burst one hears now; how many of them, and of those cut short, one has heard */
+  guns: GainNode;
+  burst: { source: AudioBufferSourceNode; gain: GainNode } | null;
+  bursts: number;
+  cuts: number;
   air: BiquadFilterNode;
   side: StereoPannerNode;
   loops: Map<string, { source: AudioBufferSourceNode; gain: GainNode }>;
@@ -93,6 +109,7 @@ export class Rides {
   private wanted = false;
   private readonly heard = new Map<Drive, Heard>();
   private clock = 0;
+  private mine: Machine | null = null;
   /** how much of the wind it covers from where one is, 0..1 */
   cover = 0;
 
@@ -105,7 +122,11 @@ export class Rides {
   /** One is in the open desert; pauses, or goes back to the guided visit. */
   hear(on: boolean) {
     this.wanted = on;
-    if (!on) this.cover = 0;
+    if (!on) {
+      this.cover = 0;
+      // what is heard of a burst would no longer be what one sees
+      for (const h of this.heard.values()) h.burst?.source.stop();
+    }
     if (this.context) this.master.gain.setTargetAtTime(on ? 1 : 0, this.context.currentTime, on ? 0.2 : 0.08);
   }
 
@@ -131,9 +152,10 @@ export class Rides {
     const dt = clamp(now - this.clock, 1e-3, 0.2);
     this.clock = now;
     const mine = garage?.on ?? null;
+    this.mine = mine;
     const others = [...(company?.driven() ?? [])]
-      .map((drive) => ({ drive, away: Math.hypot(drive.x - eye.x, drive.y - eye.y, drive.z - eye.z) }))
-      .filter((o) => o.away < FAR.last)
+      .map((from) => ({ from, drive: from.drive, away: Math.hypot(from.drive.x - eye.x, from.drive.y - eye.y, from.drive.z - eye.z) }))
+      .filter((o) => o.away < (o.from.cannon.busy || this.heard.get(o.drive)?.burst ? BANGS.last : FAR.last))
       .sort((a, b) => a.away - b.away)
       .slice(0, FAR.most);
     if (r.rideable || mine || others.length) void this.load();
@@ -147,29 +169,33 @@ export class Rides {
     this.cover = 0;
     const [cos, sin] = [Math.cos(azimuth), Math.sin(azimuth)];
     if (mine) {
-      const h = this.heard.get(mine.drive) ?? this.meet(mine.drive, now);
+      const h = this.heard.get(mine.drive) ?? this.meet(mine, now);
       this.follow(h, 0, 0, hush, now, dt);
       const hit = garage!.hit;
       if (hit > RULES.hits[0] && this.due(h, 'hits', now)) this.play(['clang', 0, 1.2, 0.8 * smooth(hit, ...RULES.hits)], h.out);
       this.cover = (0.35 + 0.5 * Math.max(mine.drive.gas, clamp(Math.abs(mine.drive.v) / FAST))) * (1 - hush);
     }
-    for (const { drive, away } of others) {
-      const h = this.heard.get(drive) ?? this.meet(drive, -Infinity);
+    for (const { from, drive, away } of others) {
+      const h = this.heard.get(drive) ?? this.meet(from, -Infinity);
       const pan = (0.8 * ((drive.x - eye.x) * cos + (drive.z - eye.z) * sin) * Math.min(away / 12, 1)) / Math.max(away, 1);
       this.follow(h, away, pan, hush, now, dt);
     }
   }
 
   /** `woken`: when its engine was, on the clock of the sound; one that was running already: long ago. */
-  private meet(drive: Drive, woken: number): Heard {
+  private meet(from: Machine, woken: number): Heard {
     const c = this.context!;
+    const { drive, cannon } = from;
     const side = new StereoPannerNode(c);
     side.connect(this.master);
     const air = new BiquadFilterNode(c, { type: 'lowpass', frequency: FAR.through[0], Q: 0.3 });
     air.connect(side);
     const out = new GainNode(c, { gain: 0 });
     out.connect(air);
-    const h: Heard = { drive, kind: drive.rules.name, out, air, side, loops: new Map(), woken, last: new Map(), went: Math.abs(drive.v) };
+    const guns = new GainNode(c, { gain: 0 });
+    guns.connect(air);
+    // a burst that has begun already is heard from where it is
+    const h: Heard = { from, drive, kind: drive.rules.name, out, guns, burst: null, bursts: cannon.bursts - (cannon.at >= 0 ? 1 : 0), cuts: cannon.cuts, air, side, loops: new Map(), woken, last: new Map(), went: Math.abs(drive.v) };
     this.heard.set(drive, h);
     return h;
   }
@@ -215,8 +241,45 @@ export class Rides {
     h.went = v;
     const near = 1 / (1 + (away / FAR.half) ** 1.35) * clamp((FAR.last - away) / 80);
     h.out.gain.setTargetAtTime(near * (1 - HUSH * hush), now, 0.12);
+    const [, own, other] = BURSTS[kind];
+    // the first round is as loud as the others
+    const bang = ((h.from === this.mine ? own : other) / (1 + away / BANGS.half)) * clamp((BANGS.last - away) / 200) * (1 - HUSH * hush);
+    if (h.burst) h.guns.gain.setTargetAtTime(bang, now, 0.12);
+    else h.guns.gain.setValueAtTime(bang, now);
+    this.shoots(h, now + away / BANGS.speed);
     h.side.pan.setTargetAtTime(pan, now, 0.08);
     h.air.frequency.setTargetAtTime(FAR.through[0] * (FAR.through[1] / FAR.through[0]) ** clamp(away / FAR.last), now, 0.15);
+  }
+
+  /** Its guns: the whole recording from the round they are at, or, once somebody lets go, what is left of it. `when` it gets here. */
+  private shoots(h: Heard, when: number) {
+    const { cannon } = h.from;
+    const [begun, cut] = [cannon.bursts > h.bursts, cannon.cuts > h.cuts];
+    [h.bursts, h.cuts] = [cannon.bursts, cannon.cuts];
+    if (cut && h.burst) {
+      const { source, gain } = h.burst;
+      gain.gain.setTargetAtTime(0, when + CUTS.after, CUTS.dies);
+      source.stop(when + CUTS.after + 0.3);
+      h.burst = this.burst(h, when + CUTS.after, CANNONS[h.kind].echo, CUTS.comes);
+    }
+    if (begun && cannon.at >= 0) h.burst = this.burst(h, when, cannon.at, 0);
+  }
+
+  private burst(h: Heard, at: number, from: number, comes: number) {
+    const c = this.context!;
+    const buffer = this.sounds.get(BURSTS[h.kind][0]);
+    if (!buffer) return null;
+    const source = new AudioBufferSourceNode(c, { buffer });
+    const gain = new GainNode(c, { gain: comes ? 0 : 1 });
+    if (comes) gain.gain.setTargetAtTime(1, at, comes);
+    source.connect(gain).connect(h.guns);
+    source.start(at, from);
+    const one = { source, gain };
+    source.onended = () => {
+      gain.disconnect();
+      if (h.burst === one) h.burst = null;
+    };
+    return one;
   }
 
   /** It has not been heard to do so for a while. */
@@ -253,6 +316,9 @@ export class Rides {
     this.heard.delete(h.drive);
     const now = this.context!.currentTime;
     h.out.gain.setTargetAtTime(0, now, seconds / 2);
+    // one gets off, and what the desert answers to its guns is still in the air
+    if (seconds > 0.12) h.guns.gain.setTargetAtTime(0, now, seconds / 2);
+    else this.shoots(h, now);
     for (const { source } of h.loops.values()) source.stop(now + 4 * seconds);
     // whatever still dies away does so first
     setTimeout(() => h.side.disconnect(), 5000);

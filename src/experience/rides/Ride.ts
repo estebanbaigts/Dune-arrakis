@@ -9,6 +9,7 @@ import { SunMap } from '../lighting/SunMap';
 import { castFragment } from '../shaders/skin.glsl';
 import { rideCastVertex, rideFragment, rideVertex } from '../shaders/ride.glsl';
 import type { Land } from '../world/Land';
+import { CANNONS, type Cannon } from './Cannon';
 import type { Drive, Kind, Rules } from './Drive';
 
 /** Every part of it, and whoever rides it, is no farther than this from its middle, metres; that is so high over the sand. */
@@ -112,7 +113,7 @@ export class Ride implements Body {
   /** what the sun saw it by the last time: how bright its embers were, where it stood, with how many points, and somebody on it */
   private readonly last = { fire: -1, near: false, rider: false, sun: new THREE.Vector3() };
 
-  constructor(readonly make: Make, uniforms: Record<string, THREE.IUniform>, private readonly land: Land, box: THREE.BoxGeometry, phone: boolean) {
+  constructor(readonly make: Make, uniforms: Record<string, THREE.IUniform>, private readonly land: Land, private readonly cannon: Cannon, box: THREE.BoxGeometry, phone: boolean) {
     const { rules, kind } = make;
     this.reach = REACH[kind];
     this.sun = new SunMap(phone ? 512 : 1024);
@@ -130,17 +131,21 @@ export class Ride implements Body {
     group.rotation.order = 'YXZ';
     const body = make.root.clone(true);
     group.add(body);
+    group.updateMatrixWorld(true);
     const known = new Map<THREE.Material, THREE.ShaderMaterial>();
-    const dress = (from: THREE.MeshStandardMaterial) => {
-      let m = known.get(from);
+    const { part, out, up, ahead, from: sleeve, wide, slides } = CANNONS[kind];
+    /** `barrel`: from the axes of that piece to those of the machine, for what slides and reddens */
+    const dress = (from: THREE.MeshStandardMaterial, barrel: THREE.Matrix4 | null) => {
+      let m = barrel ? undefined : known.get(from);
       if (m) return m;
       const { map, normalMap, roughnessMap, emissiveMap } = from;
       const mark = !normalMap;
       m = new THREE.ShaderMaterial({
-        uniforms: { ...uniforms, ...this.shadow, ...this.own, uColour: { value: map }, ...(!mark && { uRelief: { value: normalMap }, uShine: { value: roughnessMap }, uEmber: { value: emissiveMap } }) },
-        vertexShader: rideVertex, fragmentShader: rideFragment, side: THREE.DoubleSide, defines: mark ? { MARK: 1 } : {},
+        uniforms: { ...uniforms, ...this.shadow, ...this.own, uColour: { value: map }, ...(!mark && { uRelief: { value: normalMap }, uShine: { value: roughnessMap }, uEmber: { value: emissiveMap } }),
+          ...(barrel && { uTo: { value: barrel }, uFrom: { value: new THREE.Matrix3().setFromMatrix4(barrel.clone().invert()) }, uBarrel: { value: new THREE.Vector4(out, up, wide, sleeve) }, uMouth: { value: new THREE.Vector2(ahead, slides) }, uBack: { value: cannon.back }, uRed: cannon.red }) },
+        vertexShader: rideVertex, fragmentShader: rideFragment, side: THREE.DoubleSide, defines: mark ? { MARK: 1 } : barrel ? { BARREL: 1 } : {},
       });
-      known.set(from, m);
+      if (!barrel) known.set(from, m);
       this.materials.push(m);
       return m;
     };
@@ -151,7 +156,8 @@ export class Ride implements Body {
           const mesh = o as THREE.Mesh;
           if (!mesh.isMesh) return;
           const from = mesh.material as THREE.MeshStandardMaterial;
-          mesh.material = dress(from);
+          const barrel = node.name === part && from.normalMap ? new THREE.Matrix4().makeTranslation(node.position).multiply(node.matrixWorld.clone().invert()).multiply(mesh.matrixWorld) : null;
+          mesh.material = dress(from, barrel);
           mesh.renderOrder = from.normalMap ? -1.2 : -1.1;
           mesh.frustumCulled = true;
           mesh.updateMorphTargets();
@@ -221,6 +227,23 @@ export class Ride implements Body {
     this.stand();
   }
 
+  /** A place of what carries its guns, as Blender measured it: to its left, up, ahead; where it is now. */
+  carried(left: number, up: number, ahead: number, target: THREE.Vector3) {
+    const { node, pin } = this.parts[CANNONS[this.make.kind].part];
+    return target.set(left, up, ahead).sub(pin).applyMatrix4(node.matrixWorld);
+  }
+
+  /** Where one of its guns ends, the one on its left, 1, or on its right, -1; 0: between both. */
+  mouth(side: number, target: THREE.Vector3) {
+    const { out, up, ahead } = CANNONS[this.make.kind];
+    return this.carried(side * out, up, ahead, target);
+  }
+
+  /** The way its barrels look. */
+  nose(target: THREE.Vector3) {
+    return target.set(0, 0, 1).transformDirection(this.parts[CANNONS[this.make.kind].part].node.matrixWorld);
+  }
+
   /** The bars, as they are turned: the way there from their own axes to those of the machine. */
   handles(target: THREE.Matrix4) {
     return target.compose(this.head, this.bars, ONE).multiply(this.m.makeTranslation(-this.head.x, -this.head.y, -this.head.z));
@@ -236,7 +259,7 @@ export class Ride implements Body {
     matrix.copy(group.matrixWorld).setPosition(heart);
     if (this.fresh || v.distanceTo(heart) > LEAP) before.copy(matrix);
     this.fresh = false;
-    this.stirs ||= !before.equals(matrix) || Math.abs(this.own.uFire.value - this.last.fire) > 1e-3;
+    this.stirs ||= this.cannon.back.lengthSq() > 0 || !before.equals(matrix) || Math.abs(this.own.uFire.value - this.last.fire) > 1e-3;
     this.last.fire = this.own.uFire.value;
     this.shadow.uCraftAt.value.set(heart.x, heart.y, heart.z, this.reach);
     HULLS[this.make.kind].forEach(([x, y, z, r], i) => {

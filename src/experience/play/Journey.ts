@@ -63,7 +63,7 @@ const RUSH = { wide: 16, tall: 8, close: 0.32, leap: 0.2, shake: 0.0045, load: 0
 /** how far the sand that trembles shakes the eye, radians; one's own guns; a hit */
 const QUAKE = 0.0035;
 const KICK = { guns: 0.0011, hit: 0.016 } as const;
-/** the craft goes, and its guns point, that much above the middle of the picture, radians: there it hides nothing */
+/** the craft goes, and its guns point, that much above the middle of the picture, radians: there it hides nothing. On a machine it is as much as the eye looks down on it: its guns point at the horizon */
 const RAISED = 0.06;
 /**
  * What draws the eye on foot: how fast it follows, per second; which share of the height it looks up to, so that the desert
@@ -788,12 +788,15 @@ export class Journey {
       // where one looks; looking around, where the craft goes all the same
       const { aside } = this;
       const turned = Math.hypot(aside.azimuth, aside.pitch) > 0.03;
-      const [a, up] = [this.azimuth, this.pitch + RAISED];
+      const ride = this.mode === 'riding' ? this.garage!.on : null;
+      const raised = ride ? -RIDE.down[ride.kind] : RAISED;
+      const [a, up] = [this.azimuth, this.pitch + raised];
       if (turned) this.v.set(Math.sin(a) * Math.cos(up), Math.sin(up), -Math.cos(a) * Math.cos(up));
-      else this.v.set(0, Math.sin(RAISED), -Math.cos(RAISED)).applyQuaternion(this.turn);
+      else this.v.set(0, Math.sin(raised), -Math.cos(raised)).applyQuaternion(this.turn);
       const before = guns.shots;
-      guns.step(dt, this.mode === 'flying' && !harm.down && !hunt?.takes ? flight : null, flight.craft.group, wish.fire, wish.thumbs, turned ? f : this.eye, this.v, this.turn);
-      if (guns.shots > before) this.tremor.shot(f, flight.height);
+      const free = !hunt?.takes && !this.parts;
+      guns.step(dt, free && this.mode === 'flying' && !harm.down ? flight : null, free ? ride : null, flight.craft.group, wish.fire, wish.thumbs, turned ? (ride?.ride.heart ?? f) : this.eye, this.v, this.turn);
+      if (guns.shots > before) this.tremor.shot(ride ? walker.position : f, ride ? 0 : flight.height);
     }
 
     // the eye closes when it faces the light and opens in the shade, slowly, as one's own does; where it sees

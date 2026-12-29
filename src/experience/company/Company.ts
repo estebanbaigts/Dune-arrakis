@@ -7,6 +7,7 @@ import type { Note } from '../../net/Lines';
 import type { Craft } from '../craft/Craft';
 import type { Body } from '../core/Temporal';
 import { GUESTS } from '../core/Temporal';
+import { CANNONS } from '../rides/Cannon';
 import { GUNS, type Target } from '../play/Guns';
 import type { Journey } from '../play/Journey';
 import { PLACE } from '../scenes/ornithopter';
@@ -15,7 +16,7 @@ import type { Site } from '../sietch/Site';
 import type { Glow } from '../sietch/Walk';
 import type { Land } from '../world/Land';
 import type { Cast } from './Cast';
-import type { Drive } from '../rides/Drive';
+import type { Machine } from '../rides/Garage';
 import { roomOf, type Garage } from '../rides/Garage';
 import { Guest, type Doing } from './Guest';
 import { Echo, tellWay, type Way } from './Echo';
@@ -309,8 +310,8 @@ export class Company {
   garage: Garage | null = null;
 
   /** The machines of the others that go somewhere. */
-  *driven(): Generator<Drive> {
-    for (const g of this.guests.values()) if (g.shown) yield* g.drives;
+  *driven(): Generator<Machine> {
+    for (const g of this.guests.values()) if (g.shown && g.on) yield g.on;
   }
 
   make() {
@@ -415,7 +416,7 @@ export class Company {
   }
 
   /** What someone says of their guns: they count what they do, one only takes what is new. */
-  private fight(id: number, g: Guest, said: Fought, { craft, foot }: Moment, { dropped }: Riches) {
+  private fight(id: number, g: Guest, said: Fought, { craft, foot, rides }: Moment, { dropped }: Riches) {
     const { fought } = g;
     const more = (now: number, before: number) => (now > before ? now - before : 0); // the first time: nothing
     const shots = more(said.shots, fought.shots);
@@ -427,7 +428,8 @@ export class Company {
       if (count && foot) this.onArms?.(id, g.armed.kind, count, this.v.set(Math.sin(a) * Math.cos(up), Math.sin(up), -Math.cos(a) * Math.cos(up)));
     }
     fought.arms = g.armed?.shots ?? NaN;
-    const shooter = foot && g.armed?.drawn ? RULES[g.armed.kind].far : craft.stands ? 0 : GUNS.far;
+    const there = foot && (rides ? CANNONS[rides.kind].far : g.armed?.drawn ? RULES[g.armed.kind].far : 0);
+    const shooter = there || (craft.stands ? 0 : GUNS.far);
     const [, on, body] = said.hits.find(([who]) => who === this.me) ?? [0, 0, 0];
     let [a, b] = [more(on, fought.craft), more(body, fought.body)];
     if ((a || b) && shooter) {
@@ -439,7 +441,7 @@ export class Company {
       a = Math.min(a, Math.floor(trust.left));
       b = Math.min(b, Math.floor(trust.left) - a);
       trust.left -= a + b;
-      const from = foot && g.armed?.drawn ? this.v.set(foot.at[0], this.land.height(...foot.at), foot.at[1]) : this.v.set(...craft.at);
+      const from = there ? this.v.set(foot.at[0], this.land.height(...foot.at), foot.at[1]) : this.v.set(...craft.at);
       if ((a || b) && Math.min(from.distanceTo(this.craft.group.position), from.distanceTo(this.eye)) < BELIEVED.far * shooter + 20) {
         g.hostile = now + HOSTILE;
         this.onHit?.(a, b, id);
@@ -480,7 +482,7 @@ export class Company {
     const all: Target[] = [];
     for (const [id, g] of this.everyone()) {
       if (!g.shown) continue;
-      all.push({ id, craft: g.craft.group, going: g.going, swept: g.craft.power.swept, waist: g.onFoot ? g.figure.waist : null, walks: g.walks, friend: this.friend(g) });
+      all.push({ id, craft: g.craft.group, going: g.going, swept: g.craft.power.swept, waist: g.onFoot ? g.figure.waist : null, walks: g.walks, rides: g.on, friend: this.friend(g) });
     }
     return all;
   }

@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { SHAPE } from '../arms/Arms';
-import { RULES, type ArmKind } from '../arms/kinds';
+import type { ArmKind } from '../arms/kinds';
 import type { Bolt, Bolts } from '../particles/Bolts';
 import type { Dust } from '../particles/Dust';
+import { CANNONS } from '../rides/Cannon';
+import type { Machine } from '../rides/Garage';
 import type { Land } from '../world/Land';
 import type { Flight } from './Flight';
+import { isMachine, LOADS, type Shooter } from './loads';
 import type { Solids } from './Solids';
 
 /** Where its two guns end, in the axes of the craft: aside, up, ahead, metres. Measured on the model of Blender. */
@@ -13,6 +16,8 @@ const MUZZLE = { out: 0.496, up: -0.703, ahead: 5.28 } as const;
 export const GUNS = { rate: 8, fast: 620, far: 1000 } as const;
 /** How far from where the nose points they can turn, radians; how far from there a bolt may stray. */
 const TURNS = { most: 0.55, stray: 0.0016 } as const;
+/** Those of a machine hardly turn: where it looks is where they shoot. */
+const RIDES = { most: 0.16, stray: 0.0035 } as const;
 /** What each shot heats them by, 0..1; how fast they cool, per second, so many seconds after the last one; too hot, they stop until they are down to that. */
 const HEAT = { shot: 1 / 32, cools: 0.4, waits: 0.3, again: 0.04 } as const;
 /** Whoever is that close to where one looks is aimed at: metres around the middle of their craft, around themselves; and radians, with a mouse, with a thumb. */
@@ -21,8 +26,8 @@ const HELPS = { craft: 2.4, body: 0.6, mouse: 0.01, thumbs: 0.05 } as const;
 const HULL = new THREE.Vector3(2.8, 2.6, 8.8);
 const WINGS = new THREE.Vector3(11.5, 1.4, 3.2);
 const BODY = { mouse: 1.1, thumbs: 1.7 } as const;
-/** What one aims at is no closer than this, metres: the craft itself is in between. */
-const LEAST = 48;
+/** What one aims at is no closer than this, metres: the craft itself, or the machine, is in between. */
+const LEAST = { craft: 48, ride: 16 } as const;
 /** Sand is looked for every so many metres along the way of a bolt. */
 const STRIDE = 9;
 /** Another craft that shoots: no more than this waits to be shown. */
@@ -56,6 +61,8 @@ export interface Target {
   /** themselves, once they are out of it, and which way they go */
   waist: Readonly<THREE.Vector3> | null;
   walks: Readonly<THREE.Vector3>;
+  /** the machine of the sand they are on */
+  rides: Machine | null;
   friend: boolean;
 }
 
@@ -68,9 +75,7 @@ export interface Sounded {
 
 /** The two guns under the nose of the craft: where they aim, how hot they are, what their bolts meet. Those of the others too, which only show. */
 export class Guns {
-  /** 0..1; too hot to shoot; seconds for which they refuse to */
-  heat = 0;
-  hot = false;
+  /** seconds for which they refuse to shoot */
   blocked = 0;
   /** how many shots so far, and which way the last one went */
   shots = 0;
@@ -92,7 +97,16 @@ export class Guns {
   onNoise: ((at: Readonly<THREE.Vector3>, loud: number) => void) | null = null;
   /** too hot */
   onHot: (() => void) | null = null;
+  /** a round has left a gun of a machine, on that side of it: 1, its left, -1, its right */
+  onRound: ((from: Machine, side: number, mouth: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>) => void) | null = null;
+  /** one of those has met the sand */
+  onPit: ((at: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>, out: Readonly<THREE.Vector3>) => void) | null = null;
 
+  /** those of the craft: how hot, 0..1; they wait until they are cold */
+  private warm = 0;
+  private burnt = false;
+  /** the machine one is on */
+  private ride: Machine | null = null;
   private wait = 0;
   private thumbs = false;
   /** one's own craft, that the bolts of the others may meet */
@@ -116,10 +130,18 @@ export class Guns {
 
   constructor(private readonly bolts: Bolts, private readonly smoke: Dust, private readonly land: Land, private readonly solids: Solids, private readonly phone: boolean) {}
 
+  /** 0..1, of those one has in one's hands; too hot to shoot. */
+  get heat() {
+    return this.ride?.cannon.heat ?? this.warm;
+  }
+  get hot() {
+    return this.ride?.cannon.hot ?? this.burnt;
+  }
+
   /** Cold, and nothing in the air. */
   rest() {
-    this.heat = this.blocked = this.recoil = this.wait = 0;
-    this.hot = false;
+    this.warm = this.blocked = this.recoil = this.wait = 0;
+    this.burnt = false;
     this.since = this.struck = Infinity;
     this.volleys.clear();
     this.smokes.clear();
@@ -127,8 +149,8 @@ export class Guns {
     this.smoke.clear();
   }
 
-  /** `flight`: null as long as one does not fly. `eye`, `gaze`: from where one looks, which way; `turn`: how the picture is turned. */
-  step(dt: number, flight: Flight | null, craft: THREE.Object3D, fires: boolean, thumbs: boolean, eye: Readonly<THREE.Vector3>, gaze: Readonly<THREE.Vector3>, turn: THREE.Quaternion) {
+  /** `flight`: null as long as one does not fly; `ride`: the machine one is on. `eye`, `gaze`: from where one looks, which way; `turn`: how the picture is turned. */
+  step(dt: number, flight: Flight | null, ride: Machine | null, craft: THREE.Object3D, fires: boolean, thumbs: boolean, eye: Readonly<THREE.Vector3>, gaze: Readonly<THREE.Vector3>, turn: THREE.Quaternion) {
     this.thumbs = thumbs;
     this.own = craft;
     this.eye.copy(eye);
@@ -137,38 +159,61 @@ export class Guns {
     this.struck += dt;
     this.recoil *= Math.exp(-9 * dt);
     this.blocked = Math.max(0, this.blocked - dt);
-    if (this.since > HEAT.waits) this.heat = Math.max(0, this.heat - HEAT.cools * dt);
-    if (this.hot && this.heat < HEAT.again) this.hot = false;
+    if (this.since > HEAT.waits || ride) this.warm = Math.max(0, this.warm - HEAT.cools * dt);
+    if (this.burnt && this.warm < HEAT.again) this.burnt = false;
     this.wait = Math.max(this.wait - dt, -dt);
+    this.ride = ride;
+    if (ride) return this.rides(dt, ride, fires, eye, gaze);
     if (!flight) {
       this.sight.on = 0;
       return;
     }
-    this.point(craft, eye, gaze);
-    if (!fires || this.hot || this.blocked > 0) return void (this.wait = Math.max(this.wait, 0));
-    while (this.wait <= 0 && !this.hot) {
+    const e = craft.matrixWorld.elements;
+    this.nose.set(e[8], e[9], e[10]).normalize();
+    this.from.set(0, MUZZLE.up, MUZZLE.ahead).applyMatrix4(craft.matrixWorld);
+    this.point(eye, gaze, GUNS, LEAST.craft, TURNS.most);
+    if (!fires || this.burnt || this.blocked > 0) return void (this.wait = Math.max(this.wait, 0));
+    while (this.wait <= 0 && !this.burnt) {
       this.wait += 1 / GUNS.rate;
       this.shots++;
       this.since = 0;
       this.recoil = Math.min(1, this.recoil + 0.35);
-      this.heat += HEAT.shot;
-      if (this.heat >= 1) {
-        this.heat = 1;
-        this.hot = true;
+      this.warm += HEAT.shot;
+      if (this.warm >= 1) {
+        this.warm = 1;
+        this.burnt = true;
         this.onHot?.();
       }
-      this.way.copy(this.aim).add(this.v.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(2 * TURNS.stray)).normalize();
+      this.strays(TURNS.stray);
       this.fire(0, craft, flight.velocity, this.way);
     }
   }
 
-  /** What one looks at, and which way the guns must turn for it, as far as they can. */
-  private point(craft: THREE.Object3D, eye: Readonly<THREE.Vector3>, gaze: Readonly<THREE.Vector3>) {
+  /** One is on a machine: its rounds leave as its recording has them. */
+  private rides(dt: number, m: Machine, fires: boolean, eye: Readonly<THREE.Vector3>, gaze: Readonly<THREE.Vector3>) {
+    m.ride.nose(this.nose);
+    m.ride.mouth(0, this.from);
+    this.point(eye, gaze, CANNONS[m.kind], LEAST.ride, RIDES.most);
+    const was = m.cannon.hot;
+    for (let n = m.cannon.pull(dt, fires && this.blocked <= 0); n > 0; n--) {
+      this.shots++;
+      this.since = 0;
+      this.recoil = Math.min(1, this.recoil + 0.35);
+      this.strays(RIDES.stray);
+      this.round(0, m, this.way);
+    }
+    if (m.cannon.hot && !was) this.onHot?.();
+  }
+
+  /** Nearly where they aim. */
+  private strays(by: number) {
+    this.way.copy(this.aim).add(this.v.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(2 * by)).normalize();
+  }
+
+  /** What one looks at, and which way the guns must turn for it, as far as they can: from `from`, around `nose`. */
+  private point(eye: Readonly<THREE.Vector3>, gaze: Readonly<THREE.Vector3>, goes: { fast: number; far: number }, least_: number, most: number) {
     const { sight, aim, from, nose, v } = this;
-    const e = craft.matrixWorld.elements;
-    nose.set(e[8], e[9], e[10]).normalize();
-    from.set(0, MUZZLE.up, MUZZLE.ahead).applyMatrix4(craft.matrixWorld);
-    const far = Math.max(this.meetsSand(eye, gaze, this.solids.free(eye as THREE.Vector3, gaze as THREE.Vector3, 0.4, GUNS.far)), LEAST);
+    const far = Math.max(this.meetsSand(eye, gaze, this.solids.free(eye as THREE.Vector3, gaze as THREE.Vector3, 0.4, goes.far)), least_);
     sight.at.copy(eye).addScaledVector(gaze, far);
     aim.subVectors(sight.at, from);
     const away = aim.length();
@@ -177,11 +222,11 @@ export class Guns {
     sight.friend = false;
     let least = 1;
     for (const t of this.targets()) {
-      const [at, goes, wide] = t.waist ? [t.waist, t.walks, HELPS.body] : [v.setFromMatrixPosition(t.craft.matrixWorld), t.going, HELPS.craft];
+      const [at, walks, wide] = t.waist ? [t.waist, t.walks, HELPS.body] : [v.setFromMatrixPosition(t.craft.matrixWorld), t.going, HELPS.craft];
       const d = at.distanceTo(from);
-      if (d > GUNS.far) continue;
+      if (d > goes.far) continue;
       // one looks at them, or at where they will be by the time a bolt gets there
-      const soon = this.a.copy(at).addScaledVector(goes, d / GUNS.fast);
+      const soon = this.a.copy(at).addScaledVector(walks, d / goes.fast);
       const here = at.distanceTo(eye);
       const [to, then] = [this.p.subVectors(at, eye), this.n.subVectors(soon, eye)];
       const off = Math.min(to.angleTo(gaze as THREE.Vector3), then.angleTo(gaze as THREE.Vector3)) / (wide / here + (this.thumbs ? HELPS.thumbs : HELPS.mouse));
@@ -195,9 +240,9 @@ export class Guns {
     }
     if (sight.on) aim.subVectors(sight.at, from).normalize();
     const off = aim.angleTo(nose);
-    if (off <= TURNS.most) return;
+    if (off <= most) return;
     v.copy(aim).addScaledVector(nose, -aim.dot(nose)).normalize();
-    aim.copy(nose).multiplyScalar(Math.cos(TURNS.most)).addScaledVector(v, Math.sin(TURNS.most));
+    aim.copy(nose).multiplyScalar(Math.cos(most)).addScaledVector(v, Math.sin(most));
     sight.at.copy(from).addScaledVector(aim, away);
     sight.on = 0;
   }
@@ -224,6 +269,20 @@ export class Guns {
     this.onShot?.(this.heard(from, who));
   }
 
+  /** One round leaves a machine, by the gun whose turn it is: its flame goes on with it, and it is pushed back. */
+  private round(who: number, m: Machine, way: Readonly<THREE.Vector3>) {
+    const { fast, far, kick, bolt: { flame } } = CANNONS[m.kind];
+    const { drive: { v, turn } } = m;
+    const side = m.cannon.turn();
+    const from = m.ride.mouth(side, this.from);
+    const going = this.b.set(v * Math.sin(turn), 0, v * Math.cos(turn));
+    const speed = fast + Math.max(going.dot(way), 0);
+    this.bolts.spit(this.bolts.shoot(from, way, speed, far / speed, who), m.kind, from, way, going);
+    this.bolts.flash(from, 1.7 * flame, 0.3, 0.055, going);
+    m.drive.kicks(kick);
+    this.onRound?.(m, side, from, way);
+  }
+
   /** Someone else shoots, that way: their count of it says how many times. */
   volley(id: number, count: number, way: Readonly<THREE.Vector3>) {
     const v = this.volleys.get(id) ?? { left: 0, wait: 0, way: new THREE.Vector3() };
@@ -246,7 +305,7 @@ export class Guns {
 
   /** Someone on foot shoots, from there, that way. `eye`: what stands between it and their muzzle is hit too. */
   loose(who: number, arm: ArmKind, from: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>, eye?: Readonly<THREE.Vector3>) {
-    const { fast, far, bolt: { flame } } = RULES[arm];
+    const { fast, far, bolt: { flame } } = LOADS[arm];
     const bolt = this.bolts.shoot(from, way, fast, far / fast, who);
     this.bolts.spit(bolt, arm, from, way);
     if (eye) bolt.start = eye.clone();
@@ -273,7 +332,13 @@ export class Guns {
     for (const [id, v] of volleys) {
       const t = all.find((one) => one.id === id);
       v.wait = Math.max(v.wait - dt, -dt);
-      if (!t || (v.left === 0 && v.wait <= 0)) volleys.delete(id);
+      if (t?.rides) {
+        const { rides } = t;
+        rides.cannon.owe(v.left);
+        v.left = 0;
+        for (let n = rides.cannon.pay(dt); n > 0; n--) this.round(id, rides, v.way);
+        if (!rides.cannon.busy) volleys.delete(id);
+      } else if (!t || (v.left === 0 && v.wait <= 0)) volleys.delete(id);
       else
         while (v.left > 0 && v.wait <= 0) {
           v.left--;
@@ -300,7 +365,7 @@ export class Guns {
       if (t.id === bolt.who) continue;
       if (t.waist) {
         const thumbs = this.thumbs && !bolt.who;
-        const s = bolt.arm ? post(from, way, long, t.waist, thumbs ? SHAPE.thumbs : SHAPE.wide) : ball(from, way, long, t.waist, thumbs ? BODY.thumbs : BODY.mouse);
+        const s = bolt.out ? post(from, way, long, t.waist, thumbs ? SHAPE.thumbs : SHAPE.wide) : ball(from, way, long, t.waist, thumbs ? BODY.thumbs : BODY.mouse);
         if (s < at) [hit, what, at] = [t, 'body', s];
       }
       const s = this.hull(dt, from, to, t.craft, t.going, t.swept) * long;
@@ -317,7 +382,7 @@ export class Guns {
         const d = solids.distance(p);
         if (d < 0.4) {
           solids.outward(p, n, 0.8);
-          this.strike(solids.beast && solids.stone(p) > d + 0.2 ? 'worm' : solids.iron(p) < d + 0.05 ? 'iron' : 'stone', p, n, bolt.who, NOWHERE, bolt.arm);
+          this.strike(solids.beast && solids.stone(p) > d + 0.2 ? 'worm' : solids.iron(p) < d + 0.05 ? 'iron' : 'stone', p, n, bolt.who, NOWHERE, bolt.out);
           return true;
         }
         bolt.clear = 0.85 * d;
@@ -332,7 +397,8 @@ export class Guns {
           else x = m;
         }
         p.addScaledVector(way, x);
-        this.strike('sand', p, land.normal(p.x, p.z, n, 1.5, a.y), bolt.who, NOWHERE, bolt.arm);
+        this.strike('sand', p, land.normal(p.x, p.z, n, 1.5, a.y), bolt.who, NOWHERE, bolt.out);
+        if (bolt.out && isMachine(bolt.out)) this.onPit?.(p, way, n);
         return true;
       }
       p.copy(a);
@@ -347,10 +413,10 @@ export class Guns {
       this.bolts.strike(p, n, 5, 22);
       return true;
     }
-    this.strike(what, p, n, bolt.who, hit.going, bolt.arm);
+    this.strike(what, p, n, bolt.who, hit.going, bolt.out);
     if (!bolt.who) {
       this.struck = 0;
-      const power = bolt.arm && RULES[bolt.arm].power;
+      const power = bolt.out && LOADS[bolt.out].power;
       const head = what === 'body' && p.y > hit.waist!.y + SHAPE.head;
       this.onHit?.(hit, what as 'craft' | 'body', !power ? 1 : what === 'craft' ? power.craft : head ? power.head : power.body);
     }
@@ -370,13 +436,13 @@ export class Guns {
   }
 
   /** What one sees of it, and who hears it. */
-  private strike(what: Exclude<Struck, 'wreck' | 'crash' | 'falls'>, at: Readonly<THREE.Vector3>, out: Readonly<THREE.Vector3>, who: number, going: Readonly<THREE.Vector3> = NOWHERE, arm: ArmKind | null = null) {
+  private strike(what: Exclude<Struck, 'wreck' | 'crash' | 'falls'>, at: Readonly<THREE.Vector3>, out: Readonly<THREE.Vector3>, who: number, going: Readonly<THREE.Vector3> = NOWHERE, arm: Shooter | null = null) {
     const small = arm ? SMALL : 1;
     const { bolts, smoke, phone } = this;
     const r = Math.random;
     const sand = what === 'sand';
     const iron = what === 'craft' || what === 'iron';
-    if (arm && sand) {
+    if (arm && sand && !isMachine(arm)) {
       const { slow, fast, wide, grow, thick, lasts, puffs } = JET;
       const n = phone ? puffs.phone : puffs.computer;
       const more = arm === 'needle' ? 1.7 : 1;
@@ -414,7 +480,7 @@ export class Guns {
       bolts.flash(at, small * (iron ? 2.1 : 1.2), iron ? 0.9 : 0.5, 0.1, going);
     }
     this.onStrike?.(what, this.heard(at, who));
-    if (!who && (sand || what === 'stone' || what === 'iron')) this.onNoise?.(at, arm ? RULES[arm].loud : 1);
+    if (!who && (sand || what === 'stone' || what === 'iron')) this.onNoise?.(at, arm ? LOADS[arm].loud : 1);
   }
 
   /** Sparks fly off one's own hull: someone hit it. */
@@ -523,7 +589,7 @@ export class Guns {
     this.onStrike?.('falls', this.heard(at, who));
   }
 
-  /** What the arms people carry spit, over the finished picture (Bolts.over). */
+  /** What the arms people carry spit, and the guns of the machines, over the finished picture (Bolts.over). */
   over(renderer: THREE.WebGLRenderer, camera: THREE.Camera, behind: THREE.Texture, open: number) {
     this.bolts.over(renderer, camera, behind, open);
   }

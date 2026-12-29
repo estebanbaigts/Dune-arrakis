@@ -1,16 +1,16 @@
 import * as THREE from 'three';
 import type { Land } from '../world/Land';
 import { armFragment, armVertex } from '../shaders/arms.glsl';
+import type { Shooter } from '../play/loads';
 import { Forge } from './Forge';
-import type { ArmKind } from './kinds';
 
 const G = 9.81;
 /** How many there may be at once: what each round leaves, and what held them. */
 const MOST = { computer: { shells: 90, stores: 5 }, phone: { shells: 30, stores: 2 } } as const;
-/** How large what is left of a round is, next to that of the breaker. */
-const SIZE: Record<ArmKind, number> = { breaker: 1, needle: 1.9, rattle: 0.72 };
-/** They lie there for so many seconds, then the sand has them. What they give back as they hit it; how soon they are cold, per second. */
-const LIES = { shells: 14, stores: 24, sinks: 2.5 } as const;
+/** How large what is left of a round is, next to that of the breaker; for how many seconds it lies there. */
+const SHELLS: Record<Shooter, readonly [size: number, lasts: number]> = { breaker: [1, 14], needle: [1.9, 14], rattle: [0.72, 14], lame: [2.7, 30], rafale: [3.2, 30] };
+/** What held them lies there for so many seconds, then the sand has it, as it has them. What they give back as they hit it; how soon they are cold, per second. */
+const LIES = { stores: 24, sinks: 2.5 } as const;
 const HITS = { back: 0.32, across: 0.5, stops: 0.35 } as const;
 const COLD = 1.3;
 
@@ -25,6 +25,7 @@ interface Thing {
   readonly spin: THREE.Vector3;
   size: number;
   age: number;
+  lasts: number;
   /** how far its middle is from the sand once it lies there, metres */
   thick: number;
   lies: boolean;
@@ -78,14 +79,14 @@ export class Litter {
   }
 
   /** What is left of a round leaves an arm, from there, that fast. */
-  shell(kind: ArmKind, at: Readonly<THREE.Vector3>, goes: Readonly<THREE.Vector3>, turn: Readonly<THREE.Quaternion>) {
+  shell(kind: Shooter, at: Readonly<THREE.Vector3>, goes: Readonly<THREE.Vector3>, turn: Readonly<THREE.Quaternion>) {
     if (this.shells.length >= this.most.shells) this.shells.shift();
     const one = thing();
     one.at.copy(at);
     one.goes.copy(goes);
     one.turn.copy(turn);
     one.spin.set(18 * (Math.random() - 0.5), 26 * (Math.random() - 0.5), 30 * (Math.random() - 0.5));
-    one.size = SIZE[kind];
+    [one.size, one.lasts] = SHELLS[kind];
     one.thick = 0.0045 * one.size;
     this.shells.push(one);
   }
@@ -108,12 +109,12 @@ export class Litter {
   step(dt: number) {
     const { shells, stores, mesh, land, m, q, v, s } = this;
     let kept = 0;
-    for (const one of shells) if ((one.age += dt) < LIES.shells) shells[kept++] = one;
+    for (const one of shells) if ((one.age += dt) < one.lasts) shells[kept++] = one;
     shells.length = kept;
-    const sink = (one: Thing, lasts: number) => (one.lies ? 0.05 * Math.max(0, (one.age - lasts + LIES.sinks) / LIES.sinks) : 0);
+    const sink = (one: Thing) => (one.lies ? 0.05 * Math.max(0, (one.age - one.lasts + LIES.sinks) / LIES.sinks) : 0);
     shells.forEach((one, i) => {
       this.fall(one, dt, land, 'shell');
-      m.compose(v.copy(one.at).setY(one.at.y - sink(one, LIES.shells)), one.turn, s.setScalar(one.size));
+      m.compose(v.copy(one.at).setY(one.at.y - sink(one)), one.turn, s.setScalar(one.size));
       mesh.setMatrixAt(i, m);
       this.lit.array[i] = Math.exp(-COLD * one.age);
     });
@@ -121,12 +122,12 @@ export class Litter {
     mesh.visible = kept > 0;
     if (kept) mesh.instanceMatrix.needsUpdate = this.lit.needsUpdate = true;
     for (const one of stores) {
-      one.there &&= (one.age += dt) < LIES.stores;
+      one.there &&= (one.age += dt) < one.lasts;
       one.mesh.visible = one.there;
       if (!one.there) continue;
       this.fall(one, dt, land, 'store');
       const heart = one.mesh.userData.heart as THREE.Vector3;
-      one.mesh.matrix.compose(v.copy(one.at).setY(one.at.y - 1.6 * sink(one, LIES.stores)), q.copy(one.turn), s.setScalar(1)).multiply(m.makeTranslation(-heart.x, -heart.y, -heart.z));
+      one.mesh.matrix.compose(v.copy(one.at).setY(one.at.y - 1.6 * sink(one)), q.copy(one.turn), s.setScalar(1)).multiply(m.makeTranslation(-heart.x, -heart.y, -heart.z));
     }
     this.group.updateMatrixWorld(true);
   }
@@ -167,4 +168,4 @@ export class Litter {
   }
 }
 
-const thing = (): Thing => ({ at: new THREE.Vector3(), goes: new THREE.Vector3(), turn: new THREE.Quaternion(), spin: new THREE.Vector3(), size: 1, age: 0, thick: 0.005, lies: false, fell: false });
+const thing = (): Thing => ({ at: new THREE.Vector3(), goes: new THREE.Vector3(), turn: new THREE.Quaternion(), spin: new THREE.Vector3(), size: 1, age: 0, lasts: LIES.stores, thick: 0.005, lies: false, fell: false });

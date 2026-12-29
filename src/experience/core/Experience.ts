@@ -13,6 +13,7 @@ import { RockDetail } from '../world/RockDetail';
 import { Craft, onSand } from '../craft/Craft';
 import { Harvester } from '../harvester/Harvester';
 import { Plume } from '../harvester/Plume';
+import { CANNONS } from '../rides/Cannon';
 import { Garage } from '../rides/Garage';
 import { harvesterOnSand } from '../harvester/Rows';
 import { Stones } from '../objects/Stones';
@@ -131,6 +132,9 @@ export interface Aimed {
 /** Draws something in a picture nobody sees; `flies`: over the desert, not in it. */
 type Show = (part: THREE.Object3D, flies?: boolean) => void;
 const NOBODY: Link[] = [];
+/** Farther than this from the eye, metres, nobody sees what falls out of the guns of a machine; along the barrel. */
+const CASES = 60;
+const SIDEWAYS = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 
 /** Something to do once: asked for again it gives the same answer, unless it failed. */
 function once<T>(work: () => Promise<T>) {
@@ -529,7 +533,31 @@ export class Experience {
     this.air.add(garage.air, spray.group);
     this.spray = spray;
     this.garage = garage;
+    this.charge(journey!.guns!, spray);
   });
+
+  /** What the guns of the machines throw: the case of each round, by the side it is on; what their blast and their rounds lift; the holes those leave. */
+  private charge(guns: Guns, spray: Spray) {
+    const [at, goes, q] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Quaternion()];
+    const some = THREE.MathUtils.randFloat;
+    guns.onRound = ({ kind, drive, ride }, side, mouth, way) => {
+      const { v, turn } = drive;
+      const speed = [v * Math.sin(turn), v * Math.cos(turn)] as const;
+      const { land } = this.desert;
+      spray.blast(mouth, way, mouth.y - land.height(mouth.x, mouth.z, mouth.y), speed, this.journey!.eye);
+      if (!this.litter || mouth.distanceTo(this.journey!.eye) > CASES) return;
+      const { out, up, from } = CANNONS[kind];
+      ride.carried(side * (out + 0.045), up + 0.01, from - 0.3, at);
+      goes.set(side * some(1.5, 2.6), some(1.3, 2.4), some(-0.7, 0.2)).setLength(some(2.2, 3.3)).applyQuaternion(ride.group.quaternion);
+      goes.x += speed[0];
+      goes.z += speed[1];
+      this.litter.shell(kind, at, goes, q.copy(ride.group.quaternion).multiply(SIDEWAYS));
+    };
+    guns.onPit = (where, way) => {
+      spray.struck(where, way, this.journey!.eye);
+      this.desert.furrows?.pit(where.x, where.z, where.y, some(0.1, 0.15), some(0.05, 0.075));
+    };
+  }
   garage: Garage | null = null;
   private spray: Spray | null = null;
 
@@ -941,7 +969,7 @@ export class Experience {
         if (drive.v !== 0) furrows.press(drive);
         if (drive.v !== 0 || drive.runs) this.spray!.throw(drive, dt, eye);
       }
-      for (const drive of this.company!.driven()) {
+      for (const { drive } of this.company!.driven()) {
         if (drive.v !== 0) furrows.press(drive);
         this.spray!.throw(drive, dt, eye);
       }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Drive, Foot } from '../rides/Drive';
-import { furrowVertex } from '../shaders/furrow.glsl';
+import { furrowVertex, PIT } from '../shaders/furrow.glsl';
 import type { Land } from './Land';
 import { LASTS, Sheet } from './Prints';
 
@@ -39,7 +39,7 @@ interface Line {
 /**
  * What the skates and the wheel of a machine leave in the sand: each its own furrow, the front ones first, the back ones
  * over them. Pieces of the same sand laid end to end, the last one growing with the machine; the oldest ones make room for
- * the new ones, and the wind closes them all, as it does with steps (world/Prints.ts).
+ * the new ones, and the wind closes them all, as it does with steps (world/Prints.ts). What their rounds dig is kept with them.
  */
 export class Furrows {
   readonly group = new THREE.Group();
@@ -130,6 +130,21 @@ export class Furrows {
     mine[f.name] = { x, z, sin: a, cos: b, deep, slip, run: old.run + long, slot: -1, turn: 0 };
   }
   private readonly turns: number[] = [];
+
+  /** A round of a machine has met the sand there: a small hole, and its rim. */
+  pit(x: number, z: number, y: number, radius: number, deep: number) {
+    if (this.stone(x, z, y)) return;
+    const { all: [from, to, shape, load], next: slot } = this;
+    this.next = (slot + 1) % this.most;
+    this.count = Math.min(this.count + 1, this.most);
+    this.turns[slot] = ++this.begun;
+    const [k, r] = [4 * slot, 2 * radius];
+    from.set([x, z + r, 0, 1], k);
+    to.set([x, z - r, 0, 1], k);
+    shape.set([PIT + radius, -r, 2 * r, this.now], k);
+    load.set([deep, deep, 0, 0], k);
+    this.fresh = true;
+  }
 
   /** On stone nothing is pressed. */
   private stone(x: number, z: number, y: number) {

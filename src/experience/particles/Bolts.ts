@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RULES, type ArmKind } from '../arms/kinds';
+import { LOADS, type Shooter } from '../play/loads';
 import { Blaze } from './Blaze';
 import { boltFragment, boltVertex } from '../shaders/bolt.glsl';
 
@@ -27,8 +27,8 @@ export interface Bolt {
   /** how far it went, metres; for how many more nothing hard stands in its way */
   gone: number;
   clear: number;
-  /** out of the hands of someone on foot: which arm; none: out of a craft */
-  arm: ArmKind | null;
+  /** out of the hands of someone on foot, which arm; out of a machine of the sand, which one; none: out of a craft */
+  out: Shooter | null;
   /** what it may already have met before it left, from there on */
   start: THREE.Vector3 | null;
 }
@@ -78,18 +78,20 @@ export class Bolts {
   /** One leaves from there, that way. */
   shoot(from: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>, fast: number, life: number, who: number) {
     if (this.bolts.length >= this.most.bolts) this.bolts.shift();
-    const bolt: Bolt = { at: from.clone(), way: way.clone().multiplyScalar(fast), who, age: 0, life, gone: 0, clear: 0, arm: null, start: null };
+    const bolt: Bolt = { at: from.clone(), way: way.clone().multiplyScalar(fast), who, age: 0, life, gone: 0, clear: 0, out: null, start: null };
     this.bolts.push(bolt);
     return bolt;
   }
 
-  /** Out of an arm in someone's hands: the flame at its mouth, and what stays of it in the air. */
-  spit(bolt: Bolt, arm: ArmKind, from: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>) {
-    bolt.arm = arm;
-    this.blaze.light(arm, from, way, (at, out, count, fast) => {
+  /** Out of an arm in someone's hands, or of a machine that goes that fast: the flame at its mouth, and what stays of it in the air. */
+  spit(bolt: Bolt, arm: Shooter, from: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>, going?: Readonly<THREE.Vector3>) {
+    bolt.out = arm;
+    this.blaze.light(arm, from, way, going, (at, out, count, fast) => {
       for (let i = 0; i < count; i++) {
         const v = this.v.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.75).add(out);
-        this.spark(at, v.multiplyScalar(fast * (0.25 + Math.random())), EMBER.wide, EMBER.light * (0.4 + 0.6 * Math.random()), 0.12 + 0.4 * Math.random(), 0.45, true);
+        v.multiplyScalar(fast * (0.25 + Math.random()));
+        if (going) v.add(going);
+        this.spark(at, v, EMBER.wide, EMBER.light * (0.4 + 0.6 * Math.random()), 0.12 + 0.4 * Math.random(), 0.45, true);
       }
     });
     if (arm !== 'needle') return;
@@ -156,11 +158,11 @@ export class Bolts {
     this.glare.value = 1 / exposure;
     soft.start();
     fine.start();
-    for (const { at, way, age, life, gone, arm } of bolts) {
-      const { long, wide } = arm ? RULES[arm].bolt : BOLT;
+    for (const { at, way, age, life, gone, out } of bolts) {
+      const { long, wide } = out ? LOADS[out].bolt : BOLT;
       const k = Math.min(long, gone) / Math.max(way.length(), 1);
       // it goes out at the end of its way
-      (arm ? fine : soft).write(at, way, k, wide, Math.min(6 * (1 - age / life), 1));
+      (out ? fine : soft).write(at, way, k, wide, Math.min(6 * (1 - age / life), 1));
     }
     for (const { at, way, wide, light, age, life, fine: small } of sparks) (small ? fine : soft).write(at, way, small ? EMBER.trace : SPARK.trace, wide, light * (1 - age / life) ** 2);
     for (const { from, to, after } of threads) fine.write(to, v.subVectors(to, from), 1, THREAD.wide * (1 + after), THREAD.light * (1 - after / THREAD.lasts) ** 2);

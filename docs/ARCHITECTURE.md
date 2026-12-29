@@ -140,7 +140,16 @@ The Blade, a motorcycle on a skate and a bladed wheel; the Gale, four skates pus
 - **What stops them**: stones, the sietch, a craft, the machines and the craft of the others, each by a few balls along the machine (`Garage.bump`). Nobody rides into the rock.
 - **What hears them**: standing with its engine on, next to nothing; as it goes, nearly as much as somebody who runs (`NOISE.ride` in `Tremor`). The Gouffre comes to it as to anything else, and bursts out for whoever is still going when it listens: flat out one is gone before its arm comes down, and it misses; dawdling, one is taken. Shot, or taken, one is thrown off, and dies as on foot.
 - **What they are heard by** (`audio/Rides`): real engines and real runners chosen by Blender, at the speed they were recorded, brought here by `node production/web/take_sounds.mjs lame` and `rafale`. What lasts comes and goes with the gas, the speed and the turn; each moment has its take. Those of the others are heard from where they are, the three closest.
-- **The others** say where each of their machines waits and, of the one they ride, where it is, how fast and how hard it turns (`r` in `said.ts`). The server passes it on without knowing.
+- **Their guns** (`Cannon`; numbers, rhythm and sound of Blender): two on each, held as those of the craft are. They hardly turn, nine degrees: where the machine looks is where they shoot, and the sight, over the machine, says where that is. A burst is one recording, never a loop: each round leaves at the very moment it is heard in it, twenty in two seconds for the Blade, thirteen in one and a half for the Gale. At its end the barrels are red, and one waits a second. Let go sooner, the recording gives way to its own last echoes (`Rides.shoots`).
+
+  | | The Blade | The Gale |
+  |---|---|---|
+  | Reaches | 700 m | 700 m |
+  | Brings down someone on foot, or in a saddle | three hits | three hits |
+  | Brings down a craft | nineteen | twelve |
+
+  Each round pushes the machine back, slides its barrel into its sleeve (`BARREL` in `ride.glsl.ts`), drops its case on the sand (`Litter`) and lifts what lies under the mouth; into the sand it throws up a jet and leaves a small hole (`Spray.struck`, `Furrows.pit`). Their fire and their bolts are drawn with those of the arms one carries, theirs are the sight, the heat, the block for whoever shoots their own, and the noise that what lives below hears (`Guns.rides`).
+- **The others** say where each of their machines waits and, of the one they ride, where it is, how fast and how hard it turns (`r` in `said.ts`). Their shots are counted with those of the craft (`g`): whoever rides shoots with what they ride. One sees them a little late, but each as it is heard (`Cannon.pay`). The server passes it on without knowing.
 
 ### The compass
 
@@ -529,7 +538,7 @@ The third gives two pages a file for a microphone: nothing is asked before one w
 npm run test:rides
 ```
 
-The two machines of the sand. One gets on the one one stands beside, whichever side; it goes, turns with the keys and with the eyes, brakes, backs, stays where one leaves it; each foot leaves its furrow; two dozen runs across the great dunes, leaps included, never under the sand (`drive`). The craft and the rock of the sietch from eight sides (`walls`). Each recording at its moment, what lasts louder or softer as it goes, nothing before nor after (`sound`). A thumb (`phone`). Shot down in the saddle; missed by the Gouffre flat out, taken if one dawdles, left alone if one stops in time (`ends`). Two pages and the server of the rooms: one rides, the other sees it where it is, or was a moment ago (`two`).
+The two machines of the sand. One gets on the one one stands beside, whichever side; it goes, turns with the keys and with the eyes, brakes, backs, stays where one leaves it; each foot leaves its furrow; two dozen runs across the great dunes, leaps included, never under the sand (`drive`). The craft and the rock of the sietch from eight sides (`walls`). Their guns: as many rounds as the recording has, when it has them, cut short, too hot, cold again; how far they turn, what they hit, their cases, their holes (`guns`). Each recording at its moment, what lasts louder or softer as it goes, nothing before nor after (`sound`). A thumb (`phone`). Shot down in the saddle; missed by the Gouffre flat out, taken if one dawdles, left alone if one stops in time (`ends`). Two pages and the server of the rooms: one rides, the other sees it where it is, or was a moment ago; then they shoot, and the other sees it, hears it and falls (`two`).
 
 ```bash
 npm run test:pilots

@@ -8,14 +8,31 @@ const bent = /* glsl */ `
   #include <begin_vertex>
   #include <morphtarget_vertex>`;
 
-/** A machine of the sand, part by part. MARK: painted over its metal. */
+/** A machine of the sand, part by part. MARK: painted over its metal. BARREL: some of it is the barrels of its guns, which slide back and redden. */
 export const rideVertex = /* glsl */ `
 #include <morphtarget_pars_vertex>
 varying vec3 vWorld;
 varying vec3 vNormalW;
 varying vec2 vAt;
+#ifdef BARREL
+uniform mat4 uTo;              // from the axes of this piece to those of the machine, and back
+uniform mat3 uFrom;
+uniform vec4 uBarrel;          // its axis: how far aside, how high; its reach around it; where it comes out of its sleeve, metres
+uniform vec2 uMouth;           // how far ahead it ends, how far it slides, metres
+uniform vec2 uBack;            // how far each has slid back, 0..1: on the left, on the right
+varying float vRed;            // 0..1: how much of its fire it shows there
+#endif
 void main() {
   ${bent}
+#ifdef BARREL
+  vec3 there = (uTo * vec4(position, 1.0)).xyz;
+  vRed = 0.0;
+  if (there.z > uBarrel.w && length(vec2(abs(there.x) - uBarrel.x, there.y - uBarrel.y)) < uBarrel.z) {
+    transformed += uFrom * vec3(0.0, 0.0, -uMouth.y * (there.x > 0.0 ? uBack.x : uBack.y));
+    float end = uMouth.x - 0.06;
+    vRed = smoothstep(uBarrel.w - 0.02, end, there.z) * (1.0 - 0.45 * smoothstep(end, uMouth.x, there.z));
+  }
+#endif
   vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
   vNormalW = mat3(modelMatrix) * objectNormal;
   vAt = uv;
@@ -38,6 +55,8 @@ void main() {
 
 /** Steel, glass and embers, as Blender painted them, in the light of the site. */
 export const rideFragment = /* glsl */ `
+/* how bright red iron is in the light of the site, next to that of Blender */
+#define GLOWS 5.0
 ${skinPars}
 uniform vec4 uGouffreAt;
 uniform sampler2D uColour;
@@ -54,6 +73,10 @@ varying vec2 vAt;
 uniform sampler2D uShine;      // open air seen, roughness, metal
 uniform sampler2D uEmber;
 uniform float uFire;           // how bright its embers are
+#ifdef BARREL
+uniform float uRed;            // 0..1: how hot its barrels are
+varying float vRed;
+#endif
 ${reliefPars}
 #endif
 void main() {
@@ -89,6 +112,10 @@ void main() {
   if (sun > 0.0) light += uSunE * sun * (body * nl + tint * glint(n, v, nl, nv, rough, f0, spread));
 #ifndef MARK
   light += texture2D(uEmber, vAt).rgb * uFire;
+#ifdef BARREL
+  float red = uRed * vRed;
+  light += vec3(0.85, 0.04 + 0.1 * red, 0.004) * red * red * (0.35 + 1.3 * (rho.r + rho.g + rho.b)) * GLOWS;
+#endif
 #endif
   float d;
   vec3 col = throughAir(light, vWorld, d);
