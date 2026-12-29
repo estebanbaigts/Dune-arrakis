@@ -39,6 +39,12 @@ Puis ouvrir http://localhost:5173/?rooms dans deux fenêtres, avec le lien que d
 
 Le fonctionnement est décrit dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## Licence
+
+Le code est open source, sous [licence MIT](LICENSE). Les modèles, les images, les sons et le nom Ocrane ne le sont pas : voir [LICENSE-ASSETS.md](LICENSE-ASSETS.md).
+
+## Crédits
+
 Polices : Ibarra Real Nova et B612, sous licence SIL Open Font License.
 
 Sons du sable, du Gouffre, de la moissonneuse, de la braise et de la porte du Creux : faits à partir de vrais enregistrements, ralentis et mélangés (`production/web/make_sand_sound.py`). Pas dans le sable de Peludo ([OpenGameArt](https://opengameart.org/content/water-splash-and-sand-footsteps), CC0) ; avalanche, tonnerre, canon, bison, alligator et baleine de la [Sound Gallery](https://www.nps.gov/subjects/sound/gallery.htm) du National Park Service (domaine public). Le crochet et la tôle : métal de [BMacZero](https://opengameart.org/content/metal-impact-sounds), frottements d'[AntumDeluge](https://opengameart.org/content/scrapes) (OpenGameArt, CC0).

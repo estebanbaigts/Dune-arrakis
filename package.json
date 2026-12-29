@@ -2,6 +2,7 @@
   "name": "dune-arrakis",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
   "description": "Dune: Arrakis. An unofficial interactive tribute: a desert made in Blender, drawn live in the browser.",
   "scripts": {

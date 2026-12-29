@@ -2,6 +2,7 @@
   "name": "dune-arrakis-rooms",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
   "description": "Passes messages between the people who share a desert. Runs on Cloudflare Workers.",
   "scripts": {
