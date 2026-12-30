@@ -12,7 +12,9 @@ import type { Land } from '../world/Land';
 export type ShipKind = 'ray' | 'anvil';
 
 /** What glows on them, and what lights each: Blender's names. */
-const LIT = { eye: 'eye', jets: 'jets', lift: 'lift', throat: 'jets', embers: 'embers', inside: 'embers', lintel: 'embers', sting: 'sting', lamps: 'lamps', hold: 'hold' } as const;
+const LIT = { eye: 'eye', jets: 'jets', lift: 'lift', throat: 'jets', embers: 'embers', inside: 'embers', lintel: 'embers', sting: 'sting', lamps: 'lamps' } as const;
+/** What is built here instead (Hold.ts): one still bumps into it, nobody sees it. */
+const REBUILT = 'hold';
 type Matter = keyof typeof LIT;
 export type Power = (typeof LIT)[Matter];
 /** How bright each is in the light of the site, against Blender's. */
@@ -54,7 +56,8 @@ export class Make<Told> {
     root.removeFromParent();
     root.traverse((o) => {
       if (!(o as THREE.Mesh).isMesh) return;
-      const { map, normalMap, roughnessMap, emissiveMap } = (o as THREE.Mesh).material as THREE.MeshStandardMaterial;
+      const { name, map, normalMap, roughnessMap, emissiveMap } = (o as THREE.Mesh).material as THREE.MeshStandardMaterial;
+      if (name === `${kind}_${REBUILT}`) return;
       for (const t of [map, normalMap, roughnessMap, emissiveMap]) {
         if (!t || this.pictures.includes(t)) continue;
         t.anisotropy = phone ? 2 : 6;
@@ -109,7 +112,7 @@ export class Vessel implements Body {
   readonly shade: Shade;
   readonly shadow: Shadow;
   /** 0 asleep, 1 lit */
-  readonly power: Record<Power, number> = { eye: 0, jets: 0, lift: 0, embers: 0.1, sting: 0, lamps: 0.2, hold: 1 };
+  readonly power: Record<Power, number> = { eye: 0, jets: 0, lift: 0, embers: 0.1, sting: 0, lamps: 0.2 };
   /** something of it has changed since it was last drawn */
   stirs = true;
   /** something of it that throws a shadow has */
@@ -128,6 +131,12 @@ export class Vessel implements Body {
   private readonly casts = new THREE.Scene();
   /** what the sun sees of it: the simpler of its two shapes */
   readonly solid: THREE.Mesh[] = [];
+  /** what is built here and throws a shadow too */
+  protected readonly props: THREE.Mesh[] = [];
+  /** what one bumps into and never sees */
+  readonly unseen: THREE.SkinnedMesh[] = [];
+  /** what the light of the site needs to know of it */
+  protected readonly lighting: Record<string, THREE.IUniform>;
   private readonly own = { uGroundY: { value: -1e5 }, uLow: { value: 1 } };
   private readonly v = new THREE.Vector3();
   private fresh = true;
@@ -148,7 +157,7 @@ export class Vessel implements Body {
     this.shade = new Shade({ ...uniforms, ...this.shadow }, kind === 'ray' ? 'ray' : 'carrier', box);
     this.own.uLow.value = scale.low;
     const other = hull ?? NONE;
-    const all = { ...uniforms, ...this.shadow, ...this.own, uHullShadow: other.uCraftShadow, uHullMatrix: other.uCraftMatrix, uHullSoft: other.uCraftSoft, uHullAt: other.uCraftAt };
+    const all = (this.lighting = { ...uniforms, ...this.shadow, ...this.own, uHullShadow: other.uCraftShadow, uHullMatrix: other.uCraftMatrix, uHullSoft: other.uCraftSoft, uHullAt: other.uCraftAt });
     group.name = `Ship_${kind}`;
     group.visible = false;
     group.rotation.order = 'YXZ';
@@ -156,6 +165,7 @@ export class Vessel implements Body {
     group.add(body);
     group.updateMatrixWorld(true);
     const known = new Map<string, THREE.ShaderMaterial>();
+    const gone: THREE.Mesh[] = [];
     body.traverse((o) => {
       const mesh = o as THREE.SkinnedMesh;
       if (!mesh.isMesh) {
@@ -165,21 +175,21 @@ export class Vessel implements Body {
       }
       const from = mesh.material as THREE.MeshStandardMaterial;
       const matter = from.name.slice(kind.length + 1);
+      const near = /_near$/.test(mesh.name) || /_near$/.test(mesh.parent!.name);
+      if (matter === REBUILT) {
+        gone.push(mesh);
+        if (!near) this.unseen.push(bare(mesh));
+        return;
+      }
       let m = known.get(matter);
       if (!m) known.set(matter, (m = this.dress(matter, from, all)));
-      const near = /_near$/.test(mesh.name) || /_near$/.test(mesh.parent!.name);
       mesh.material = m;
       mesh.frustumCulled = false;
       mesh.renderOrder = matter === 'glass' ? TURN.glass : matter === 'mark' ? TURN.mark : TURN.metal;
       this.sizes[near ? 'near' : 'far'].push(mesh);
     });
-    for (const mesh of this.sizes.far) {
-      if (mesh.renderOrder !== TURN.metal) continue;
-      const cast = new THREE.SkinnedMesh(mesh.geometry, solid);
-      cast.bind(mesh.skeleton, mesh.bindMatrix);
-      cast.frustumCulled = false;
-      this.solid.push(cast);
-    }
+    for (const mesh of gone) mesh.removeFromParent();
+    for (const mesh of this.sizes.far) if (mesh.renderOrder === TURN.metal) this.solid.push(bare(mesh));
     this.casts.matrixWorldAutoUpdate = false;
   }
 
@@ -190,7 +200,7 @@ export class Vessel implements Body {
     if (matter === 'glass') m = new THREE.ShaderMaterial({ ...both, ...PANE, fragmentShader: paneFragment, uniforms: { ...uniforms, uGlass: { value: new THREE.Vector4(color.r, color.g, color.b, opacity) } } });
     else {
       const lit = matter in LIT ? (matter as Matter) : null;
-      const kind = matter === 'mark' ? 'MARK' : matter === 'hold' ? 'HELD' : lit && !map ? 'GLOW' : lit ? 'LIT' : '';
+      const kind = matter === 'mark' ? 'MARK' : lit && !map ? 'GLOW' : lit ? 'LIT' : '';
       const fire = { value: 1 };
       if (lit) this.lits.push({ power: LIT[lit], uniform: fire });
       const glows = new THREE.Vector3(emissive.r, emissive.g, emissive.b).multiplyScalar(emissiveIntensity * (lit ? (SHINES[lit] ?? 1) : 0));
@@ -294,7 +304,7 @@ export class Vessel implements Body {
   /** What the sun sees of it. */
   see(renderer: THREE.WebGLRenderer, sun: THREE.Vector3) {
     this.sun.frame(this.heart, this.scale.reach, sun, this.scale.far, this.scale.keep);
-    this.casts.children = [this, ...this.load].flatMap((s) => s.solid);
+    this.casts.children = [this, ...this.load].flatMap((s) => [...s.solid, ...s.props]);
     this.sun.render(renderer, this.casts);
     this.shadow.uCraftShadow.value = this.sun.texture;
     this.last.copy(sun);
@@ -306,14 +316,14 @@ export class Vessel implements Body {
     this.turned = true;
   }
 
-  get meshes() {
+  get meshes(): THREE.Mesh[] {
     return [...this.sizes.near, ...this.sizes.far, ...this.flames.map((f) => f.mesh)] as THREE.Mesh[];
   }
 
   /** Prepares the shader of its shadow. */
   compile(renderer: THREE.WebGLRenderer, camera: THREE.Camera) {
-    this.casts.children = this.solid;
-    return renderer.compileAsync(this.solid[0], camera, this.casts);
+    this.casts.children = [...this.solid, ...this.props];
+    return Promise.all([this.solid[0], ...this.props].map((m) => renderer.compileAsync(m, camera, this.casts)));
   }
 
   hide() {
@@ -331,3 +341,10 @@ export class Vessel implements Body {
 const NONE: Shadow = { uCraftShadow: { value: null }, uCraftMatrix: { value: new THREE.Matrix4() }, uCraftSoft: { value: new THREE.Vector4() }, uCraftAt: { value: new THREE.Vector4() }, uCraftHull: { value: [] } };
 const cone = new THREE.CylinderGeometry(1, 1, 1, 28, 18, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
 const solid = new THREE.ShaderMaterial({ vertexShader: shipCastVertex, fragmentShader: castFragment, side: THREE.DoubleSide });
+/** Its shape alone, moved by the same bones. */
+function bare(mesh: THREE.SkinnedMesh) {
+  const shape = new THREE.SkinnedMesh(mesh.geometry, solid);
+  shape.bind(mesh.skeleton, mesh.bindMatrix);
+  shape.frustumCulled = false;
+  return shape;
+}

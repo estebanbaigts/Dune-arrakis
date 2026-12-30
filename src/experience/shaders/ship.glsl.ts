@@ -38,7 +38,7 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
 }`;
 
-const surfacePars = /* glsl */ `
+export const surfacePars = /* glsl */ `
 ${skinPars}
 uniform vec4 uGouffreAt;
 uniform highp sampler2DShadow uCraftShadow;    // what the sun sees of it, and of what lies on it
@@ -64,16 +64,16 @@ float sunOn(vec3 flat_) {
   return sun;
 }`;
 
-/** Their metal and what glows in it, as Blender painted them, in the light of the site. GLOW: nothing but its own light. LIT: it has some. HELD: a room, lit by its own lamps. */
+/** Their metal and what glows in it, as Blender painted them, in the light of the site. GLOW: nothing but its own light. LIT: it has some. */
 export const shipFragment = /* glsl */ `
 ${surfacePars}
 uniform sampler2D uColour;
 uniform vec3 uTint;
-#if defined GLOW || defined LIT || defined HELD
+#if defined GLOW || defined LIT
 uniform vec3 uGlows;           // what shines of it by itself
 uniform float uFire;           // how much of it does
 #endif
-#if defined GLOW || defined HELD
+#ifdef GLOW
 uniform sampler2D uEmber;
 #endif
 #if !defined MARK && !defined GLOW
@@ -103,9 +103,6 @@ void main() {
   vec3 dx = dFdx(n), dy = dFdy(n);
   float spread = min(0.35 * (dot(dx, dx) + dot(dy, dy)), 0.18);
   float open = (0.06 + 0.94 * shine.r) * (1.0 - 0.7 * (0.5 - 0.5 * n.y) * (1.0 - smoothstep(0.0, uLow, vWorld.y - uGroundY)));
-#ifdef HELD
-  open *= 0.12;
-#endif
   float rough = clamp(shine.g, 0.1, 1.0), metal = shine.b, nv = max(dot(n, v), 0.03), nl = max(dot(n, uSunDir), 0.0);
   float bright = max(rho.r, max(rho.g, rho.b)), f0 = mix(0.04, bright, metal);
   vec3 body = rho * (1.0 - metal) / PI, tint = mix(vec3(1.0), rho / max(bright, 1e-3), metal);
@@ -114,9 +111,7 @@ void main() {
   float sun = nl > 0.0 ? sunOn(flat_) : 0.0;
   if (sun > 0.0) light += uSunE * sun * (body * nl + tint * glint(n, v, nl, nv, rough, f0, spread));
   if (uLampsLit > 0) light += lampsOn(vWorld, n) * (body + 0.12 * tint * f0) * shine.r;
-#ifdef HELD
-  light += texture2D(uEmber, vAt).rgb * uGlows * uFire;
-#elif defined LIT
+#ifdef LIT
   light += uGlows * uFire;
 #endif
 #endif

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { gently } from '../core/gently';
 import type { Land } from '../world/Land';
+import { Hold } from './Hold';
 import type { Under } from './Ray';
 import { Vessel, type Make, type Mouth, type Scale } from './Vessel';
 
@@ -27,6 +29,8 @@ const SCALE: Scale = {
 export const TAKES = { legs: 6.5, gate: 5, ramp: 9 };
 /** How its crane is held when it does nothing; radians, and metres of rope. */
 const HOME = { turn: 0, boom: 0, jib: 0, line: 5.2 };
+/** Its hold is seen through the open gate from no farther than this, what stands on its deck neither: metres. And the room itself, a little larger. */
+const SEEN = { hold: 1400, deck: 420, room: [6.2, 8, 20.2, -8, 18] } as const;
 /** Its fire, against the mouths of its engines: those that push it, those that hold it up; how bright. */
 const FIRE = { wide: 0.72, long: 3.4, down: 3.8, shines: 26 };
 
@@ -93,6 +97,35 @@ export class Anvil extends Vessel {
     this.power.embers = 0.15;
     this.power.lamps = 0.4;
     this.pose(0, 0);
+  }
+
+  private hold: Hold | null = null;
+  /** Its hold, and what one uses on its deck: built here, a little at a time. */
+  async furnish() {
+    const hold = (this.hold = await gently(Hold.build(this.lighting, this.make.phone)));
+    this.group.add(hold.room, hold.deck);
+    hold.cast.matrixWorld = this.group.matrixWorld;
+    this.props.push(hold.cast);
+    this.reshade();
+  }
+  draw(renderer: THREE.WebGLRenderer, eye: Readonly<THREE.Vector3>, sun: THREE.Vector3, lies = false) {
+    super.draw(renderer, eye, sun, lies);
+    if (!this.hold) return;
+    const { room, deck, gate, leaf } = this.hold;
+    const away = this.heart.distanceTo(eye);
+    const [wide, low, high, back, ahead] = SEEN.room;
+    const p = this.in(V[0].copy(eye));
+    gate.value = smoothstep(this.now.gate, 0, 0.55);
+    leaf.value = Math.abs(this.bones.door_L.position.x - this.rest.door_L.x);
+    room.visible = (this.now.gate > 0 && away < SEEN.hold) || (Math.abs(p.x) < wide && p.y > low && p.y < high && p.z > back && p.z < ahead);
+    deck.visible = away < SEEN.deck;
+  }
+  get meshes() {
+    return this.hold ? [...super.meshes, this.hold.room, this.hold.deck] : super.meshes;
+  }
+  dispose() {
+    this.hold?.dispose();
+    super.dispose();
   }
 
   /** Its bones, `dt` seconds later, once `group` is placed. `ground`: how high the sand is under it. */

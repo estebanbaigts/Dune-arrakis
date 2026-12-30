@@ -184,12 +184,19 @@ function lines(r: Report, kept: boolean, landed: boolean, ahead: string, trigger
     const bring: Line[] = !news.length && r.spice >= BRINGS && r.brings > 0 && r.brings < WALKS ? [{ text: camps.bring[r.camp](r.spice, r.brings, way(r.toward)) }] : [];
     if (r.door === 'busy') return [{ text: sietch.busy }];
     if (r.door && !r.near) return [...news, ...(news.length ? [] : bring), { key: 'E', text: sietch[r.door], tap: 'act' }];
-    if (r.boards) return [...spice, { key: 'E', text: words.ships.on[r.boards], tap: 'act' }];
+    // on the Enclume or at its foot, where one goes from there comes before what happens far away
+    const own = news.length || r.eaten || r.burnt || r.stowed ? spice : [];
+    if (r.boards) return [...(r.boards === 'helm' ? own : spice), ...(r.boards === 'helm' ? [{ text: words.ships.deck }] : []), { key: 'E', text: words.ships.on[r.boards], tap: 'act' }];
     if (r.rides || r.aloft) return news;
-    if (r.lies) return [...spice, r.coming ? { text: words.onItsWay(Math.round(r.away), null) } : { key: 'R', text: words.ships.call, tap: 'call', hint: true }];
+    if (r.lies) {
+      const now = [...own, ...(r.coming ? [{ text: words.onItsWay(Math.round(r.away), null) }] : []), { text: r.lies === 'deck' ? words.ships.deck : words.ships.lift }];
+      // inside, there is but one way to go
+      return [...now, ...(r.lies === 'hold' || r.coming ? [] : [{ key: 'R', text: words.ships.call, tap: 'call', hint: true } as const])];
+    }
     if (r.deck) return [...news, r.near ? { key: 'E', text: words.aboard, tap: 'act' } : r.coming ? { text: words.onItsWay(Math.round(r.away), null) } : { key: 'R', text: words.call, tap: 'call' }, { text: sietch.deck }];
     if (r.mounts) return [...spice, { key: 'E', text: words.rides.on[r.mounts], tap: 'act' }];
     if (r.home) return news.length ? news : bring;
+    if (r.ramp && !bring.length && !r.coming && !own.length) spice.splice(0, spice.length, { text: words.ships.ramp });
     if (bring.length && !r.near && !(r.rich !== null && r.rich > 0)) return [...bring, { key: 'R', text: words.call, tap: 'call' }];
     if (r.near) return [...spice, { key: 'E', text: words.aboard, tap: 'act' }, ...(r.rideable && !r.ridden && !spice.length ? [{ text: words.rides.there, mild: true } as const] : [])];
     // news of the spice and of the craft on its way come before what one may do with an arm

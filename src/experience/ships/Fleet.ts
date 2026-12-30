@@ -16,7 +16,7 @@ export const HARBOUR = { x: -768, z: 1272, turn: -1.05 } as const;
 /** Farther than that nobody sees them, metres. */
 const UNSEEN = { ray: 2600, anvil: 9000 } as const;
 /** One gets into a ray from no farther than this from its middle, metres; and out beside it, that far. */
-const REACH = 4.4;
+const REACH = 6;
 const BESIDE = 3.4;
 /** The room a ray takes on the ground, for whoever walks by. */
 const ROOM = { long: 3.6, wide: 1.9 } as const;
@@ -49,6 +49,7 @@ export class Fleet {
     const ray = await Make.load<RayTold>(base, 'ray', phone);
     const fleet = new Fleet({ anvil, ray }, uniforms, land, solids);
     await solids.carry(fleet.hull());
+    await fleet.haul.anvil.furnish();
     return fleet;
   }
 
@@ -75,7 +76,7 @@ export class Fleet {
       home: anvil.home,
       *points() {
         const parts: { points: Float32Array; index: THREE.BufferAttribute }[] = [];
-        for (const mesh of anvil.solid as THREE.SkinnedMesh[]) {
+        for (const mesh of [...(anvil.solid as THREE.SkinnedMesh[]), ...anvil.unseen]) {
           const { position, skinIndex } = mesh.geometry.attributes;
           const free = new Set(mesh.skeleton.bones.flatMap((b, i) => (/^(ramp|jack|rod|hook|line|radar)/.test(b.name) ? [i] : [])));
           mesh.skeleton.update();
