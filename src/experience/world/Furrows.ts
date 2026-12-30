@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Drive, Foot } from '../rides/Drive';
+import type { Foot } from '../rides/Drive';
 import { furrowVertex, PIT } from '../shaders/furrow.glsl';
 import type { Land } from './Land';
 import { LASTS, Sheet } from './Prints';
@@ -16,6 +16,16 @@ const PIECE = { most: 2.6, turns: 0.07, least: 0.35 } as const;
 const LEAP = 4;
 /** On rock there is too little sand to press, metres over the sand. */
 const FLOOR = 0.05;
+
+/** What presses the sand as it goes: a machine and its feet, a ray and the tips of its wings. */
+export interface Presses {
+  v: number;
+  turn: number;
+  bend: number;
+  /** how high it is: on a floor, nothing is pressed */
+  y: number;
+  feet: readonly Pick<Foot, 'name' | 'x' | 'z' | 'over' | 'press' | 'trail'>[];
+}
 
 type Sand = (own: Record<string, THREE.IUniform>, vertex: string) => THREE.ShaderMaterial;
 
@@ -57,7 +67,7 @@ export class Furrows {
   private readonly eye = new THREE.Vector3(Infinity, 0, 0);
   private fresh = false;
   private there: ((x: number, z: number) => boolean) | null = null;
-  private readonly lines = new WeakMap<Drive, Record<string, Line>>();
+  private readonly lines = new WeakMap<Presses, Record<string, Line>>();
 
   constructor(sand: Sand, private readonly land: Land, private readonly phone: boolean) {
     this.most = phone ? MOST.phone : MOST.computer;
@@ -83,7 +93,7 @@ export class Furrows {
   }
 
   /** What the feet of a machine have pressed since the last time. */
-  press(drive: Drive) {
+  press(drive: Presses) {
     let mine = this.lines.get(drive);
     if (!mine) this.lines.set(drive, (mine = {}));
     const slip = THREE.MathUtils.clamp((drive.v * drive.v * drive.bend) / 9.81, -1.2, 1.2);
@@ -91,7 +101,7 @@ export class Furrows {
     for (const f of drive.feet) this.draw_(mine, f, drive, slip);
   }
 
-  private draw_(mine: Record<string, Line>, f: Foot, drive: Drive, slip: number) {
+  private draw_(mine: Record<string, Line>, f: Presses['feet'][number], drive: Presses, slip: number) {
     const { trail } = f;
     const early = trail.early / 2;
     const [s, c] = [Math.sin(drive.turn), Math.cos(drive.turn)];
@@ -148,12 +158,12 @@ export class Furrows {
 
   /** On stone nothing is pressed. */
   private stone(x: number, z: number, y: number) {
-    const floor = this.land.floor?.(x, z, y + 1);
+    const floor = this.land.under(x, z, y + 1);
     return floor != null && floor > this.land.still(x, z) + FLOOR;
   }
 
   /** It is somewhere else. */
-  forget(drive: Drive) {
+  forget(drive: Presses) {
     this.lines.delete(drive);
   }
 

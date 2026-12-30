@@ -10,12 +10,15 @@ export interface Lamp {
   readonly opens: number;
 }
 
-/** The landing light of a craft; the headlight of a machine; the floods of the harvester; what a jet burns. */
+/** The landing light of a craft; the headlight of a machine; the floods of the harvester; what a jet burns; the light of a ray, the floods of the Enclume, all that burns under it. */
 export const LIGHTS = {
   craft: { color: [30000, 24600, 17400], heart: 7, reach: 240, opens: 36 },
   lame: { color: [19000, 15400, 10600], heart: 6, reach: 150, opens: 38 },
   rafale: { color: [23000, 18400, 12500], heart: 7, reach: 160, opens: 42 },
   flood: { color: [36000, 26500, 14500], heart: 17, reach: 300, opens: 74 },
+  ray: { color: [25000, 22000, 18500], heart: 6, reach: 230, opens: 34 },
+  hull: { color: [30000, 23000, 14000], heart: 14, reach: 240, opens: 80 },
+  lift: { color: [5200, 1900, 420], heart: 9, reach: 150, opens: 0 },
   jet: { color: [360, 130, 26], heart: 3, reach: 60, opens: 0 },
 } as const satisfies Record<string, Lamp>;
 /**

@@ -4,6 +4,8 @@ import { createContext, useContext } from 'react';
 import type { Doing } from '../experience/company/Guest';
 import type { Kind } from '../experience/rides/Drive';
 import type { Sought } from '../experience/play/Bearings';
+import type { Boards } from '../experience/play/Journey';
+import type { ShipKind } from '../experience/ships/guns';
 import type { Call } from './calls';
 import { flags } from './flags';
 import type { Cloak, Who } from './looks';
@@ -257,6 +259,27 @@ export interface Words {
     off: string;
     ahead: string;
   };
+  /** the two ships of Blender: what one does where one stands, then at their helm; what they are doing meanwhile */
+  ships: {
+    names: Record<ShipKind, string>;
+    /** seen from afar, metres */
+    far(metres: number, side: 'left' | 'right' | null): string;
+    on: Record<NonNullable<Boards>, string>;
+    /** at its helm */
+    wakes: string;
+    berth: string;
+    out: string;
+    sting: string;
+    tapSting: string;
+    leave: string;
+    closing: string;
+    rises: string;
+    lower: string;
+    comes: string;
+    hit: string;
+    crashed: string;
+    call: string;
+  };
   aboard: string;
   stepOut: string;
   space: string;
@@ -298,7 +321,7 @@ export interface Words {
     open: string;
     close: string;
     you: string;
-    kinds: Record<Exclude<Sought, 'ride' | 'friend' | 'foe' | 'traitor'>, string>;
+    kinds: Record<Exclude<Sought, 'ride' | 'ship' | 'friend' | 'foe' | 'traitor'>, string>;
     round(goal: number): string;
     /** the side one is on */
     ours(camp: string): string;
@@ -313,8 +336,8 @@ export interface Words {
     controls: Rows;
     controlsTouch: Rows;
   };
-  teach(keys: string): { walk: string; fly: string; ride: string };
-  teachTouch: { walk: string; fly: string; ride: string };
+  teach(keys: string): Record<'walk' | 'fly' | 'ride' | ShipKind, string>;
+  teachTouch: Record<'walk' | 'fly' | 'ride' | ShipKind, string>;
   controls(keys: string): Rows;
   controlsTouch: Rows;
   /** what wakes up on board; the moments are in STARTUP */
@@ -401,7 +424,7 @@ export const WORDS: Record<Lang, Words> = {
       turn: 'Drag to turn around',
       count: (here, most) => `In this desert: ${here} of ${most}`,
       you: 'you',
-      doing: { comes: 'on the way', walks: 'on foot', gathers: 'gathering ember', rides: 'riding', sits: 'aboard', flies: 'flying' },
+      doing: { comes: 'on the way', walks: 'on foot', gathers: 'gathering ember', rides: 'riding', sails: 'at the helm', sits: 'aboard', flies: 'flying' },
       bot: 'played by the game',
       people: 'Who is here',
       controls: [['Tab', 'hold it to see who is here']],
@@ -513,6 +536,24 @@ export const WORDS: Record<Lang, Words> = {
       off: 'Get off',
       ahead: 'Look ahead again',
     },
+    ships: {
+      names: { ray: 'The Ray', anvil: 'The Anvil' },
+      far: (metres, side) => `A ship as tall as a cliff stands in the sand: the Anvil, ${(metres / 1000).toFixed(1)} km ${side ? `to your ${side}` : 'ahead'}`,
+      on: { ray: 'Get into the Ray', helm: 'Take the helm of the Anvil', up: 'Go up to the deck', down: 'Go down to the hold' },
+      wakes: 'The Ray wakes up',
+      berth: 'Land on the Anvil',
+      out: 'Land and get out',
+      sting: 'Strike with the sting',
+      tapSting: 'Strike with the sting',
+      leave: 'Let go of the helm',
+      closing: 'The gates are closing',
+      rises: 'The Anvil lifts off the sand',
+      lower: 'Hold to go lower',
+      comes: 'The Anvil looks for flat sand and comes down',
+      hit: 'The Ray is hit: it goes down',
+      crashed: 'The Ray has crashed',
+      call: 'Call the swift down to the sand',
+    },
     aboard: 'Step aboard',
     stepOut: 'Step out',
     space: 'Space',
@@ -564,11 +605,15 @@ export const WORDS: Record<Lang, Words> = {
       walk: `${keys} to walk, the mouse to look around, Shift to run`,
       fly: `${keys} to fly, the mouse to steer, Space to climb, C to land, Shift to glide`,
       ride: `${keys[0]} to go, ${keys[2]} to brake, the mouse to steer`,
+      ray: `The mouse to steer, ${keys[0]} to go faster, Space to climb, C to land`,
+      anvil: `Space to climb, ${keys[0]} to go faster, the mouse to turn, C to land`,
     }),
     teachTouch: {
       walk: 'Left thumb to walk, right thumb to look around',
       fly: 'Left thumb to fly, right thumb to steer',
       ride: 'Left thumb up to go, down to brake, right thumb to steer',
+      ray: 'Right thumb to steer, left thumb up to go faster, the arrows to climb and land',
+      anvil: 'The arrows to climb and land, left thumb up to go faster, right thumb to turn',
     },
     controls: (keys) => [
       [keys, 'Walk, fly, ride'],
@@ -577,10 +622,10 @@ export const WORDS: Record<Lang, Words> = {
       ['V or right click', 'Hold to look around; on foot, to aim'],
       [`1, 2, 3, ${keys[0] === 'Z' ? 'A' : 'Q'}`, 'Your three weapons, the same key puts it away; load it'],
       ['N', 'Hold for the wheel: call the others, show a place'],
-      ['Shift', 'Run, glide, back to the wings'],
+      ['Shift', 'Run, glide; in the Ray, strike; in the Anvil, go lower'],
       ['Space', 'Take off, climb; in a glide, light or put out the jets'],
       ['C', 'Land where you are; on foot, the wind step: not a sound'],
-      ['E', 'Step aboard, step out; get on a machine, get off; take ember'],
+      ['E', 'Step aboard, step out; get on a machine; take the helm, ember'],
       ['R', 'Call the swift'],
       ['Wheel', 'Closer, farther'],
     ],
@@ -592,7 +637,7 @@ export const WORDS: Record<Lang, Words> = {
       ['Weapon', 'In hand, or on your back; two arrows: another one; the rounds: load it'],
       ['Arrows', 'Climb, land'],
       ['Footprints', 'On foot, the wind step: slow, but the Maw hears nothing'],
-      ['Double arrow', 'Run, glide, back to the wings'],
+      ['Double arrow', 'Run, glide; in the Ray, strike; in the Anvil, go lower'],
       ['Flame', 'In a glide, light or put out the jets'],
     ],
     startup: ['Sensors', 'Engines', 'Embers', 'Wings unfolding', 'Wings beating'],
@@ -673,7 +718,7 @@ export const WORDS: Record<Lang, Words> = {
       turn: 'Faites glisser pour tourner autour',
       count: (here, most) => `Dans ce désert : ${here} sur ${most}`,
       you: 'vous',
-      doing: { comes: 'en chemin', walks: 'à pied', gathers: 'ramasse la braise', rides: 'roule', sits: 'à bord', flies: 'en vol' },
+      doing: { comes: 'en chemin', walks: 'à pied', gathers: 'ramasse la braise', rides: 'roule', sails: 'aux commandes', sits: 'à bord', flies: 'en vol' },
       bot: 'joué par le jeu',
       people: 'Qui est là',
       controls: [['Tab', 'maintenir pour voir qui est là']],
@@ -785,6 +830,24 @@ export const WORDS: Record<Lang, Words> = {
       off: 'Descendre',
       ahead: 'Regarder devant',
     },
+    ships: {
+      names: { ray: 'La Raie', anvil: 'L’Enclume' },
+      far: (metres, side) => `Un vaisseau haut comme une falaise est posé dans le sable : l’Enclume, à ${(metres / 1000).toFixed(1).replace('.', ',')} km ${side ? `sur la ${side === 'left' ? 'gauche' : 'droite'}` : 'devant vous'}`,
+      on: { ray: 'Monter dans la Raie', helm: 'Prendre la barre de l’Enclume', up: 'Monter sur le pont', down: 'Descendre dans la cale' },
+      wakes: 'La Raie s’éveille',
+      berth: 'Se poser sur l’Enclume',
+      out: 'Se poser et sortir',
+      sting: 'Frapper avec le dard',
+      tapSting: 'Frapper avec le dard',
+      leave: 'Lâcher la barre',
+      closing: 'Les portes se ferment',
+      rises: 'L’Enclume quitte le sable',
+      lower: 'Maintenir pour descendre',
+      comes: 'L’Enclume cherche un sol plat et se pose',
+      hit: 'La Raie est touchée : elle tombe',
+      crashed: 'La Raie s’est écrasée',
+      call: 'Appeler le martinet au pied du vaisseau',
+    },
     aboard: 'Monter à bord',
     stepOut: 'Sortir',
     space: 'Espace',
@@ -836,11 +899,15 @@ export const WORDS: Record<Lang, Words> = {
       walk: `${keys} pour marcher, la souris pour regarder, Maj pour courir`,
       fly: `${keys} pour voler, la souris pour diriger, Espace pour monter, C pour se poser, Maj pour planer`,
       ride: `${keys[0]} pour avancer, ${keys[2]} pour freiner, la souris pour tourner`,
+      ray: `La souris pour diriger, ${keys[0]} pour accélérer, Espace pour monter, C pour se poser`,
+      anvil: `Espace pour monter, ${keys[0]} pour accélérer, la souris pour tourner, C pour se poser`,
     }),
     teachTouch: {
       walk: 'Pouce gauche pour marcher, pouce droit pour regarder',
       fly: 'Pouce gauche pour voler, pouce droit pour diriger',
       ride: 'Pouce gauche vers le haut pour avancer, vers le bas pour freiner, pouce droit pour tourner',
+      ray: 'Pouce droit pour diriger, pouce gauche vers le haut pour accélérer, les flèches pour monter et se poser',
+      anvil: 'Les flèches pour monter et se poser, pouce gauche vers le haut pour accélérer, pouce droit pour tourner',
     },
     controls: (keys) => [
       [keys, 'Marcher, voler, rouler'],
@@ -849,10 +916,10 @@ export const WORDS: Record<Lang, Words> = {
       ['V ou clic droit', 'Maintenir pour regarder autour ; à pied, pour viser'],
       [`1, 2, 3, ${keys[0] === 'Z' ? 'A' : 'Q'}`, 'Vos trois armes, la même touche la range ; recharger'],
       ['N', 'Maintenir pour la roue : appeler les autres, montrer un endroit'],
-      ['Maj', 'Courir, planer, reprendre les ailes'],
+      ['Maj', 'Courir, planer ; la Raie frappe, l’Enclume descend'],
       ['Espace', 'Décoller, monter ; en plané, allumer ou éteindre les réacteurs'],
       ['C', 'Se poser là où l’on est ; à pied, le pas du vent : sans un bruit'],
-      ['E', 'Monter à bord, sortir ; monter sur une machine, en descendre ; prendre de la braise'],
+      ['E', 'Monter à bord, sortir ; monter sur une machine ; prendre la barre, la braise'],
       ['R', 'Rappeler le martinet'],
       ['Molette', 'Plus près, plus loin'],
     ],
@@ -864,7 +931,7 @@ export const WORDS: Record<Lang, Words> = {
       ['Arme', 'En main ou dans le dos ; deux flèches : en changer ; les balles : recharger'],
       ['Flèches', 'Monter, se poser'],
       ['Traces de pas', 'À pied, le pas du vent : lent, mais le Gouffre n’entend rien'],
-      ['Double flèche', 'Courir, planer, reprendre les ailes'],
+      ['Double flèche', 'Courir, planer ; la Raie frappe, l’Enclume descend'],
       ['Flamme', 'En plané, allumer ou éteindre les réacteurs'],
     ],
     startup: ['Capteurs', 'Moteurs', 'Braises', 'Déploiement des ailes', 'Battement des ailes'],

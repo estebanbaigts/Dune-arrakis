@@ -339,7 +339,7 @@ export class Flight {
     if (c.stands) return;
     const [sin, cos] = [Math.sin(this.heading), Math.cos(this.heading)];
     const [vx, vy, vz] = c.speed;
-    this.position.set(x, this.land.height(x, z) + Math.max(y - c.ground, STANDING), z);
+    this.position.set(x, this.land.rock(x, z) + Math.max(y - c.ground, STANDING), z);
     [this.ahead, this.side, this.up] = [vx * sin - vz * cos, vx * cos + vz * sin, vy];
     this.before.set(vx, vy, vz);
     this.grounded = false;
@@ -355,7 +355,7 @@ export class Flight {
 
   /** Puts the craft on its feet, asleep, whatever it was doing; `high`: on a floor up there. */
   park(x: number, z: number, heading: number, high = 0) {
-    this.position.y = high || this.land.height(x, z);
+    this.position.y = high || this.land.rock(x, z);
     this.heading = heading;
     this.settle(x, z);
     this.position.copy(this.restAt);
@@ -552,7 +552,7 @@ export class Flight {
   roomy(x: number, z: number) {
     // once it is this low, it is for them to step aside
     if (this.bystander && this.height > LIE && Math.hypot(x - this.bystander.x, z - this.bystander.z) < ASIDE) return false;
-    const low = this.land.height(x, z, this.position.y) + STANDING;
+    const low = this.land.rock(x, z, this.position.y) + STANDING;
     for (let y = low; y < Math.max(this.position.y, low + 1); y += 8) if (this.solids.distance(this.there.set(x, y, z)) < BODY + 0.6) return false;
     return true;
   }
@@ -715,7 +715,7 @@ export class Flight {
     const left = h + this.up / quickly - wait; // where it will be by the time it does what it is asked
     const sink = left > 0 ? DOWN.touch * (1 - step(wait, 0, 0.6)) + Math.sqrt(2 * DOWN.hold * left + soft * soft) - soft : 2 * left;
     // the sand goes up and down under it while it still moves
-    const under = ((this.land.height(p.x + vx * 0.25, p.z + vz * 0.25, p.y) - this.land.height(p.x, p.z, p.y)) / 0.25) * (1 - step(h, 15, 60));
+    const under = ((this.land.rock(p.x + vx * 0.25, p.z + vz * 0.25, p.y) - this.land.rock(p.x, p.z, p.y)) / 0.25) * (1 - step(h, 15, 60));
     const fastest = DOWN.beside + (DOWN.sink - DOWN.beside) * step(this.solids.distance(p) - BODY, 4, 24); // along a stone, with care
     const up = Math.max(under - (this.crowded ? 0 : Math.min(sink, fastest)), this.up - DOWN.pull / quickly);
 
@@ -728,7 +728,7 @@ export class Flight {
       quickly,
       nose: THREE.MathUtils.degToRad(this.gait().nose + GAITS.Hover.nose) + 0.4 * rear * step(h, 1, 12),
       roll: clamp((this.side / SPEED.side) * 0.17, -0.4, 0.4),
-      low: Math.min(STANDING, this.restAt.y - this.land.height(p.x, p.z, p.y)) - 0.3,
+      low: Math.min(STANDING, this.restAt.y - this.land.rock(p.x, p.z, p.y)) - 0.3,
     };
   }
 
@@ -751,7 +751,7 @@ export class Flight {
     this.landing = this.met = false;
     this.wrecked = true;
     restTurn.multiply(WRECK.lies);
-    restAt.set(p.x, this.land.height(p.x, p.z, p.y) + WRECK.high - SPRING.lift, p.z);
+    restAt.set(p.x, this.land.rock(p.x, p.z, p.y) + WRECK.high - SPRING.lift, p.z);
     this.sway.set(0.25 * before.x, -4, 0.25 * before.z);
     this.velocity.set(0, 0, 0);
     this.ahead = this.side = this.up = 0;
@@ -814,7 +814,7 @@ export class Flight {
   /** Down goes the nose, back go the wings; they come out when one looks up again, or when the sand is near. */
   private dive(dt: number, path: number, slope: number) {
     const { power, position: p } = this;
-    const over = p.y - this.land.height(p.x, p.z, p.y);
+    const over = p.y - this.land.rock(p.x, p.z, p.y);
     const left = (over - LOW) / Math.max(-this.up, 1);
     if (power.swept) {
       if (left < DIVE.last || (power.steady && path > DIVE.up) || (power.turned > 2 && slope > DIVE.flat)) power.sweep(false);
@@ -828,7 +828,7 @@ export class Flight {
   private fly(dt: number, w: Wish | null, gaze: Gaze) {
     const p = this.position;
     this.airborne += dt;
-    const over = p.y - this.land.height(p.x, p.z, p.y);
+    const over = p.y - this.land.rock(p.x, p.z, p.y);
     this.commit(w);
     this.choose(w, over);
     const { gliding } = this;
@@ -858,13 +858,13 @@ export class Flight {
     const halt = down ? Math.max(Math.hypot(this.ahead, this.side) / DOWN.stop, 1e-3) : 1e9;
     for (const t of this.broken ? [] : [0.12, 0.3, 0.6, 1, 1.5, 2.1, 2.8, 3.6]) {
       const far = Math.min(t, halt) * (1 - Math.min(t, halt) / (2 * halt));
-      must = Math.max(must, (this.land.height(p.x + vx * far, p.z + vz * far, p.y) + course.low - p.y) / t - (down ? 0.5 * DOWN.hold * t : 0));
+      must = Math.max(must, (this.land.rock(p.x + vx * far, p.z + vz * far, p.y) + course.low - p.y) / t - (down ? 0.5 * DOWN.hold * t : 0));
     }
     if (this.ahead > 18 && !this.broken)
       for (const t of [0.2, 0.5, 1, 1.6])
         for (const tip of [-1, 1]) {
           const out = tip * TIPS.out * Math.cos(this.roll);
-          const under = this.land.height(p.x + vx * t + cos * out, p.z + vz * t + sin * out, p.y);
+          const under = this.land.rock(p.x + vx * t + cos * out, p.z + vz * t + sin * out, p.y);
           must = Math.max(must, (under + TIPS.over + tip * TIPS.out * Math.sin(this.roll) - p.y) / t);
         }
     if (must > up) {
@@ -916,7 +916,7 @@ export class Flight {
     p.y += this.up * dt;
     // on its legs, or about to be, the slope under all of them counts, not the sand under its heart
     if (down) this.settle(p.x, p.z);
-    const sand = this.land.height(p.x, p.z, p.y);
+    const sand = this.land.rock(p.x, p.z, p.y);
     const floor = this.gear || this.broken ? sand + FOLDED : down || this.airborne < 1.5 ? Math.min(sand + STANDING - 0.03, this.restAt.y) : sand + STANDING - 0.03;
     if (p.y < floor) {
       p.y = floor;
@@ -959,7 +959,7 @@ export class Flight {
       this.met = true;
       this.onTouch?.();
     } else if (!down && !this.grounded) this.met = false;
-    this.height = this.position.y - this.land.height(this.position.x, this.position.z, this.position.y);
+    this.height = this.position.y - this.land.rock(this.position.x, this.position.z, this.position.y);
     craft.group.position.copy(this.position);
     craft.group.quaternion.copy(this.turn);
 

@@ -48,6 +48,8 @@ export class Solids {
   beast: { distance(p: THREE.Vector3): number } | null = null;
   private readonly letters: Letter[] = [];
   private machine: Stands | null = null;
+  /** the Enclume, wherever it stands or flies */
+  private carrier: Stands | null = null;
   /** the rock of the sietch; and while it is there */
   private rock: Stands | null = null;
   private stands = false;
@@ -70,6 +72,13 @@ export class Solids {
   async meet(machine: Machine) {
     this.machine = { ...(await gently(measure(machine.points()))), inverse: machine.home, scale: 1 };
   }
+
+  /** The Enclume: the same, but it is no part of what it bumps into itself. */
+  async carry(carrier: Machine) {
+    this.carrier = { ...(await gently(measure(carrier.points()))), inverse: carrier.home, scale: 1 };
+  }
+  /** it is there to be bumped into */
+  hauls = false;
 
   /** The rock of the sietch. */
   async settle(rock: Machine) {
@@ -105,13 +114,28 @@ export class Solids {
     return this.machine ? this.toSurface(this.machine, p) : Infinity;
   }
 
+  /** The same, nothing but the Enclume. */
+  hull(p: THREE.Vector3) {
+    return this.carrier && this.hauls ? this.toSurface(this.carrier, p) : Infinity;
+  }
+
   /** The same, nothing but the rock of the sietch. */
   cliff(p: THREE.Vector3) {
     return this.rock && this.stands ? Math.min(this.toSurface(this.rock, p), this.arms?.(p) ?? Infinity) : Infinity;
   }
 
-  /** The same, nothing but the stones, the rock and the harvester. */
+  /** How far the nearest of all but the Enclume is. */
+  apart(p: THREE.Vector3) {
+    const d = this.rest(p);
+    return this.beast ? Math.min(d, this.beast.distance(p)) : d;
+  }
+
+  /** The same, nothing but the stones, the rock and the machines. */
   stone(p: THREE.Vector3) {
+    return Math.min(this.rest(p), this.hull(p));
+  }
+
+  private rest(p: THREE.Vector3) {
     let d = Math.min(this.iron(p), this.cliff(p));
     for (const l of this.letters) d = Math.min(d, this.toSurface(l, p));
     for (const b of this.balls) d = Math.min(d, Math.hypot(p.x - b.x, p.y - b.y, p.z - b.z) - b.r);
@@ -155,19 +179,23 @@ export class Solids {
 
   /** The way out: where the stones get farther. */
   outward(p: THREE.Vector3, target: THREE.Vector3, r = 1.2) {
+    return this.outwardFrom(p, target, r, this.distance);
+  }
+  /** The same, of nothing but that. */
+  outwardFrom(p: THREE.Vector3, target: THREE.Vector3, r: number, from: (p: THREE.Vector3) => number = this.apart) {
     const q = this.r;
-    const along = (x: number, y: number, z: number) =>
-      this.distance(q.set(p.x + x * r, p.y + y * r, p.z + z * r)) - this.distance(q.set(p.x - x * r, p.y - y * r, p.z - z * r));
+    const along = (x: number, y: number, z: number) => from.call(this, q.set(p.x + x * r, p.y + y * r, p.z + z * r)) - from.call(this, q.set(p.x - x * r, p.y - y * r, p.z - z * r));
     target.set(along(1, 0, 0), along(0, 1, 0), along(0, 0, 1));
     const n = target.length();
     return n > 1e-6 ? target.divideScalar(n) : target.set(0, 1, 0);
   }
 
-  /** How far one goes from `p` along `way` (one metre long) before a stone is closer than `room`; `most` at the farthest. */
-  free(p: THREE.Vector3, way: THREE.Vector3, room: number, most: number) {
+  /** How far one goes from `p` along `way` (one metre long) before a stone is closer than `room`; `most` at the farthest. `through`: the Enclume hides nothing. */
+  free(p: THREE.Vector3, way: THREE.Vector3, room: number, most: number, through = false) {
     let s = 0;
     for (let i = 0; i < 24 && s < most; i++) {
-      const d = this.distance(this.r.copy(p).addScaledVector(way, s)) - room;
+      const at = this.r.copy(p).addScaledVector(way, s);
+      const d = (through ? this.apart(at) : this.distance(at)) - room;
       if (d < 0.25) return s;
       s += d;
     }

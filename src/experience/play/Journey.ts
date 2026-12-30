@@ -18,8 +18,12 @@ import type { Site } from '../sietch/Site';
 import type { Folk } from '../folk/Folk';
 import { NOTHING, type Ask, type Kind } from '../rides/Drive';
 import type { Garage, Mount } from '../rides/Garage';
+import type { Fleet } from '../ships/Fleet';
+import type { ShipKind } from '../ships/guns';
+import type { Ask as Helm, Haul, HaulState } from '../ships/Haul';
+import type { SkimState, Skimmer } from '../ships/Skimmer';
 import type { Pocket } from '../spice/Pocket';
-import type { Guns } from './Guns';
+import type { Broadside, Guns } from './Guns';
 import { BEARS, Harm } from './Harm';
 import { engulfs, Hunt, type Prey, type Sign } from './Hunt';
 import { Pilot } from './Pilot';
@@ -30,6 +34,7 @@ import { Tremor } from './Tremor';
 import { EYES, Walker, type Obstacle } from './Walker';
 
 const DEG = Math.PI / 180;
+/** Nobody else leads any of the ships. */
 /**
  * Where one is set down in front of the craft: how far from its nose one may be, and how far from its heart; in a
  * tall picture nearer its nose and farther away, to see all of it. Radians, metres.
@@ -84,6 +89,23 @@ const RIDE = {
   back: { lame: 5.1, rafale: 6.5 }, more: 1.7, up: { lame: 1.15, rafale: 1.5 }, over: { lame: 0.12, rafale: 0.16 }, leans: 0.55, soon: 2.4, springs: 9, leap: 0.04, wide: [47, 15], tall: [60, 9], down: { lame: -0.16, rafale: -0.26 },
   glide: { on: 1.15, off: 0.95 }, turns: 1.8, home: 1.6, off: 1.4, rush: [13, 38], feels: 0.5, told: 40,
 } as const;
+/**
+ * At the helm of a ship. The eye: how far behind it, metres, and how much farther at its best speed; how high over its middle
+ * what it looks at is, and over that for each metre behind; how far the ship leaps ahead of it, seconds; how wide the picture
+ * is, degrees, in a wide one and in a tall one, and how much wider at its best speed. How far under the horizon it looks at
+ * first, radians, and how far over the middle of the picture one aims. How hard the ship turns towards what one looks at, for
+ * each radian; its best speed, metres per second.
+ */
+const SAIL = {
+  ray: { back: 12.5, more: 4.5, up: 1, over: 0.17, leap: 0.04, wide: [52, 17], tall: [64, 11], down: -0.08, raised: 0.08, turns: 1.7, top: 70 },
+  anvil: { back: 100, more: 12, up: 26, over: 0.08, leap: 0, wide: [48, 3], tall: [62, 2], down: -0.14, raised: 0.12, turns: 1.4, top: 26 },
+} as const;
+/** The way to its helm and back, seconds; how soon the gaze goes back over its nose once the keys turn it, per second; from this speed on one feels it, all of it at the other one, metres per second, and how much. A shock that hard is felt whole, metres per second. */
+const SAILS = { on: 1.35, off: 1, home: 1.4, rush: [24, 70], feels: 0.85, shock: 26 } as const;
+/** A ray is heard under the sand as far up as that, less and less: metres. */
+const HEARD = [8, 70] as const;
+/** The lift of the Enclume: seconds until it is dark, until one is there, until it is light again. */
+const LIFT = { dark: 0.32, there: 0.5, light: 0.95 } as const;
 /** share of its speed a craft that is being taken loses, per second */
 const TAKEN = 1.7;
 /**
@@ -117,7 +139,10 @@ const ORBIT = { low: -1.2, high: 0.62 };
  */
 const AROUND = { high: 1.2, from: 12, to: 40, back: 6, aside: [0.2, 1], open: 0.55, close: 0.25, above: 0.6, shower: 0.5 } as const;
 
-export type Mode = 'arriving' | 'walking' | 'boarding' | 'waking' | 'ready' | 'flying' | 'leaving' | 'kneeling' | 'riding';
+export type Mode = 'arriving' | 'walking' | 'boarding' | 'waking' | 'ready' | 'flying' | 'leaving' | 'kneeling' | 'riding' | 'sailing';
+
+/** What the Enclume and its rays offer whoever stands there. */
+export type Boards = 'ray' | 'helm' | 'up' | 'down' | null;
 
 /** What the interface and the sound need to know. */
 export interface Report {
@@ -131,6 +156,21 @@ export interface Report {
   ridden: number;
   /** one of them is there, not far */
   rideable: boolean;
+  /** what one can do where one stands: get into a ray, take the helm of the Enclume, its lift up or down; whose helm one holds, and what that ship does; how many times one took one; it stings as soon as one wants */
+  boards: Boards;
+  helm: ShipKind | null;
+  sails: HaulState | SkimState | null;
+  helms: number;
+  /** seconds one has held the helm of such a ship so far; the ray would come down on the Enclume from here; one lies in the ray one flew */
+  sailed: number;
+  berths: boolean;
+  wrecked: boolean;
+  /** how far the Enclume stands, metres, 0: nowhere; where it is from the gaze, radians */
+  stands: number;
+  standward: number;
+  /** where one stands on the Enclume; it flies */
+  lies: 'deck' | 'hold' | 'way' | null;
+  aloft: boolean;
   /** close enough to the craft to step aboard, and how far it is, metres; where it is from the gaze, radians */
   near: boolean;
   away: number;
@@ -297,6 +337,8 @@ export class Journey {
   machine: Harvester | null = null;
   /** the two machines of the sand one may ride, once they are there */
   garage: Garage | null = null;
+  /** the Enclume and its rays */
+  fleet: Fleet | null = null;
   /** what the craft shoots with, once it is there; what the bolts of the others do */
   guns: Guns | null = null;
   readonly harm = new Harm();
@@ -305,6 +347,9 @@ export class Journey {
   /** the spice one takes with one's hands; a pocket of it that bursts open, once it is known where */
   /** the craft of the others, for whoever walks */
   hulls: ((near: Readonly<THREE.Vector3>, long: number, wide: number) => Obstacle[]) | null = null;
+  /** where the others are; is one of them, or their craft, that close to there, metres */
+  spread: (() => Iterable<Readonly<THREE.Vector3>>) | null = null;
+  crowds: ((x: number, z: number, far: number) => boolean) | null = null;
   readonly gather = new Gather();
   /** what each side has brought home */
   readonly tally = new Tally();
@@ -313,7 +358,7 @@ export class Journey {
   onGive: ((grams: number) => void) | null = null;
   pocket: Pocket | null = null;
   private tellsOf = -1;
-  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, mounts: null, saddle: null, ridden: 0, rideable: false, near: false, away: 0, bearing: 0, coming: false, landed: true, landing: false, gliding: false, pending: false, asks: 0, soft: false, softs: 0, jets: false, fires: 0, looking: false, looks: 0, dives: 0, stirs: 'nothing', whence: 0, score: 0, shots: 0, hot: false, blocked: 0, hurt: 0, down: false, mends: 0, bears: null, felled: null, woke: null, works: 0, whither: 0, found: false, rock: 0, rockward: 0, rested: false, deck: false, rides: false, shelf: 0, shelfward: 0, opens: false, perched: false, flown: 0, home: false, door: null, spice: 0, got: 0, rich: null, spent: false, kneels: 0, closer: false, cup: 0, stored: 0, camp: 'rock', brings: 0, toward: 0, gives: false, given: 0, scores: [0, 0], won: null, stowed: 0, eaten: 0, burnt: 0, pocket: 0, whereto: 0, bursts: false, onit: false, left: 0, told: 0, arms: false, armed: null, rounds: 0, loads: false, aims: false, peace: false, drill: { draws: 0, swaps: 0, loads: 0, aims: 0 }, volley: 0 };
+  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, mounts: null, saddle: null, ridden: 0, rideable: false, boards: null, helm: null, sails: null, helms: 0, sailed: 0, berths: false, wrecked: false, stands: 0, standward: 0, lies: null, aloft: false, near: false, away: 0, bearing: 0, coming: false, landed: true, landing: false, gliding: false, pending: false, asks: 0, soft: false, softs: 0, jets: false, fires: 0, looking: false, looks: 0, dives: 0, stirs: 'nothing', whence: 0, score: 0, shots: 0, hot: false, blocked: 0, hurt: 0, down: false, mends: 0, bears: null, felled: null, woke: null, works: 0, whither: 0, found: false, rock: 0, rockward: 0, rested: false, deck: false, rides: false, shelf: 0, shelfward: 0, opens: false, perched: false, flown: 0, home: false, door: null, spice: 0, got: 0, rich: null, spent: false, kneels: 0, closer: false, cup: 0, stored: 0, camp: 'rock', brings: 0, toward: 0, gives: false, given: 0, scores: [0, 0], won: null, stowed: 0, eaten: 0, burnt: 0, pocket: 0, whereto: 0, bursts: false, onit: false, left: 0, told: 0, arms: false, armed: null, rounds: 0, loads: false, aims: false, peace: false, drill: { draws: 0, swaps: 0, loads: 0, aims: 0 }, volley: 0 };
   /** direction of the gaze, which leads the craft: azimuth, 0 the north, a quarter turn the east; height; radians */
   azimuth = 0;
   pitch = 0;
@@ -404,7 +449,8 @@ export class Journey {
   /** The rock the Fremen live in is there: one walks in it. */
   enter(site: Site) {
     this.site = site;
-    this.walker.walls = (x, z, y) => site.wall(x, z, y);
+    const was = this.walker.walls;
+    this.walker.walls = (x, z, y) => site.wall(x, z, y) ?? was?.(x, z, y) ?? null;
   }
   site: Site | null = null;
   /** those who live in it: the sound asks for them */
@@ -430,9 +476,13 @@ export class Journey {
 
   /** One does not see what stands beside the craft on its flat. */
   get elsewhere() {
-    const { place, eye } = this;
-    const [dx, dz] = [place.x - eye.x, place.z - eye.z];
-    return Math.hypot(dx, dz) > ELSEWHERE.far || Math.abs(towards(this.azimuth + this.aside.azimuth, Math.atan2(dx, -dz))) > ELSEWHERE.turned;
+    return this.unseen(this.place);
+  }
+  /** Nor what stands there: it is behind one, or farther than that, metres. */
+  unseen({ x, z }: Readonly<{ x: number; z: number }>, far: number = ELSEWHERE.far) {
+    const { eye } = this;
+    const [dx, dz] = [x - eye.x, z - eye.z];
+    return Math.hypot(dx, dz) > far || Math.abs(towards(this.azimuth + this.aside.azimuth, Math.atan2(dx, -dz))) > ELSEWHERE.turned;
   }
 
   /** The two machines of the sand are there: they wait beside the craft. */
@@ -442,6 +492,24 @@ export class Journey {
     const { position: f, heading } = this.flight;
     const p = this.walker.position;
     garage.park(this.place, this.place.heading, Math.sign(towards(heading, Math.atan2(p.x - f.x, f.z - p.z))) || 1);
+  }
+
+  /** The Enclume stands in the desert from now on, with the two rays on its deck. */
+  command(fleet: Fleet) {
+    this.fleet = fleet;
+    this.solids.hauls = true;
+    const { haul } = fleet;
+    this.land.deck = (x, z, from) => haul.floor(x, z, from);
+    const rock = this.walker.walls;
+    this.walker.walls = (x, z, y) => haul.walls(x, z, y) ?? rock?.(x, z, y) ?? null;
+    // it comes down on nobody, nor on their craft
+    haul.busy = (x, z) => {
+      const { position: f, grounded } = this.flight;
+      const p = this.walker.position;
+      return (grounded && Math.hypot(f.x - x, f.z - z) < 46) || (this.fleet!.at !== haul && !haul.holds(p) && Math.hypot(p.x - x, p.z - z) < 30) || (this.crowds?.(x, z, 40) ?? false);
+    };
+    for (const s of fleet.skimmers) s.onBreak = () => fleet.at === s && this.wreck(s);
+    fleet.convoy.onLost = () => this.yields();
   }
 
   /** The craft has guns from now on. */
@@ -466,6 +534,17 @@ export class Journey {
   hit(craft: number, body: number, by: number) {
     const { harm, flight, guns, hunt } = this;
     if (this.mode === 'arriving' || hunt?.takes) return;
+    if (this.mode === 'sailing') {
+      const { at } = this.fleet!;
+      if (at?.kind === 'ray') {
+        // it is what they aim at
+        if (harm.hole(craft + body, by)) this.wreck(at);
+        return void guns?.wound(at.ray.group, this.moves_);
+      }
+      // behind the iron of the Enclume one feels nothing
+      body = 0;
+      if (!craft) return;
+    }
     const on = harm.hurt;
     const { falls } = harm;
     const out = harm.hit(craft, this.outside ? body : 0, by);
@@ -478,7 +557,7 @@ export class Journey {
 
   /** One is not in the craft. */
   private get outside() {
-    return this.mode === 'walking' || this.mode === 'leaving' || this.mode === 'kneeling' || this.mode === 'riding';
+    return this.mode === 'walking' || this.mode === 'leaving' || this.mode === 'kneeling' || this.mode === 'riding' || this.mode === 'sailing';
   }
 
   /** All as the guided visit shows it. */
@@ -491,6 +570,7 @@ export class Journey {
     this.gather.rest(true);
     this.late.set(0, 0, 0);
     this.place = PLACE;
+    this.fleet?.home();
     this.park();
   }
 
@@ -541,6 +621,8 @@ export class Journey {
     this.harm.wake();
     this.gather.rest(true);
     this.soft = false;
+    if (this.fleet) this.fleet.at = null;
+    this.hop.to = null;
     const { site } = this;
     const haven = site?.on && !this.hulls?.(site.haven.craft, HULL.long, HULL.wide).some((o) => Math.hypot(o.x - site.haven.craft.x, o.z - site.haven.craft.z) < WAKES.room) ? site.haven : null;
     if (haven) {
@@ -636,7 +718,9 @@ export class Journey {
     const { flight, walker, glide, hunt, harm, guns, gather, arms } = this;
     const aboard = this.mode === 'boarding' || this.mode === 'waking' || this.mode === 'ready' || this.mode === 'flying';
     if (this.mode === 'riding' && (hunt?.takes || harm.out !== null)) this.thrown();
+    if (this.mode === 'sailing' && hunt?.takes) this.torn();
     const riding = this.mode === 'riding';
+    const sailing = this.mode === 'sailing';
     if (hunt?.takes) {
       // nothing one does helps any more, but one may look
       wish = { ...nothing(), turn: wish.turn, tilt: wish.tilt };
@@ -651,7 +735,7 @@ export class Journey {
     harm.calm = this.calm;
     flight.broken = harm.down;
     // ---- the gaze; on the way to the craft it is handed over little by little; on board one may look around without leading
-    const around = (aboard || riding) && wish.look;
+    const around = (aboard || riding || sailing) && wish.look;
     if ((wish.turn || wish.tilt) && !around) this.guided = false;
     const mine = around || this.mode === 'kneeling' ? 0 : this.mode === 'arriving' ? this.travel.given : 1;
     if (arms && this.mode === 'walking') {
@@ -662,7 +746,7 @@ export class Journey {
       arms.thrown.turn = arms.thrown.tilt = 0;
     }
     this.azimuth = wrap(this.azimuth + wish.turn * mine);
-    const [low, high] = aboard || riding ? [ORBIT.low, ORBIT.high] : [LOOK.low, LOOK.high];
+    const [low, high] = aboard || riding || sailing ? [ORBIT.low, ORBIT.high] : [LOOK.low, LOOK.high];
     this.pitch = Math.min(Math.max(this.pitch + wish.tilt * mine, low), high);
     this.glance(dt, aboard && hunt?.takes && !this.calm ? this.drawn(dt, hunt.lure, wish) : around ? wish : null);
     this.distance = Math.min(Math.max(this.distance * Math.exp(0.08 * wish.zoom), 0.55), 2.4);
@@ -680,6 +764,7 @@ export class Journey {
     gather.scoop.soft = this.soft;
     if (riding) this.drive(dt, wish);
     else this.garage?.step(dt, NOTHING, aboard ? flight.position : walker.position, [], hunt !== null && hunt.deed !== 'away');
+    if (this.fleet) this.embark(dt, wish);
     if (this.mode === 'walking') walker.step(dt, wish, this.azimuth, this.calm, this.soft);
     else if (this.mode === 'kneeling') walker.step(dt, nothing(), this.azimuth, true, this.soft);
     if (hunt) this.swept(dt, hunt, aboard);
@@ -687,7 +772,7 @@ export class Journey {
     const f = flight.position;
     const over = 1 - THREE.MathUtils.smoothstep(flight.height, ...OVERHEAD); // it may come down over one's head: it pushes one aside, gently
     Object.assign(this.hull, { x: f.x, z: f.z, heading: flight.heading, long: HULL.long * over, wide: HULL.wide * over });
-    walker.obstacles = [...(over > 0 ? [this.hull] : []), ...(this.hulls?.(walker.position, HULL.long, HULL.wide) ?? []), ...(this.garage?.obstacles() ?? [])];
+    walker.obstacles = [...(over > 0 ? [this.hull] : []), ...(this.hulls?.(walker.position, HULL.long, HULL.wide) ?? []), ...(this.garage?.obstacles() ?? []), ...(this.fleet?.obstacles(walker.position) ?? [])];
     const dx = f.x - walker.position.x;
     const dz = f.z - walker.position.z;
     const away = Math.hypot(dx, dz);
@@ -703,12 +788,15 @@ export class Journey {
     const lift = this.mode === 'walking' ? (site?.offers(walker.position) ?? null) : null;
     const rides = site?.hoist.rides ?? false;
     const mount = this.mode === 'walking' ? (this.garage?.near(walker.position) ?? null) : null;
-    const near = away < REACH && flight.grounded && !mount && !riding;
+    const lies = aboard || sailing ? null : (this.fleet?.haul.holds(walker.position) ?? null);
+    const boards = this.mode === 'walking' && this.hop.to === null ? this.boards : null;
+    const near = away < REACH && flight.grounded && !mount && !boards && !riding && !sailing && lies === null;
     if (this.mode === 'arriving' && this.travel.over) this.go('walking');
     else if (this.mode === 'leaving' && arrived) this.go('walking');
     else if (this.mode === 'walking' && act && mount) this.mount(mount);
     else if (this.mode === 'walking' && act && near) this.board();
-    else if (this.mode === 'walking' && act && this.gives(walker.position)) this.give();
+    else if (act && boards) this.use(boards);
+    else if (this.mode === 'walking' && act && lies === null && this.gives(walker.position)) this.give();
     else if (act && lift) {
       site!.hoist.take(lift);
       this.asked = 0;
@@ -716,8 +804,8 @@ export class Journey {
       this.site.push();
       this.asked = 0;
       this.onDoor?.(this.site.wide);
-    } else if (this.mode === 'walking' && act && this.kneel(walker.position)) this.asked = 0;
-    else if (this.outside && this.mode !== 'leaving' && wish.call && !near && !rides && !harm.down) this.pilot.call(home ? site!.mouth : walker.position, this.first(), deck ? site!.deck : null);
+    } else if (this.mode === 'walking' && act && lies === null && this.kneel(walker.position)) this.asked = 0;
+    else if (this.outside && this.mode !== 'leaving' && !sailing && wish.call && !near && !rides && !harm.down) this.summon(home, deck, lies !== null);
     else if (this.mode === 'boarding' && arrived) this.go('waking');
     else if (this.mode === 'waking' && flight.engines === 'running') this.go('ready');
     else if (this.mode === 'ready' && !flight.grounded) this.go('flying');
@@ -728,11 +816,14 @@ export class Journey {
     // ---- what the noise one makes wakes under the sand
     const { prey } = this;
     prey.at.copy(aboard ? f : walker.position);
-    const stone = home || deck;
-    prey.high = stone ? STONE : aboard ? Math.max(0, flight.height - 2.7) : 0;
+    // nor where the Enclume stands, nor on it
+    const iron = lies !== null || (sailing && this.fleet!.at?.kind === 'anvil') || (!aboard && (this.fleet?.haul.covers(walker.position) ?? false));
+    const stone = home || deck || iron;
+    prey.high = stone ? STONE : aboard ? Math.max(0, flight.height - 2.7) : sailing ? Math.max(0, this.over) : 0;
     prey.walks = !stone && (this.mode === 'walking' || this.mode === 'kneeling' || riding);
     prey.azimuth = this.azimuth;
     if (aboard) prey.going.copy(flight.velocity);
+    else if (sailing) prey.going.copy(this.moves_);
     else prey.going.set(walker.speed.x, 0, walker.speed.y);
     this.tremor.step(dt, prey.at, this.mode === 'walking' && !stone ? walker : null, flight, this.gather.loud, site?.onDeck(f), this.soft, stone ? 0 : this.roar);
     if (hunt?.step(dt, prey)) {
@@ -743,7 +834,7 @@ export class Journey {
     if (harm.step(dt, flight.grounded, aboard)) {
       site?.hoist.leave();
       if (hunt?.takes) hunt.rest();
-      if (harm.fate === 'craft') gather.burn();
+      if (harm.fate === 'craft') gather.burn(aboard);
       this.wake(aspect);
     }
 
@@ -753,6 +844,7 @@ export class Journey {
     else if (this.mode === 'boarding' || this.mode === 'waking' || this.mode === 'ready' || this.mode === 'flying') this.follow(dt, aspect);
     else if (this.parts) this.part(dt, aspect);
     else if (this.mode === 'riding') this.chase(dt, aspect);
+    else if (this.mode === 'sailing') this.sail(dt, aspect);
     else if (this.mode === 'kneeling') this.stoop(dt, wish, aspect);
     else this.look(dt, wish, aspect);
 
@@ -791,14 +883,15 @@ export class Journey {
       const { aside } = this;
       const turned = Math.hypot(aside.azimuth, aside.pitch) > 0.03;
       const ride = this.mode === 'riding' ? this.garage!.on : null;
-      const raised = ride ? -RIDE.down[ride.kind] : RAISED;
+      const ship = this.mode === 'sailing' ? this.fleet!.at : null;
+      const raised = ride ? -RIDE.down[ride.kind] : ship ? SAIL[ship.kind].raised : RAISED;
       const [a, up] = [this.azimuth, this.pitch + raised];
       if (turned) this.v.set(Math.sin(a) * Math.cos(up), Math.sin(up), -Math.cos(a) * Math.cos(up));
       else this.v.set(0, Math.sin(raised), -Math.cos(raised)).applyQuaternion(this.turn);
       const before = guns.shots;
       const free = !hunt?.takes && !this.parts;
-      guns.step(dt, free && this.mode === 'flying' && !harm.down ? flight : null, free ? ride : null, flight.craft.group, wish.fire, wish.thumbs, turned ? (ride?.ride.heart ?? f) : this.eye, this.v, this.turn);
-      if (guns.shots > before) this.tremor.shot(ride ? walker.position : f, ride ? 0 : flight.height);
+      guns.step(dt, free && this.mode === 'flying' && !harm.down ? flight : null, free ? ride : null, free && ship ? this.broadside(ship) : null, ship?.kind === 'ray' ? ship.ray.group : flight.craft.group, wish.fire, wish.thumbs, turned ? (ride?.ride.heart ?? ship?.at ?? f) : this.eye, this.v, this.turn);
+      if (guns.shots > before && !ship) this.tremor.shot(ride ? walker.position : f, ride ? 0 : flight.height);
     }
 
     // the eye closes when it faces the light and opens in the shade, slowly, as one's own does; where it sees
@@ -833,8 +926,22 @@ export class Journey {
     r.mounts = mount?.kind ?? null;
     r.saddle = this.garage?.on?.kind ?? null;
     r.rideable = this.garage?.mounts.some((m) => m.ride.heart.distanceTo(this.eye) < RIDE.told) ?? false;
-    r.speed = (aboard ? flight.speed : walker.pace) * 3.6;
-    r.height = stone ? (aboard ? Math.max(0, flight.height - 2.7) : 0) : prey.high;
+    r.boards = boards;
+    const helm = this.mode === 'sailing' ? this.fleet!.at : null;
+    [r.helm, r.sails] = [helm?.kind ?? null, helm?.state ?? null];
+    [r.lies, r.aloft] = [lies, (lies !== null || helm?.kind === 'anvil') && !this.fleet!.haul.stands];
+    if (helm && !helm.lies) this.sailed[helm.kind] += dt;
+    r.sailed = helm ? this.sailed[helm.kind] : 0;
+    r.berths = helm?.kind === 'ray' && helm.berths;
+    r.wrecked = harm.out !== null && this.mode === 'sailing';
+    if (this.fleet && !helm) {
+      const from = aboard ? flight.position : walker.position;
+      const [ax, az] = [this.fleet.haul.at.x - from.x, this.fleet.haul.at.z - from.z];
+      r.stands = Math.max(Math.hypot(ax, az), 1);
+      r.standward = towards(this.azimuth, Math.atan2(ax, -az));
+    } else r.stands = 0;
+    r.speed = (aboard ? flight.speed : helm ? Math.abs(helm.v) : walker.pace) * 3.6;
+    r.height = helm ? Math.max(0, this.over) : stone ? (aboard ? Math.max(0, flight.height - 2.7) : 0) : prey.high;
     r.home = home;
     r.door = lift ?? (this.mode === 'walking' && site?.atDoor(walker.position) ? (site.wide ? 'shuts' : 'opens') : null);
     r.deck = deck;
@@ -861,7 +968,7 @@ export class Journey {
     r.hurt = harm.hurt;
     r.down = harm.down;
     r.mends = harm.left;
-    r.bears = this.mode === 'arriving' ? null : this.outside ? { of: 'body', left: harm.stands } : { of: 'craft', left: harm.down ? 0 : BEARS.craft * (1 - harm.hurt) };
+    r.bears = this.mode === 'arriving' || helm?.kind === 'anvil' ? null : helm ? { of: 'craft', left: BEARS.craft * (1 - harm.ship) } : this.outside ? { of: 'body', left: harm.stands } : { of: 'craft', left: harm.down ? 0 : BEARS.craft * (1 - harm.hurt) };
     r.felled = harm.out !== null ? harm.fate : null;
     this.awake += dt;
     r.woke = this.awake < WAKES.told && this.mode === 'walking' ? this.where : null;
@@ -880,7 +987,7 @@ export class Journey {
     r.kneels = gather.times;
     r.closer = gather.near || gather.grip === 'stoops';
     r.cup = gather.scoop.cup;
-    r.rich = this.mode === 'walking' ? gather.worth(walker.position.x, walker.position.z, this.azimuth) : null;
+    r.rich = this.mode === 'walking' && lies === null ? gather.worth(walker.position.x, walker.position.z, this.azimuth) : null;
     r.stored = gather.stored;
     if (this.site?.on) {
       const { deck: { at, air } } = this.site;
@@ -897,7 +1004,7 @@ export class Journey {
     const { depot, tally, brought } = this;
     r.camp = tally.camp;
     [r.brings, r.toward] = depot ? [Math.max(Math.hypot(depot.x - prey.at.x, depot.z - prey.at.z), 1), towards(this.azimuth, Math.atan2(depot.x - prey.at.x, prey.at.z - depot.z))] : [0, 0];
-    r.gives = this.mode === 'walking' && this.gives(walker.position);
+    r.gives = this.mode === 'walking' && lies === null && this.gives(walker.position);
     r.given = brought.since < NEWS.stowed ? brought.grams : 0;
     r.scores = tally.totals;
     r.won = brought.won < NEWS.won ? tally.last : null;
@@ -1067,6 +1174,8 @@ export class Journey {
 
   /** 0..1: how loud the engine under one is in the sand; in the air, or as it idles, nothing hears it. */
   private get roar() {
+    const ship = this.fleet?.at;
+    if (ship?.kind === 'ray') return ship.flying ? (0.45 + 0.55 * Math.min(ship.v / SAIL.ray.top, 1)) * (1 - THREE.MathUtils.smoothstep(ship.high, ...HEARD)) : 0;
     const drive = this.garage?.on?.drive;
     return drive && !drive.flying ? 0.06 + 0.94 * Math.max(drive.gas, Math.abs(drive.v) / drive.top) : 0;
   }
@@ -1103,6 +1212,269 @@ export class Journey {
     this.turn.setFromEuler(this.e.set(pitch, -azimuth, 0, 'YXZ'));
     if (lift > 0) this.turn.multiply(this.q.setFromAxisAngle(this.w.set(1, 0, 0), -0.8 * Math.atan2(lift, d)));
     const [least, more] = aspect > 1 ? RIDE.wide : RIDE.tall;
+    this.fov += (least + more * fast * (this.calm ? 0.3 : 1) - this.fov) * ease(dt, 2.4);
+  }
+
+  // ------------------------------------------------------------ the two ships
+
+  /** What the Enclume and its rays offer where one stands. */
+  private get boards(): Boards {
+    const { fleet, walker: { position: p } } = this;
+    if (!fleet) return null;
+    const offers = fleet.haul.offers(p);
+    // one helm, one pair of hands
+    if (offers === 'helm' && fleet.convoy.taken(fleet.haul)) return null;
+    return offers ?? (fleet.near(p) ? 'ray' : null);
+  }
+
+  private use(what: Exclude<Boards, null>) {
+    const { fleet, walker } = this;
+    this.asked = 0;
+    if (what === 'up' || what === 'down') Object.assign(this.hop, { to: what, t: 0 });
+    else this.helm(what === 'ray' ? fleet!.near(walker.position)! : fleet!.haul);
+  }
+
+  /** seconds at the helm of each, so far */
+  private readonly sailed = { ray: 0, anvil: 0 };
+  /** On its way from one floor of the Enclume to the other: seconds, 0..1. */
+  private readonly hop = { to: null as 'up' | 'down' | null, t: 0, dark: 0, there: false };
+
+  private rise(dt: number) {
+    const { hop, walker } = this;
+    if (hop.to === null) {
+      hop.dark = 0;
+      return;
+    }
+    hop.t += dt;
+    const { dark, there, light } = LIFT;
+    hop.dark = Math.min(smooth(hop.t / dark), 1 - smooth((hop.t - there) / (light - there)));
+    if (hop.t >= dark && !hop.there) {
+      hop.there = true;
+      const azimuth = this.fleet!.haul.stand(hop.to, this.v);
+      const { x, y, z } = this.v;
+      walker.place(x, z, y + 0.4);
+      walker.position.y = y;
+      [this.azimuth, this.pitch] = [wrap(azimuth), 0];
+    }
+    if (hop.t >= light) Object.assign(hop, { to: null, there: false, dark: 0 });
+  }
+
+  /** The ships go on; whoever stands on the Enclume goes with it, whoever holds a helm leads. */
+  private embark(dt: number, wish: Wish) {
+    const { walker, flight } = this;
+    const fleet = this.fleet!;
+    const { haul, at } = fleet;
+    const on = this.mode !== 'sailing' && this.outside && haul.holds(walker.position) !== null;
+    if (this.mode === 'sailing' && at) this.steer(dt, wish, at);
+    else fleet.step(dt, null, false, this.outside ? walker.position : flight.position, this.spread?.() ?? []);
+    if (on) this.azimuth = wrap(this.azimuth + fleet.carry(walker.position));
+    this.rise(dt);
+  }
+
+  /** One takes the helm of a ship: the ray wakes up at once, the Enclume waits until one wants to leave. */
+  private helm(ship: Haul | Skimmer) {
+    const { back, down } = SAIL[ship.kind];
+    this.asked = 0;
+    this.halts = false;
+    this.fleet!.take(ship);
+    this.harm.ship = ship.kind === 'ray' ? ship.hurt : 0;
+    this.report.helms++;
+    if (ship.kind === 'ray') ship.wake();
+    this.start(SAILS.on, ship.kind === 'ray' ? 0.8 : 14, ship.at.x - Math.sin(ship.turn) * back, ship.at.z - Math.cos(ship.turn) * back, ship.kind === 'ray' ? ship.ray.heart : ship.anvil.heart);
+    this.distance = this.reach = 1;
+    this.face();
+    this.lag.set(0, 0, 0);
+    this.sits = ship.at.y;
+    [this.azimuth, this.pitch] = [wrap(ship.heading), down];
+    this.go('sailing');
+  }
+
+  /** What one asks of the ship whose helm one holds, and where it takes one. */
+  private steer(dt: number, wish: Wish, ship: Haul | Skimmer) {
+    const { walker, harm, guns } = this;
+    const fleet = this.fleet!;
+    const { haul } = fleet;
+    const { turns, raised } = SAIL[ship.kind];
+    const { clamp } = THREE.MathUtils;
+    const ray = ship.kind === 'ray';
+    const wants = wish.rise > 0 || wish.ahead > 0.1;
+    if (ray) {
+      if (wish.act) this.halts = !this.halts;
+      if (wants && !wish.act) this.halts = false;
+      if (wish.land || this.halts) ship.settle();
+      else if (wants) ship.down ? ship.wake() : ship.soar();
+      if (wish.swap && !(guns && guns.blocked > 0)) ship.strike();
+    } else if (wish.land) ship.settle();
+    else if (wish.rise > 0) ship.state === 'stands' ? ship.leave() : ship.soar();
+    // it goes where one looks, unless the keys turn it
+    const keys = wish.side;
+    const goes = ray ? ship.flying : !ship.stands;
+    const ask: Helm = {
+      steer: keys || (goes ? clamp(towards(ship.heading, this.azimuth) * turns, -1, 1) : 0),
+      ahead: wish.ahead, up: wish.rise, down: !ray && wish.fast ? 1 : 0,
+      path: ray ? this.pitch + raised : 0,
+    };
+    const was = ship.heading;
+    const fires = wish.fire && !!guns && guns.blocked <= 0 && harm.out === null;
+    if (!ray) {
+      ship.aim = guns && (fires || ship.shooting || guns.since < 6) ? guns.sight.at : null;
+      if (fires) ship.shoot();
+    }
+    fleet.step(dt, ask, fires && ray, ship.at, this.spread?.() ?? []);
+    if (keys) {
+      this.azimuth += towards(was, ship.heading);
+      this.azimuth = wrap(this.azimuth + towards(this.azimuth, ship.heading) * ease(dt, SAILS.home));
+    }
+    this.moves_.set(Math.sin(ship.turn) * ship.v, ship.vy, Math.cos(ship.turn) * ship.v);
+    if (ship.kind === 'ray') {
+      ship.hurt = harm.ship;
+      walker.position.copy(ship.at);
+      if (ship.hit > 3) harm.jolt = Math.max(harm.jolt, Math.min(ship.hit / SAILS.shock, 1));
+      if (ship.state === 'broken') this.crash(ship);
+      else if (this.halts && ship.down) this.alight();
+    } else {
+      haul.stand('helm', walker.position);
+      if (wish.act) this.alight();
+    }
+    walker.speed.set(this.moves_.x, this.moves_.z);
+  }
+
+  /** One lets go of the helm: beside the ray, or on the deck of the Enclume, wherever it is. */
+  private alight() {
+    const fleet = this.fleet!;
+    const ship = fleet.at!;
+    fleet.at = null;
+    this.asked = 0;
+    this.azimuth = wrap(this.azimuth + this.aside.azimuth);
+    this.face();
+    if (ship.kind === 'ray') fleet.beside(ship, this.v);
+    else {
+      ship.aim = null;
+      this.azimuth = wrap(ship.stand('helm', this.v));
+    }
+    const { x, y, z } = this.v;
+    this.walker.place(x, z, y + 0.4);
+    this.start(SAILS.off, ship.kind === 'ray' ? 0.3 : 4, x, z, ship.kind === 'ray' ? ship.ray.heart : ship.anvil.heart);
+    this.pitch = -0.04;
+    this.go('leaving');
+  }
+
+  /** Somebody else took that helm at the very same moment, and has it. */
+  private yields() {
+    if (this.mode === 'sailing') this.alight();
+  }
+
+  /** One has stopped the game, not the others: whoever stands on an Enclume that somebody else leads goes on with it. */
+  drift(dt: number) {
+    const { fleet, walker } = this;
+    if (!fleet) return;
+    const on = this.mode !== 'sailing' && this.outside && fleet.haul.holds(walker.position) !== null;
+    fleet.drift(dt);
+    if (!on) return;
+    const { x, y, z } = walker.position;
+    this.azimuth = wrap(this.azimuth + fleet.carry(walker.position));
+    this.eye.x += walker.position.x - x;
+    this.eye.y += walker.position.y - y;
+    this.eye.z += walker.position.z - z;
+  }
+
+  /** What lives below tears one out of the ray. */
+  private torn() {
+    const fleet = this.fleet!;
+    const { x, z } = fleet.at!.at;
+    fleet.at = null;
+    this.walker.place(x, z);
+    this.face();
+    this.glide.t = this.glide.time;
+    this.late.copy(this.eye).sub(this.walker.eyes(this.w, this.azimuth));
+    this.go('walking');
+  }
+
+  /** The ray one flies has had enough. */
+  private wreck(ship: Skimmer) {
+    this.harm.ship = 1;
+    ship.fall();
+  }
+
+  /** It hits the sand, and oneself with it. */
+  private crash(ship: Skimmer) {
+    if (this.harm.out !== null) return;
+    this.harm.ship = 1;
+    this.harm.crash();
+    this.onWreck?.(ship);
+  }
+  onWreck: ((ship: Skimmer) => void) | null = null;
+
+  /** How high the ship one leads is over what is under it, metres. */
+  private get over() {
+    const at = this.fleet?.at;
+    return at ? (at.kind === 'ray' ? at.high : at.over) : 0;
+  }
+
+  /** Where the guns of the ship are, and which way they look. */
+  private broadside(ship: Haul | Skimmer): Broadside {
+    const { from, nose } = this.mouths;
+    nose.set(Math.sin(ship.turn), 0, Math.cos(ship.turn));
+    if (ship.kind === 'anvil') from.copy(ship.at).y += 30;
+    else {
+      ship.ray.muzzle('L', from, nose);
+      const { x, y, z } = from;
+      ship.ray.muzzle('R', from, nose);
+      from.set((from.x + x) / 2, (from.y + y) / 2, (from.z + z) / 2);
+    }
+    return { kind: ship.kind, from, nose, heat: ship.kind === 'ray' ? ship.heat : 0, hot: ship.kind === 'ray' && ship.hot };
+  }
+  private readonly mouths = { from: new THREE.Vector3(), nose: new THREE.Vector3() };
+
+  /** The craft comes to where one is; in the sietch, or on the Enclume, to a place close to it. */
+  private summon(home: boolean, deck: boolean, lies: boolean) {
+    const { site, walker, fleet } = this;
+    if (lies) {
+      const { haul } = fleet!;
+      if (!haul.stands) return;
+      const { at, turn } = haul;
+      return this.pilot.call(this.v.set(at.x + 62 * Math.sin(turn), at.y, at.z + 62 * Math.cos(turn)).clone(), this.first(), null);
+    }
+    this.pilot.call(home ? site!.mouth : walker.position, this.first(), deck ? site!.deck : null);
+  }
+
+  /** Behind the ship, wherever one looks. */
+  private sail(dt: number, aspect: number) {
+    const ship = this.fleet!.at!;
+    const { eye, aside, land } = this;
+    const { lerp, smoothstep, clamp } = THREE.MathUtils;
+    const like = SAIL[ship.kind];
+    const ray = ship.kind === 'ray';
+    const fast = smoothstep(Math.abs(ship.v), 0.25 * like.top, like.top);
+    const [azimuth, pitch] = [this.azimuth + aside.azimuth, clamp(this.pitch + aside.pitch, ORBIT.low, ORBIT.high)];
+    this.back += ((this.harm.ship === 1 ? DOWN[ray && ship.state === 'broken' ? 'lies' : 'falls'] : 1) - this.back) * ease(dt, DOWN.soon);
+    this.sits += (ship.at.y - this.sits) * ease(dt, ray ? 11 : 4);
+    if (Math.abs(this.sits - ship.at.y) > 6) this.sits = ship.at.y;
+    const at = this.w.set(ship.at.x, this.sits + like.up, ship.at.z);
+    const d = (like.back + like.more * fast) * this.distance * (aspect > 1 ? 1 : 1.3) * this.back;
+    const dir = this.v.set(Math.sin(azimuth) * Math.cos(pitch), Math.sin(pitch), -Math.cos(azimuth) * Math.cos(pitch));
+    const [ax, ay, az] = [at.x, at.y, at.z];
+    const room = this.solids.free(at, dir.negate(), ray ? 0.7 : 2, d, !ray) / d;
+    dir.negate();
+    this.reach += (room - this.reach) * ease(dt, room < this.reach ? 16 : 1.6);
+    this.lag.lerp(this.w.copy(this.moves_).multiplyScalar(-like.leap * (this.calm ? 0 : 1)), ease(dt, 2.6));
+    eye.set(ax, ay, az).addScaledVector(dir, -d * this.reach).add(this.lag);
+    eye.y += like.over * d + DOWN.high * 0.4 * (this.back - 1);
+    let lift = 0;
+    for (const k of [1, 0.7, 0.4]) {
+      const [x, z] = [lerp(ax, eye.x, k), lerp(az, eye.z, k)];
+      lift = Math.max(lift, (land.height(x, z, ay) + 0.8 - lerp(ay, eye.y, k)) / k);
+    }
+    eye.y += lift;
+    this.lean += ((this.calm || !ray ? 0 : LEAN * 0.8 * -ship.ray.lean) - this.lean) * ease(dt, 3);
+    this.turn.setFromEuler(this.e.set(pitch, -azimuth, -this.lean * Math.cos(aside.azimuth), 'YXZ'));
+    if (lift > 0) this.turn.multiply(this.q.setFromAxisAngle(this.w.set(1, 0, 0), -0.8 * Math.atan2(lift, d)));
+    const { rush } = this;
+    if (rush > 0) {
+      const hard = 0.5 * RUSH.shake * rush * rush;
+      this.turn.multiply(this.q.setFromEuler(this.e.set(hard * tremble(this.clock, 0), hard * tremble(this.clock, 1), 0.6 * hard * tremble(this.clock, 2))));
+    }
+    const [least, more] = aspect > 1 ? like.wide : like.tall;
     this.fov += (least + more * fast * (this.calm ? 0.3 : 1) - this.fov) * ease(dt, 2.4);
   }
 
@@ -1239,7 +1611,7 @@ export class Journey {
     }
     this.held = false;
     const { whirl } = land.heave;
-    if (!whirl.on || aboard || (this.mode !== 'walking' && this.mode !== 'kneeling')) return;
+    if (!whirl.on || aboard || this.fleet?.haul.holds(p) || (this.mode !== 'walking' && this.mode !== 'kneeling')) return;
     const { x, y: z } = whirl.runs(p.x, p.z, this.u);
     const k = dt * Math.min(1, DRAGS / Math.max(Math.hypot(x, z), 1e-3));
     if (k * Math.hypot(x, z) < 1e-5) return;
@@ -1316,12 +1688,14 @@ export class Journey {
   get rush() {
     if (this.calm) return 0;
     const drive = this.garage?.on?.drive;
+    const ship = this.fleet?.at;
+    if (ship) return ship.kind === 'ray' ? SAILS.feels * THREE.MathUtils.smoothstep(ship.v, ...SAILS.rush) : 0;
     return drive ? RIDE.feels * THREE.MathUtils.smoothstep(Math.abs(drive.v), ...RIDE.rush) : this.flight.rush;
   }
 
   /** How fast one goes, whatever carries one, metres per second. */
   get velocity(): Readonly<THREE.Vector3> {
-    return this.garage?.on ? this.moves_ : this.flight.velocity;
+    return this.garage?.on || this.fleet?.at ? this.moves_ : this.flight.velocity;
   }
 
   /** 0..1: how hard the sand trembles where one is; nothing moves for those who asked for less movement. */
@@ -1337,7 +1711,7 @@ export class Journey {
 
   /** 0..1: how much of the light is left. */
   get light() {
-    return (1 - (this.hunt?.dark ?? 0)) * (1 - this.harm.dark) * (1 - (this.site?.hoist.dark ?? 0));
+    return (1 - (this.hunt?.dark ?? 0)) * (1 - this.harm.dark) * (1 - (this.site?.hoist.dark ?? 0)) * (1 - this.hop.dark);
   }
 
   /** 0..1: how much of the sand of the air one sees stream past. */

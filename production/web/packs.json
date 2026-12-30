@@ -75,6 +75,17 @@
    "models/rides/rafale.glb"
   ]
  },
+ "ships": {
+  "both": [],
+  "phone": [
+   "models/ships/anvil_light.glb",
+   "models/ships/ray_light.glb"
+  ],
+  "computer": [
+   "models/ships/anvil.glb",
+   "models/ships/ray.glb"
+  ]
+ },
  "toil": {
   "both": [
    "models/harvester/harvester_light.glb",

@@ -66,7 +66,7 @@ export class Legs {
   /** How far a point of the craft is over the place a sole would have in the sand, metres. */
   private over(p: THREE.Vector3, place: THREE.Vector3, turn: THREE.Quaternion) {
     const w = this.w.copy(p).applyQuaternion(turn).add(place);
-    return w.y - this.land.height(w.x, w.z, place.y) + SUNK;
+    return w.y - this.land.rock(w.x, w.z, place.y) + SUNK;
   }
 
   /** Puts the two feet on the sand at once, under a hull that stands at `place`. */
@@ -96,7 +96,7 @@ export class Legs {
           this.w.set(home.x, p.y, home.z);
           p.lerp(this.w, aside > FAR.aside ? 1 - FAR.aside / aside : ease(QUICK.move));
           this.w.copy(p).applyQuaternion(turn).add(place);
-          at.set(this.w.x, this.land.height(this.w.x, this.w.z, place.y) - SUNK, this.w.z);
+          at.set(this.w.x, this.land.rock(this.w.x, this.w.z, place.y) - SUNK, this.w.z);
           p.copy(at).sub(place).applyQuaternion(this.back);
         }
         f.low = home.y - p.y;
@@ -112,7 +112,7 @@ export class Legs {
         if (away === 0 && footing !== 'fly' && (footing === 'stand' ? deep <= FAR.down : f.low >= deep - 0.01)) {
           f.stands = true;
           at.copy(p).applyQuaternion(turn).add(place);
-          at.y = this.land.height(at.x, at.z, place.y) - SUNK;
+          at.y = this.land.rock(at.x, at.z, place.y) - SUNK;
         }
       }
       if (f.stands) this.standing++;

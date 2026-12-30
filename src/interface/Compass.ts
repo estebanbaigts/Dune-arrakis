@@ -1,5 +1,5 @@
 import type { Bearings, Sought } from '../experience/play/Bearings';
-import { AMBER, IVORY, stamp } from './marks';
+import { AMBER, IVORY, drawn, stamp } from './marks';
 import { far } from './Names';
 
 /** The strip shows that much of the horizon, radians. */
@@ -15,7 +15,7 @@ const RING = 11;
 /** Two distances never closer than that, pixels. */
 const APART = 8;
 /** Who comes first when two would be written over one another, after what one goes to. */
-const FIRST: Sought[] = ['spice', 'craft', 'ride', 'foe', 'traitor', 'harvester', 'sietch', 'friend', 'spot'];
+const FIRST: Sought[] = ['spice', 'craft', 'ride', 'foe', 'traitor', 'harvester', 'ship', 'sietch', 'friend', 'spot'];
 
 const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -81,9 +81,9 @@ export class Compass {
       });
     // the last drawn lies on top: the first of the list
     for (let i = points.length - 1; i >= 0; i--) {
-      const { kind, x, aside, goal } = points[i];
+      const { x, aside, goal } = points[i];
       c.globalAlpha = aside && !goal ? 0.75 : 1;
-      stamp(c, kind, x, ROW.mark);
+      stamp(c, drawn(points[i]), x, ROW.mark);
       if (!goal) continue;
       c.strokeStyle = AMBER;
       c.lineWidth = 1.5;

@@ -16,6 +16,9 @@ const EMBER = { wide: 0.012, trace: 0.014, light: 0.9 } as const;
 /** The needle leaves its thread in the air: how wide it is, metres, how bright, for how many seconds after. */
 const THREAD = { wide: 0.06, light: 0.95, lasts: 0.6, most: 5 } as const;
 
+/** Lightning: how wide, metres, how far it strays for each metre of its way, for how many seconds one sees each of its shapes, how many bends, how many branches. */
+const ARC = { wide: 0.16, strays: 0.055, lasts: 0.06, bends: 14, branches: 2 } as const;
+
 /** One bolt in the air: where, which way, metres per second; who shot it, 0: oneself. */
 export interface Bolt {
   readonly at: THREE.Vector3;
@@ -44,6 +47,8 @@ interface Spark {
   life: number;
   /** out of an arm in someone's hands */
   fine: boolean;
+  /** lightning, not fire */
+  cold: boolean;
 }
 
 /** The flame at the mouth of an arm lights what is around like a ball that wide, metres. */
@@ -61,13 +66,14 @@ export class Bolts {
   private readonly laid = { uBehind: { value: null as THREE.Texture | null }, uVeilTexel: { value: new THREE.Vector2(1, 1) }, uOpen: { value: 1 } };
   private readonly threads: { from: THREE.Vector3; bolt: Bolt; to: THREE.Vector3; after: number }[] = [];
   private readonly sparks: Spark[] = [];
+  private readonly arcs: { points: THREE.Vector3[]; wide: number; age: number }[] = [];
   private readonly most: { bolts: number; sparks: number };
   private readonly glare = { value: 1 };
   private readonly v = new THREE.Vector3();
 
   constructor(shared: Record<string, THREE.IUniform>, phone: boolean) {
     this.most = phone ? MOST.phone : MOST.computer;
-    const n = this.most.bolts + this.most.sparks + THREAD.most;
+    const n = this.most.bolts + this.most.sparks + THREAD.most + 2 * ARC.bends;
     this.soft = new Lines(n, { ...shared, uGlare: this.glare }, false);
     this.mesh = this.soft.mesh;
     this.mesh.name = 'Bolts';
@@ -106,10 +112,37 @@ export class Bolts {
     this.threads.push({ from: from.clone(), bolt, to: from.clone(), after: 0 });
   }
 
+  /** Lightning, from there to there, for as long as it is asked for: never twice the same. */
+  arc(from: Readonly<THREE.Vector3>, to: Readonly<THREE.Vector3>) {
+    const { arcs } = this;
+    if (arcs.length && arcs[0].age < 0.6 * ARC.lasts) return void arcs.forEach((a) => a.points[0].copy(from));
+    arcs.length = 0;
+    const long = from.distanceTo(to);
+    const r = (by: number) => 2 * by * (Math.random() - 0.5);
+    for (let k = 0; k <= ARC.branches; k++) {
+      const n = k ? ARC.bends / 2 : ARC.bends;
+      const end = k ? new THREE.Vector3().lerpVectors(from, to, 0.4 + 0.4 * Math.random()).add(this.v.set(r(0.2 * long), r(0.2 * long), r(0.2 * long))) : to;
+      const points = Array.from({ length: n + 1 }, (_, i) => {
+        const by = ARC.strays * long * Math.sin(Math.PI * Math.min((1.15 * i) / n, 1));
+        return new THREE.Vector3().lerpVectors(from, end, i / n).add(this.v.set(r(by), r(by), r(by)));
+      });
+      arcs.push({ points, wide: k ? ARC.wide / 2 : ARC.wide, age: 0 });
+    }
+  }
+
   /** A ball of light, for a moment. */
   flash(at: Readonly<THREE.Vector3>, wide: number, light: number, life: number, way?: Readonly<THREE.Vector3>) {
     this.spark(at, way ?? this.v.set(0, 0, 0), wide, light, life, 0);
     this.onLight?.(at, wide * light, life);
+  }
+
+  /** Lightning lets go there: a ball of light that wide, metres, and its sparks. */
+  shock(at: Readonly<THREE.Vector3>, wide: number, count: number) {
+    this.spark(at, this.v.set(0, 0, 0), wide, 0.9, 0.16, 0, true, true);
+    for (let i = 0; i < count; i++) {
+      const v = this.v.set(Math.random() - 0.5, Math.random() - 0.2, Math.random() - 0.5).normalize().multiplyScalar(4 + 18 * Math.random());
+      this.spark(at, v, 0.035, 0.6 + 0.4 * Math.random(), 0.2 + 0.5 * Math.random(), 1, true, true);
+    }
   }
 
   /** Sparks struck out of something hard, which looks that way. */
@@ -120,9 +153,9 @@ export class Bolts {
     }
   }
 
-  private spark(at: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>, wide: number, light: number, life: number, heavy: number, fine = false) {
+  private spark(at: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>, wide: number, light: number, life: number, heavy: number, fine = false, cold = false) {
     if (this.sparks.length >= this.most.sparks) this.sparks.shift();
-    this.sparks.push({ at: at.clone(), way: way.clone(), wide, light, life, heavy, age: 0, fine });
+    this.sparks.push({ at: at.clone(), way: way.clone(), wide, light, life, heavy, age: 0, fine, cold });
   }
 
   /** `meets`: does it meet something between these two places, metres apart? It ends there. */
@@ -158,6 +191,7 @@ export class Bolts {
     }
     threads.length = kept;
     this.blaze.step(dt);
+    if (this.arcs.length && (this.arcs.forEach((a) => (a.age += dt)), this.arcs[0].age > ARC.lasts)) this.arcs.length = 0;
   }
 
   /** `exposure`: how open the eye is. */
@@ -172,8 +206,9 @@ export class Bolts {
       // it goes out at the end of its way
       (out ? fine : soft).write(at, way, k, wide, Math.min(6 * (1 - age / life), 1));
     }
-    for (const { at, way, wide, light, age, life, fine: small } of sparks) (small ? fine : soft).write(at, way, small ? EMBER.trace : SPARK.trace, wide, light * (1 - age / life) ** 2);
+    for (const { at, way, wide, light, age, life, fine: small, cold } of sparks) (small ? fine : soft).write(at, way, small && !cold ? EMBER.trace : SPARK.trace, cold ? -wide : wide, light * (1 - age / life) ** 2);
     for (const { from, to, after } of threads) fine.write(to, v.subVectors(to, from), 1, THREAD.wide * (1 + after), THREAD.light * (1 - after / THREAD.lasts) ** 2);
+    for (const { points, wide } of this.arcs) for (let i = 1; i < points.length; i++) fine.write(points[i], v.subVectors(points[i], points[i - 1]), 1, -wide, 0.7 + 0.3 * Math.random());
     soft.end();
     fine.end();
     this.blaze.update();
@@ -195,7 +230,7 @@ export class Bolts {
   }
 
   clear() {
-    this.bolts.length = this.sparks.length = this.threads.length = 0;
+    this.bolts.length = this.sparks.length = this.threads.length = this.arcs.length = 0;
     this.blaze.clear();
     this.mesh.visible = this.fine.mesh.visible = false;
   }

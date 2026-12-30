@@ -178,11 +178,16 @@ float sunOver(vec3 p, vec3 n, vec3 d, float pixel) {
   for (int i = 0; i < 4; i++) s += sunAt(p + way * (0.25 * float(i) - 0.375), n, 0.5 * pixel);
   return 0.25 * s;
 }
-#if defined CRAFT || defined RIDE
-uniform vec4 uCraftHull[6];
+#if defined CRAFT || defined RIDE || defined RAY || defined CARRIER
+#ifdef CARRIER
+#define HULLS 10
+#else
+#define HULLS 6
+#endif
+uniform vec4 uCraftHull[HULLS];
 float openTo(vec3 p, vec3 n, float pixel) {
   float hidden = 0.0;
-  for (int i = 0; i < 6; i++) {
+  for (int i = 0; i < HULLS; i++) {
     vec3 d = uCraftHull[i].xyz - p;
     float l2 = max(dot(d, d), uCraftHull[i].w * uCraftHull[i].w * 1.05);
     hidden += max(dot(n, d), 0.0) / sqrt(l2) * uCraftHull[i].w * uCraftHull[i].w / l2;

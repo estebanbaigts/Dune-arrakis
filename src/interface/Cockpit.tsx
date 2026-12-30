@@ -125,6 +125,8 @@ const FAR = 700;
 const THERE = [9, 48];
 /** then where the sietch is */
 const THEN = [50, 86];
+/** then the Enclume */
+const LAST = [88, 124];
 /** So near the landing of its rock, metres, one is told that it is there. */
 const SHELF = 640;
 /** A pocket of spice farther than this, metres, is told of for so many seconds. */
@@ -137,18 +139,21 @@ const KNOWS = 4;
 /** On a machine of the sand, slower than this, km/h, one is told how to get off. */
 const SLOW = 12;
 /** What one may be doing when one opens the map. */
-const SPREADS = new Set<Report['mode']>(['walking', 'kneeling', 'riding', 'ready', 'flying']);
+const SPREADS = new Set<Report['mode']>(['walking', 'kneeling', 'riding', 'sailing', 'ready', 'flying']);
+/** At a helm for so many seconds, one knows what each key does. */
+const KNOWN = 60;
 /** Seconds for which one is told who came, and who left. */
 const NEWS = 5;
 
 /** All there is to say now, the most useful first; `kept`: they go on looking around without holding anything; `landed`: they have just been flying; `ahead`: the key one walks with, `trigger`: the one that shoots. */
 function lines(r: Report, kept: boolean, landed: boolean, ahead: string, trigger: string, touch: boolean, words: Words): Line[] {
-  if (kept && r.looking && !r.armed) return [{ key: 'V', text: r.mode === 'riding' ? words.rides.ahead : words.ahead, tap: 'look' }, ...lines(r, false, landed, ahead, trigger, touch, words)];
-  if (r.felled) return [{ text: words.guns.felled[r.felled] }];
+  if (kept && r.looking && !r.armed) return [{ key: 'V', text: r.mode === 'riding' || r.mode === 'sailing' ? words.rides.ahead : words.ahead, tap: 'look' }, ...lines(r, false, landed, ahead, trigger, touch, words)];
+  if (r.felled) return [{ text: r.wrecked ? words.ships.crashed : words.guns.felled[r.felled] }];
+  if (r.sails === 'falls') return [{ text: words.ships.hit }];
   if (r.down && r.mode === 'flying') return [{ text: words.guns.down }];
   if (r.stirs !== 'nothing' && r.mode !== 'boarding' && r.mode !== 'waking') {
     const { worm } = words;
-    const who = r.mode === 'flying' ? 'fly' : r.mode === 'ready' ? 'stand' : r.mode === 'riding' ? 'ride' : 'walk';
+    const who = r.mode === 'flying' ? 'fly' : r.mode === 'ready' ? 'stand' : r.mode === 'riding' ? 'ride' : r.mode === 'sailing' ? 'fly' : 'walk';
     const side = r.whence ? (r.whence > 0 ? 'right' : 'left') : null;
     if (r.stirs === 'comes')
       return [{ text: worm.comes(side) }, ...(wind(r, words).length ? [...wind(r, words, true), ...(r.mode === 'kneeling' ? [rise(words)] : [])] : lines({ ...r, stirs: 'nothing' }, false, landed, ahead, trigger, touch, words))];
@@ -156,7 +161,7 @@ function lines(r: Report, kept: boolean, landed: boolean, ahead: string, trigger
     if (r.stirs === 'takes') return [{ text: worm.took[who] }];
     if (r.stirs === 'snaps') return [{ text: worm.took.rises }];
     // one may always step aboard, or out, and is told how to take off: on a phone, these words are the only way to do so
-    const can = r.mode === 'kneeling' ? [rise(words)] : r.near || r.mounts || r.mode === 'ready' || r.mode === 'riding' ? lines({ ...r, stirs: 'nothing' }, false, landed, ahead, trigger, touch, words) : [];
+    const can = r.mode === 'kneeling' ? [rise(words)] : r.near || r.mounts || r.boards || r.mode === 'ready' || r.mode === 'riding' || r.mode === 'sailing' ? lines({ ...r, stirs: 'nothing' }, false, landed, ahead, trigger, touch, words) : [];
     if (r.stirs === 'shows') return can; // nothing else to say: one looks
     if (r.stirs === 'nears') return [{ text: worm.nears[who] }, ...can];
     return [{ text: r.stirs === 'listens' && r.height > 45 ? worm.under : worm[r.stirs] }, ...(r.stirs === 'listens' ? wind(r, words, true) : []), ...can];
@@ -179,7 +184,9 @@ function lines(r: Report, kept: boolean, landed: boolean, ahead: string, trigger
     const bring: Line[] = !news.length && r.spice >= BRINGS && r.brings > 0 && r.brings < WALKS ? [{ text: camps.bring[r.camp](r.spice, r.brings, way(r.toward)) }] : [];
     if (r.door === 'busy') return [{ text: sietch.busy }];
     if (r.door && !r.near) return [...news, ...(news.length ? [] : bring), { key: 'E', text: sietch[r.door], tap: 'act' }];
-    if (r.rides) return news;
+    if (r.boards) return [...spice, { key: 'E', text: words.ships.on[r.boards], tap: 'act' }];
+    if (r.rides || r.aloft) return news;
+    if (r.lies) return [...spice, r.coming ? { text: words.onItsWay(Math.round(r.away), null) } : { key: 'R', text: words.ships.call, tap: 'call', hint: true }];
     if (r.deck) return [...news, r.near ? { key: 'E', text: words.aboard, tap: 'act' } : r.coming ? { text: words.onItsWay(Math.round(r.away), null) } : { key: 'R', text: words.call, tap: 'call' }, { text: sietch.deck }];
     if (r.mounts) return [...spice, { key: 'E', text: words.rides.on[r.mounts], tap: 'act' }];
     if (r.home) return news.length ? news : bring;
@@ -206,6 +213,7 @@ function lines(r: Report, kept: boolean, landed: boolean, ahead: string, trigger
     const off: Line[] = slow || r.ridden < LEARNT ? [{ key: 'E', text: words.rides.off, tap: 'act', ...(!slow && { hint: true }) }] : [];
     return [...spice, ...bring, ...(slow ? [...off, ...fire] : [...fire, ...off])];
   }
+  if (r.mode === 'sailing') return sail(r, spice, trigger, touch, words);
   if (r.mode === 'boarding' || r.mode === 'waking') {
     const now = STARTUP.filter((at) => r.score >= at).length - 1;
     return r.stowed ? spice : now < 0 ? [] : [{ text: words.startup[now] }];
@@ -228,6 +236,7 @@ function lines(r: Report, kept: boolean, landed: boolean, ahead: string, trigger
     else if (r.shelf > 0 && r.shelf < SHELF && r.opens && !r.perched) say.push({ text: sietch.shelf(Math.round(r.shelf / 20) * 20, way(r.shelfward)) });
     else if (r.works > FAR && !r.found && r.flown > THERE[0] && r.flown < THERE[1]) say.push({ text: words.harvester(Math.round(r.works / 100) * 100, Math.abs(r.whither) > 0.45 ? (r.whither > 0 ? 'right' : 'left') : null), mild: true });
     else if (r.rock > FAR && !r.rested && r.flown > THEN[0] && r.flown < THEN[1]) say.push({ text: sietch.far(Math.round(r.rock / 100) * 100, way(r.rockward)), mild: true });
+    else if (r.stands > FAR && r.helms === 0 && r.flown > LAST[0] && r.flown < LAST[1]) say.push({ text: words.ships.far(Math.round(r.stands / 100) * 100, way(r.standward)), mild: true });
     if (r.gliding && (r.fires < LEARNT || (!r.jets && r.height < LOW))) say.push({ key: words.space, text: r.jets ? words.douse : words.ignite, tap: 'jets' });
     if (r.gliding && r.dives < LEARNT && r.height > HIGH) say.push({ text: words.dive });
     if (r.shots < SHOT) say.push({ key: trigger, text: touch ? words.guns.hold : words.guns.fire, hint: true });
@@ -236,6 +245,30 @@ function lines(r: Report, kept: boolean, landed: boolean, ahead: string, trigger
     return say;
   }
   return [];
+}
+
+/** At the helm of a ship: what it does, then what one may ask of it. */
+function sail(r: Report, spice: Line[], trigger: string, touch: boolean, words: Words): Line[] {
+  const { ships } = words;
+  if (r.blocked > 0) return [{ text: words.guns.blocked(Math.ceil(r.blocked)) }];
+  if (r.hot) return [{ text: words.guns.hot }];
+  const known = r.sailed > KNOWN;
+  const up: Line = { key: words.space, text: touch ? words.holdUp : words.takeOff };
+  const fire: Line[] = r.shots < SHOT ? [{ key: trigger, text: touch ? words.guns.hold : words.guns.fire, hint: true }] : [];
+  if (r.helm === 'anvil') {
+    const off: Line = { key: 'E', text: ships.leave, tap: 'act' };
+    if (r.sails === 'stands') return [...spice, up, off];
+    if (r.sails === 'closing') return [{ text: ships.closing }];
+    if (r.sails === 'rises') return [{ text: ships.rises }];
+    if (r.sails === 'comes') return [{ text: ships.comes }];
+    if (known) return spice;
+    return [...spice, ...fire, { key: 'C', text: touch ? words.tapDown : words.land, hint: true }, { key: words.shift, text: ships.lower, hint: true }, { ...off, hint: true }];
+  }
+  if (r.sails === 'wakes' || r.sails === 'lies') return [{ text: ships.wakes }];
+  if (r.sails === 'comes') return [];
+  if (r.berths) return [...spice, { key: 'C', text: ships.berth, tap: 'land' }];
+  if (known) return spice;
+  return [...spice, ...fire, { key: words.shift, text: touch ? ships.tapSting : ships.sting, tap: 'swap', hint: true }, { key: 'E', text: ships.out, tap: 'act', hint: true }];
 }
 
 /** One may go as the wind does: said as long as it is not known; to whoever is `hunted`, always. */
@@ -302,6 +335,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const words = useWords();
   const [said, setSaid] = useState<Said>({ tells: null, teaches: null, does: null });
   const [mode, setMode] = useState<Report['mode']>('arriving');
+  const [helm, setHelm] = useState<Report['helm']>(null);
   const [gliding, setGliding] = useState(false);
   const [jets, setJets] = useState(false);
   const [looking, setLooking] = useState(false);
@@ -318,7 +352,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const sand = useRef<SandLine | null>(null);
   const strip = useRef<HTMLCanvasElement>(null);
   const compass = useRef<Compass | null>(null);
-  const memory = useRef({ key: '', wait: 0, hints: '', since: 0, landed: false, used: { walk: 0, fly: 0, ride: 0 } });
+  const memory = useRef({ key: '', wait: 0, hints: '', since: 0, landed: false, used: { walk: 0, fly: 0, ride: 0, ray: 0, anvil: 0 } });
   const names = useRef<HTMLDivElement>(null);
   const over = useRef<Names | null>(null);
   const aim = useRef<SVGSVGElement>(null);
@@ -407,6 +441,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
       if (r.mode === 'walking') m.used.walk += (r.speed * dt) / 3.6;
       if (r.mode === 'flying') m.used.fly += dt;
       if (r.mode === 'riding') m.used.ride += dt;
+      if (r.helm) m.used[r.helm] += dt;
       if (r.mode === 'flying') m.landed = true;
       else if (r.mode !== 'ready') m.landed = false;
       m.since += dt;
@@ -414,6 +449,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
       if (m.wait > 0) return;
       m.wait = 0.09;
       setMode(r.mode);
+      setHelm(r.helm);
       setGliding(r.gliding);
       setJets(r.jets);
       setLooking(r.looking);
@@ -431,7 +467,8 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
       if (hints !== m.hints) [m.hints, m.since] = [hints, 0];
       // how one moves: until one has for a while, and not while something comes
       const { walk, fly, ride } = m.used;
-      const moves = r.stirs !== 'nothing' || r.felled ? null : r.mode === 'riding' ? ride < 12 && 'ride' : r.mode === 'walking' ? walk < 14 && 'walk' : (r.mode === 'ready' || r.mode === 'flying') && fly < 16 && 'fly';
+      const steers = r.helm && r.sails !== 'closing' && r.sails !== 'comes' && m.used[r.helm] < 14 ? r.helm : false;
+      const moves = r.stirs !== 'nothing' || r.felled ? null : r.mode === 'sailing' ? steers : r.mode === 'riding' ? ride < 12 && 'ride' : r.mode === 'walking' ? walk < 14 && 'walk' : (r.mode === 'ready' || r.mode === 'flying') && fly < 16 && 'fly';
       const now = choose(all, touch, Math.floor(m.since / TURN), moves ? (touch ? words.teachTouch : words.teach(keys))[moves] : null);
       const key = [now.tells, now.teaches, now.does?.key, now.does?.text].join('|');
       if (key !== m.key) {
@@ -439,7 +476,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
         setSaid(now);
       }
       if (speed.current) speed.current.textContent = [r.soft ? words.soft.name : '', r.mode === 'kneeling' ? '' : `${Math.round(r.speed)} km/h`].filter(Boolean).join(' · ');
-      if (spice.current) spice.current.textContent = r.spice > 0.05 ? words.spice.carried(r.spice) : r.stored > 0.5 && r.mode !== 'walking' && r.mode !== 'riding' ? words.spice.stored(r.stored) : '';
+      if (spice.current) spice.current.textContent = r.spice > 0.05 ? words.spice.carried(r.spice) : r.stored > 0.5 && r.mode !== 'walking' && r.mode !== 'riding' && r.mode !== 'sailing' ? words.spice.stored(r.stored) : '';
       if (height.current) height.current.textContent = r.height > 1.5 ? words.above(Math.round(r.height)) : '';
     },
   }));
@@ -456,6 +493,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
   const riding = mode === 'riding';
   /** at the controls of the craft */
   const flies = !walking && !riding;
+  const sails = mode === 'sailing';
 
   return (
     <div className={`cockpit${touch ? ' is-touch' : ''}${paused ? ' is-paused' : ''}${chart ? ' is-mapped' : ''}${kneeling ? ' is-kneeling' : ''}`}>
@@ -578,8 +616,8 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
           </div>
           <div className="thumbs">
             {flies && (
-              <Thumb controls={controls} hold="up" place="high" name={gliding ? (jets ? words.douse : words.ignite) : words.up} lit={gliding && jets}>
-                {gliding ? <Flame /> : <Arrow turn={0} />}
+              <Thumb controls={controls} hold="up" place="high" name={gliding && !sails ? (jets ? words.douse : words.ignite) : words.up} lit={gliding && jets && !sails}>
+                {gliding && !sails ? <Flame /> : <Arrow turn={0} />}
               </Thumb>
             )}
             {(mode === 'walking' || kneeling) && (
@@ -598,7 +636,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
               </Thumb>
             )}
             {!kneeling && !riding && (
-              <Thumb controls={controls} hold="fast" place="low" name={walking ? words.run : gliding ? words.flap : words.glide} lit={!walking && gliding}>
+              <Thumb controls={controls} hold="fast" place="low" name={walking ? words.run : sails ? words.ships[helm === 'ray' ? 'sting' : 'lower'] : gliding ? words.flap : words.glide} lit={!walking && !sails && gliding}>
                 <Arrow turn={90} twice />
               </Thumb>
             )}
@@ -612,7 +650,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
                 <Next />
               </button>
             )}
-            {(mode === 'flying' || mode === 'riding' || arms.armed) && (
+            {(mode === 'flying' || mode === 'riding' || mode === 'sailing' || arms.armed) && (
               <button
                 type="button"
                 aria-label={words.guns.fire}

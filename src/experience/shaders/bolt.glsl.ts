@@ -3,7 +3,7 @@ import { behindPars } from './drift.glsl';
 // What burns in the air: a bolt that flies, a spark, the flame at the mouth of a gun. Each is a line of light between two
 // points, a hot thread in a soft glow; both ends in one place, it is a ball. It adds its light to what is behind it.
 export const boltVertex = /* glsl */ `
-attribute vec4 tail;           // where it ends, how far its glow goes, metres
+attribute vec4 tail;           // where it ends, how far its glow goes, metres; below zero: it is lightning, not fire
 attribute vec4 head;           // where it starts, how bright it is
 uniform vec2 uVeilTexel;
 varying float vAlong;          // from its tail, across it, its length, how far the glow goes there: heights of the picture
@@ -12,8 +12,10 @@ varying float vLong;
 varying float vReach;
 varying float vLight;
 varying float vDist;
+varying float vCold;
 void main() {
   gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+  vCold = step(tail.w, 0.0);
   vAlong = vAcross = vLong = vLight = vDist = 0.0;
   vReach = 1.0;
   if (head.w <= 0.0) return;
@@ -30,7 +32,7 @@ void main() {
   way = vLong > 1e-5 ? way / vLong : vec2(1.0, 0.0);
   float end = 0.5 + 0.5 * position.x;
   // never thinner than the picture can show
-  float real = tail.w * lens.y / mix(-a.z, -b.z, end);
+  float real = abs(tail.w) * lens.y / mix(-a.z, -b.z, end);
 #ifdef FINE
   vReach = clamp(real, 3.0 * uVeilTexel.y, 0.9);
 #else
@@ -57,6 +59,7 @@ varying float vLong;
 varying float vReach;
 varying float vLight;
 varying float vDist;
+varying float vCold;
 void main() {
   float past = max(max(-vAlong, vAlong - vLong), 0.0);
   float d = length(vec2(past, vAcross)) / vReach;
@@ -65,8 +68,8 @@ void main() {
   float glow = pow(1.0 - d, 3.0), core = smoothstep(0.36, 0.1, d);
   float seen = vLight * mix(0.12, 1.0, front * front) * smoothstep(0.0, 0.8, behind() - vDist);
 #ifdef FINE
-  vec3 fire = vec3(1.0, 0.36, 0.06) * pow(1.0 - d, 2.2) * 0.85;
-  fire = mix(fire, vec3(1.0, 0.93, 0.76), smoothstep(0.42, 0.12, d) * min(1.6 * vLight, 1.0));
+  vec3 fire = mix(vec3(1.0, 0.36, 0.06), vec3(0.22, 0.42, 1.0), vCold) * pow(1.0 - d, 2.2) * 0.85;
+  fire = mix(fire, mix(vec3(1.0, 0.93, 0.76), vec3(0.86, 0.93, 1.0), vCold), smoothstep(0.42, 0.12, d) * min(1.6 * vLight, 1.0));
   gl_FragColor = vec4(fire * min(seen, 1.0) * uOpen, 0.0);
   return;
 #else
