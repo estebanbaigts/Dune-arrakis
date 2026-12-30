@@ -90,8 +90,7 @@ const ONLY = new Set<Line['tap']>(['act', 'call']);
 
 /** One message and one action, out of all there is to say, the most useful first; `turn`: which of the hints is next. */
 function choose(all: readonly Line[], touch: boolean, turn: number, teach: string | null): Said {
-  // what can wait does: the craft on its way comes before a pocket that has just burst
-  const told = all.find((l) => !l.key && !l.mild) ?? all.find((l) => !l.key);
+  const told = all.find((l) => !l.key);
   const can = all.filter((l) => l.key);
   let does: Line | undefined;
   if (touch) does = can.find((l) => ONLY.has(l.tap)) ?? can.find((l) => l.tap);
@@ -212,7 +211,8 @@ function lines(r: Report, kept: boolean, landed: boolean, ahead: string, trigger
     if (r.rich !== null && !r.coming) return r.rich > 0 ? [{ key: 'E', text: words.spice.kneel, tap: 'act' }, ...(wind(r, words).length ? wind(r, words) : [{ key: 'R', text: words.call, tap: 'call' } as const])] : [{ text: words.spice.spent }, { key: 'R', text: words.call, tap: 'call' }];
     const away = r.away > 60 ? Math.round(r.away / 10) * 10 : Math.round(r.away);
     const side = Math.abs(r.bearing) > 1.1 ? (r.bearing > 0 ? 'right' : 'left') : null;
-    if (r.coming) return [...spice, { text: words.onItsWay(away, side) }];
+    // whoever called it waits for it: a pocket that bursts is seen and heard without being told of
+    if (r.coming) return [...(news.length || r.eaten || r.burnt || r.stowed ? spice : []), { text: words.onItsWay(away, side) }];
     if (spice.length) return [...spice, { key: 'R', text: words.call, tap: 'call' }];
     return [r.down ? { text: words.guns.mends(Math.ceil(r.mends)) } : { key: 'R', text: words.call, tap: 'call' }, { text: words.away(away, side), mild: true }];
   }
