@@ -275,6 +275,10 @@ export interface Words {
     /** seen from afar, metres */
     far(metres: number, side: 'left' | 'right' | null): string;
     on: Record<NonNullable<Boards>, string>;
+    /** on the sand near its gangway, inside it, on its deck: where one goes from there */
+    ramp: string;
+    lift: string;
+    deck: string;
     /** at its helm */
     wakes: string;
     berth: string;
@@ -558,6 +562,9 @@ export const WORDS: Record<Lang, Words> = {
       names: { ray: 'The Ray', anvil: 'The Anvil' },
       far: (metres, side) => `A ship as tall as a cliff stands in the sand: the Anvil, ${(metres / 1000).toFixed(1)} km ${side ? `to your ${side}` : 'ahead'}`,
       on: { ray: 'Get into the Ray', helm: 'Take the helm of the Anvil', up: 'Go up to the deck', down: 'Go down to the hold' },
+      ramp: 'The Anvil is open: walk up its ramp',
+      lift: 'The lift is at the back: it goes up to the deck, the helm and the Rays',
+      deck: 'The helm, under the amber lamp, flies the Anvil. The Rays fly too: walk up to one',
       wakes: 'The Ray wakes up',
       berth: 'Land on the Anvil',
       out: 'Land and get out',
@@ -860,6 +867,9 @@ export const WORDS: Record<Lang, Words> = {
       names: { ray: 'La Raie', anvil: 'L’Enclume' },
       far: (metres, side) => `Un vaisseau haut comme une falaise est posé dans le sable : l’Enclume, à ${(metres / 1000).toFixed(1).replace('.', ',')} km ${side ? `sur la ${side === 'left' ? 'gauche' : 'droite'}` : 'devant vous'}`,
       on: { ray: 'Monter dans la Raie', helm: 'Prendre la barre de l’Enclume', up: 'Monter sur le pont', down: 'Descendre dans la cale' },
+      ramp: 'L’Enclume est ouverte : montez par la rampe',
+      lift: 'Le monte-charge est au fond : il mène au pont, à la barre et aux Raies',
+      deck: 'La barre, sous la lampe ambre, pilote l’Enclume. Les Raies volent aussi : approchez-en une',
       wakes: 'La Raie s’éveille',
       berth: 'Se poser sur l’Enclume',
       out: 'Se poser et sortir',

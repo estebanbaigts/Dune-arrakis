@@ -144,7 +144,7 @@ async function walk() {
     // ---- round its deck: the rail holds one
     r.edge = 0;
     for (let k = 0; k < 8; k++) { stand(0, haul.anvil.told.deck.high, 0, (k * Math.PI) / 4); live(6, { ahead: 1, fast: true }, () => { const [x, y, z] = within(); r.edge = Math.max(r.edge, Math.abs(x) - 10, z - 14.4, -18.8 - z, Math.abs(y - haul.anvil.told.deck.high)); }); }
-    stand(1.4, haul.anvil.told.deck.high, -12.4);
+    stand(1.5, haul.anvil.told.deck.high, -7.2);
     r.down = await told();
     live(1 / 30, { act: true });
     live(2.4);
@@ -160,6 +160,74 @@ async function walk() {
   check(it.up === 'deck' && Math.abs(it.deck - 37.2) < 0.6, `E, and one is on its deck (${it.deck.toFixed(1)} m)`);
   check(it.edge < 0.4, `its rail holds one (${it.edge.toFixed(2)} m)`);
   check(/Redescendre dans la cale|cale/.test(it.down) && it.back === 'hold', 'and down again');
+  await page.close();
+}
+
+/** All the way as a visitor goes it, never put anywhere: from the sand to the helm of the Anvil, then into a ray, by the keys of the keyboard and by looking around. */
+async function way() {
+  const page = await visit(COMPUTER);
+  await page.evaluate(() => {
+    const X = window.__ARRAKIS__;
+    const { haul } = F;
+    J.walker.place(haul.at.x + 74 * Math.sin(haul.turn + 0.5), haul.at.z + 74 * Math.cos(haul.turn + 0.5));
+    J.go('walking');
+    window.on = { get place() { return haul.holds(J.walker.position); }, get offers() { return J.report.boards; }, get helm() { return J.report.helm; } };
+    /** so many seconds at most with the keys that are down, until that is so; looks there meanwhile, on the axes of the Enclume */
+    window.plays = (seconds, so, there) => {
+      const { v } = J;
+      for (let t = 0; t < seconds; t += 1 / 30) {
+        if (so && new Function(`return ${so}`)()) return t || 1e-3;
+        if (there) {
+          haul.anvil.out(v.set(there[0], 9, there[1]));
+          J.azimuth = Math.atan2(v.x - J.walker.position.x, -(v.z - J.walker.position.z));
+        }
+        X.run(1 / 30, X.hands(1 / 30), 1 / 30, 0);
+      }
+      X.onJourney(J, 0.1);
+      return so ? 0 : seconds;
+    };
+    plays(0.4);
+  });
+  const says = () => page.evaluate(() => told());
+  const plays = (seconds, so, there) => page.evaluate(([s, so, there]) => plays(s, so, there), [seconds, so, there]);
+  /** walks there with its key down, until that is so: seconds, 0 if it never was */
+  const walks = async (x, z, so) => {
+    await page.keyboard.down('KeyW');
+    const took = await plays(75, so, [x, z]);
+    await page.keyboard.up('KeyW');
+    await plays(0.3);
+    return took;
+  };
+  const press = async (key, seconds, so) => {
+    await page.keyboard.press(key);
+    return plays(seconds, so);
+  };
+  check(/montez par la rampe/.test(await says()), 'near it, one is told to walk up its ramp');
+  const [foot, gate] = [await walks(0, 40, 'Math.abs(within()[0]) < 1.5 && Math.abs(within()[2] - 40) < 3'), await walks(0, 10, 'within()[2] < 13 && on.place === "hold"')];
+  check(foot && gate, `one walks to its foot, then up into it (${(foot + gate).toFixed(0)} s)`);
+  check(/monte-charge est au fond/.test(await says()), 'there, one is told where its lift is');
+  check((await walks(0, -5, 'on.offers === "up"')) && /Monter sur le pont/.test(await says()), 'a few steps further, one is offered it');
+  check(await press('KeyE', 4, 'on.place === "deck"'), 'E, and one is on the deck');
+  await plays(1);
+  const there = await says();
+  check(/La barre, sous la lampe/.test(there) && /Les Raies volent aussi/.test(there) && /Prendre la barre/.test(there), 'the wheel right in front: one is told what flies, and offered its helm');
+  check(await press('KeyE', 2, 'on.helm === "anvil"'), 'E, and one holds the helm of the Anvil');
+  await page.keyboard.down('Space');
+  const [shuts, leaves] = [await plays(3, 'F.haul.state !== "stands"'), await plays(40, 'F.haul.state === "flies"')];
+  await page.keyboard.up('Space');
+  check(shuts && leaves, `the bar, and it shuts its gate, then leaves the sand (${leaves.toFixed(0)} s)`);
+  check(await press('KeyE', 3, 'J.mode === "walking" && on.place === "deck"'), 'E again, and one is on its deck, in the air');
+  const spot = await page.evaluate(() => F.haul.anvil.in(F.skimmers[0].at.clone()).toArray());
+  check((await walks(spot[0], spot[2], 'on.offers === "ray"')) && /Monter dans la Raie/.test(await says()), 'one walks to a ray');
+  check(await press('KeyE', 2, 'on.helm === "ray"'), 'E, and one is in it');
+  await page.keyboard.down('KeyW');
+  await page.keyboard.down('Space');
+  check(await plays(20, 'J.fleet.at?.state === "flies" && Math.hypot(J.fleet.at.at.x - F.haul.at.x, J.fleet.at.at.z - F.haul.at.z) > 60'), 'and it flies away');
+  // ---- the way back down: from beside the wheel to the hatch behind one, then out of the gate
+  await page.keyboard.up('KeyW');
+  await page.keyboard.up('Space');
+  await page.evaluate(() => { J.alight(); F.home(); J.go('walking'); stand(1.5, F.haul.anvil.told.deck.high, -4.8, Math.PI); });
+  check((await walks(1.5, -9, 'on.offers === "down"')) && (await press('KeyE', 4, 'on.place === "hold"')) && (await walks(0, 40, 'on.place === null')), 'and from the wheel one goes down its hatch, and out by the ramp');
   await page.close();
 }
 
@@ -616,7 +684,7 @@ async function two() {
   await c.close();
 }
 
-const parts = { walk, ray, anvil, ends, sound, phone, two };
+const parts = { walk, way, ray, anvil, ends, sound, phone, two };
 for (const [name, part] of Object.entries(parts)) if (!only || only === name) await part();
 check(errors.length === 0, `no error${errors.length ? `: ${[...new Set(errors)].slice(0, 4).join(' | ')}` : ''}`);
 await browser.close();

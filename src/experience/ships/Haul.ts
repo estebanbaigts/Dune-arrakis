@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Land } from '../world/Land';
 import type { Solids } from '../play/Solids';
 import type { Anvil, TurretName } from './Anvil';
+import { deep } from './Hold';
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
 
@@ -475,13 +476,11 @@ export class Haul {
   /** 0..1: how deep in its hold that is. */
   within(eye: Readonly<THREE.Vector3>) {
     if (Math.hypot(eye.x - this.at.x, eye.z - this.at.z) > 40) return 0;
-    const p = this.anvil.in(v.copy(eye));
-    const inside = clamp(5.8 - Math.abs(p.x), 0, 1) * clamp(p.y - HOLD.floor + 1, 0, 1) * clamp(HOLD.floor + 9 - p.y, 0, 1) * clamp(p.z + 12, 0, 1);
-    return inside * smoothstep(-p.z, -DIM.from, -DIM.to);
+    return deep(this.anvil.in(v.copy(eye)));
   }
   /** By how much more the eye is open there. */
   iris(eye: Readonly<THREE.Vector3>) {
-    return DIM.opens * this.within(eye);
+    return OPENS * this.within(eye);
   }
 
   /** What one can do there: take its helm, go up from the hold, go down from the deck. */
@@ -489,13 +488,15 @@ export class Haul {
     const where = this.holds(at);
     if (where !== 'deck' && where !== 'hold') return null;
     const p = this.anvil.in(v.set(at.x, at.y, at.z));
-    const near = ([x, z]: readonly [number, number]) => Math.hypot(p.x - x, p.z - z) < PLACES.reach;
-    if (where === 'hold') return near(PLACES.lift.hold) ? 'up' : null;
-    return near(PLACES.helm) ? 'helm' : near(PLACES.lift.deck) ? 'down' : null;
+    // all of the inner room is there for its lift: one need not look for the right plate
+    if (where === 'hold') return p.z < HOLD.inner ? 'up' : null;
+    const far = ([x, z]: Spot) => Math.hypot(p.x - x, p.z - z);
+    const [helm, deck] = [far(PLACES.helm), far(PLACES.lift.deck)];
+    return deck < PLACES.reach.deck && deck < helm ? 'down' : helm < PLACES.reach.helm ? 'helm' : null;
   }
   /** Where one stands there, in the world, and which way one looks then: azimuth, radians. */
   stand(which: 'helm' | 'up' | 'down', target: THREE.Vector3) {
-    const [x, z] = which === 'helm' ? PLACES.helm : which === 'up' ? PLACES.lift.deck : PLACES.lift.hold;
+    const [x, z] = which === 'helm' ? PLACES.helm : which === 'up' ? PLACES.lift.out : PLACES.lift.hold;
     this.anvil.out(target.set(x, which === 'down' ? HOLD.floor : this.anvil.told.deck.high, z));
     return Math.PI - this.turn;
   }
@@ -515,18 +516,19 @@ export class Haul {
 }
 
 /** Its rooms, on its own axes, metres: to its left, ahead. The floor of its hold, where it ends ahead, where its shut gate stands; the lanes between what is stowed there. */
-const HOLD = { floor: 8.6, ahead: 17.4, gate: 13.7, rooms: [[-2.35, 2.35, -4, 10.4], [-4.05, 4.05, 7.8, 99]] } as const;
-/** In its hold the eye opens: by how much, in powers of two; from where to where, ahead, metres. */
-const DIM = { opens: 2, from: 19, to: 12 } as const;
+const HOLD = { floor: 8.6, ahead: 17.4, gate: 13.7, rooms: [[-1.5, 1.5, -6.85, 0], [-3.05, 3.05, -3.5, 10.4], [-4, 4, 3.78, 99]], inner: 3.9 } as const;
+/** In its hold the eye opens: by how much, in powers of two. */
+const OPENS = 2;
 /** Its gangway: half its width between the rails. */
 const WAY = { wide: 3.75 } as const;
-/** Its deck, and what stands on it: the tower, two turrets, crates, the crane. */
+/** Its deck, and what stands on it: the tower, two turrets, crates, the crane, its helm. */
 const DECK = {
   wide: 10, back: -18.8, front: 14.4,
-  stands: [[2.7, 9, -16, -2.2], [6.2, 10.6, 8.7, 15], [-10.6, -6.2, 9.2, 15], [7.4, 10.6, -2.9, 1.5], [-11.5, -8.7, -9.6, 0.5], [-11.5, -7.9, -15.6, -12]],
+  stands: [[2.7, 9, -16, -2.2], [6.2, 10.6, 8.7, 15], [-10.6, -6.2, 9.2, 15], [7.4, 10.6, -2.9, 1.5], [-11.5, -8.7, -9.6, 0.5], [-11.5, -7.9, -15.6, -12], [0.65, 2.35, -3.95, -3.3]],
 } as const;
-/** Where one takes its helm, at the foot of the tower; its lift, from the back of the hold to the deck. */
-const PLACES = { reach: 2, helm: [1.5, -5], lift: { hold: [0, -2.6], deck: [1.4, -12.5] } } as const satisfies { reach: number; helm: readonly [number, number]; lift: Record<string, readonly [number, number]> };
+/** Where one stands at its helm, and from how far one may take it; its lift, at the back of the hold, its hatch on the deck, and where one comes out of it, the wheel right in front: metres. */
+const PLACES = { helm: [1.5, -4.75], lift: { hold: [0, -5.1], deck: [1.5, -6.95], out: [1.5, -5.6] }, reach: { helm: 3.4, deck: 1.9 } } as const satisfies { helm: Spot; lift: Record<string, Spot>; reach: Record<string, number> };
+type Spot = readonly [number, number];
 
 /** How far from that box one is, metres, below 0 in it. */
 function outside([x0, x1, z0, z1]: readonly [number, number, number, number], x: number, z: number) {

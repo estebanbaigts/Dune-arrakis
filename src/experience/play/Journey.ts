@@ -106,6 +106,8 @@ const SAILS = { on: 1.35, off: 1, home: 1.4, rush: [24, 70], feels: 0.85, shock:
 const HEARD = [8, 70] as const;
 /** The lift of the Enclume: seconds until it is dark, until one is there, until it is light again. */
 const LIFT = { dark: 0.32, there: 0.5, light: 0.95 } as const;
+/** So near the Enclume, metres, one is told how to go up into it. */
+const GANGWAY = 85;
 /** share of its speed a craft that is being taken loses, per second */
 const TAKEN = 1.7;
 /**
@@ -170,6 +172,8 @@ export interface Report {
   standward: number;
   /** where one stands on the Enclume; it flies */
   lies: 'deck' | 'hold' | 'way' | null;
+  /** its gangway is down, close by */
+  ramp: boolean;
   aloft: boolean;
   /** close enough to the craft to step aboard, and how far it is, metres; where it is from the gaze, radians */
   near: boolean;
@@ -300,6 +304,8 @@ const SHOCK = { far: 420, over: 1.6 } as const;
 const DARK = 1.15;
 const GLARE = 0.3;
 const WITHIN = -0.42;
+/** the same in the hold of the Enclume, by day and by night */
+const HOLD = -0.7;
 /** Where it looks to know it: place in the picture (-1..1), weight. */
 const GLANCES: [number, number, number][] = [
   [0, 0, 0.2], [-0.45, 0.1, 0.12], [0.45, 0.1, 0.12], [0, -0.45, 0.2], [-0.5, -0.5, 0.12], [0.5, -0.5, 0.12], [0, 0.4, 0.06], [0, -0.85, 0.06],
@@ -358,7 +364,7 @@ export class Journey {
   onGive: ((grams: number) => void) | null = null;
   pocket: Pocket | null = null;
   private tellsOf = -1;
-  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, mounts: null, saddle: null, ridden: 0, rideable: false, boards: null, helm: null, sails: null, helms: 0, sailed: 0, berths: false, wrecked: false, stands: 0, standward: 0, lies: null, aloft: false, near: false, away: 0, bearing: 0, coming: false, landed: true, landing: false, gliding: false, pending: false, asks: 0, soft: false, softs: 0, jets: false, fires: 0, looking: false, looks: 0, dives: 0, stirs: 'nothing', whence: 0, score: 0, shots: 0, hot: false, blocked: 0, hurt: 0, down: false, mends: 0, bears: null, felled: null, woke: null, works: 0, whither: 0, found: false, rock: 0, rockward: 0, rested: false, deck: false, rides: false, shelf: 0, shelfward: 0, opens: false, perched: false, flown: 0, home: false, door: null, spice: 0, got: 0, rich: null, spent: false, kneels: 0, closer: false, cup: 0, stored: 0, camp: 'rock', brings: 0, toward: 0, gives: false, given: 0, scores: [0, 0], won: null, stowed: 0, eaten: 0, burnt: 0, pocket: 0, whereto: 0, bursts: false, onit: false, left: 0, told: 0, arms: false, armed: null, rounds: 0, loads: false, aims: false, peace: false, drill: { draws: 0, swaps: 0, loads: 0, aims: 0 }, volley: 0 };
+  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, mounts: null, saddle: null, ridden: 0, rideable: false, boards: null, ramp: false, helm: null, sails: null, helms: 0, sailed: 0, berths: false, wrecked: false, stands: 0, standward: 0, lies: null, aloft: false, near: false, away: 0, bearing: 0, coming: false, landed: true, landing: false, gliding: false, pending: false, asks: 0, soft: false, softs: 0, jets: false, fires: 0, looking: false, looks: 0, dives: 0, stirs: 'nothing', whence: 0, score: 0, shots: 0, hot: false, blocked: 0, hurt: 0, down: false, mends: 0, bears: null, felled: null, woke: null, works: 0, whither: 0, found: false, rock: 0, rockward: 0, rested: false, deck: false, rides: false, shelf: 0, shelfward: 0, opens: false, perched: false, flown: 0, home: false, door: null, spice: 0, got: 0, rich: null, spent: false, kneels: 0, closer: false, cup: 0, stored: 0, camp: 'rock', brings: 0, toward: 0, gives: false, given: 0, scores: [0, 0], won: null, stowed: 0, eaten: 0, burnt: 0, pocket: 0, whereto: 0, bursts: false, onit: false, left: 0, told: 0, arms: false, armed: null, rounds: 0, loads: false, aims: false, peace: false, drill: { draws: 0, swaps: 0, loads: 0, aims: 0 }, volley: 0 };
   /** direction of the gaze, which leads the craft: azimuth, 0 the north, a quarter turn the east; height; radians */
   azimuth = 0;
   pitch = 0;
@@ -906,7 +912,7 @@ export class Journey {
     const { pocket } = this;
     gather.pass(dt);
     // between walls the sietch itself says how much (Sietch.iris)
-    const wants = gather.grip === 'stoops' || gather.grip === 'rakes' ? GRAINS.sun + GRAINS.shade * (1 - gather.sunny) : home ? WITHIN : iris;
+    const wants = gather.grip === 'stoops' || gather.grip === 'rakes' ? GRAINS.sun + GRAINS.shade * (1 - gather.sunny) : home ? WITHIN : THREE.MathUtils.lerp(iris, HOLD, this.fleet?.haul.within(this.eye) ?? 0);
     this.iris += (wants - this.iris) * ease(dt, wants > this.iris ? 0.8 : 1.5);
 
     const r = this.report;
@@ -939,7 +945,8 @@ export class Journey {
       const [ax, az] = [this.fleet.haul.at.x - from.x, this.fleet.haul.at.z - from.z];
       r.stands = Math.max(Math.hypot(ax, az), 1);
       r.standward = towards(this.azimuth, Math.atan2(ax, -az));
-    } else r.stands = 0;
+      r.ramp = !aboard && lies === null && r.stands < GANGWAY && this.fleet.haul.down;
+    } else [r.stands, r.ramp] = [0, false];
     r.speed = (aboard ? flight.speed : helm ? Math.abs(helm.v) : walker.pace) * 3.6;
     r.height = helm ? Math.max(0, this.over) : stone ? (aboard ? Math.max(0, flight.height - 2.7) : 0) : prey.high;
     r.home = home;

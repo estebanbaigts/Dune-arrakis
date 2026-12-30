@@ -387,7 +387,17 @@ async function visit(phone) {
   await page.waitForFunction(() => window.__ARRAKIS__.journey.report.height > 7, null, { timeout: PATIENCE }).catch(() => {});
   if (phone) await touch('touchEnd');
   else await page.keyboard.up('Space');
-  const [high, loud] = [await read(), await level()];
+  const high = await read();
+  // its wings beat slowly: ten decibels less between two strokes than during one, so one listens until the next
+  const loud = await page.evaluate((least) => new Promise((said) => {
+    let [most, left] = [-120, 50];
+    const ear = setInterval(() => {
+      most = Math.max(most, window.__LEVEL__());
+      if (most <= least && --left) return;
+      clearInterval(ear);
+      said(most);
+    }, 80);
+  }), waking - 3);
   say(high.height > 7 && loud > waking - 3, `${high.height.toFixed(0)} m up, engines at full voice (${loud} dB)`);
   await shot('flying');
   if (phone) {
