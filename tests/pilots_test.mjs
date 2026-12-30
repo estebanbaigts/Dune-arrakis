@@ -371,7 +371,7 @@ async function fight() {
       many.push([...crew.minds.values()].filter((f) => f.camp === 'rock').length + '+' + [...crew.minds.values()].filter((f) => f.camp === 'machine').length);
     }
     for (const id of [...company.guests.keys()]) { company.guests.get(id).leave(); company.guests.delete(id); }
-    window.pass(30);
+    window.pass(45); // one every two and a half seconds
     many.push(crew.minds.size);
     return many;
   });
