@@ -269,10 +269,25 @@ export class Land {
   /** A floor of stone lies over the sand there: its height, metres, or null. `from`: for someone at that height; without it, the lowest. */
   floor: ((x: number, z: number, from?: number) => number | null) | null = null;
 
+  /** The same of what flies: the deck and the hold of the Enclume. Those who walk stand on it; no craft of the visitor does. */
+  deck: ((x: number, z: number, from?: number) => number | null) | null = null;
+
+  /** The floor one would stand on there, whatever it belongs to; null: only sand. */
+  under(x: number, z: number, from?: number) {
+    return this.floor?.(x, z, from) ?? this.deck?.(x, z, from) ?? null;
+  }
+
   /** Height of what one stands on, metres: the sand, or a floor; the one under `from`, where there are several. */
   height(x: number, z: number, from?: number) {
-    const floor = this.floor?.(x, z, from);
-    if (floor != null) return floor;
+    return this.under(x, z, from) ?? this.ground(x, z);
+  }
+
+  /** The same, of what a craft may come down on: never on a deck. */
+  rock(x: number, z: number, from?: number) {
+    return this.floor?.(x, z, from) ?? this.ground(x, z);
+  }
+
+  private ground(x: number, z: number) {
     const still = this.still(x, z);
     return still + this.heave.at(x, z, still);
   }
@@ -283,7 +298,7 @@ export class Land {
   /** Someone has walked there, on what is under `from`; stone keeps nothing. */
   tread(step: Tread, from?: number) {
     if (!this.prints) return;
-    const stone = this.floor?.(step.x, step.z, from);
+    const stone = this.under(step.x, step.z, from);
     if (stone != null && stone > this.still(step.x, step.z) + 0.05) return;
     this.prints.tread(step);
   }

@@ -14,6 +14,9 @@ import { DIES, Figure, STILL } from './Figure';
 import { Memory } from './Memory';
 import type { Kind } from '../rides/Drive';
 import type { Garage, Machine } from '../rides/Garage';
+import type { Fleet } from '../ships/Fleet';
+import type { Haul } from '../ships/Haul';
+import type { Skimmer } from '../ships/Skimmer';
 import type { Armed, Left, Moment, Ridden, Walked } from './said';
 import { Shade } from './Shade';
 import { RULES } from '../arms/kinds';
@@ -24,8 +27,8 @@ const NONE: Readonly<THREE.Vector3> = new THREE.Vector3();
 const LOST = 9;
 /** Their sand and ours are not quite the same, a phone knows less of it: below the first height, metres, theirs counts for nothing. */
 const SAME = [5, 28] as const;
-/** What someone is up to: not seen yet, on foot, in a craft that stands, in one that flies. */
-export type Doing = 'comes' | 'walks' | 'gathers' | 'rides' | 'sits' | 'flies';
+/** What someone is up to: not seen yet, on foot, on a machine of the sand, at the helm of a ship, in a craft that stands, in one that flies. */
+export type Doing = 'comes' | 'walks' | 'gathers' | 'rides' | 'sails' | 'sits' | 'flies';
 /** Their machines are only built once one could see them there, metres: one that somebody rides, one that waits. */
 const BUILT = { rides: 1100, waits: 240 } as const;
 /** They hold their arm ready for so many seconds after a shot. */
@@ -105,6 +108,8 @@ export class Guest {
   /** their machines of the sand, those one has seen; the one that carries them */
   readonly machines: (Machine & { shown: boolean })[] = [];
   on: Machine | null = null;
+  /** the ship whose helm they hold */
+  sails: Haul | Skimmer | null = null;
 
   constructor(readonly craft: Craft, private readonly land: Land, private readonly uniforms: Record<string, THREE.IUniform>, box: THREE.BoxGeometry, phone: boolean) {
     this.legs = new Legs(craft.make.info, land);
@@ -141,7 +146,7 @@ export class Guest {
     this.figure.arm?.hide();
     this.craft.group.visible = this.figure.group.visible = false;
     this.shades.craft.mesh.visible = this.shades.figure.mesh.visible = false;
-    this.on = null;
+    this.on = this.sails = null;
     for (const m of this.machines) this.away(m);
   }
 
@@ -153,6 +158,7 @@ export class Guest {
   get doing(): Doing {
     if (!this.known) return 'comes';
     if (this.on) return 'rides';
+    if (this.sails) return 'sails';
     if (this.onFoot) return this.kneels ? 'gathers' : 'walks';
     return this.stands ? 'sits' : 'flies';
   }
@@ -171,22 +177,26 @@ export class Guest {
 
   /** Where their name is written: over their head, or over their craft. */
   get above() {
+    if (this.sails?.kind === 'ray') return this.p.copy(this.sails.at).setY(this.sails.at.y + 3);
     return this.onFoot ? this.figure.top : this.p.setFromMatrixPosition(this.craft.group.matrixWorld).setY(this.craft.group.position.y + 4.2);
   }
 
   /** `now`: our clock, seconds. */
-  step(dt: number, now: number, garage: Garage | null) {
+  step(dt: number, now: number, garage: Garage | null, fleet: Fleet | null) {
     this.moved = false;
-    const word = this.here && this.memory.silent(now) < LOST ? this.memory.at(now) : null;
-    if (!word) {
+    const said = this.here && this.memory.silent(now) < LOST ? this.memory.at(now) : null;
+    if (!said) {
       if (this.known) this.hide();
       return;
     }
+    const word = fleet && said.foot?.on ? { ...said, foot: this.aboard(said.foot, said.foot.on, fleet.haul) } : said;
     const fresh = !this.known;
     this.known = true;
     this.fly(fresh ? 0 : dt, word.craft, fresh);
     const rode = this.on;
     this.park(dt, word, garage);
+    const helm = word.ships.find((s) => s.held);
+    this.sails = (helm && fleet && (helm.which ? fleet.skimmers[helm.which - 1] : fleet.haul)) ?? null;
     if (word.foot) {
       if (!this.onFoot || rode !== this.on) this.figure.appear();
       const was = this.dying;
@@ -208,11 +218,20 @@ export class Guest {
     this.kneels = word.foot?.kneels ?? false;
     this.going.set(...word.craft.speed);
     if (word.craft.stands) this.going.set(0, 0, 0);
+    // what flies is what they sit in
+    if (this.sails?.kind === 'ray') this.going.set(Math.sin(this.sails.turn) * this.sails.v, this.sails.vy, Math.cos(this.sails.turn) * this.sails.v);
     if (word.foot) this.walks.set(word.foot.speed[0], 0, word.foot.speed[1]);
     this.stands = word.craft.stands;
     const now_ = `${word.foot?.at}|${word.foot?.azimuth}`;
     this.moved ||= this.dying !== null || (this.armed?.drawn ?? false) || this.kneels || now_ !== this.last;
     this.last = now_;
+  }
+
+  /** They stand on the Enclume: where that is now, for who sees it here. */
+  private aboard(foot: Walked, [x, y, z, looks]: NonNullable<Walked['on']>, haul: Haul): Walked {
+    const p = haul.anvil.out(this.p.set(x, y, z));
+    const { heading } = haul;
+    return { ...foot, at: [p.x, p.z], high: p.y - this.land.height(p.x, p.z), azimuth: heading + looks };
   }
 
   /** Their machines, where they say they are. */

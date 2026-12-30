@@ -74,6 +74,12 @@ export class Spray {
     this.last = this.now;
   }
 
+  /** Grains that something else throws: as many as are worth it from so far. */
+  fling(count: number, away: number, one: () => readonly [x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number]) {
+    const k = count * this.share(away);
+    for (let i = Math.floor(k) + (Math.random() < k % 1 ? 1 : 0); i > 0; i--) this.grain(...one());
+  }
+
   private puff(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, grow: number, thick: number, life: number) {
     this.dust.toss({ x, y, z, vx, vy, vz, size, grow, thick: Math.min(1.9 * thick, 0.95), life: 1.25 * life });
   }

@@ -37,6 +37,8 @@ const STONE = { loud: 1.25, rate: 1.42, rings: 1900 } as const;
  * hiss starts there: Hz. Between which speeds, metres per second.
  */
 const GALE = { low: 430, high: 1650, hiss: 2600, from: 22, to: 114 };
+/** In the ray one hears that much of it: its hull is closed. */
+const RUSHES = 0.6;
 /** How much of the craft is gone when nothing else is heard any more: it still flies. */
 const HUSH = 0.7;
 /** metres per second: how fast one hears it come */
@@ -389,7 +391,7 @@ export class Voice {
     else if (t > 12) this.wake = null;
 
     // ---- from where one stands
-    const aboard = r.mode !== 'walking' && r.mode !== 'kneeling' && r.mode !== 'riding' && r.mode !== 'arriving';
+    const aboard = r.mode !== 'walking' && r.mode !== 'kneeling' && r.mode !== 'riding' && r.mode !== 'sailing' && r.mode !== 'arriving';
     const { position: p, velocity: v } = f;
     const here = journey.walker.position;
     const [x, y, z] = [p.x - here.x, p.y - here.y, p.z - here.z];
@@ -429,7 +431,8 @@ export class Voice {
     // the rush of the air belongs to high speed, and to the silence of a glide
     const carried = Math.max(0.95 * clamp(speed / 105) ** 2.4, (0.6 + 0.4 * (1 - power.spread)) * still * clamp(speed / 60) ** 1.5);
     this.aim('air', carried + 0.7 * f.rush * clamp(speed / 105) ** 2, 0.8 + 0.42 * clamp(speed / 118));
-    this.blow(running ? f.rush : 0, speed);
+    if (r.mode === 'sailing') this.blow(RUSHES * journey.rush, r.speed / 3.6);
+    else this.blow(running ? f.rush : 0, speed);
     if (f.engines === 'dozing' && this.clock > CRANK && t <= CRANK) this.play(REST);
     this.clock = t;
 

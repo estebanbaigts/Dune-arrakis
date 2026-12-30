@@ -1,7 +1,7 @@
 // The real recordings of Blender (production/blender/exports/<whose>/sounds, on the blender branch): what the arms one
-// carries, the martinet, and the two machines of the sand are heard by. As they are, only packed smaller. To run again when they change, after
+// carries, the martinet, the two machines of the sand and the two ships are heard by. As they are, only packed smaller. To run again when they change, after
 // `git fetch origin blender`.
-//   node production/web/take_sounds.mjs arms|martinet|lame|rafale [branch]
+//   node production/web/take_sounds.mjs arms|martinet|lame|rafale|ray|anvil [branch]
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -18,6 +18,8 @@ const WHOSE = {
   martinet: { fine: /^(turbine|gun|blow|wing)/, turns: /^turbine_(idle|flight)$/ },
   lame: { fine: /^(idle|engine|ride|start|guns)$/, turns: /^(idle|engine)$/, not: /^(pass|threat|leave|jump)$/, cut: { start: [0, 4], stop: [8, 9.5] }, make: { ride: ({ ride }) => around(melt(ride)) } },
   rafale: { fine: /^(idle|flight|start|wind|guns)$/, turns: /^(idle|wind|glide)$/, not: /^(pass|leave)$/, cut: { start: [1.4, 7], stop: [11, 15] }, make: { flight: ({ flight }) => around(melt(flight)), skates: ({ skates }) => around(melt(skates)) } },
+  ray: { fine: /^(idle|flight|start|guns|sting)$/, turns: /^(idle|flight)$/, not: /^(pass|turn)$/ },
+  anvil: { fine: /^(idle|power|start|cannon|horn)$/, turns: /^(idle|power|hold)$/, not: /^(pass|lock|alarm)$/ },
 };
 
 const [whose, branch = 'origin/blender'] = process.argv.slice(2);

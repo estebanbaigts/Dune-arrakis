@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import type { Land } from '../world/Land';
 import { armFragment, armVertex } from '../shaders/arms.glsl';
-import type { Shooter } from '../play/loads';
+import type { Kind } from '../rides/Drive';
+import type { ArmKind } from './kinds';
 import { Forge } from './Forge';
 
 const G = 9.81;
 /** How many there may be at once: what each round leaves, and what held them. */
 const MOST = { computer: { shells: 90, stores: 5 }, phone: { shells: 30, stores: 2 } } as const;
 /** How large what is left of a round is, next to that of the breaker; for how many seconds it lies there. */
-const SHELLS: Record<Shooter, readonly [size: number, lasts: number]> = { breaker: [1, 14], needle: [1.9, 14], rattle: [0.72, 14], lame: [2.7, 30], rafale: [3.2, 30] };
+const SHELLS: Record<ArmKind | Kind, readonly [size: number, lasts: number]> = { breaker: [1, 14], needle: [1.9, 14], rattle: [0.72, 14], lame: [2.7, 30], rafale: [3.2, 30] };
 /** What held them lies there for so many seconds, then the sand has it, as it has them. What they give back as they hit it; how soon they are cold, per second. */
 const LIES = { stores: 24, sinks: 2.5 } as const;
 const HITS = { back: 0.32, across: 0.5, stops: 0.35 } as const;
@@ -79,7 +80,7 @@ export class Litter {
   }
 
   /** What is left of a round leaves an arm, from there, that fast. */
-  shell(kind: Shooter, at: Readonly<THREE.Vector3>, goes: Readonly<THREE.Vector3>, turn: Readonly<THREE.Quaternion>) {
+  shell(kind: ArmKind | Kind, at: Readonly<THREE.Vector3>, goes: Readonly<THREE.Vector3>, turn: Readonly<THREE.Quaternion>) {
     if (this.shells.length >= this.most.shells) this.shells.shift();
     const one = thing();
     one.at.copy(at);

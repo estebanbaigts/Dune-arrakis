@@ -53,4 +53,6 @@ Sons du martinet (moteurs, ailes, pattes, canons, passages) : vrais enregistreme
 
 Sons de la Lame et de la Rafale : vrais enregistrements choisis dans Blender, Freesound (CC0), tous nommés dans [src/audio/lame/SOURCES.md](src/audio/lame/SOURCES.md) et [src/audio/rafale/SOURCES.md](src/audio/rafale/SOURCES.md).
 
+Sons de la Raie et de l'Enclume : vrais enregistrements choisis dans Blender, Freesound (CC0), tous nommés dans [src/audio/ray/SOURCES.md](src/audio/ray/SOURCES.md) et [src/audio/anvil/SOURCES.md](src/audio/anvil/SOURCES.md).
+
 Sons des armes à pied : vrais tirs et vraies culasses assemblés dans Blender à partir d'enregistrements de Freesound (CC0), tous nommés dans [src/audio/arms/SOURCES.md](src/audio/arms/SOURCES.md).

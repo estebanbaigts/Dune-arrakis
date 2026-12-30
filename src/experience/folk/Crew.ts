@@ -259,12 +259,17 @@ export class Crew {
     const others: Quarry[] = [];
     const flies = journey.mode === 'flying';
     const at = flies || journey.mode === 'ready' ? flight.position : journey.walker.position;
-    // nobody is shot at within the sietch, nor before its door
-    const safe = (p: Readonly<THREE.Vector3>) => !!site?.on && (site.holds(p) || p.distanceTo(site.mouth) < HAVEN);
+    // nobody is shot at within the sietch, nor before its door, nor on the Enclume or below it
+    const { fleet } = journey;
+    const safe = (p: Readonly<THREE.Vector3>) => (!!site?.on && (site.holds(p) || p.distanceTo(site.mouth) < HAVEN)) || !!fleet?.haul.holds(p) || !!fleet?.haul.covers(p);
     const foot = journey.mode === 'walking' || journey.mode === 'kneeling' || journey.mode === 'riding';
-    others.push({ id: company.self, real: true, camp: tally.camp, at, going: foot ? this.paces(journey) : flight.velocity, flies: flies && !harm.down && harm.safe === 0 && !flight.landing, hurt: harm.hurt, aloft: flies, walks: foot && harm.out === null && harm.safe === 0 && !hunt?.takes && !safe(at), after: null, calm: false });
+    // in a ray one is fair game as in one's own craft
+    const ray = journey.mode === 'sailing' && fleet?.at?.kind === 'ray' ? fleet.at : null;
+    if (ray) others.push({ id: company.self, real: true, camp: tally.camp, at: ray.at, going: journey.velocity, flies: ray.state === 'flies' && harm.safe === 0, hurt: harm.ship, aloft: ray.flying, walks: false, after: null, calm: false });
+    else others.push({ id: company.self, real: true, camp: tally.camp, at, going: foot ? this.paces(journey) : flight.velocity, flies: flies && !harm.down && harm.safe === 0 && !flight.landing, hurt: harm.hurt, aloft: flies, walks: foot && harm.out === null && harm.safe === 0 && !hunt?.takes && !safe(at), after: null, calm: false });
     for (const [id, g] of company.guests)
-      if (g.shown && g.look) others.push({ id, real: true, camp: g.look.camp, at: g.onFoot ? g.feet : g.craft.group.position, going: g.onFoot ? g.walks : g.going, flies: g.doing === 'flies' && g.hurt < 0.999, hurt: g.hurt, aloft: g.doing === 'flies', walks: g.onFoot && g.dying === null && !safe(g.feet), after: null, calm: false });
+      if (g.shown && g.look && g.sails?.kind === 'ray') others.push({ id, real: true, camp: g.look.camp, at: g.sails.at, going: g.going, flies: g.sails.state === 'flies', hurt: g.sails.hurt, aloft: g.sails.flying, walks: false, after: null, calm: false });
+      else if (g.shown && g.look) others.push({ id, real: true, camp: g.look.camp, at: g.onFoot ? g.feet : g.craft.group.position, going: g.onFoot ? g.walks : g.going, flies: g.doing === 'flies' && g.hurt < 0.999, hurt: g.hurt, aloft: g.doing === 'flies', walks: g.onFoot && !g.sails && g.dying === null && !safe(g.feet), after: null, calm: false });
     for (const f of this.minds.values()) others.push({ id: f.id, real: false, camp: f.camp, at: f.at, going: f.outside ? f.pace : f.flight.velocity, flies: !f.outside && !f.flight.grounded && !f.harm.down && !f.flight.landing, hurt: f.harm.hurt, aloft: !f.flight.grounded, walks: f.outside && f.harm.out === null && !safe(f.at), after: f.hunts ? (f.prey?.id ?? null) : null, calm: !f.fierce });
     const { pocket } = company;
     if (site?.on) this.mouth.copy(site.mouth);

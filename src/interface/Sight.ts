@@ -19,7 +19,7 @@ export class Sight {
   update(world: Experience, { guns, report: r }: Journey, dt: number, alone: boolean) {
     if (!guns) return;
     const { sight, heat, hot, blocked } = guns;
-    const at = ((r.mode === 'flying' && !r.down) || r.mode === 'riding') && !r.felled && r.stirs !== 'takes' && (!alone || guns.since < STAYS || heat > 0) ? world.aimed() : null;
+    const at = ((r.mode === 'flying' && !r.down) || r.mode === 'riding' || (r.mode === 'sailing' && (r.sails === 'flies' || r.sails === 'rises' || r.helm === 'anvil'))) && !r.felled && r.stirs !== 'takes' && (!alone || guns.since < STAYS || heat > 0) ? world.aimed() : null;
     this.seen += ((at ? 1 : 0) - this.seen) * (1 - Math.exp(-dt * (at ? 14 : 5)));
     this.svg.style.opacity = this.seen.toFixed(2);
     if (!at) return;

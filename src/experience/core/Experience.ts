@@ -15,6 +15,10 @@ import { SandDetail } from '../world/SandDetail';
 import { RockDetail } from '../world/RockDetail';
 import { Craft, onSand } from '../craft/Craft';
 import { Harvester } from '../harvester/Harvester';
+import { Fleet, HARBOUR } from '../ships/Fleet';
+import { Gust } from '../ships/Gust';
+import type { Haul } from '../ships/Haul';
+import type { Skimmer } from '../ships/Skimmer';
 import { Plume } from '../harvester/Plume';
 import { CANNONS } from '../rides/Cannon';
 import { Garage, type Machine } from '../rides/Garage';
@@ -155,8 +159,14 @@ const SHUTTER = 1 / 48;
 const BEAM = { up: -0.55, ahead: 5.1, dips: 0.24, low: 0.012, lame: [0.82, 1.7], rafale: [1.25, 2.6] } as const;
 /** The floods of the harvester, one for each side: where, and which way they look, in its axes. */
 const FLOODS = [[0, 21, 40, 0, -0.42, 0.9], [18, 17, 4, 0.75, -0.65, 0.1], [-18, 17, 4, -0.75, -0.65, 0.1], [0, 13, -43, 0, -0.42, -0.9]] as const;
+/** Those of the Enclume, the same way: over its gangway, on its sides, behind it; the light of a ray: under its nose; what burns under each: where. */
+const HULLS = [[0, 21, 19, 0, -0.62, 0.78], [9, 21, -2, 0.62, -0.78, 0], [-9, 21, -2, -0.62, -0.78, 0], [0, 21, -18, 0, -0.62, -0.78]] as const;
+const NOSE = { up: -0.25, ahead: 2.9, dips: 0.2 } as const;
+const UNDER = { up: 5, ahead: 0 } as const;
 /** The sun is that far from where the shadows have it, radians: it is another hour. */
 const LEAPS = 0.15;
+/** A ray brought down burns for so many seconds, then only smokes. */
+const BURNT = 24;
 /** One starts to play: seconds the light takes to go from that of the visit to that of the hour. */
 const GOES_BY = 6;
 
@@ -449,6 +459,8 @@ export class Experience {
     const { company } = this;
     journey.walker.others = (at, speed, wants) => company.bump(at, speed, wants);
     journey.hulls = (near, long, wide) => company.hulls(near, long, wide);
+    journey.spread = () => company.spread();
+    journey.crowds = (x, z, far) => company.crowds(x, z, far);
     this.solid.add(craft.group, this.company.solid);
     this.air.add(dust.mesh, smoke.mesh, bolts.mesh, shiver.mesh, rush.group, this.company.air);
     this.limit = Infinity;
@@ -457,10 +469,10 @@ export class Experience {
     this.populate(); // will be asked for again
   }
 
-  /** The Gouffre, then the harvester, then the spice from very near, then the sietch. */
+  /** The Gouffre, the arms, the machines one rides, the two ships, then the harvester, then the spice from very near, then the sietch. */
   private populate() {
     const lost = (e: unknown) => console.warn(e);
-    void this.haunt().catch(lost).then(this.equip).catch(lost).then(this.supply).catch(lost).then(this.toil).catch(lost).then(this.sift).catch(lost).then(this.settle).catch(lost);
+    void this.haunt().catch(lost).then(this.equip).catch(lost).then(this.supply).catch(lost).then(this.moor).catch(lost).then(this.toil).catch(lost).then(this.sift).catch(lost).then(this.settle).catch(lost);
   }
 
   /** One shoots, and is shot at. */
@@ -587,6 +599,45 @@ export class Experience {
   }
   garage: Garage | null = null;
   private spray: Spray | null = null;
+
+  /** The Enclume and the two rays on its deck. They are there once nobody looks. */
+  private readonly moor = once(async () => {
+    const { renderer, camera, shared, phone, craft, journey, light } = this;
+    ahead('ships', () => {});
+    const lit = { ...shared, uMirror: { value: craft!.around } };
+    const fleet = await Fleet.load(`${import.meta.env.BASE_URL}assets/models/ships`, lit, this.desert.land, journey!.solids, phone);
+    await fleet.compile(renderer, camera, this.solid, this.air);
+    await this.rehearse(camera.clone(), (show) => fleet.rehearse(renderer, light.uniforms.uSunDir.value, camera.position, show));
+    const gust = new Gust(shared, this.desert.land, phone, fleet);
+    await renderer.compileAsync(gust.group, camera, this.air);
+    this.solid.add(fleet.solid);
+    this.air.add(fleet.air, gust.group);
+    this.gust = gust;
+    this.fleet = fleet;
+    this.company!.share(fleet);
+    this.launch(fleet, journey!.guns!);
+  });
+  fleet: Fleet | null = null;
+  private gust: Gust | null = null;
+
+  /** What the guns of the ships shoot, what their sting strikes; `who`: whoever holds that helm, 0: oneself. */
+  private launch({ haul, skimmers, convoy }: Fleet, guns: Guns) {
+    const journey = this.journey!;
+    const going = new THREE.Vector3();
+    const goes = ({ turn, v }: { turn: number; v: number }) => going.set(Math.sin(turn) * v, 0, Math.cos(turn) * v);
+    const who = (one: Haul | Skimmer) => (journey.fleet?.at === one ? 0 : convoy.leader(one) || -1);
+    haul.onShot = (_, at, way) => {
+      guns.broadside(who(haul), 'anvil', at, way, goes(haul));
+      if (!who(haul)) journey.tremor.shot(at, 0);
+    };
+    for (const s of skimmers) {
+      s.onShot = (at, way) => {
+        guns.broadside(who(s), 'ray', at, way, goes(s));
+        if (!who(s)) journey.tremor.shot(s.at, s.high);
+      };
+      s.onSting = (from, to) => guns.sting(who(s), from, to);
+    }
+  }
 
   /** What digs the spice, three kilometres away: after all the rest. Without it the plain is empty. */
   private readonly toil = once(async () => {
@@ -968,6 +1019,7 @@ export class Experience {
     if (!this.playing) return void (this.company?.mirror.on && this.company.step(dt));
     const journey = this.journey!;
     if (!this.paused) this.go(dt, this.hands?.(dt) ?? nothing());
+    else if (this.company!.self) journey.drift(dt);
     this.mingle(dt);
     this.site?.step(dt, this.still);
     if (this.paused && this.company!.self) this.burn(dt); // the others go on
@@ -983,10 +1035,16 @@ export class Experience {
   }
 
   /** What flies, smokes and burns, a moment further. */
+  private readonly going = new THREE.Vector3();
   private burn(dt: number) {
     const { flight, harm, guns } = this.journey!;
     guns!.smoulder(dt, 0, this.craft!.group, flight.velocity, harm.hurt, flight.grounded);
     for (const [id, g] of this.company!.everyone()) if (g.shown) guns!.smoulder(dt, id, g.craft.group, g.going, g.hurt, g.stood);
+    this.fleet?.skimmers.forEach((s, i) => {
+      const out = s.state === 'falls' || s.state === 'broken';
+      guns!.smoulder(dt, -1 - i, s.ray.group, this.going.set(Math.sin(s.turn) * s.v, s.vy, Math.cos(s.turn) * s.v), out ? (s.state === 'broken' && s.since > BURNT ? 0.5 : 1) : Math.min(s.hurt, 0.98), s.state === 'broken');
+      if (s.ray.spark) guns!.arc(s.arc.from, s.arc.to);
+    });
     this.journey!.arms?.advance(dt);
     this.litter?.step(dt);
     guns!.advance(dt);
@@ -1005,10 +1063,10 @@ export class Experience {
     this.burn(dt);
     this.desert.prints?.step(dt);
     const { furrows } = this.desert;
-    if (furrows && this.garage) {
+    if (furrows && this.spray) {
       furrows.step(dt);
       const { eye } = this.journey!;
-      for (const { drive } of this.garage.mounts) {
+      for (const { drive } of this.garage?.mounts ?? []) {
         if (drive.v !== 0) furrows.press(drive);
         if (drive.v !== 0 || drive.runs) this.spray!.throw(drive, dt, eye);
       }
@@ -1016,7 +1074,8 @@ export class Experience {
         if (drive.v !== 0) furrows.press(drive);
         this.spray!.throw(drive, dt, eye);
       }
-      this.spray!.step(dt);
+      if (this.fleet) this.gust!.step(dt, eye, this.spray, furrows);
+      this.spray.step(dt);
     }
   }
 
@@ -1128,6 +1187,13 @@ export class Experience {
       this.spray!.draw();
       this.spray!.group.visible = this.playing && !stage;
     }
+    if (this.fleet) {
+      const { fleet } = this;
+      const journey = this.journey!;
+      if (!journey.fleet && (!this.playing || stage || journey.unseen(HARBOUR, Infinity))) journey.command(fleet);
+      if ((this.playing || stage) && journey.fleet) fleet.draw(renderer, camera.position, sun);
+      else fleet.hide();
+    }
     if (company) {
       company.solid.visible = company.air.visible = (this.playing || seen !== null) && !stage;
       const tall = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -1145,7 +1211,7 @@ export class Experience {
     this.stones.updateShadow(renderer, sun);
     this.stones.detail(camera, this.canvas.height);
     const moving = this.still ? 0 : time;
-    desert.blow(moving, camera, this.bare ? 0 : 1 - (this.site?.shelter(camera.position) ?? 0));
+    desert.blow(moving, camera, this.bare ? 0 : 1 - Math.max(this.site?.shelter(camera.position) ?? 0, this.playing ? this.fleet?.haul.within(camera.position) ?? 0 : 0));
     this.crests.show(!stage && !this.bare && flags.wind ? 1 - s.free : 0, moving);
     const u = this.post.uniforms;
     if (craft) for (const side of [0, 1]) craft.exhaust(side, camera, u.uJets.value[side], u.uHeats.value[side]);
@@ -1153,7 +1219,7 @@ export class Experience {
     this.hasten(moving);
     // where walls hide the sky, the eye is open as it always was there, whatever the hour
     const other = this.light.usual - this.light.exposure;
-    this.expose(this.playing ? this.journey!.iris + (this.site?.iris(camera.position) ?? 0) + other * (this.site?.shut(camera.position, other < 0) ?? 0) : seen ? LIGHT.exposure : this.iris(s.progress));
+    this.expose(this.playing ? this.journey!.iris + (this.site?.iris(camera.position) ?? 0) + (this.fleet?.haul.iris(camera.position) ?? 0) + other * Math.max(this.site?.shut(camera.position, other < 0) ?? 0, this.fleet?.haul.within(camera.position) ?? 0) : seen ? LIGHT.exposure : this.iris(s.progress));
     if (this.playing) this.journey!.guns!.draw(u.uExposure.value);
     u.uHeat.value = this.still ? 0 : 0.35 + 0.5 * Math.min(1, s.progress);
     renderer.info.reset();
@@ -1241,6 +1307,18 @@ export class Experience {
         for (const [, g] of company.everyone()) if (g.shown) flies(g.craft);
         for (const m of company.driven()) drives(m);
       }
+      if (this.fleet) {
+        const { haul, skimmers } = this.fleet;
+        const { group } = haul.anvil;
+        for (const [x, y, z, a, b, c] of HULLS) lamps.add(LIGHTS.hull, v.set(x, y, z).applyMatrix4(group.matrixWorld), 1, w.set(a, b, c).transformDirection(group.matrixWorld));
+        lamps.add(LIGHTS.lift, v.set(0, UNDER.up, UNDER.ahead).applyMatrix4(group.matrixWorld), haul.anvil.power.lift);
+        for (const { ray, state } of skimmers) {
+          if (state === 'lies') continue;
+          ray.group.getWorldDirection(w).y -= NOSE.dips;
+          lamps.add(LIGHTS.ray, v.set(0, NOSE.up, NOSE.ahead).applyMatrix4(ray.group.matrixWorld), ray.power.eye, w.normalize());
+          lamps.add(LIGHTS.jet, v.set(0, 0, -3).applyMatrix4(ray.group.matrixWorld), ray.power.jets);
+        }
+      }
       if (harvester && this.working) for (const [x, y, z, a, b, c] of FLOODS) lamps.add(LIGHTS.flood, v.set(x, y, z).applyMatrix4(harvester.matrix), 1, w.set(a, b, c).transformDirection(harvester.matrix));
     }
     lamps.end();
@@ -1287,12 +1365,13 @@ export class Experience {
     const craft = this.craft?.group.visible ? this.craft : null;
     const gouffre = this.gouffre?.group.visible ? this.gouffre : null;
     const harvester = this.harvester?.group.visible ? this.harvester : null;
-    const stirs = (harvester !== null && harvester.stirred !== this.toiled) || (craft !== null && craft.stirred !== this.stirred) || (this.journey?.hunt?.stirs ?? false) || (this.company?.stirs ?? false) || (this.garage?.stirs ?? false) || (this.site?.stirs ?? false);
+    const stirs = (harvester !== null && harvester.stirred !== this.toiled) || (craft !== null && craft.stirred !== this.stirred) || (this.journey?.hunt?.stirs ?? false) || (this.company?.stirs ?? false) || (this.garage?.stirs ?? false) || (this.fleet?.stirs ?? false) || (this.site?.stirs ?? false);
     this.toiled = harvester?.stirred ?? -1;
     this.bodies.length = 0;
     if (craft) this.bodies.push(...craft.limbs.filter((l) => l.stirs));
     if (harvester) this.bodies.push(harvester);
     if (this.garage) this.bodies.push(...this.garage.bodies);
+    if (this.fleet) this.bodies.push(...this.fleet.bodies);
     if (this.company?.solid.visible) this.bodies.push(...this.company.bodies);
     let strays = 0;
     if (craft) {
@@ -1408,7 +1487,9 @@ export class Experience {
     this.storm?.dispose();
     this.harvester?.dispose();
     this.garage?.dispose();
+    this.fleet?.dispose();
     this.spray?.dispose();
+    this.gust?.dispose();
     this.plume?.dispose();
     this.close?.dispose();
     this.journey?.gather.pit?.dispose();

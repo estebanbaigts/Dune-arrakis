@@ -284,10 +284,11 @@ export class Gather {
     if (eaten >= 0.5) Object.assign(this, { stowed: 0, eaten, burnt: 0, since: 0 });
   }
 
-  /** The craft has burnt, with all there was in it. */
-  burn() {
-    const burnt = this.held + this.stored;
-    this.stored = this.held = 0;
+  /** What one was in has burnt, with all there was in it; `craft`: it was the craft. */
+  burn(craft = true) {
+    const burnt = this.held + (craft ? this.stored : 0);
+    if (craft) this.stored = 0;
+    this.held = 0;
     if (burnt >= 0.5) Object.assign(this, { stowed: 0, eaten: 0, burnt, since: 0 });
   }
 

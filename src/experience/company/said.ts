@@ -1,13 +1,17 @@
+import * as THREE from 'three';
 import { KINDS, type ArmKind } from '../arms/kinds';
 import { CALLS, LONGEST, type Word } from '../../content/calls';
 import { readLook } from '../../content/looks';
-import type { Flown } from '../play/Flight';
+import { towards, type Flown } from '../play/Flight';
 import type { Note } from '../../net/Lines';
 import type { Flight } from '../play/Flight';
 import type { Harm } from '../play/Harm';
 import type { Journey } from '../play/Journey';
 import type { Walker } from '../play/Walker';
 import { KINDS as MACHINES, type Course, type Kind } from '../rides/Drive';
+import type { Led } from '../ships/Convoy';
+import type { HaulState } from '../ships/Haul';
+import type { SkimState } from '../ships/Skimmer';
 
 // What each says of themselves to the others, ten times per second: as few letters as they can do with.
 
@@ -25,6 +29,8 @@ export interface Walked {
   soft?: boolean;
   /** they had too much, and fall */
   dies?: boolean;
+  /** they are on the Enclume: where, on its axes, metres, and which way they look from its own, radians */
+  on?: readonly [number, number, number, number] | null;
 }
 
 /** A machine of the sand they ride; and where the others of theirs stand: east, south, metres, and which way, radians. */
@@ -47,6 +53,8 @@ export interface Moment {
   /** what carries them, and what waits for them */
   rides: Ridden | null;
   left: readonly Left[];
+  /** the ships they lead */
+  ships: readonly Led[];
 }
 
 /** As it travels: the moment, milliseconds; the craft; who walks beside it. */
@@ -77,6 +85,10 @@ export interface Said {
   x?: 1;
   /** their machines of the sand: which, where, which way; for the one they ride, how fast it goes, turns, and its gas */
   r?: number[][];
+  /** the ships they lead: which, how many times it was taken so far, 1: its helm is in their hands, what it does, where, which way, how fast it goes and turns; the Enclume: for how long it closes, where it aims; a ray: how it leans, what is broken of it, how many times it struck, where it lies on the Enclume */
+  u?: number[][];
+  /** they are on the Enclume: where, on its own axes, and which way they look from its own */
+  p?: number[];
   /** grams of spice they carry, and have aboard; which pocket, what they took of it, what they know was taken in all; what they lost the last time they were shot */
   e?: number[];
   /** what each side brought home: how many times one won, which one the last time, then for each who brought some, as far as they know: their number, and how much for each side */
@@ -96,16 +108,21 @@ const short = (digits: number) => (x: number) => Number(x.toFixed(digits));
 const [fine, sharp] = [short(2), short(4)];
 
 /** Whoever says something of themselves: someone who plays, or someone the game plays (folk/Flyer.ts). */
-export type Teller = Pick<Journey, 'mode' | 'azimuth' | 'pitch' | 'raised'> & Partial<Pick<Journey, 'soft' | 'garage'>> & { flight: Pick<Flight, 'tell'>; walker: Pick<Walker, 'position' | 'speed'>; gather: { grip: string }; harm: Pick<Harm, 'out' | 'fate'> };
+export type Teller = Pick<Journey, 'mode' | 'azimuth' | 'pitch' | 'raised'> & Partial<Pick<Journey, 'soft' | 'garage'>> & { fleet?: Journey['fleet']; flight: Pick<Flight, 'tell'>; walker: Pick<Walker, 'position' | 'speed'>; gather: { grip: string }; harm: Pick<Harm, 'out' | 'fate'> };
 
 /** `paused`: nothing of them moves. */
 export function tell(journey: Teller, now: number, paused = false): Said {
   const { flight, walker, mode } = journey;
   const c = flight.tell();
   const flags = FLAGS.reduce((n, f, i) => n | (c[f] ? 1 << i : 0), 0);
-  const go = paused ? 0 : 1;
+  const fleet = journey.fleet ?? null;
+  // at the helm of the Enclume one stands on its deck; in a ray nobody sees one
+  const helm = mode === 'sailing' && fleet?.at?.kind === 'anvil';
+  const on = mode === 'walking' || mode === 'kneeling' || mode === 'leaving' || mode === 'riding' || helm;
+  const go = paused || helm ? 0 : 1;
   const { x: vx, y: vz } = walker.speed;
-  const on = mode === 'walking' || mode === 'kneeling' || mode === 'leaving' || mode === 'riding';
+  const aboard = on && fleet?.haul.holds(walker.position) ? fleet.haul.anvil.in(IN.copy(walker.position)) : null;
+  const led = fleet?.convoy.tell() ?? [];
   return {
     t: 's',
     T: Math.round(now * 1000),
@@ -115,7 +132,42 @@ export function tell(journey: Teller, now: number, paused = false): Said {
     ...(journey.soft && on ? { q: 1 as const } : {}),
     ...(journey.garage && { r: journey.garage.mounts.map(({ kind, drive: d }) => [MACHINES.indexOf(kind), fine(d.x), fine(d.z), sharp(d.turn), ...(d === journey.garage!.on?.drive ? [fine(d.v * go), sharp(d.bend), fine(d.gas)] : [])]) }),
     ...(on && journey.harm.out !== null && journey.harm.fate === 'foot' ? { x: 1 as const } : {}),
+    ...(led.length ? { u: led.map((l) => lead(l, paused)) } : {}),
+    ...(aboard ? { p: [...aboard.toArray().map(fine), fine(towards(fleet!.haul.heading, journey.azimuth))] } : {}),
   };
+}
+const IN = new THREE.Vector3();
+
+const HAULS: readonly HaulState[] = ['stands', 'closing', 'rises', 'flies', 'comes'];
+const SKIMS: readonly SkimState[] = ['lies', 'wakes', 'rises', 'flies', 'comes', 'falls', 'broken'];
+
+function lead({ which, turns, held, ship }: Led, paused: boolean): number[] {
+  const { state, at, turn, v } = ship;
+  const spin = 'spin' in ship ? ship.spin : ship.steer;
+  const go = paused ? 0 : 1;
+  const first = [which, turns, held ? 1 : 0, (which ? SKIMS : HAULS).indexOf(state as never), ...at.map(fine), sharp(turn), fine(v * go), sharp(spin * go)];
+  if ('spin' in ship) return [...first, fine(ship.time), ...(ship.aim ?? []).map(fine)];
+  return [...first, ...[ship.pitch, ship.roll, ship.hurt].map(fine), ship.strikes, ...(ship.on ?? []).map(sharp)];
+}
+
+/** The ships someone speaks of, if it makes any sense: each of them once at most. */
+function leads(u: unknown): Led[] {
+  const all: Led[] = [];
+  for (const w of Array.isArray(u) ? u.slice(0, 3) : []) {
+    if (!sound(w) || w.length < 11 || all.some((l) => l.which === w[0])) continue;
+    const [which, turns, held, does, x, y, z, turn, pace, spin] = w;
+    const rest = w.slice(10);
+    const more = { turns: Math.max(Math.floor(turns), 0), held: held === 1 };
+    const like = { at: [x, y, z] as [number, number, number], turn, v: Math.min(Math.max(pace, -90), 90) };
+    if (which === 0 && HAULS[does] && (rest.length === 1 || rest.length === 3)) {
+      all.push({ which, ...more, ship: { ...like, state: HAULS[does], spin: within(spin), time: rest[0], aim: rest.length === 3 ? [rest[1], rest[2]] : null } });
+    } else if ((which === 1 || which === 2) && SKIMS[does] && (rest.length === 4 || rest.length === 8)) {
+      const [pitch, roll, hurt, strikes] = rest;
+      const on = rest.length === 8 ? ([rest[4], rest[5], rest[6], rest[7]] as [number, number, number, number]) : null;
+      all.push({ which, ...more, ship: { ...like, state: SKIMS[does], steer: Math.min(Math.max(spin, -3), 3), pitch, roll, hurt: Math.min(Math.max(hurt, 0), 1), strikes, on } });
+    }
+  }
+  return all;
 }
 
 const LONG = 24;
@@ -146,7 +198,7 @@ export const lookOf = ({ l }: Partial<Said>) => readLook(l);
 
 /** What came from the others is only believed when it looks like it. */
 export function understand(m: Partial<Said>): Moment | null {
-  const { T, c, f, k, q, x, r } = m;
+  const { T, c, f, k, q, x, r, u, p } = m;
   if (typeof T !== 'number' || !Number.isFinite(T) || !sound(c, LONG) || (f !== undefined && !sound(f, 7))) return null;
   if (Math.abs(Math.hypot(c[7], c[8], c[9], c[10]) - 1) > 0.05) return null;
   const has = (i: number) => (c[23] & (1 << i)) !== 0;
@@ -157,8 +209,9 @@ export function understand(m: Partial<Said>): Moment | null {
       clock: c[11], gait: [c[12], c[13]], legs: [c[14], c[15], c[16]], load: c[17], lift: c[18], spin: c[19], nose: c[20], thrust: c[21], hold: c[22],
       stands: has(0), lands: has(1), locked: has(2), jets: has(3), swept: has(4),
     },
-    foot: f ? { at: [f[0], f[1]], speed: [f[2], f[3]], azimuth: f[4], pitch: f[5], high: f[6], kneels: k === 1, soft: q === 1, dies: x === 1 } : null,
+    foot: f ? { at: [f[0], f[1]], speed: [f[2], f[3]], azimuth: f[4], pitch: f[5], high: f[6], kneels: k === 1, soft: q === 1, dies: x === 1, on: sound(p, 4) ? [p[0], p[1], p[2], p[3]] : null } : null,
     ...machines(r),
+    ships: leads(u),
   };
 }
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Flown } from '../play/Flight';
 import { towards } from '../play/Flight';
+import type { Led } from '../ships/Convoy';
 import type { Moment, Ridden } from './said';
 
 /**
@@ -17,6 +18,7 @@ const DRIFT = 0.004;
 const KEPT = 24;
 /** From one word to the next nobody goes farther, metres: they were put somewhere else. */
 const LEAP = 120;
+const STEP = 6;
 
 const mix = THREE.MathUtils.lerp;
 const each = <T extends number[]>(a: T, b: T, k: number) => a.map((x, i) => mix(x, b[i], k)) as T;
@@ -83,7 +85,7 @@ export class Memory {
     const span = b.when - from;
     const k = Math.min(t, b.when + BLIND) - from;
     const jump = Math.hypot(b.craft.at[0] - a.craft.at[0], b.craft.at[2] - a.craft.at[2]) > LEAP;
-    return { when: t, craft: jump ? b.craft : this.fly(a.craft, b.craft, span, k / span), foot: this.walk(a, b, span, k / span), rides: this.ride(a, b, span, k / span), left: b.left };
+    return { when: t, craft: jump ? b.craft : this.fly(a.craft, b.craft, span, k / span), foot: this.walk(a, b, span, k / span), rides: this.ride(a, b, span, k / span), left: b.left, ships: b.ships.map((s) => this.sail(a.ships.find((was) => was.which === s.which), s, span, k / span)) };
   }
 
   private fly(a: Flown, b: Flown, span: number, k: number): Flown {
@@ -123,6 +125,23 @@ export class Memory {
     };
   }
 
+  private sail(a: Led | undefined, b: Led, span: number, k: number): Led {
+    if (!a || Math.hypot(b.ship.at[0] - a.ship.at[0], b.ship.at[2] - a.ship.at[2]) > LEAP) return b;
+    const c = Math.min(k, 1);
+    const up = (b.ship.at[1] - a.ship.at[1]) / span;
+    const goes = ({ ship: { turn, v } }: Led): [number, number, number] => [Math.sin(turn) * v, up, Math.cos(turn) * v];
+    const turns = 'spin' in b.ship ? b.ship.spin : b.ship.steer;
+    const like = {
+      at: pass(a.ship.at, goes(a), b.ship.at, goes(b), span, k),
+      // past the last word it goes on turning as it did
+      turn: a.ship.turn + towards(a.ship.turn, b.ship.turn) * c + turns * Math.max(k - 1, 0) * span,
+      v: mix(a.ship.v, b.ship.v, c),
+    };
+    if (a.which === 0) return b.which === 0 ? { ...b, ship: { ...b.ship, ...like, spin: mix(a.ship.spin, b.ship.spin, c) } } : b;
+    if (b.which === 0) return b;
+    return { ...b, ship: { ...b.ship, ...like, steer: mix(a.ship.steer, b.ship.steer, c), pitch: mix(a.ship.pitch, b.ship.pitch, c), roll: mix(a.ship.roll, b.ship.roll, c) } };
+  }
+
   private walk({ foot: a }: Moment, { foot: b }: Moment, span: number, k: number) {
     if (!a || !b || Math.hypot(b.at[0] - a.at[0], b.at[1] - a.at[1]) > LEAP) return b;
     const c = Math.min(k, 1);
@@ -135,6 +154,8 @@ export class Memory {
       kneels: b.kneels,
       soft: b.soft,
       dies: b.dies,
+      // the lift of the Enclume takes one from one floor to the other at once
+      on: a.on && b.on && Math.abs(a.on[1] - b.on[1]) < STEP ? ([mix(a.on[0], b.on[0], c), mix(a.on[1], b.on[1], c), mix(a.on[2], b.on[2], c), a.on[3] + towards(a.on[3], b.on[3]) * c] as const) : b.on,
     };
   }
 }

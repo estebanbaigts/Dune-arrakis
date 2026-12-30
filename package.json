@@ -30,6 +30,7 @@
     "test:play": "node tests/play_test.mjs",
     "test:rides": "node tests/ride_test.mjs",
     "test:rooms": "node tests/rooms_test.mjs",
+    "test:ships": "node tests/ship_test.mjs",
     "test:sietch": "node tests/sietch_test.mjs",
     "test:steps": "node tests/steps_test.mjs",
     "test:sky": "node tests/sky_test.mjs",

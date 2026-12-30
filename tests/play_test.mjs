@@ -646,7 +646,7 @@ async function visit(phone) {
   const since = Date.now();
   await page.evaluate(() => { const { journey } = window.__ARRAKIS__; journey.azimuth += journey.report.bearing; });
   const beside = await read();
-  say(told && flew && came && beside.away > 11 && beside.near, `called from ${afar} m away, it comes by itself and lands in front of its visitor, ${beside.away.toFixed(0)} m from them`);
+  say(told && flew && came && beside.away > 11 && beside.near, `called from ${afar} m away, it comes by itself and lands in front of its visitor, ${beside.away.toFixed(0)} m from them${told && flew && came && beside.near ? '' : ` (told ${told}, flew ${flew}, came ${came}, near ${beside.near}, boards ${beside.boards}, saddle ${beside.saddle}, landed ${beside.landed}, coming ${beside.coming})`}`);
   await page.waitForTimeout(800);
   await shot('called');
 

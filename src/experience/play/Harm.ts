@@ -37,6 +37,8 @@ export class Harm {
   calm = false;
   /** 0..1: how hard the last hits shook one */
   jolt = 0;
+  /** 0..1: how much the ray one flies has taken */
+  ship = 0;
   /** what one took on foot */
   private body = 0;
   private since = Infinity;
@@ -51,7 +53,7 @@ export class Harm {
 
   /** Everything as new. */
   rest() {
-    this.hurt = this.left = this.safe = this.shame = this.dark = this.jolt = this.body = 0;
+    this.hurt = this.left = this.safe = this.shame = this.dark = this.jolt = this.body = this.ship = 0;
     this.down = false;
     this.out = null;
     this.since = this.bruised = Infinity;
@@ -60,7 +62,7 @@ export class Harm {
 
   /** The craft is another one: one woke up beside it. */
   wake() {
-    this.hurt = this.left = this.body = 0;
+    this.hurt = this.left = this.body = this.ship = 0;
     this.down = false;
     this.out = null;
     this.safe = SAFE.wakes;
@@ -86,6 +88,24 @@ export class Harm {
     this.body = 0;
     this.fell(by);
     return true;
+  }
+
+  /** The same, on the ray one flies. True: it comes down. */
+  hole(hits: number, by: number) {
+    if (this.safe > 0 || this.out !== null || this.ship === 1) return false;
+    this.jolt = 1;
+    this.bruised = 0;
+    this.ship = Math.min(1, this.ship + hits / BEARS.craft);
+    if (this.ship < 0.999) return false;
+    this.ship = 1;
+    this.fell(by);
+    return true;
+  }
+
+  /** It has hit the sand, and oneself with it. */
+  crash() {
+    if (this.out !== null) return;
+    [this.out, this.fate, this.jolt] = [0, 'craft', 1];
   }
 
   /** Hits oneself can still take, on foot. */
@@ -127,6 +147,7 @@ export class Harm {
     this.shame = Math.max(0, this.shame - dt);
     this.jolt *= Math.exp(-5 * dt);
     if (this.bruised > MENDS.body) this.body = 0;
+    if (this.ship < 1 && this.bruised > MENDS.waits) this.ship = Math.max(0, this.ship - dt / MENDS.all);
     if (this.down && aboard) {
       this.hurt = 1;
       if (grounded && this.out === null) {

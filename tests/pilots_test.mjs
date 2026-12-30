@@ -273,6 +273,16 @@ async function fight() {
 
   // one goes for one of them, with one's own guns
   const won = await page.evaluate(() => {
+    // brought down at the end of the six minutes, one wakes up on foot: back aboard first
+    const began = J.mode;
+    for (let t = 0; t < 60 && J.mode !== 'walking' && J.mode !== 'flying'; t++) window.pass(1, null, () => ({}));
+    if (J.mode === 'walking') {
+      const { x, z } = J.flight.position;
+      J.walker.place(x - 9, z + 6);
+      window.pass(0.1, null, () => ({}));
+      window.pass(0.05, null, () => ({ act: true }));
+      window.pass(20, null, () => ({ rise: 1 }));
+    }
     // well in the air: an empty craft, shot on the sand, mends where it is, and no other one comes
     const flown = () => [...crew.minds.values()].find((f) => f.camp !== J.tally.camp && f.flight.height > 80 && !f.flight.landing);
     for (let t = 0; t < 300 && !flown(); t++) window.pass(1, null, () => ({ rise: 1 }));
@@ -301,9 +311,10 @@ async function fight() {
       if (landed !== null && again === null && !foe.harm.down && !foe.flight.grounded) [again, back] = [s, foe.flight.position.distanceTo(J.eye)];
       sees = Math.max(sees, crew.all.get(foe.id)?.hurt ?? 0);
     }, () => ({ rise: 0 }));
-    return { t, shots: J.guns.shots - shots, down, mine, landed, again, back, sees, who: foe.told.name };
+    return { began, mode: J.mode, t, shots: J.guns.shots - shots, down, mine, landed, again, back, sees, who: foe.told.name };
     function X_ME() { return window.__ARRAKIS__.company.self; }
   });
+  console.log(`     one began it ${won.began}, ended it ${won.mode}`);
   check(won.down && won.mine, `one can shoot ${won.who} down: ${won.shots} shots, ${won.t.toFixed(0)} s`);
   check(won.sees > 0.9 && won.landed !== null, `they smoke, fall, and hit the sand (${won.landed?.toFixed(0)} s)`);
   check(won.again !== null && won.back > 600, `another craft of theirs comes, from far away (${won.again?.toFixed(0)} s, ${won.back.toFixed(0)} m)`);

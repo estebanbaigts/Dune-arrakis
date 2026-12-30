@@ -11,6 +11,8 @@ const FLAMES: Record<Shooter, { flower: number; petals: number; tongue: number; 
   rattle: { flower: 0.17, petals: 6, tongue: 0.2, long: 1.5, lasts: 0.042, embers: 2, fast: 7 },
   lame: { flower: 0.34, petals: 4, tongue: 0.36, long: 2.6, lasts: 0.055, embers: 5, fast: 12 },
   rafale: { flower: 0.44, petals: 5, tongue: 0.46, long: 2.6, lasts: 0.06, embers: 7, fast: 13 },
+  ray: { flower: 0.4, petals: 4, tongue: 0.42, long: 2.9, lasts: 0.055, embers: 5, fast: 13 },
+  anvil: { flower: 1.6, petals: 6, tongue: 1.5, long: 3, lasts: 0.12, embers: 20, fast: 22 },
 };
 
 interface Flame {

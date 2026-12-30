@@ -163,15 +163,40 @@ The Blade, a motorcycle on a skate and a bladed wheel; the Gale, four skates pus
   Each round pushes the machine back, slides its barrel into its sleeve (`BARREL` in `ride.glsl.ts`), drops its case on the sand (`Litter`) and lifts what lies under the mouth; into the sand it throws up a jet and leaves a small hole (`Spray.struck`, `Furrows.pit`). Their fire and their bolts are drawn with those of the arms one carries, theirs are the sight, the heat, the block for whoever shoots their own, and the noise that what lives below hears (`Guns.rides`).
 - **The others** say where each of their machines waits and, of the one they ride, where it is, how fast and how hard it turns (`r` in `said.ts`). Their shots are counted with those of the craft (`g`): whoever rides shoots with what they ride. One sees them a little late, but each as it is heard (`Cannon.pay`). The server passes it on without knowing.
 
+### The Ray and the Anvil
+
+The two ships of Blender (`src/experience/ships`). The Anvil, a carrier sixty metres high, stands on its four feet in the desert, some 360 metres from where one begins (`HARBOUR`), its gate open; two rays, light scouts, lie on its deck. Up the gangway into the hold; at the back of it, E and the lift puts one on the deck; E beside a ray and one is in it; E at the foot of the tower and one has the helm of the Anvil.
+
+- **How they go** (`Haul` for the Anvil, `Skimmer` for a ray): everything to tune is at the top of each file. A ray goes where one looks, or where the keys turn it; it glides at 24 m/s by itself, 70 when asked, rides the dunes by itself down to 1.5 metres, up to 780; into a stone at more than 34 m/s it breaks. The Anvil shuts its gate for ten seconds, rises, sails at 26 m/s at most, never lower than 22 metres; asked down, it looks for flat sand far from any stone (`ROOM`) and stands on it, each foot on its own ground.
+- **It carries whoever stands on it** (`Fleet`): one's place is kept on its own axes, so one walks in its hold and on its deck while it flies; walls, rails and what is stowed there hold one (`HOLD`, `DECK`, `WAY`). One may let go of its helm in the air: it waits there. A ray asked down close to it lands on its deck, even in flight; the craft with wings cannot.
+- **What one sees** (`Vessel` for both, `Ray` and `Anvil` for what moves on each, `ship.glsl.ts`): the files of Blender, `public/assets/models/ships`, one for a computer, a light one for a phone, unchanged. The wings of a ray ripple, its fans turn, its tail rises to sting; the Anvil has its legs, its gate, its gangway, a crane, six turrets. Their own shadow, on the sand, on whoever stands on them and on themselves, drawn again only when they or the sun moved enough. At night their lamps really light what is around (`Lamps`). The hold is dark: the eye opens (`DIM`).
+- **What they do to the sand** (`Gust`): the fans of a ray blow it away, the tips of its wings cut it when it is that low, the jets of the Anvil lift a wall of it as it leaves and comes down.
+- **Their guns** (`guns.ts`, drawn and counted with all others by `play/Guns`):
+
+  | | A ray | The Anvil |
+  |---|---|---|
+  | Shoots | two guns, twelve rounds a second, until they are too hot | a salvo of six turrets, one after the other |
+  | Reaches | 800 m | 1200 m |
+  | Brings down someone on foot | three hits | one, or whoever is within 7 m of it |
+  | Brings down a craft or a ray | seventeen | three |
+
+  A ray also stings, once per press: whoever its arc touches within 26 metres falls, a craft takes six.
+- **What they can take**: a ray as much as the craft, fourteen hits, then it falls, and one wakes up in the sietch; left alone it mends in fifteen seconds, and goes back to its deck once nobody is near (`LOST`). The Anvil is iron: sparks, nothing more, and whoever holds its helm is out of reach.
+- **What hears them**: a ray close to the sand, as the craft; high up, no. In the hold and on the deck of the Anvil nothing below hears one, and it is too large for the Gouffre.
+- **What they are heard by** (`audio/Ships`): turbines, horns, cannons chosen by Blender, brought here by `node production/web/take_sounds.mjs ray` and `anvil`. What lasts turns all the time and comes and goes; each moment has its take; a burst of a ray is one recording that gives way to its own echo.
+- **The same ones for everybody** (`Convoy`): each ship is led by one person, who says where it is and what it does (`u` in `said.ts`); the others follow it (`Haul.follow`, `Skimmer.follow`). Whoever took it last leads it; whoever holds a helm only yields to somebody else who does, so there are never two at one helm; if the one who leads goes away, the one who came first takes care of it. Whoever stands on the Anvil says so on its axes (`p`), so that nobody slides on a deck that moves. The server passes it on without knowing.
+
+They are fetched last, once one plays (the pack `ships`, see « Loading »).
+
 ### The compass
 
-A strip of the horizon at the top of the picture, 150 degrees of it: where one looks, and over it what one may go to and how far it is (`interface/Compass`, drawn from `play/Bearings`). The open pocket of spice, one's own craft once one is 25 metres from it, the closest of one's two machines, the harvester, the sietch, and the others within 1500 metres in the colour of their name: green for one's own side, amber for the other. What is farther aside waits past the end of the strip, on its side, the most useful first. It follows the eye, so it is right while one looks around too. It is gone while one kneels, and when one dies.
+A strip of the horizon at the top of the picture, 150 degrees of it: where one looks, and over it what one may go to and how far it is (`interface/Compass`, drawn from `play/Bearings`). The open pocket of spice, one's own craft once one is 25 metres from it, the closest of one's two machines, the Anvil and a ray that was left somewhere, the harvester, the sietch, and the others within 1500 metres in the colour of their name: green for one's own side, amber for the other. What is farther aside waits past the end of the strip, on its side, the most useful first. It follows the eye, so it is right while one looks around too. It is gone while one kneels, and when one dies.
 
 Held upright, a phone has no room for it between the buttons: it hangs lower, and all that is under it (`--sky`, in `site.css`). The name of the site and the other language are hidden while one plays; they are in the pause.
 
 ### What one can still take, and the round
 
-At the bottom, on the left (`Vigour`, in `interface/Gauges`): a notch for each bolt one can still take, fourteen for the craft one is in, three for oneself on foot or on a machine. The numbers are those of `play/Harm` (`BEARS`), so they cannot differ. A craft left alone mends, and its notches fill up little by little; what one took on foot is forgotten at once, after ten seconds. The last third is amber.
+At the bottom, on the left (`Vigour`, in `interface/Gauges`): a notch for each bolt one can still take, fourteen for the craft or the ray one is in, three for oneself on foot or on a machine, none at the helm of the Anvil, which nothing hurts. The numbers are those of `play/Harm` (`BEARS`), so they cannot differ. A craft left alone mends, and its notches fill up little by little; what one took on foot is forgotten at once, after ten seconds. The last third is amber.
 
 At the top, on the right (`Score`): what each side has brought in this round, one's own first and green, the other amber, as the names over their heads. A line is full once its side has won. Both are hidden by the map and the pause.
 
@@ -384,7 +409,7 @@ Fifteen pilots, eight of one side and seven of the other (`content/pilots`, `fol
 - **The fierce ones** fly from one place where there may be somebody to the next (`Around.haunt`): people who play, other fierce ones, the pocket, the harvester; one time in four they gather instead. They fight one another, and come to the help of whoever plays on their side and is attacked. Their bolts do harm to one another: some fall.
 - **In the air** whether a bolt hits is drawn by lot when it leaves: less from afar, less still when one turns sharply (`SHOOTS`). They go on until the other one falls, for 42 seconds at most.
 - **On the sand** (`STRAFES`, `DUELS`, `HANDS`) someone on their feet or on a machine is shot at from a craft that goes by 46 metres over them; then, three times in five, the pilot lands 70 to 130 metres away, steps out and comes closer, one of the three arms in their hands. The first bursts always miss, so that one knows it and runs; running halves what hits. Whoever plays sees the arm, its bolts, how it is loaded, because the pilot says it as anybody would (`Said.a`).
-- **What they leave whoever plays** (`CALM`): the first 45 seconds, 35 to 80 seconds between two attacks, 40 once one died; two at once at most, the second only as the attack begins; nobody within 190 metres of the great door of the sietch, nor in it, nor in a craft that stands. In six minutes of flying in circles without shooting back: four to six attacks. All of it is at the top of `Crew.ts` and `Flyer.ts`.
+- **What they leave whoever plays** (`CALM`): the first 45 seconds, 35 to 80 seconds between two attacks, 40 once one died; two at once at most, the second only as the attack begins; nobody within 190 metres of the great door of the sietch, nor in it, nor on foot on the Anvil or at its feet, nor in a craft that stands; whoever is in a ray is hunted as in a craft. In six minutes of flying in circles without shooting back: four to six attacks. All of it is at the top of `Crew.ts` and `Flyer.ts`.
 - **One machine leads them** (`Crew`), the one that came first of those that do not wait. What they do goes along with what it says of its own player, as `z`: one full word (`Said`) for each, ten times per second, about 4 kB for the fifteen. The server passes it on without knowing of it. Everyone, the one who leads them too, shows them as they show anyone (`Company.learn`). Three seconds without a word, and the next one goes on from what was last said (`Flight.resume`); when the first one comes back, it leads again.
 - **They make room**: eighteen in one desert at most, people counted: fifteen of them for up to three people, ten for eight. Four when a phone leads them. The last ones leave first, and fly out of sight before they go.
 - **Who is one**: the list on Tab says « joué par le jeu » beside each, and does not count them as people; it is there for whoever is alone too, now. Their name is only written from close by, and never through a dune (`NAMED`, in `Company`): 40 metres on foot, 220 in their craft, 600 while they shoot at one. No name, theirs or that of someone who plays, is written over the words and the buttons of the screen: it fades while it would be (`Names`). That one of them shot down another is only told from less than 900 metres. Their body is brought once one of them is on foot within 700 metres.
@@ -446,7 +471,7 @@ On a tall screen the sun rises one degree higher: the picture shows the sand at 
 
 ## Loading
 
-The world is made of some forty files. A browser that asks for them one by one waits for forty answers, and one lost answer is enough to stop everything. So `npm run build` joins them in a few packs (`production/web/packs.mjs`), compressed, in the order they are needed: those of the first picture, then the rest of the visit, then the craft and its voice, then the Gouffre, then the machines of the sand, then the harvester, then the grains of spice, then the sietch. A phone and a computer do not get the same detail, so each has its own.
+The world is made of some forty files. A browser that asks for them one by one waits for forty answers, and one lost answer is enough to stop everything. So `npm run build` joins them in a few packs (`production/web/packs.mjs`), compressed, in the order they are needed: those of the first picture, then the rest of the visit, then the craft and its voice, then the Gouffre, then the machines of the sand, then the two ships, then the harvester, then the grains of spice, then the sietch. A phone and a computer do not get the same detail, so each has its own.
 
 A pack is unpacked while it arrives (`Pack`), so its first files do not wait for its last. The loading figure counts the bytes received.
 
@@ -563,6 +588,12 @@ npm run test:rides
 ```
 
 The two machines of the sand. One gets on the one one stands beside, whichever side; it goes, turns with the keys and with the eyes, brakes, backs, stays where one leaves it; each foot leaves its furrow; two dozen runs across the great dunes, leaps included, never under the sand (`drive`). The craft and the rock of the sietch from eight sides (`walls`). Their guns: as many rounds as the recording has, when it has them, cut short, too hot, cold again; how far they turn, what they hit, their cases, their holes (`guns`). Each recording at its moment, what lasts louder or softer as it goes, nothing before nor after (`sound`). A thumb (`phone`). Shot down in the saddle; missed by the Gouffre flat out, taken if one dawdles, left alone if one stops in time (`ends`). Two pages and the server of the rooms: one rides, the other sees it where it is, or was a moment ago; then they shoot, and the other sees it, hears it and falls (`two`).
+
+```bash
+npm run test:ships
+```
+
+The two ships. Up the gangway of the Anvil on foot, not through its walls, its lift, its rail (`walk`). A ray: aboard, up, how it turns, low over the dunes and never through them, down on the sand and on the deck, its guns, its sting (`ray`). The helm of the Anvil: its gate, its way, its salvo, let go in the air with somebody on its deck, a ray that leaves it and comes back, down on flat sand (`anvil`). Fourteen hits, a stone, what lives below, back to the guided visit (`ends`). Their twenty-four recordings, each at its moment (`sound`), a thumb (`phone`). `two` needs the server: two people, the same ships, one at each helm, one carried by the other, who leads what, and somebody who comes later.
 
 ```bash
 npm run test:pilots

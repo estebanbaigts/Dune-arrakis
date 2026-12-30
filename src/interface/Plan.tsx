@@ -5,7 +5,7 @@ import type { Experience } from '../experience/core/Experience';
 import { isPlan } from '../experience/play/Controls';
 import { SPOT, type Place, type Places } from '../experience/play/Bearings';
 import { plan, type Sheet } from '../experience/world/Plan';
-import { AMBER, DOTS, IVORY, NIGHT, SHAPES, stamp } from './marks';
+import { AMBER, DOTS, IVORY, NIGHT, SHAPES, drawn, stamp } from './marks';
 import { far } from './Names';
 
 /** What one sees first, metres: the middle of the desert, where nearly everything is; half the side of it. Whoever is not there, or that close to its edge, is in the middle. */
@@ -40,6 +40,7 @@ const first = ({ x, z }: { x: number; z: number }): View => {
 
 const nameOf = (p: Place, words: Words) => {
   if (p.who) return p.who.name || words.together.unnamed(p.who.place + 1);
+  if (p.ship) return words.ships.names[p.ship];
   return p.ride ? words.rides.names[p.ride] : words.plan.kinds[p.kind as keyof Words['plan']['kinds']];
 };
 
@@ -240,7 +241,7 @@ export function Plan({ world, touch, onClose }: Props) {
 }
 
 function Mark({ of }: { of: Place }) {
-  const shape = SHAPES[of.kind];
+  const shape = SHAPES[drawn(of)];
   return (
     <svg viewBox="-11 -11 22 22" aria-hidden="true">
       {shape ? shape.line ? <path d={shape.d} fill="none" stroke={shape.ink} strokeWidth="1.8" strokeLinejoin="round" /> : <path d={shape.d} fill={shape.ink} /> : <circle r="4.8" fill={DOTS[of.kind]} />}
@@ -311,7 +312,7 @@ function draw(canvas: HTMLCanvasElement, sheets: Sheet[], view: View, seen: Plac
 
   // the last drawn lies on top
   const first = [...all].sort((a, b) => Number(b.id === goal) - Number(a.id === goal) || Number(!!a.who) - Number(!!b.who) || a.away - b.away);
-  for (let i = first.length - 1; i >= 0; i--) stamp(c, first[i].kind, X(first[i].x), Z(first[i].z), 1.35);
+  for (let i = first.length - 1; i >= 0; i--) stamp(c, drawn(first[i]), X(first[i].x), Z(first[i].z), 1.35);
   c.save();
   c.translate(mx, mz);
   c.rotate(me.heading);

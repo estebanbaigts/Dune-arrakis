@@ -18,6 +18,8 @@ import type { Land } from '../world/Land';
 import type { Cast } from './Cast';
 import type { Machine } from '../rides/Garage';
 import { roomOf, type Garage } from '../rides/Garage';
+import type { Fleet } from '../ships/Fleet';
+import { BATTERIES } from '../ships/guns';
 import { Guest, type Doing } from './Guest';
 import { Echo, tellWay, type Way } from './Echo';
 import type { Bond, Hunt } from '../play/Hunt';
@@ -313,6 +315,35 @@ export class Company {
   /** Everybody may ride one of those from now on. */
   garage: Garage | null = null;
 
+  /** The ships are the same for everyone from now on. */
+  share(fleet: Fleet) {
+    this.fleet = fleet;
+    fleet.convoy.others = ((company) => ({
+      get self() {
+        return company.me;
+      },
+      ids: () => company.guests.keys(),
+      ships: (id: number) => company.guests.get(id)?.memory.at(company.clock())?.ships ?? null,
+    }))(this);
+  }
+  private fleet: Fleet | null = null;
+
+  /** Where the others are. */
+  *spread(): Generator<Readonly<THREE.Vector3>> {
+    for (const g of this.guests.values()) if (g.shown) yield g.above;
+  }
+
+  /** Somebody else stands there, or their craft does: `far`, metres. */
+  crowds(x: number, z: number, far: number) {
+    for (const [, g] of this.everyone()) {
+      if (!g.shown) continue;
+      const { position: p } = g.craft.group;
+      if (g.stood && Math.hypot(p.x - x, p.z - z) < far) return true;
+      if (g.onFoot && Math.hypot(g.figure.waist.x - x, g.figure.waist.z - z) < far && !this.fleet?.haul.holds(g.figure.waist)) return true;
+    }
+    return false;
+  }
+
   /** The machines of the others that go somewhere. */
   *driven(): Generator<Machine> {
     for (const g of this.guests.values()) if (g.shown && g.on) yield g.on;
@@ -363,6 +394,7 @@ export class Company {
         this.come(id, place, name);
         this.guests.get(id)!.greeted = true;
       }
+      if (m.who.length) this.fleet?.convoy.join();
     } else if (m.t === 'worm') {
       if (m.id !== this.leads) this.echo.await(this.clock());
       this.leads = m.id;
@@ -381,6 +413,7 @@ export class Company {
       if (!g) return;
       this.onChange?.('out', g.name, g.place);
       this.guests.delete(m.id);
+      this.fleet?.convoy.gone(m.id);
       this.spoken.delete(m.id);
       this.places.delete(m.id);
       this.hits.delete(m.id);
@@ -410,6 +443,7 @@ export class Company {
       if (g.camp !== before && !g.bot) this.onSide?.(g.name, g.place, g.camp === this.look.camp, before === null);
       if (sound(m.o, 2)) this.site?.hear(m.o);
       if (sound(m.b)) this.tally?.hear(m.b);
+      if (!g.bot) this.fleet?.convoy.hear(id, moment.ships);
       const owns_ = owns(m);
       this.pocket?.hear(id, owns_.turn, owns_.mine, owns_.known);
       g.armed = bears(m);
@@ -421,7 +455,7 @@ export class Company {
   }
 
   /** What someone says of their guns: they count what they do, one only takes what is new. */
-  private fight(id: number, g: Guest, said: Fought, { craft, foot, rides }: Moment, { dropped }: Riches) {
+  private fight(id: number, g: Guest, said: Fought, { craft, foot, rides, ships }: Moment, { dropped }: Riches) {
     const { fought } = g;
     const more = (now: number, before: number) => (now > before ? now - before : 0); // the first time: nothing
     const shots = more(said.shots, fought.shots);
@@ -433,8 +467,9 @@ export class Company {
       if (count && foot) this.onArms?.(id, g.armed.kind, count, this.v.set(Math.sin(a) * Math.cos(up), Math.sin(up), -Math.cos(a) * Math.cos(up)));
     }
     fought.arms = g.armed?.shots ?? NaN;
-    const there = foot && (rides ? CANNONS[rides.kind].far : g.armed?.drawn ? RULES[g.armed.kind].far : 0);
-    const shooter = there || (craft.stands ? 0 : GUNS.far);
+    const helm = ships.find((s) => s.held);
+    const there = foot && !helm && (rides ? CANNONS[rides.kind].far : g.armed?.drawn ? RULES[g.armed.kind].far : 0);
+    const shooter = helm ? BATTERIES[helm.which ? 'ray' : 'anvil'].far : there || (craft.stands ? 0 : GUNS.far);
     const [, on, body] = said.hits.find(([who]) => who === this.me) ?? [0, 0, 0];
     let [a, b] = [more(on, fought.craft), more(body, fought.body)];
     if ((a || b) && shooter) {
@@ -446,7 +481,7 @@ export class Company {
       a = Math.min(a, Math.floor(trust.left));
       b = Math.min(b, Math.floor(trust.left) - a);
       trust.left -= a + b;
-      const from = there ? this.v.set(foot.at[0], this.land.height(...foot.at), foot.at[1]) : this.v.set(...craft.at);
+      const from = helm ? this.v.fromArray(helm.ship.at) : there ? this.v.set(foot.at[0], this.land.height(...foot.at), foot.at[1]) : this.v.set(...craft.at);
       if ((a || b) && Math.min(from.distanceTo(this.craft.group.position), from.distanceTo(this.eye)) < BELIEVED.far * shooter + 20) {
         g.hostile = now + HOSTILE;
         this.onHit?.(a, b, id);
@@ -488,7 +523,10 @@ export class Company {
     const all: Target[] = [];
     for (const [id, g] of this.everyone()) {
       if (!g.shown) continue;
-      all.push({ id, craft: g.craft.group, going: g.going, swept: g.craft.power.swept, waist: g.onFoot ? g.figure.waist : null, walks: g.walks, rides: g.on, friend: this.friend(g) });
+      const { sails } = g;
+      const ray = sails?.kind === 'ray' ? sails.ray.group : null;
+      // whoever holds the helm of the Enclume is behind its iron
+      all.push({ id, craft: ray ?? g.craft.group, going: g.going, swept: ray !== null || g.craft.power.swept, waist: g.onFoot && !sails ? g.figure.waist : null, walks: g.walks, rides: g.on, sails, friend: this.friend(g) });
     }
     return all;
   }
@@ -693,7 +731,7 @@ export class Company {
     if (!word && now - this.told.at < WORDS.moving - 0.004) return null;
     const said: Said = { ...tell(journey, now, paused), l: tellLook(this.look), ...(this.open && { m: 1 as const }), ...(this.joined && { j: 1 as const }), ...this.fighting(journey), a: borne(journey), e: owned(journey), ...(this.site?.moved && { o: this.site.told }), b: journey.tally.told, z: this.crew.tells };
     if (word) return { ...said, w: utter(word) };
-    const text = JSON.stringify([said.c, said.f, said.l, said.m, said.j, said.g, said.h, said.a, said.d, said.k, said.q, said.e, said.o, said.b, said.z, said.r]);
+    const text = JSON.stringify([said.c, said.f, said.l, said.m, said.j, said.g, said.h, said.a, said.d, said.k, said.q, said.e, said.o, said.b, said.z, said.r, said.u, said.p]);
     if (text === this.told.text && now - this.told.at < WORDS.still) return null;
     this.told = { at: now, text };
     return said;
@@ -705,7 +743,7 @@ export class Company {
     if (this.mirror.on) this.mirror.step(dt);
     for (const [id, g] of this.everyone()) {
       g.from.copy(this.eye);
-      g.step(dt, now, this.garage);
+      g.step(dt, now, this.garage, this.fleet);
       if (g.dropped) this.onDrop?.(g.figure.waist, id);
       g.dropped = false;
       // the lift of the sietch goes with whoever is in it
@@ -824,7 +862,7 @@ export class Company {
   /** Everyone who is here, oneself first, then as they came; oneself alone as long as the line is cut. */
   roll(journey: Journey, camera: THREE.PerspectiveCamera): Here[] {
     const { mode } = journey;
-    const doing: Doing = mode === 'flying' ? 'flies' : mode === 'boarding' || mode === 'waking' || mode === 'ready' ? 'sits' : mode === 'kneeling' ? 'gathers' : mode === 'riding' ? 'rides' : 'walks';
+    const doing: Doing = mode === 'flying' ? 'flies' : mode === 'boarding' || mode === 'waking' || mode === 'ready' ? 'sits' : mode === 'kneeling' ? 'gathers' : mode === 'riding' ? 'rides' : mode === 'sailing' ? 'sails' : 'walks';
     const from = this.stands(journey);
     const ahead = camera.getWorldDirection(this.v);
     const azimuth = Math.atan2(ahead.x, -ahead.z);
@@ -902,6 +940,7 @@ export class Company {
     this.utters.length = 0;
     this.echo.forget();
     this.me = this.leads = 0;
+    this.fleet?.convoy.cut();
     this.bodies.length = 0;
     this.stirs = false;
     this.folk?.rest();

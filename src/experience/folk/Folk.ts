@@ -104,7 +104,7 @@ export class Folk {
     this.lives = lives;
     if (!lives) return;
     const others: Someone[] = [];
-    if (mode === 'walking' || mode === 'kneeling' || mode === 'riding') others.push({ x: walker.position.x, z: walker.position.z, plays: true });
+    if (mode === 'walking' || mode === 'kneeling' || mode === 'riding' || mode === 'sailing') others.push({ x: walker.position.x, z: walker.position.z, plays: true });
     for (const { x, z } of guests) others.push({ x, z, plays: true });
     if (report.height < LOW || mode === 'walking') {
       const { x, z } = flight.position;
