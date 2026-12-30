@@ -4,7 +4,7 @@ import { CALLS } from '../../content/calls';
 import { tellLook } from '../../content/looks';
 import { AIRMEN } from '../../content/pilots';
 import type { Guest } from '../company/Guest';
-import { fights, owns, tell, understand, type Said } from '../company/said';
+import { bears, fights, owns, tell, understand, type Said } from '../company/said';
 import type { Craft } from '../craft/Craft';
 import type { Harvester } from '../harvester/Harvester';
 import type { Obstacle } from '../play/Walker';
@@ -13,16 +13,19 @@ import type { Land } from '../world/Land';
 import { Flyer, type Around, type Quarry } from './Flyer';
 
 /** How many there are: on a computer, on a phone that leads them; never more than `room` in one desert, those who play counted. */
-const MANY = { computer: 4, phone: 2, room: 6 } as const;
+const MANY = { computer: 15, phone: 4, room: 18 } as const;
 /**
- * Whoever plays is left alone for so many seconds once they fly, then for so many after each attack; by one of them at a
- * time, from no farther than that, metres. Whoever has more harm than that is spared, 0..1.
+ * Whoever plays is left alone for so many seconds at first, for so many once they were attacked, and once they died; nobody comes
+ * from farther than that, metres. Whoever has more harm than that is spared, 0..1. Another one may join an attack that has just
+ * begun: so many at once at most, within so many seconds, that often.
  */
-const CALM = { first: 150, after: [150, 260], far: 2200, hurt: 0.3 } as const;
-/** From how far they go for one another, metres, and how often one who could does. */
-const RIVALS = { far: 900, often: 0.12 } as const;
+const CALM = { first: 45, after: [35, 80], dead: 40, far: 2200, hurt: 0.3, most: 2, joins: 14, often: 0.3 } as const;
+/** From how far they go for one another, metres, and how often one who could does, and when the other one is calm; the same for whoever attacks someone who plays, on the side of whoever is attacked. */
+const RIVALS = { far: 900, often: 0.12, calm: 0.015, helps: { far: 1800, often: 0.4 } } as const;
+/** So close to the great door of the sietch, metres, nobody is attacked on the sand. */
+const HAVEN = 190;
 /** They come from so far, metres, one every so many seconds. */
-const COMES = { from: [2600, 3600], each: 4 } as const;
+const COMES = { from: [2200, 3600], each: 2.5 } as const;
 /** Seconds without a word of them after which somebody else leads them; between two words of them; after which someone nobody speaks of is gone. */
 const SILENT = 3;
 const EACH = 0.1;
@@ -77,6 +80,8 @@ export class Crew {
   private readonly struck = new Map<number, Map<number, readonly [number, number]>>();
   /** seconds for which each who plays is still left alone */
   private readonly calm = new Map<number, number>();
+  /** how many times each who plays had fallen */
+  private readonly fell = new Map<number, number>();
   private readonly utters = new Map<number, NonNullable<Said['w']>>();
   private scared = false;
   private called = -1;
@@ -172,7 +177,14 @@ export class Crew {
     this.number(dt, journey);
     this.scared = around.worm !== null && (this.scared || Math.random() < dt);
     for (const flyer of this.minds.values()) flyer.step(dt, around);
-    for (const { id, real } of around.others) if (real) this.calm.set(id, (this.calm.get(id) ?? CALM.first) - (this.flies(id, journey) ? dt : 0));
+    const after = new Set([...this.minds.values()].filter((f) => f.hunts).map((f) => f.prey?.id));
+    for (const { id, real, flies, walks } of around.others) {
+      if (!real) continue;
+      const falls = id === self ? journey.harm.falls : (company.guests.get(id)?.fought.falls || 0);
+      const left = (this.calm.get(id) ?? CALM.first) - ((flies || walks) && !after.has(id) ? dt : 0);
+      this.calm.set(id, falls > (this.fell.get(id) ?? falls) ? Math.max(left, CALM.dead) : left);
+      this.fell.set(id, falls);
+    }
     if (now - this.told < EACH - 0.004) return;
     this.told = now;
     this.words = [...this.minds.values()].map((f) => this.say(f, now));
@@ -190,7 +202,7 @@ export class Crew {
       const flyer = this.hire(id - FIRST);
       const { hurt, falls, by, shots, hits } = fights(said);
       const { held, stored, turn, mine } = owns(said);
-      flyer.resumes(moment, { held, stored, turn, grams: mine }, hurt, falls, by, shots);
+      flyer.resumes(moment, { held, stored, turn, grams: mine }, hurt, falls, by, shots, bears(said)?.shots ?? 0);
       for (const [who, craft, body] of hits) flyer.hits.set(who, [craft, body]);
       this.all.get(id)?.memory.forget(); // another clock from now on
     }
@@ -235,11 +247,6 @@ export class Crew {
   }
   private next = 0;
 
-  private flies(id: number, { mode }: Journey) {
-    if (id === this.company.self) return mode === 'flying';
-    return this.company.guests.get(id)?.doing === 'flies';
-  }
-
   /** Everyone they may meet. */
   private quarries() {
     return this.now?.others ?? [];
@@ -252,10 +259,13 @@ export class Crew {
     const others: Quarry[] = [];
     const flies = journey.mode === 'flying';
     const at = flies || journey.mode === 'ready' ? flight.position : journey.walker.position;
-    others.push({ id: company.self, real: true, camp: tally.camp, at, going: flight.velocity, flies: flies && !harm.down && harm.safe === 0 && !flight.landing, hurt: harm.hurt, aloft: flies });
+    // nobody is shot at within the sietch, nor before its door
+    const safe = (p: Readonly<THREE.Vector3>) => !!site?.on && (site.holds(p) || p.distanceTo(site.mouth) < HAVEN);
+    const foot = journey.mode === 'walking' || journey.mode === 'kneeling' || journey.mode === 'riding';
+    others.push({ id: company.self, real: true, camp: tally.camp, at, going: foot ? this.paces(journey) : flight.velocity, flies: flies && !harm.down && harm.safe === 0 && !flight.landing, hurt: harm.hurt, aloft: flies, walks: foot && harm.out === null && harm.safe === 0 && !hunt?.takes && !safe(at), after: null, calm: false });
     for (const [id, g] of company.guests)
-      if (g.shown && g.look) others.push({ id, real: true, camp: g.look.camp, at: g.craft.group.position, going: g.going, flies: g.doing === 'flies' && g.hurt < 0.999, hurt: g.hurt, aloft: g.doing === 'flies' });
-    for (const f of this.minds.values()) others.push({ id: f.id, real: false, camp: f.camp, at: f.flight.position, going: f.flight.velocity, flies: !f.flight.grounded && !f.harm.down && !f.flight.landing, hurt: f.harm.hurt, aloft: !f.flight.grounded });
+      if (g.shown && g.look) others.push({ id, real: true, camp: g.look.camp, at: g.onFoot ? g.feet : g.craft.group.position, going: g.onFoot ? g.walks : g.going, flies: g.doing === 'flies' && g.hurt < 0.999, hurt: g.hurt, aloft: g.doing === 'flies', walks: g.onFoot && g.dying === null && !safe(g.feet), after: null, calm: false });
+    for (const f of this.minds.values()) others.push({ id: f.id, real: false, camp: f.camp, at: f.at, going: f.outside ? f.pace : f.flight.velocity, flies: !f.outside && !f.flight.grounded && !f.harm.down && !f.flight.landing, hurt: f.harm.hurt, aloft: !f.flight.grounded, walks: f.outside && f.harm.out === null && !safe(f.at), after: f.hunts ? (f.prey?.id ?? null) : null, calm: !f.fierce });
     const { pocket } = company;
     if (site?.on) this.mouth.copy(site.mouth);
     const around: Around = {
@@ -267,6 +277,8 @@ export class Crew {
       worm: hunt && hunt.deed !== 'away' ? hunt.at : null,
       hulls: (near) => company.hulls(near, 7.4, 2.3),
       prey: (who) => this.prey(who, others),
+      haunt: (who) => this.haunt(who, others, machine, pocket),
+      strikes: (by, id, craft, body) => this.strike(by, id, craft, body),
       brings: (who, grams) => grams >= 0.5 && tally.bring(grams, who.camp, COUNTED + who.slot),
       afar: () => afar(journey.eye),
       calls: (who, call, at) => this.calls(who, call, at),
@@ -280,17 +292,41 @@ export class Crew {
     return (this.now = around);
   }
 
-  /** Whom that one may go for. Those who play are only attacked in the air, one at a time, and not often. */
+  private paces({ mode, walker, garage }: Journey) {
+    const d = mode === 'riding' ? garage?.on?.drive : null;
+    // on a machine: as fast as it goes, whichever way
+    return d ? this.pace.set(d.v * Math.sin(d.turn), 0, d.v * Math.cos(d.turn)) : this.pace.set(walker.speed.x, 0, walker.speed.y);
+  }
+  private readonly pace = new THREE.Vector3();
+
+  /** Where that one goes to look for the other side: where somebody who plays is, or where there is spice. */
+  private haunt(who: Flyer, others: readonly Quarry[], machine: Harvester, pocket: Others['pocket']) {
+    const foes = others.filter((o) => o.camp !== who.camp && !o.calm && (o.flies || o.walks));
+    const real = foes.filter((o) => o.real);
+    const from = Math.random() < 0.55 && real.length ? real : foes;
+    if (from.length && Math.random() < 0.75) return from[Math.floor(from.length * Math.random())].at;
+    return pocket?.open && pocket.left > 0 && Math.random() < 0.5 ? pocket.at : machine.heart;
+  }
+
+  /** Whom that one may go for. Those who play: by two of them at most, and not all the time. */
   private prey(who: Flyer, others: readonly Quarry[]): Quarry | null {
     for (const o of others) {
-      if (o.camp === who.camp || !o.flies || o.hurt > CALM.hurt) continue;
+      if (o.camp === who.camp || !(o.walks || (o.flies && o.hurt <= CALM.hurt))) continue;
       const far = o.at.distanceTo(who.flight.position);
       if (o.real) {
-        if ((this.calm.get(o.id) ?? CALM.first) > 0 || far > CALM.far || [...this.minds.values()].some((f) => f.errand === 'fights' && f.prey?.id === o.id)) continue;
+        if (far > CALM.far) continue;
+        const on = [...this.minds.values()].filter((f) => f.hunts && f.prey?.id === o.id);
+        if (on.length) {
+          if (on.length < CALM.most && on.every((f) => f.camp === who.camp && f.since < CALM.joins) && Math.random() < CALM.often) return o;
+          continue;
+        }
+        if ((this.calm.get(o.id) ?? CALM.first) > 0) continue;
         this.calm.set(o.id, any(CALM.after[0], CALM.after[1]));
         return o;
       }
-      if (far < RIVALS.far && Math.random() < RIVALS.often) return o;
+      const helps = o.after !== null && others.some((q) => q.real && q.id === o.after && q.camp === who.camp);
+      const { far: most, often } = helps ? RIVALS.helps : { far: RIVALS.far, often: o.calm ? RIVALS.calm : RIVALS.often };
+      if (far < most && Math.random() < often) return o;
     }
     return null;
   }
@@ -315,6 +351,7 @@ export class Crew {
       l: tellLook(f.told.look),
       e: [one(gather.held), one(gather.stored), f.took.turn < 0 ? 0 : f.took.turn, one(f.took.grams), 0, one(gather.dropped)],
       ...(f.shots && { g: [f.shots, three(Math.atan2(way.x, -way.z)), three(Math.asin(THREE.MathUtils.clamp(way.y, -1, 1)))] }),
+      ...(f.borne && { a: f.borne }),
       ...(f.hits.size && { h: [...f.hits].map(([id, [craft, body]]) => [id, craft, body]) }),
       ...((harm.hurt > 0 || harm.falls > 0) && { d: [three(harm.hurt), harm.falls, harm.by, 0] }),
       ...(w && { w }),
@@ -339,6 +376,7 @@ export class Crew {
     this.heard.clear();
     this.struck.clear();
     this.calm.clear();
+    this.fell.clear();
     this.utters.clear();
     this.leads = this.scared = false;
     this.words = [];

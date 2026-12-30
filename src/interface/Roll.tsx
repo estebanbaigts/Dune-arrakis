@@ -8,6 +8,8 @@ import { Cloth } from './Wardrobe';
 
 /** Seconds between two looks at where they are. */
 const SOON = 0.2;
+/** More than that are written smaller, in two columns where there is room. */
+const MANY = 9;
 
 /** Who is in this desert: what they look like, what they do, how far they are and which way. */
 export function Roll({ name, here, scores }: { name: string; here(): Here[]; scores(): readonly [rock: number, machine: number] }) {
@@ -18,7 +20,7 @@ export function Roll({ name, here, scores }: { name: string; here(): Here[]; sco
     return () => window.clearInterval(id);
   }, [here]);
   return (
-    <div className="roll" role="dialog" aria-label={together.people}>
+    <div className={all.length > MANY ? 'roll is-many' : 'roll'} role="dialog" aria-label={together.people}>
       <h2>{together.count(all.filter((one) => !one.bot).length, PLACES.length)}</h2>
       <p className="roll-scores">{camps.scores(...scores(), GOAL)}</p>
       <ul>

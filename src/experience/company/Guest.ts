@@ -32,6 +32,8 @@ const BUILT = { rides: 1100, waits: 240 } as const;
 const READY = 3;
 /** How soon they take it, aim, lower it, per second. */
 const SOON = 6;
+/** Farther than that, metres, the wings and the legs of a craft only move every so many pictures. */
+const AFAR = [[1100, 6], [420, 3]] as const;
 /** What one sees of a craft is no farther than this from its heart, metres. */
 const REACH = 18;
 
@@ -154,6 +156,13 @@ export class Guest {
     if (this.onFoot) return this.kneels ? 'gathers' : 'walks';
     return this.stands ? 'sits' : 'flies';
   }
+
+  /** Where they stand, on foot. */
+  get feet(): Readonly<THREE.Vector3> {
+    const { x, z } = this.figure.waist;
+    return this.under.set(x, this.figure.waist.y - 0.9, z);
+  }
+  private readonly under = new THREE.Vector3();
 
   /** Their craft is on the sand. */
   get stood() {
@@ -314,6 +323,10 @@ export class Guest {
     return true;
   }
 
+  /** pictures so far, and seconds their wings have not moved for */
+  private pictures = Math.floor(6 * Math.random());
+  private owed = 0;
+
   /** What Flight.apply does, from what they say of it. */
   private fly(dt: number, c: Flown, fresh: boolean) {
     const { craft, legs, p, q } = this;
@@ -334,6 +347,19 @@ export class Guest {
     if (power.jets !== c.jets) power.fire(c.jets);
     if (power.swept !== c.swept) power.sweep(c.swept);
     power.step(dt, c.thrust);
+
+    // from afar nobody sees each beat: the wings and the legs move every few pictures, the craft goes on
+    const away = p.distanceTo(this.from);
+    const every = AFAR.find(([far]) => away > far)?.[1] ?? 1;
+    this.owed += dt;
+    if (!fresh && ++this.pictures % every) {
+      group.position.copy(p);
+      group.quaternion.copy(q);
+      group.updateMatrixWorld(true);
+      return;
+    }
+    dt = this.owed;
+    this.owed = 0;
 
     if (fresh) legs.plant(p, q);
     legs.move(fresh ? 0 : dt, p, q, c.legs, c.stands ? 'stand' : c.lands ? 'land' : 'fly');

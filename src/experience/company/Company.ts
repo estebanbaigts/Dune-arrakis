@@ -53,6 +53,8 @@ const SHOUTS = { most: 6, within: 5 };
 const BELIEVED = { far: 1.4, rate: 11, most: 12 };
 /** Whoever hits one is shown for so many seconds, even out of sight. */
 const HOSTILE = 3;
+/** One is told that one of those the game plays shot down another one no farther than that, metres. */
+const NEWS = 900;
 /** Those the game plays get their body once they are on foot that close, metres. */
 const BROUGHT = 700;
 /** Their name is only written from close by, and never through a dune: on foot, in their craft, as they shoot at one, metres; once it is, a little farther. */
@@ -452,7 +454,8 @@ export class Company {
     }
     if (more(said.falls, fought.falls)) {
       const mine = said.by === this.me;
-      this.onFall?.(g, mine ? 'me' : this.named(said.by));
+      // those the game plays bring one another down all over the desert: only what one could see is told
+      if (mine || !g.bot || said.by < FIRST || g.above.distanceTo(this.eye) < NEWS) this.onFall?.(g, mine ? 'me' : this.named(said.by));
       // nobody grows rich on their own side
       if (mine && dropped > 0 && !this.friend(g)) this.onSpoils?.(g, Math.min(dropped, MOST));
     }
