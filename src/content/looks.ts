@@ -45,7 +45,7 @@ export function readLook(told: unknown): Look | null {
   return who && cloak ? { who, cloak, camp: CAMPS[told[2]] ?? byColour(cloak) } : null;
 }
 
-/** Whoever has not said what they look like: eight places, nobody quite like another. */
+/** Whoever has not said what they look like: from one place to the next, nobody quite like another. */
 const PLAIN = ['natural', 'indigo', 'rust', 'soot', 'bone', 'olive', 'wine', 'ochre'] as const;
 export function plainLook(place: number): Look {
   const cloak = PLAIN[place % PLAIN.length];

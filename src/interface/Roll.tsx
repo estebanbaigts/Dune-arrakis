@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { GOAL } from '../content/camps';
 import { useWords } from '../content/words';
-import { PLACES, type Here } from '../experience/company/Company';
+import { MOST } from '../content/rooms';
+import type { Here } from '../experience/company/Company';
 import { Mouth } from './Mouth';
 import { far } from './Names';
 import { Cloth } from './Wardrobe';
@@ -21,7 +22,7 @@ export function Roll({ name, here, scores }: { name: string; here(): Here[]; sco
   }, [here]);
   return (
     <div className={all.length > MANY ? 'roll is-many' : 'roll'} role="dialog" aria-label={together.people}>
-      <h2>{together.count(all.filter((one) => !one.bot).length, PLACES.length)}</h2>
+      <h2>{together.count(all.filter((one) => !one.bot).length, MOST)}</h2>
       <p className="roll-scores">{camps.scores(...scores(), GOAL)}</p>
       <ul>
         {all.map((one, i) => (

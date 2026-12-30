@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Armoury } from '../arms/Arm';
 import { RULES, type ArmKind } from '../arms/kinds';
 import { GATHER, type Call, type Word } from '../../content/calls';
+import type { Camp } from '../../content/camps';
 import { plainLook, tellLook, type Look } from '../../content/looks';
 import type { Note } from '../../net/Lines';
 import type { Craft } from '../craft/Craft';
@@ -35,11 +36,18 @@ import { UNSEEN, type Shade } from './Shade';
 import { Crew, FIRST } from '../folk/Crew';
 import { Folk, HULL } from '../folk/Folk';
 
-/** Where each craft waits, one place each: flat sand around the one of the guided visit, away from the stones and from one another; all look the same way. Metres. */
-export const PLACES = ([[PLACE.x, PLACE.z], [-1114, 1193], [-1142, 1271], [-1086, 1232], [-1170, 1232], [-1101, 1279], [-1155, 1185], [-1068, 1182]] as const)
+/**
+ * Where each craft waits, one place each: flat sand, away from the stones and from one another; all look the same way. The first
+ * ten around the one of the guided visit, the others 560 metres to the east, behind a dune: in an open desert each side begins
+ * among its own, the Enclume between the two. Metres.
+ */
+export const PLACES = ([
+  [PLACE.x, PLACE.z], [-1114, 1193], [-1142, 1271], [-1086, 1232], [-1170, 1232], [-1101, 1279], [-1155, 1185], [-1068, 1182], [-1065, 1263], [-1047, 1218],
+  [-606, 984], [-633, 957], [-633, 1011], [-579, 957], [-579, 1011], [-660, 984], [-606, 930], [-606, 1038], [-552, 984], [-660, 930],
+] as const)
   .map(([x, z], i) => (i ? { x, z, heading: PLACE.heading } : PLACE));
-/** Seconds between two words: as one moves, as nothing changes. */
-const WORDS = { moving: 0.1, still: 1 };
+/** Seconds between two words: as one moves, as nothing changes. Among more than `many` others, as one moves with nobody closer than `alone`, metres: the server counts each word. */
+const WORDS = { moving: 0.1, still: 1, many: 6, alone: 700, seldom: 0.2 };
 /** Seconds before what someone looks like is asked for again, when it was lost on the way. */
 const AGAIN = 6;
 /** Farther than this from the eye, metres, nobody sees whether a craft casts a shadow on itself. */
@@ -84,7 +92,8 @@ const OVER = 2.5;
 
 /** What is said between those who share a desert (server/src/index.js). */
 export type Message =
-  | { t: 'hi'; you: number; place: number; who: [id: number, place: number, name: string][]; worm: number }
+  | { t: 'hi'; you: number; place: number; who: [id: number, place: number, name: string][]; worm: number; camp?: Camp; at?: number }
+  | { t: 'camp'; camp: Camp }
   | { t: 'in'; id: number; place: number; name: string }
   | { t: 'out'; id: number }
   | { t: 'name'; id: number; name: string }
@@ -723,12 +732,19 @@ export class Company {
     this.rest();
   }
 
+  /** Nobody is near enough to see whether one says it a moment later; whoever speaks for those the game plays always says it at once. */
+  private remote({ eye }: Journey) {
+    if (this.guests.size <= WORDS.many || this.crew.leads) return false;
+    for (const g of this.guests.values()) if (!g.shown || g.above.distanceTo(eye) < WORDS.alone) return false;
+    return true;
+  }
+
   /** What to say of oneself now, if anything. */
   tell(journey: Journey, paused = false): Said | null {
     if (journey.mode === 'arriving') return null; // nobody sees them yet
     const now = this.clock();
     const word = this.utters.shift();
-    if (!word && now - this.told.at < WORDS.moving - 0.004) return null;
+    if (!word && now - this.told.at < (this.remote(journey) ? WORDS.seldom : WORDS.moving) - 0.004) return null;
     const said: Said = { ...tell(journey, now, paused), l: tellLook(this.look), ...(this.open && { m: 1 as const }), ...(this.joined && { j: 1 as const }), ...this.fighting(journey), a: borne(journey), e: owned(journey), ...(this.site?.moved && { o: this.site.told }), b: journey.tally.told, z: this.crew.tells };
     if (word) return { ...said, w: utter(word) };
     const text = JSON.stringify([said.c, said.f, said.l, said.m, said.j, said.g, said.h, said.a, said.d, said.k, said.q, said.e, said.o, said.b, said.z, said.r, said.u, said.p]);

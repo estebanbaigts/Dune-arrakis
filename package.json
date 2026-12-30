@@ -26,6 +26,7 @@
     "test:hunt": "node tests/hunt_test.mjs",
     "test:loading": "node tests/loading_test.mjs",
     "test:map": "node tests/map_test.mjs",
+    "test:open": "node tests/open_test.mjs",
     "test:pace": "node tests/pace_test.mjs",
     "test:play": "node tests/play_test.mjs",
     "test:rides": "node tests/ride_test.mjs",

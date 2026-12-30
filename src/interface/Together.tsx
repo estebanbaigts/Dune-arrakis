@@ -37,7 +37,10 @@ export function Invitation({ code }: { code: string }) {
 }
 
 interface Props {
-  code: string;
+  /** none: an open desert, where whoever wants comes */
+  code: string | null;
+  /** how many people play in those now, as far as one knows */
+  crowd: number | null;
   name: string;
   /** they came by a link */
   invited: boolean;
@@ -55,7 +58,7 @@ interface Props {
 }
 
 /** Before one goes into a desert with others: the link, one's name, and what one looks like; one stands there oneself, beside the words. */
-export function Together({ code, name, invited, says, ready, look, onName, onLook, onTurn, onEnter, onClose }: Props) {
+export function Together({ code, crowd, name, invited, says, ready, look, onName, onLook, onTurn, onEnter, onClose }: Props) {
   const words = useWords();
   const { together } = words;
   const dialog = useRef<HTMLDialogElement>(null);
@@ -76,7 +79,7 @@ export function Together({ code, name, invited, says, ready, look, onName, onLoo
     <dialog
       ref={dialog}
       className="together"
-      aria-label={together.title}
+      aria-label={code ? together.title : together.open}
       onCancel={onClose}
       onPointerDown={(e) => {
         if (e.target !== e.currentTarget || drag.current) return;
@@ -95,24 +98,24 @@ export function Together({ code, name, invited, says, ready, look, onName, onLoo
         }}
       >
         <div className="together-all">
-          <h2>{together.title}</h2>
-          <Wardrobe look={look} onLook={onLook} />
+          <h2>{code ? together.title : together.open}</h2>
+          <Wardrobe look={look} says={code ? undefined : together.fair} onLook={onLook} />
           <label>
             {together.name}
             <input value={name} maxLength={18} autoComplete="nickname" placeholder={together.nobody} onChange={(e) => onName(e.target.value)} />
           </label>
-          <p>{invited ? together.invited : together.how}</p>
-          {!invited && <Invitation code={code} />}
+          <p>{!code ? together.anyone : invited ? together.invited : together.how}</p>
+          {code && !invited && <Invitation code={code} />}
         </div>
         <p className="ways">
           <button type="submit" className="again" disabled={!ready}>
-            {together.enter}
+            {code ? together.enter : together.join}
           </button>
           <button type="button" className="again" onClick={onClose}>
             {words.close}
           </button>
         </p>
-        <p className="together-says" role="status">{says}</p>
+        <p className="together-says" role="status">{says || (!code && crowd !== null && together.crowd(crowd))}</p>
       </form>
     </dialog>
   );

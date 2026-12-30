@@ -480,9 +480,9 @@ async function two() {
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 300)));
     await page.goto(address.includes('clock=') ? address : address.replace('?', '?clock=0&'));
-    await page.getByRole('button', { name: 'Play together' }).waitFor({ timeout: PATIENCE });
+    await page.getByRole('button', { name: 'Play with friends' }).waitFor({ timeout: PATIENCE });
     await page.waitForFunction(() => !document.querySelector('.ways button:disabled'), null, { timeout: PATIENCE });
-    await page.getByRole('button', { name: 'Play together' }).click();
+    await page.getByRole('button', { name: 'Play with friends' }).click();
     return page;
   };
   const a = await visitor(`${url}?lang=en&clock=0&rooms#play`, [0, 0, 0]);

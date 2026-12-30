@@ -77,7 +77,7 @@ async function come(browser, code, name, device) {
   });
   await page.goto(`${url}?lang=en&clock=0&salon=${code}&rooms#play`);
   await until(page, () => document.querySelector('.ways button') && !document.querySelector('.ways button:disabled'));
-  await page.getByRole('button', { name: 'Play together' }).click();
+  await page.getByRole('button', { name: 'Play with friends' }).click();
   await page.getByLabel('Your name').fill(name);
   await page.getByRole('button', { name: 'Enter together' }).click();
   await until(page, () => window.__ARRAKIS__.playing);

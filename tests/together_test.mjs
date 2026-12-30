@@ -57,7 +57,7 @@ const apart = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
 
 const start = Date.now();
 const lap = () => `${((Date.now() - start) / 1000).toFixed(0)} s`;
-const open = (page) => page.getByRole('button', { name: 'Play together' });
+const open = (page) => page.getByRole('button', { name: 'Play with friends' });
 
 /** Two people meet. */
 async function meet() {
@@ -100,7 +100,7 @@ async function meet() {
   const phone = await visitor('phone', link.replace('?', '?lang=en&'), { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true }, [1, 3]);
   await open(phone).waitFor({ timeout: PATIENCE });
   await until(phone, () => !document.querySelector('.ways button:disabled'));
-  check((await phone.locator('.chapter:visible .ways button').first().textContent()) === 'Play together', 'who comes by the link is first shown the way to the others');
+  check((await phone.locator('.chapter:visible .ways button').first().textContent()) === 'Play with friends', 'who comes by the link is first shown the way to the others');
   await open(phone).tap();
   await phone.getByLabel('Your name').fill('Ilan');
   check(await until(phone, wears, ['bearer', 'rust']), `they look like the last time (${lap()})`);
@@ -534,7 +534,7 @@ async function line() {
   await open(page).click();
   const enter = page.getByRole('button', { name: 'Enter together' });
   await enter.click();
-  check(await until(page, () => document.querySelector('.together-says')?.textContent === 'This desert is full: eight people at most'), 'a full desert says so');
+  check(await until(page, () => document.querySelector('.together-says')?.textContent === 'This desert is full: twenty people at most'), 'a full desert says so');
   check(!(await page.evaluate(() => window.__ARRAKIS__.playing || !!document.pointerLockElement)), 'and nobody goes in');
   answers = 'nothing';
   await enter.click();

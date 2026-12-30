@@ -46,6 +46,8 @@ interface Props {
   paused: boolean;
   /** the desert one shares */
   salon: string | null;
+  /** or the open one one is in, where whoever wants comes: no link, and no voices */
+  open: boolean;
   /** the name one gave */
   name: string;
   /** one says something to the others */
@@ -60,6 +62,8 @@ interface Props {
   /** the side one is on; one may go over to the other */
   camp: Camp;
   onCamp(camp: Camp): void;
+  /** the other side has too many people already */
+  packed: boolean;
 }
 
 interface Line {
@@ -331,7 +335,7 @@ function Thumb({ ref, controls, hold, place, name, lit = false, children }: Thum
 }
 
 /** Everything written over the open desert: what one can do, how fast and how high one is. */
-export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world, controls, keys, touch, paused, salon, name, mic, onSay, onMic, onPlan, onResume, onLeave, camp, onCamp }, ref) {
+export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world, controls, keys, touch, paused, salon, name, mic, onSay, onMic, onPlan, onResume, onLeave, camp, onCamp, packed, open }, ref) {
   const words = useWords();
   const [said, setSaid] = useState<Said>({ tells: null, teaches: null, does: null });
   const [mode, setMode] = useState<Report['mode']>('arriving');
@@ -487,7 +491,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
     if (paused) resume.current?.focus({ preventScroll: true });
   }, [paused]);
 
-  const others = paused && salon ? [...(world.company?.guests.values() ?? [])].map((g) => g.name || words.together.unnamed(g.place + 1)) : [];
+  const others = paused && (salon || open) ? [...(world.company?.guests.values() ?? [])].map((g) => g.name || words.together.unnamed(g.place + 1)) : [];
   const kneeling = mode === 'kneeling';
   const walking = mode === 'walking' || mode === 'arriving' || mode === 'leaving' || kneeling;
   const riding = mode === 'riding';
@@ -546,7 +550,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
       <Talk
         ref={talk}
         controls={controls}
-        solo={!salon}
+        solo={!salon && !open}
         touch={touch}
         alone={alone}
         paused={paused}
@@ -700,15 +704,15 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
             <button ref={resume} type="button" className="again" onClick={onResume}>{words.resume}</button>
             <button type="button" className="again" onClick={onLeave}>{words.leave}</button>
           </p>
-          <Sides camp={camp} onCamp={onCamp} />
-          {salon && (
+          <Sides camp={camp} says={open ? (packed ? words.together.packed : words.together.fair) : undefined} onCamp={onCamp} />
+          {(salon || open) && (
             <div className="with">
-              <p>{others.length ? words.together.here(others) : words.together.alone}</p>
-              <Invitation code={salon} />
+              <p>{others.length ? words.together.here(others) : open ? words.together.empty : words.together.alone}</p>
+              {salon && <Invitation code={salon} />}
             </div>
           )}
           <dl>
-            {[...(touch ? words.controlsTouch : words.controls(keys)), ...(touch ? words.plan.controlsTouch : words.plan.controls), ...(salon ? (touch ? [...words.voice.controlsTouch, ...words.talk.controlsTouch] : [...words.voice.controls, ...words.talk.controls]) : []), ...(touch ? words.together.controlsTouch : words.together.controls)].map(([k, what]) => (
+            {[...(touch ? words.controlsTouch : words.controls(keys)), ...(touch ? words.plan.controlsTouch : words.plan.controls), ...(salon ? (touch ? words.voice.controlsTouch : words.voice.controls) : []), ...(salon || open ? (touch ? words.talk.controlsTouch : words.talk.controls) : []), ...(touch ? words.together.controlsTouch : words.together.controls)].map(([k, what]) => (
               <div key={k}>
                 <dt>{k}</dt>
                 <dd>{what}</dd>

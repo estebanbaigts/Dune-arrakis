@@ -30,7 +30,7 @@ npm --prefix server install
 npm --prefix server run dev
 ```
 
-Puis ouvrir http://localhost:5173/?rooms dans deux fenêtres, avec le lien que donne « Jouer à plusieurs ».
+Puis ouvrir http://localhost:5173/?rooms dans deux fenêtres, avec le lien que donne « Jouer entre amis » (ou « Rejoindre une partie » dans les deux).
 
 ## Les branches
 

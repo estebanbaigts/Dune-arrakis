@@ -4,13 +4,18 @@
 //
 //   wss://<host>/room/<code>
 //
-// What it says: { t: 'hi', you, who: [[id, place, name]], worm } on the way in; { t: 'in', id, place, name }, { t: 'out', id };
+// Whoever has no link comes to an open desert: the first one where there is room, ten on each side at most.
+//
+//   wss://<host>/open?camp=<rock|machine>&at=<the one they were in>      https://<host>/open   how many people are in all of them
+//
+// What it says: { t: 'hi', you, place, who: [[id, place, name]], worm } on the way in, in an open one `camp` and `at` too, the side
+// one is on there and which desert it is; { t: 'camp', camp }, the side one is on after one asked for it, the other one or not; { t: 'in', id, place, name }, { t: 'out', id };
 // { t: 'worm', id } whoever leads it from now on, 0: nobody. Everything else goes from one to the others, `id` added.
-// What it understands: { t: 'name', name }; { t: 'worm', take } to lead it, or to let it go. `on`, in what the one who leads
+// What it understands: { t: 'name', name }; { t: 'camp', camp } in an open one; { t: 'worm', take } to lead it, or to let it go. `on`, in what the one who leads
 // it says: they are on its back, and nobody takes it from them.
 
 /** People in one desert; letters of a message, and of the longest one: all of the way of a worm; messages per second one may send, and at once. */
-const MOST = 8;
+const MOST = 20;
 const LONG = 24000;
 const RATE = { each: 30, atOnce: 90 };
 /** Messages one may send over that, in all, before being shown out. Nobody who plays sends a single one. */
@@ -21,41 +26,87 @@ const SILENT = 3000;
 /** Who may come: the site, and whoever works on it. */
 const DOORS = /^(https:\/\/(www\.)?ocrane\.fr|https:\/\/estebanbaigts\.github\.io|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
 const CODE = /^[a-z0-9]{6,16}$/;
+/** The two sides, as many on each at most; whoever asks for a side is on it unless it already has so many more people than the other. */
+const CAMPS = ['rock', 'machine'];
+const SIDE = MOST / CAMPS.length;
+const AHEAD = 2;
+/** Open deserts there may be at once; people of one address in one of them: friends, a school, but not all of it. */
+const DESERTS = 30;
+const SAME = 8;
+const FULL = 4001;
 
 const named = (name) => (typeof name === 'string' ? name.replace(/[\p{C}<>]/gu, '').trim().slice(0, 18) : '');
 
 export default {
   async fetch(request, env) {
-    const [, room, code] = new URL(request.url).pathname.split('/');
-    if (room !== 'room' || !CODE.test(code ?? '')) return new Response('No desert here', { status: 404 });
-    if (!DOORS.test(request.headers.get('Origin') ?? '')) return new Response('Not from here', { status: 403 });
-    if (request.headers.get('Upgrade') !== 'websocket') return new Response('A websocket is needed', { status: 426 });
+    const { pathname, searchParams: asks } = new URL(request.url);
+    const [, room, code] = pathname.split('/');
+    const open = pathname === '/open';
+    if (!open && (room !== 'room' || !CODE.test(code ?? ''))) return new Response('No desert here', { status: 404 });
+    const origin = request.headers.get('Origin') ?? '';
+    if (!DOORS.test(origin)) return new Response('Not from here', { status: 403 });
+    const enters = request.headers.get('Upgrade') === 'websocket';
+    if (!open && !enters) return new Response('A websocket is needed', { status: 426 });
     // one address does not knock without end: it would use up the day of everyone (wrangler.jsonc says how often)
     const from = request.headers.get('CF-Connecting-IP') ?? '';
     if (env.KNOCKS && !(await env.KNOCKS.limit({ key: from })).success) return new Response('Too often', { status: 429 });
-    return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(request);
+    if (!open) return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(request);
+    // no code has a dash: nobody comes to an open desert by a link
+    const desert = (n, what) => env.ROOMS.get(env.ROOMS.idFromName(`open-${n}`)).fetch(new Request(`https://desert/${what}`, request));
+    if (!enters) {
+      let here = 0;
+      for (let n = 1; n <= DESERTS; n++) {
+        const many = Number(await (await desert(n, 'many')).text());
+        here += many;
+        if (!many && n > 1) break; // they are filled one after the other
+      }
+      return new Response(JSON.stringify({ here }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': origin, 'Cache-Control': 'no-store' } });
+    }
+    const camp = CAMPS.includes(asks.get('camp')) ? asks.get('camp') : CAMPS[0];
+    const was = Number(asks.get('at'));
+    const order = Array.from({ length: DESERTS }, (_, i) => i + 1);
+    if (order.includes(was)) order.unshift(...order.splice(was - 1, 1)); // back where they were, if they still can
+    for (const n of order) {
+      const answer = await desert(n, `open?camp=${camp}&at=${n}`);
+      if (answer.status === 101) return answer;
+    }
+    return shut();
   },
 };
 
+/** No room: said as a word of the line itself, for a browser hears nothing else. */
+function shut() {
+  const [client, server] = Object.values(new WebSocketPair());
+  server.accept();
+  server.close(FULL, 'full');
+  return new Response(null, { status: 101, webSocket: client });
+}
+
 export class Room {
   constructor() {
-    /** socket → { id, place, name, left, at, heard, on } */
+    /** socket → { id, place, name, left, at, heard, on }, and in an open desert { camp, from } */
     this.people = new Map();
     this.count = 0;
     this.worm = 0;
   }
 
-  async fetch() {
+  async fetch(request) {
+    const { pathname, searchParams: asks } = new URL(request.url);
+    if (pathname === '/many') return new Response(String(this.people.size));
+    const open = pathname === '/open';
+    const from = request.headers.get('CF-Connecting-IP') ?? '';
+    const here = [...this.people.values()];
+    const crowd = open && !/^(127\.|::1$|$)/.test(from) && here.filter((p) => p.from === from).length >= SAME;
+    if (here.length >= MOST || crowd) return open ? new Response('full', { status: 409 }) : shut();
     const [client, server] = Object.values(new WebSocketPair());
     server.accept();
-    if (this.people.size >= MOST) {
-      server.close(4001, 'full');
-      return new Response(null, { status: 101, webSocket: client });
-    }
-    const taken = new Set([...this.people.values()].map((p) => p.place));
-    const place = Array.from({ length: MOST }, (_, i) => i).find((i) => !taken.has(i));
-    const me = { id: ++this.count, place, name: '', left: RATE.atOnce, at: Date.now(), heard: Date.now(), on: false, over: 0 };
-    server.send(JSON.stringify({ t: 'hi', you: me.id, place, who: [...this.people.values()].map((p) => [p.id, p.place, p.name]), worm: this.worm }));
+    const camp = open ? this.side(asks.get('camp')) : null;
+    const taken = new Set(here.map((p) => p.place));
+    // each side begins on its own half of the places
+    const free = Array.from({ length: MOST }, (_, i) => (i + SIDE * Math.max(CAMPS.indexOf(camp), 0)) % MOST);
+    const place = free.find((i) => !taken.has(i));
+    const me = { id: ++this.count, place, name: '', left: RATE.atOnce, at: Date.now(), heard: Date.now(), on: false, over: 0, camp, from };
+    server.send(JSON.stringify({ t: 'hi', you: me.id, place, who: [...this.people.values()].map((p) => [p.id, p.place, p.name]), worm: this.worm, ...(open && { camp, at: Number(asks.get('at')) }) }));
     this.people.set(server, me);
     this.tell({ t: 'in', id: me.id, place, name: '' }, server);
     server.addEventListener('message', ({ data }) => this.hear(server, me, data));
@@ -63,6 +114,12 @@ export class Room {
     server.addEventListener('close', gone);
     server.addEventListener('error', gone);
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /** The side whoever wants that one is on, `me` left out: theirs, as long as both stay about as many. */
+  side(wants, me = null) {
+    const [ours, others] = [wants, CAMPS.find((c) => c !== wants)].map((c) => [...this.people.values()].filter((p) => p !== me && p.camp === c).length);
+    return ours < SIDE && (ours - others < AHEAD || others >= SIDE) ? wants : CAMPS.find((c) => c !== wants);
   }
 
   hear(socket, me, data) {
@@ -89,6 +146,10 @@ export class Room {
     if (said.t === 'name') {
       me.name = named(said.name);
       this.tell({ t: 'name', id: me.id, name: me.name });
+    } else if (said.t === 'camp') {
+      if (!me.camp || !CAMPS.includes(said.camp)) return;
+      if (said.camp !== me.camp) me.camp = this.side(said.camp, me);
+      socket.send(JSON.stringify({ t: 'camp', camp: me.camp }));
     } else if (said.t === 'worm') this.give(socket, me, said.take === true, now);
     else if (said.t === 's') {
       me.on = said.on === 1;

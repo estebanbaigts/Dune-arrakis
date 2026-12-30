@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Call } from '../../content/calls';
 import { CALLS } from '../../content/calls';
+import type { Camp } from '../../content/camps';
 import { tellLook } from '../../content/looks';
 import { AIRMEN } from '../../content/pilots';
 import type { Guest } from '../company/Guest';
@@ -12,8 +13,8 @@ import type { Journey } from '../play/Journey';
 import type { Land } from '../world/Land';
 import { Flyer, type Around, type Quarry } from './Flyer';
 
-/** How many there are: on a computer, on a phone that leads them; never more than `room` in one desert, those who play counted. */
-const MANY = { computer: 15, phone: 4, room: 18 } as const;
+/** How many there are: on a computer, on a phone that leads them; never more than so many on one side, those who play counted: whoever comes takes the place of one of their own side. */
+const MANY = { computer: 15, phone: 4, side: 10 } as const;
 /**
  * Whoever plays is left alone for so many seconds at first, for so many once they were attacked, and once they died; nobody comes
  * from farther than that, metres. Whoever has more harm than that is spared, 0..1. Another one may join an attack that has just
@@ -225,18 +226,21 @@ export class Crew {
 
   /** Fewer as more people play. */
   private number(dt: number, journey: Journey) {
-    const real = this.company.guests.size + 1;
-    const many = Math.max(0, Math.min(this.phone ? MANY.phone : MANY.computer, MANY.room - real));
+    const free: Record<Camp, number> = { rock: MANY.side, machine: MANY.side };
+    free[journey.tally.camp]--;
+    for (const g of this.company.guests.values()) if (g.look) free[g.look.camp]--;
+    const stay = new Set<number>();
+    AIRMEN.forEach(({ look: { camp } }, slot) => stay.size < (this.phone ? MANY.phone : MANY.computer) && free[camp]-- > 0 && stay.add(slot));
     this.next -= dt;
     for (const flyer of this.minds.values()) {
-      if (flyer.slot < many) continue;
+      if (stay.has(flyer.slot)) continue;
       if (flyer.errand !== 'leaves') flyer.makeRoom();
       const near = [journey.eye, ...[...this.company.guests.values()].map((g) => g.above)];
       const away = Math.min(...near.map((p) => Math.hypot(p.x - flyer.at.x, p.z - flyer.at.z)));
       if (away > LEAVES.far || flyer.since > LEAVES.long) this.drop(flyer.id);
     }
     if (this.next > 0) return;
-    for (let slot = 0; slot < many; slot++) {
+    for (const slot of stay) {
       if (this.minds.has(FIRST + slot)) continue;
       this.next = COMES.each;
       const flyer = this.hire(slot);

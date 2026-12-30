@@ -5,8 +5,8 @@ import { useWords } from '../content/words';
 /** The colour of a cloak, as a mark next to a name. */
 export const Cloth = ({ of }: { of: Look }) => <i className="cloth" style={{ background: CLOTHS[of.cloak] ?? WOVEN[of.who].colour }} />;
 
-/** Which side one is on, and what for. */
-export function Sides({ camp, onCamp }: { camp: Camp; onCamp(camp: Camp): void }) {
+/** Which side one is on, and what for; `says`: what is to know of it there. */
+export function Sides({ camp, says, onCamp }: { camp: Camp; says?: string; onCamp(camp: Camp): void }) {
   const { together, camps } = useWords();
   return (
     <fieldset className="who sides">
@@ -17,19 +17,19 @@ export function Sides({ camp, onCamp }: { camp: Camp; onCamp(camp: Camp): void }
           <span>{camps.names[one]}</span>
         </label>
       ))}
-      <p>
-        {camps.aim[camp]}. {together.side}.
+      <p className={says && 'is-told'}>
+        {camps.aim[camp]}. {says ?? together.side}.
       </p>
     </fieldset>
   );
 }
 
 /** What the others will see of one: on which side, which of the three, in which cloak. */
-export function Wardrobe({ look, onLook }: { look: Look; onLook(look: Look): void }) {
+export function Wardrobe({ look, says, onLook }: { look: Look; says?: string; onLook(look: Look): void }) {
   const { together } = useWords();
   return (
     <>
-      <Sides camp={look.camp} onCamp={(camp) => onLook({ ...look, camp })} />
+      <Sides camp={look.camp} says={says} onCamp={(camp) => onLook({ ...look, camp })} />
       <fieldset className="who">
         <legend>{together.who}</legend>
         {WHO.map((who) => (

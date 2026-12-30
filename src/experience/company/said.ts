@@ -174,7 +174,7 @@ const LONG = 24;
 /** Whatever else they list is not longer than that. */
 const MANY = 80;
 /** Others they may have hit: those who play, those the game plays. */
-const FOES = 32;
+const FOES = 48;
 export const sound = (a: unknown, n?: number): a is number[] => Array.isArray(a) && (n === undefined ? a.length <= MANY : a.length === n) && a.every((x) => typeof x === 'number' && Math.abs(x) < 1e6);
 
 /** Words without what nobody can see, nor lines of their own. */

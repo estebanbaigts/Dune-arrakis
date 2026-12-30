@@ -18,14 +18,15 @@ export class Room {
   private closed = false;
   private readonly waiting: (() => void)[] = [];
 
-  constructor(private readonly server: string, readonly code: string, private name: string) {
+  /** `way`: what one asks the server for, each time anew. */
+  constructor(private readonly server: string, private readonly way: () => string, private name: string) {
     this.reach();
   }
 
   private reach() {
     let socket: WebSocket;
     try {
-      socket = new WebSocket(`${this.server}/room/${this.code}`);
+      socket = new WebSocket(`${this.server}/${this.way()}`);
     } catch {
       return this.be('lost');
     }

@@ -82,6 +82,16 @@ export interface Words {
   /** with others, in the same desert */
   together: {
     title: string;
+    /** the open deserts: their name; what they are; how many people are in them; into one of them */
+    open: string;
+    anyone: string;
+    crowd(here: number): string;
+    join: string;
+    /** why one may be on the other side there; one asked for the other side and may not; one was put there; nobody else yet */
+    fair: string;
+    packed: string;
+    placed(camp: Camp): string;
+    empty: string;
     /** what the link does, for who sends it; for who came by it */
     how: string;
     invited: string;
@@ -90,7 +100,7 @@ export interface Words {
     copied: string;
     send: string;
     name: string;
-    /** someone who gave no name, in that place, 1 to 8 */
+    /** someone who gave no name, in that place, 1 to 20 */
     nobody: string;
     unnamed(place: number): string;
     enter: string;
@@ -394,9 +404,17 @@ export const WORDS: Record<Lang, Words> = {
       took: { walk: 'It comes to steady steps.\nStop, and it loses the trail', ride: 'It comes to an engine at full speed.\nStop, and it loses the trail', stand: 'It comes to wings that beat close to the sand', fly: 'It comes to wings that beat close to the sand', rises: 'The sand was turning under your feet.\nWhen it turns, get out of it' },
     },
     together: {
-      title: 'Play together',
-      how: 'Send this link: whoever opens it comes to the same desert as you. Up to eight people.',
-      invited: 'Someone is waiting for you in their desert. Up to eight people can be there.',
+      title: 'Play with friends',
+      open: 'Join a game',
+      anyone: 'Straight into an open game, no link needed: up to ten against ten. Pilots of the game take the places nobody has.',
+      crowd: (here) => (here === 0 ? 'Nobody is there yet: you open the game' : here === 1 ? 'One person is playing now' : `${here} people are playing now`),
+      join: 'Join',
+      fair: 'Both sides stay about equal: you may be put on the other one',
+      packed: 'The other side has enough people for now: you stay on this one',
+      placed: (camp) => `To keep the sides equal, you play with ${camp === 'rock' ? 'the Watchers' : 'the Reapers'}`,
+      empty: 'Nobody else is here yet. Whoever joins a game comes here',
+      how: 'Send this link: whoever opens it comes to the same desert as you. Up to twenty people.',
+      invited: 'Someone is waiting for you in their desert. Up to twenty people can be there.',
       link: 'Link to this desert',
       copy: 'Copy the link',
       copied: 'Link copied',
@@ -408,7 +426,7 @@ export const WORDS: Record<Lang, Words> = {
       reaching: 'Looking for the others',
       lost: 'The others cannot be reached for now. Trying again',
       back: 'Back with the others',
-      full: 'This desert is full: eight people at most',
+      full: 'This desert is full: twenty people at most',
       came: (name) => `${name} is here`,
       left: (name) => `${name} has left`,
       here: (names) => `With you: ${names.join(', ')}`,
@@ -688,9 +706,17 @@ export const WORDS: Record<Lang, Words> = {
       took: { walk: 'Il vient aux pas réguliers.\nArrêtez-vous, et il perd la trace', ride: 'Il vient au bruit des moteurs.\nArrêtez-vous, et il perd la trace', stand: 'Il vient aux ailes qui battent près du sable', fly: 'Il vient aux ailes qui battent près du sable', rises: 'Le sable tournait sous vos pieds.\nQuand il tourne, sortez-en' },
     },
     together: {
-      title: 'Jouer à plusieurs',
-      how: 'Envoyez ce lien : qui l’ouvre arrive dans le même désert que vous. Jusqu’à huit personnes.',
-      invited: 'On vous attend dans ce désert. Il peut accueillir jusqu’à huit personnes.',
+      title: 'Jouer entre amis',
+      open: 'Rejoindre une partie',
+      anyone: 'Droit dans une partie ouverte, sans lien : jusqu’à dix contre dix. Des pilotes du jeu prennent les places libres.',
+      crowd: (here) => (here === 0 ? 'Personne pour l’instant : vous ouvrez la partie' : here === 1 ? 'Une personne joue en ce moment' : `${here} personnes jouent en ce moment`),
+      join: 'Rejoindre',
+      fair: 'Les deux camps restent à peu près égaux : on peut vous placer dans l’autre',
+      packed: 'L’autre camp a assez de monde pour l’instant : vous restez dans celui-ci',
+      placed: (camp) => `Pour garder les camps égaux, vous jouez avec les ${camp === 'rock' ? 'Veilleurs' : 'Moissonneurs'}`,
+      empty: 'Personne d’autre pour l’instant. Qui rejoint une partie arrive ici',
+      how: 'Envoyez ce lien : qui l’ouvre arrive dans le même désert que vous. Jusqu’à vingt personnes.',
+      invited: 'On vous attend dans ce désert. Il peut accueillir jusqu’à vingt personnes.',
       link: 'Lien vers ce désert',
       copy: 'Copier le lien',
       copied: 'Lien copié',
@@ -702,7 +728,7 @@ export const WORDS: Record<Lang, Words> = {
       reaching: 'Recherche des autres',
       lost: 'Impossible de joindre les autres pour l’instant. Nouvel essai',
       back: 'De nouveau avec les autres',
-      full: 'Ce désert est plein : huit personnes au plus',
+      full: 'Ce désert est plein : vingt personnes au plus',
       came: (name) => `${name} est là`,
       left: (name) => `${name} n’est plus là`,
       here: (names) => `Avec vous : ${names.join(', ')}`,

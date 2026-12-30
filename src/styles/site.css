@@ -941,7 +941,7 @@ kbd {
 .pause .sides {
   gap: 4px 26px;
 }
-.pause .sides p {
+.pause .sides p:not(.is-told) {
   display: none;
 }
 .cloaks label {

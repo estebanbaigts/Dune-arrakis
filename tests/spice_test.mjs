@@ -481,7 +481,7 @@ async function calm() {
 async function share() {
   const small = { viewport: { width: 640, height: 400 } };
   const enter = async (page, name) => {
-    const open = page.getByRole('button', { name: 'Play together' });
+    const open = page.getByRole('button', { name: 'Play with friends' });
     await open.waitFor({ timeout: PATIENCE });
     await until(page, () => !document.querySelector('.ways button:disabled') && window.__ARRAKIS__?.journey, null, PATIENCE);
     await open.click();

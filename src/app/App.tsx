@@ -5,9 +5,10 @@ import { Sound } from '../audio/Sound';
 import { HEARING, type Mic } from '../audio/Speech';
 import { flags } from '../content/flags';
 import { placeAt, SCREENS, shareAt } from '../content/scenes';
+import type { Camp } from '../content/camps';
 import { PINGS, type Call } from '../content/calls';
 import { keepLook, look as worn, type Look } from '../content/looks';
-import { invent, keepName, name as called, ROOMS } from '../content/rooms';
+import { anyone, byLink, crowd, invent, keepName, name as called, ROOMS } from '../content/rooms';
 import type { Region } from '../content/regions';
 import { keep, likely, NAMES, Spoken, WORDS, type Words } from '../content/words';
 import { Experience } from '../experience/core/Experience';
@@ -104,6 +105,10 @@ export function App() {
 
   /** the desert one shares with others, and the line to them */
   const [salon, setSalon] = useState(ROOMS ? flags.salon : null);
+  /** an open one instead, where whoever wants comes; how many people play there; the other side has enough of them */
+  const [open, setOpen] = useState(false);
+  const [there, setThere] = useState<number | null>(null);
+  const [packed, setPacked] = useState(false);
   const room = useRef<Room | null>(null);
   /** the lines that carry the voices, from one to the other; one's own microphone */
   const lines = useRef<Lines | null>(null);
@@ -336,18 +341,36 @@ export function App() {
   /** Meets the others first, then goes in: each has a place of their own. */
   const join = async () => {
     const experience = world.current;
-    if (!salon || busy || play !== 'ready' || !experience?.journey) return;
+    if (!(salon || open) || busy || play !== 'ready' || !experience?.journey) return;
     keepName(name.trim());
     keepLook(look);
     setBusy(true);
     setSays(words.together.reaching);
     enter(true); // the hands first: a browser only lends the mouse to a click
-    const line = (window.__ROOM__ = room.current = new Room(ROOMS, salon, name.trim()));
     const company = experience.company!;
+    company.look = look;
+    /** which open desert it is; the side one is given there */
+    let at = 0;
+    let given: Camp | null = null;
+    const sided = (camp: Camp) => {
+      setLook((was) => ({ ...was, camp }));
+      experience.side(camp);
+    };
+    const placed = (camp: Camp) => cockpit.current?.tell(WORDS[spoken.current].together.placed(camp));
+    const line = (window.__ROOM__ = room.current = new Room(ROOMS, () => (open ? anyone(company.look.camp, at) : byLink(salon!)), name.trim()));
     let place = 0;
     line.onMessage = (m) => {
       const said = m as Message;
-      if (said.t === 'hi') place = said.place;
+      if (said.t === 'hi') {
+        place = said.place;
+        [at, given] = [said.at ?? 0, said.camp ?? null];
+        // back after the line broke: somebody may have taken one's side meanwhile
+        if (given && experience.playing && given !== company.look.camp) (sided(given), placed(given));
+      } else if (said.t === 'camp') {
+        setPacked(said.camp === company.look.camp);
+        if (said.camp !== company.look.camp) sided(said.camp);
+        return;
+      }
       company.hear(said);
     };
     company.onSay = (what) => line.say(what);
@@ -361,7 +384,7 @@ export function App() {
     voices.onEnd = (id) => speech.lose(id);
     company.onNote = (id, note) => voices.hear(id, note);
     company.speaks = (id) => (id ? speech.speaks(id) : speech.speaking);
-    void speech.learn();
+    if (!open) void speech.learn(); // among strangers nobody speaks: a voice would tell them one's address
     company.onChange = (what, who, at) => {
       const { together } = WORDS[spoken.current];
       cockpit.current?.tell(together[what === 'in' ? 'came' : 'left'](who || together.unnamed(at + 1)));
@@ -388,7 +411,11 @@ export function App() {
       was = tie;
     };
     experience.journey.place = PLACES[place];
-    begin();
+    setPacked(false);
+    const moved = given && given !== look.camp ? given : null;
+    if (moved) setLook({ ...look, camp: moved });
+    begin(undefined, moved ? { ...look, camp: moved } : look);
+    if (moved) window.setTimeout(() => placed(moved), 100);
     if (line.tie === 'lost') window.setTimeout(() => line.onTie?.('lost'), 100);
   };
 
@@ -501,10 +528,10 @@ export function App() {
     power.onDouse = () => voice?.douse(0.12);
     if (!later) begin(region);
   };
-  const begin = (region?: Region) => {
+  const begin = (region?: Region, as = look) => {
     sound.current?.hear(true);
     keepLook(look); // the first time chance chose: one stays who one was
-    world.current!.play(look, region);
+    world.current!.play(as, region);
     setPlay('on');
   };
   const pause = () => {
@@ -592,19 +619,21 @@ export function App() {
     </button>
   );
 
-  /** Alone, or with others; who came by a link is expected. */
-  const together = ROOMS
-    ? way(words.together.title, () => {
-        setSalon((code) => code ?? invent());
-        setSays('');
-        setAsking(true);
-        dress(look);
-      })
-    : null;
+  /** Alone, in an open game, or with friends; who came by a link is expected. */
+  const meet = (strangers: boolean) => {
+    setOpen(strangers);
+    if (!strangers) setSalon((code) => code ?? invent());
+    else void crowd().then(setThere);
+    setSays('');
+    setAsking(true);
+    dress(look);
+  };
+  const together = ROOMS ? way(words.together.title, () => meet(false)) : null;
   const doors = () => (
     <>
       {flags.salon && together}
       {way(words.enter, () => enter())}
+      {ROOMS && way(words.together.open, () => meet(true))}
       {!flags.salon && together}
       {way(chart === 'comes' ? words.chart.comes : chart === 'lost' ? words.chart.lost : words.chart.open, () => void survey())}
     </>
@@ -668,7 +697,9 @@ export function App() {
           keys={keys}
           touch={touch}
           paused={play === 'paused'}
-          salon={room.current ? salon : null}
+          salon={room.current && !open ? salon : null}
+          open={!!room.current && open}
+          packed={packed}
           name={name.trim()}
           onSay={speak}
           mic={mic}
@@ -678,6 +709,7 @@ export function App() {
           onLeave={leave}
           camp={look.camp}
           onCamp={(camp) => {
+            if (room.current && open) return room.current.say({ t: 'camp', camp }); // the server keeps both sides equal
             const now = { ...look, camp };
             setLook(now);
             keepLook(now);
@@ -728,11 +760,12 @@ export function App() {
           />
         )
       )}
-      {asking && salon && !playing && (
+      {asking && (open || salon) && !playing && (
         <Together
-          code={salon}
+          code={open ? null : salon}
+          crowd={there}
           name={name}
-          invited={salon === flags.salon}
+          invited={!open && salon === flags.salon}
           says={says}
           ready={play === 'ready' && !busy}
           look={look}

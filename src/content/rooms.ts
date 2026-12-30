@@ -1,4 +1,8 @@
+import type { Camp } from './camps';
 import { flags } from './flags';
+
+/** People in one desert at most, half of them on each side (MOST, in server/src/index.js). */
+export const MOST = 20;
 
 /**
  * Where those who share a desert meet: the address of server/, once it is
@@ -16,6 +20,20 @@ const LONG = 10;
 
 /** A desert nobody else can guess. */
 export const invent = () => [...crypto.getRandomValues(new Uint8Array(LONG))].map((n) => LETTERS[n % LETTERS.length]).join('');
+
+/** What one asks the server for: the desert of a link; or an open one, on that side if there is room, the one one was in if one was. */
+export const byLink = (code: string) => `room/${code}`;
+export const anyone = (camp: Camp, at: number) => `open?${new URLSearchParams({ camp, ...(at ? { at: String(at) } : {}) })}`;
+
+/** How many people play in the open deserts now; null: nobody knows. */
+export async function crowd(): Promise<number | null> {
+  try {
+    const { here } = await (await fetch(`${ROOMS.replace(/^ws/, 'http')}/open`, { signal: AbortSignal.timeout(5000) })).json();
+    return Number.isInteger(here) && here >= 0 ? here : null;
+  } catch {
+    return null; // it is only not said
+  }
+}
 
 /** What one sends to the others: it opens the same desert. */
 export const linkTo = (code: string) => {

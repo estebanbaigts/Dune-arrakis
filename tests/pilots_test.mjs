@@ -359,18 +359,23 @@ async function fight() {
   const room = await page.evaluate(() => {
     const { company } = window.__ARRAKIS__;
     const many = [crew.all.size];
-    const fake = (id) => company.guests.set(id, company.make());
-    for (const n of [3, 5]) {
-      while (company.guests.size < n) fake(500 + company.guests.size);
+    // one on the other side, one on one's own, and so on
+    const fake = (id, i) => {
+      const g = company.make();
+      g.look = { who: 'elder', cloak: 'soot', camp: (i % 2 === 0) === (J.tally.camp === 'rock') ? 'machine' : 'rock' };
+      company.guests.set(id, g);
+    };
+    for (const n of [3, 5, 9, 19]) {
+      while (company.guests.size < n) fake(500 + company.guests.size, company.guests.size);
       window.pass(60);
-      many.push(crew.minds.size);
+      many.push([...crew.minds.values()].filter((f) => f.camp === 'rock').length + '+' + [...crew.minds.values()].filter((f) => f.camp === 'machine').length);
     }
     for (const id of [...company.guests.keys()]) { company.guests.get(id).leave(); company.guests.delete(id); }
     window.pass(30);
     many.push(crew.minds.size);
     return many;
   });
-  check(room.join() === '15,14,12,15', `fifteen of them alone, fourteen when four people play, twelve when six do, fifteen again: ${room.join(', ')}`);
+  check(room.join() === '15,8+7,7+7,5+5,0+0,15', `fifteen of them alone, then ten on each side at most, people counted: with four people, six, ten, twenty, alone again: ${room.join(', ')}`);
   await page.context().close();
 }
 
@@ -454,7 +459,7 @@ async function shared() {
     page.on('pageerror', (e) => errors.push(`${name}: ${e}`));
     page.on('console', (m) => m.type() === 'error' && errors.push(`${name}: ${m.text().slice(0, 300)}`));
     await page.goto(address.includes('clock=') ? address : address.replace('?', '?clock=0&'));
-    const open = page.getByRole('button', { name: 'Play together' });
+    const open = page.getByRole('button', { name: 'Play with friends' });
     await open.waitFor({ timeout: PATIENCE });
     await page.waitForFunction(() => !document.querySelector('.ways button:disabled') && window.__ARRAKIS__?.journey, null, { timeout: PATIENCE });
     await page.evaluate(() => window.__ARRAKIS__.stop());
