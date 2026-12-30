@@ -90,7 +90,8 @@ const ONLY = new Set<Line['tap']>(['act', 'call']);
 
 /** One message and one action, out of all there is to say, the most useful first; `turn`: which of the hints is next. */
 function choose(all: readonly Line[], touch: boolean, turn: number, teach: string | null): Said {
-  const told = all.find((l) => !l.key);
+  // what can wait does: the craft on its way comes before a pocket that has just burst
+  const told = all.find((l) => !l.key && !l.mild) ?? all.find((l) => !l.key);
   const can = all.filter((l) => l.key);
   let does: Line | undefined;
   if (touch) does = can.find((l) => ONLY.has(l.tap)) ?? can.find((l) => l.tap);
