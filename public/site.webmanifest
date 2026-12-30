@@ -1,6 +1,6 @@
 {
-  "name": "Dune: Arrakis",
-  "short_name": "Arrakis",
+  "name": "Ocrane",
+  "short_name": "Ocrane",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

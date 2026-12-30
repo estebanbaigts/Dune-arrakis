@@ -12,6 +12,10 @@ export const flags = {
   lang: (['fr', 'en'] as const).find((l) => l === params.get('lang')) ?? null,
   /** straight to the open desert */
   play: params.has('play'),
+  /** the hour of the desert it starts at, alone or for a test: 0..24; the sun comes out at 5 and is gone at 20 */
+  hour: params.has('hour') && Number.isFinite(+params.get('hour')!) ? +params.get('hour')! : null,
+  /** the sun and the moon stay where they are: at the hour asked for, or in the light of the visit */
+  halted: params.get('clock') === '0',
   /** the desert someone shares: the link they sent */
   salon: /^[a-z0-9]{6,16}$/.exec(params.get('salon') ?? '')?.[0] ?? null,
   /** the server of the shared deserts is the one of this machine */

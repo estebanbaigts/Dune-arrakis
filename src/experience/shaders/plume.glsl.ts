@@ -47,6 +47,8 @@ export interface PlumeFile {
 /** Slices beside slices, in the flat pictures that stand for a volume. */
 export const COLUMNS = 9;
 export const NAMES = ['BIG', 'LOW', 'JETS', 'SPRAY'] as const;
+/** One ray for so many points along each side, each point in its turn: the others keep what the last pictures knew. */
+export const EVERY = 2;
 
 const num = (x: number) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
 const vec = (a: readonly number[]) => `vec${a.length}(${a.map(num).join(', ')})`;
@@ -246,13 +248,14 @@ const mat3 TURN = mat3(${[0, 1, 2].map((c) => [0, 1, 2].map((r) => num(turn[r][c
 
 /** The dust between the eye and what is behind it, and how far it is. `steps`: at most along a ray; `lit`: share of the dust after which the light is worked out again. */
 export const marchFragment = (t: PlumeFile, steps: number, lit: number) => /* glsl */ `${common(t)}
-layout(location = 1) out vec4 oAway;
-varying vec2 vUv;
+layout(location = 1) out vec4 oAway;     // how far the dust is, and what stands behind it, metres
 uniform sampler2D uBehind, uLight;
 uniform sampler3D uFolds, uRideA, uRideB, uNear;
 uniform vec3 uEye, uRight, uUp, uBack, uSun, uE, uSkyLight, uDusty, uSway, uShift0, uShift1;
 uniform vec2 uTan, uAge, uWay;
 uniform vec4 uPart;            // the part of the picture it is in: corner, size
+uniform vec2 uWhole;           // how many points of dust there are
+uniform ivec2 uTurn;           // which of them have a ray this time
 uniform float uKept[21], uVisibility, uFocal, uRough, uFrame;
 const vec3 SAND = vec3(0.64, 0.475, 0.285), SPICE = vec3(0.52, 0.25, 0.10);
 ${looks(t, steps, lit)}
@@ -277,7 +280,7 @@ vec3 sent(vec3 col, float through, float open, float glow, float shade) {
 }
 
 void main() {
-  vec2 at = uPart.xy + vUv * uPart.zw, xy = (at * 2.0 - 1.0) * uTan;
+  vec2 at = uPart.xy + (vec2(ivec2(gl_FragCoord.xy) * ${EVERY} + uTurn) + 0.5) / uWhole * uPart.zw, xy = (at * 2.0 - 1.0) * uTan;
   vec3 r = xy.x * uRight + xy.y * uUp - uBack;
   float reach = length(r);
   ivec2 n2 = textureSize(uBehind, 0);
@@ -414,38 +417,57 @@ void main() {
     z += stride;
   }
   gl_FragColor = vec4(d, max(v - 0.006, 0.0) / 0.994);
-  oAway = vec4(0.125 * mix(middle, away / max(1.0 - v, 1e-4), smoothstep(0.0, 0.02, 1.0 - v)), 0.0, 0.0, 1.0);
+  oAway = vec4(0.125 * mix(middle, away / max(1.0 - v, 1e-4), smoothstep(0.0, 0.02, 1.0 - v)), min(far, 6e4), 0.0, 1.0);
 }`;
 
-/** The rays never start twice from the same place: what they saw is added to what the last pictures knew, where the wind has carried it since. */
+/**
+ * The rays never start twice from the same place, nor go through the same points: what they saw is added to what the last
+ * pictures knew, where the wind has carried it since, as long as the rays around do not say otherwise.
+ */
 export const steadyFragment = (t: PlumeFile) => /* glsl */ `${precise}
 ${reading('AIR', t.air.sides)}
 varying vec2 vUv;
-uniform sampler2D uFresh, uAway, uPast;
+uniform sampler2D uFresh, uAway, uPast, uBehind;
 uniform sampler3D uAirA;
 uniform vec3 uEye, uRight, uUp, uBack, uEyeBefore, uRightBefore, uUpBefore, uBackBefore;
 uniform vec2 uTan, uTanBefore;
 uniform vec4 uPart, uPartBefore;
 uniform float uShare;          // of what is new
 uniform float uSince;          // seconds since the last picture
+uniform bool uLost;            // nothing is known yet
+uniform ivec2 uTurn;
 void main() {
-  ivec2 i = ivec2(gl_FragCoord.xy), last = textureSize(uFresh, 0) - 1;
-  vec4 fresh = texelFetch(uFresh, i, 0), sum = vec4(0.0), square = vec4(0.0);
+  ivec2 i = ivec2(gl_FragCoord.xy), last = textureSize(uFresh, 0) - 1, j = (i - uTurn + ${EVERY / 2}) / ${EVERY}, n2 = textureSize(uBehind, 0);
+  vec2 at = uPart.xy + vUv * uPart.zw, xy = (at * 2.0 - 1.0) * uTan;
+  vec3 r = xy.x * uRight + xy.y * uUp - uBack;
+  float here = min(-1500.0 * log(max(1.0 - abs(texelFetch(uBehind, min(ivec2(at * vec2(n2)), n2 - 1), 0).a), 1e-5)) / length(r), 6e4);
+  vec4 fresh = vec4(0.0), sum = vec4(0.0), square = vec4(0.0);
+  float all_ = 0.0, some = 0.0, away = 0.0;
   for (int x = -1; x < 2; x++) for (int y = -1; y < 2; y++) {
-    vec4 c = texelFetch(uFresh, clamp(i + ivec2(x, y), ivec2(0), last), 0);
-    sum += c;
-    square += c * c;
+    ivec2 e = clamp(j + ivec2(x, y), ivec2(0), last);
+    vec4 c = texelFetch(uFresh, e, 0);
+    vec2 a = texelFetch(uAway, e, 0).rg, by = max(1.0 - abs(vec2(e * ${EVERY} + uTurn - i)) / ${num(EVERY)}, 0.0);
+    // those that see as far as this one
+    float w = 1.0 / (0.02 + abs(a.g - here) / max(min(a.g, here), 1e-3)), q = w * (by.x * by.y + 1e-3);
+    sum += w * c;
+    square += w * c * c;
+    all_ += w;
+    fresh += q * c;
+    away += q * a.r;
+    some += q;
   }
-  sum /= 9.0;
-  square = 1.4 * sqrt(max(square / 9.0 - sum * sum, 0.0)) + 0.003;
-  vec2 xy = ((uPart.xy + vUv * uPart.zw) * 2.0 - 1.0) * uTan;
-  vec3 p = uEye + texelFetch(uAway, i, 0).r * (xy.x * uRight + xy.y * uUp - uBack);
+  sum /= all_;
+  fresh /= some;
+  square = 1.5 * sqrt(max(square / all_ - sum * sum, 0.0)) + 0.004;
+  bool own = j * ${EVERY} + uTurn == i && all(lessThanEqual(j, last));
+  if (own) fresh = texelFetch(uFresh, j, 0);
+  vec3 p = uEye + away / some * r;
   if (in_AIR(p)) p -= (texture(uAirA, cells_AIR(p)).rgb * 2.0 - 1.0) * ${num(t.fast)} * uSince;
   p -= uEyeBefore;
   float z = -dot(p, uBackBefore);
   vec2 q = ((vec2(dot(p, uRightBefore), dot(p, uUpBefore)) / max(z, 1e-3) / uTanBefore * 0.5 + 0.5) - uPartBefore.xy) / uPartBefore.zw;
-  bool known = z > 0.0 && all(greaterThan(q, vec2(0.0))) && all(lessThan(q, vec2(1.0)));
-  gl_FragColor = known ? mix(clamp(textureLod(uPast, q, 0.0), sum - square, sum + square), fresh, uShare) : fresh;
+  bool known = !uLost && z > 0.0 && all(greaterThan(q, vec2(0.0))) && all(lessThan(q, vec2(1.0)));
+  gl_FragColor = known ? mix(clamp(textureLod(uPast, q, 0.0), sum - square, sum + square), fresh, own ? uShare : 0.12 * uShare) : fresh;
 }`;
 
 export const flatVertex = /* glsl */ `varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;

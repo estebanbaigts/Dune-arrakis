@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Craft } from '../craft/Craft';
-import type { Gait, Pose } from '../craft/Rig';
-import { mixGait, rate } from '../craft/Gait';
+import { GAITS } from '../craft/Gait';
+import { Moves, gaitOf } from '../craft/Moves';
 import { CRANK, FULL } from '../craft/Startup';
 import type { Land } from '../world/Land';
 import type { Wish } from './Controls';
@@ -72,9 +72,11 @@ const SPENT = { over: 26, speed: 27, still: 12, under: 14, last: 5 };
 const RUSH = { from: 48, to: 104, dive: 14, full: 64, comes: 2.8, wake: 1, low: 11, high: 32 };
 /** metres per second, each second: how hard the wings hold back a craft that comes from a glide */
 const CATCH = 17;
-/** height of the heart of the craft over the sand: on its legs; the lowest it flies with folded legs */
-const STANDING = 2.7;
-const LOW = 4.6;
+/** height of the heart of the craft over the sand: on its legs; the lowest it flies with folded legs, clear of its wings */
+export const STANDING = 3.43;
+const LOW = 5.4;
+/** and the lowest it is ever pushed to, its legs folded */
+const FOLDED = 3.2;
 /** half its span, and how far under them the sand must stay */
 const TIPS = { out: 12.5, over: 1.5 };
 /** room between its heart and a stone: the hull, and most of the wings; and someone who stands where it lands */
@@ -88,14 +90,17 @@ const ASIDE = 11;
  * which its legs touch. `keen`: how quickly it settles on them.
  */
 const DOWN = { stop: 20, still: 2.6, pull: 13, sink: 34, beside: 11, hold: 13, last: 2.9, touch: 0.35, keen: 5.5 };
-/** Brought down: how fast it turns on itself, radians per second, how far it rolls and tips, radians, from that high over the sand on, metres. */
-const WRECK = { spin: 1.5, roll: 0.3, tips: 0.2, from: [9, 45] } as const;
+/**
+ * Brought down: how fast it turns on itself, radians per second, how far it rolls and tips, radians; how fast it falls, and
+ * goes on, metres per second. It lies there, on its side, its nose in the sand: how high its heart is, metres.
+ */
+const WRECK = { spin: 2.3, roll: 0.5, tips: 0.42, falls: 33, goes: 17, lies: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.2, 0, 0.42)), high: 1.25 } as const;
 /** height at which it brings its legs out, and from which it lies down along the slope under it, metres */
 const OUT = 26;
 const LIE = 7;
-/** a leg takes this long to fold, or to unfold, each pair this much after the one before, seconds */
-const FOLD = { time: 1.7, lag: 0.2 };
-const UNFOLD = { time: 1.3, lag: 0.15 };
+/** a leg takes this long to fold, or to unfold; the left one, the right one that much later, then all of them: seconds */
+const FOLD = { time: 1.7, lag: [0, 0.35, 0.35] } as const;
+const UNFOLD = { time: 1.3, lag: [0, 0.3, 0.3] } as const;
 /** the sleep plays the start-up backwards, a little faster */
 const BACK = 1.45;
 /** On its legs, a spring under the hull: how firm, per second, and how much of a swing it lets go; how much higher it stands when the wings beat, metres. */
@@ -194,12 +199,14 @@ export class Flight {
   landing = false;
   /** it was brought down: it lands by itself, whatever one asks, and does not leave the sand */
   broken = false;
+  /** it lies there as it fell */
+  private wrecked = false;
   /** 0..1: how hard the landing or the take-off blows on the sand */
   wash = 0;
   /** 0..1: how much of its speed one feels: a little on the jets, all of it in a dive */
   rush = 0;
-  /** how fast the wings beat now, times per second */
-  beating = 0;
+  /** how its wings, its tail and its legs move */
+  private readonly moves = new Moves();
   /** how far it leans to the right, radians */
   roll = 0;
   /** how far the keys turned it since the last picture, radians: the gaze goes along */
@@ -215,7 +222,7 @@ export class Flight {
   /** the legs start to fold, or to unfold */
   onGear: ((folded: boolean) => void) | null = null;
 
-  /** its six legs, each on its own ground */
+  /** its two legs, each on its own ground */
   readonly stance: Legs;
   private readonly feet: THREE.Vector3[];
   /** how the hull moves on its legs, metres per second */
@@ -243,12 +250,12 @@ export class Flight {
   private eager = false;
   /** the keys that were held when the landing was asked for still are: they ask for nothing new */
   private kept = false;
+  /** the left one, the right one; the last one there: 0 out .. 1 away */
   private legs: [number, number, number] = [0, 0, 0];
   /** legs asked for: 0 unfolded, 1 folded, and since when */
   private gear = 0;
   private since = 9;
   private from: [number, number, number] = [0, 0, 0];
-  private beats = 0;
   /** speed of the beats while they stop, so that the wings end where they started */
   private stretch = 1;
   private climb = 0;
@@ -269,20 +276,23 @@ export class Flight {
   private readonly there = new THREE.Vector3();
   /** how it moved a moment ago, metres per second */
   private readonly before = new THREE.Vector3();
-  private tail = { pitch: 0, yaw: 0 };
-  private breath = 0;
   /** stones where it goes down: the nearest sand without any; when to look again, seconds */
   private readonly clearing = new THREE.Vector2();
   private crowded = false;
   private look = 0;
 
   constructor(readonly craft: Craft, private readonly land: Land, private readonly solids: Solids) {
-    this.feet = soles(craft.rig);
-    this.stance = new Legs(craft.rig, land);
+    this.feet = soles(craft.make.info);
+    this.stance = new Legs(craft.make.info, land);
   }
 
   get speed() {
     return Math.hypot(this.ahead, this.side, this.up);
+  }
+
+  /** How fast its wings beat now, times per second. */
+  get beating() {
+    return this.moves.beating;
   }
 
   /** Which way it goes, and how fast, metres per second: east, up, south. */
@@ -319,8 +329,33 @@ export class Flight {
     };
   }
 
-  /** Puts the craft on its feet, asleep, whatever it was doing. */
-  park(x: number, z: number, heading: number) {
+  /** Goes on from what someone else saw of a craft (tell). */
+  resume(c: Flown) {
+    const [x, y, z] = c.at;
+    const ahead = this.v.set(0, 0, 1).applyQuaternion(this.turn.set(...c.turn));
+    this.park(x, z, Math.atan2(ahead.x, -ahead.z));
+    this.clock = c.clock;
+    this.engines = c.clock >= FULL ? 'running' : c.clock > 0 && !c.stands ? 'running' : c.clock > 0 ? 'waking' : 'asleep';
+    if (c.stands) return;
+    const [sin, cos] = [Math.sin(this.heading), Math.cos(this.heading)];
+    const [vx, vy, vz] = c.speed;
+    this.position.set(x, this.land.height(x, z) + Math.max(y - c.ground, STANDING), z);
+    [this.ahead, this.side, this.up] = [vx * sin - vz * cos, vx * cos + vz * sin, vy];
+    this.before.set(vx, vy, vz);
+    this.grounded = false;
+    this.hold = 0;
+    [this.cruise, this.climb] = c.gait;
+    this.legs = [...c.legs];
+    this.from = [...c.legs];
+    this.gear = c.legs[0] > 0.5 ? 1 : 0;
+    this.landing = c.lands;
+    if (c.locked) this.power.lock(true);
+    if (c.jets) this.power.fire(true);
+  }
+
+  /** Puts the craft on its feet, asleep, whatever it was doing; `high`: on a floor up there. */
+  park(x: number, z: number, heading: number, high = 0) {
+    this.position.y = high || this.land.height(x, z);
     this.heading = heading;
     this.settle(x, z);
     this.position.copy(this.restAt);
@@ -328,27 +363,26 @@ export class Flight {
     this.stance.plant(this.restAt, this.restTurn);
     this.sway.set(0, 0, 0);
     this.hold = 1;
-    this.beating = 0;
     this.grounded = true;
     this.met = false;
     this.engines = 'asleep';
     this.power.reset();
     this.clock = this.ahead = this.side = this.up = this.spin = this.roll = this.nose = this.led = 0;
-    this.thrust = this.climb = this.cruise = this.beats = this.wash = this.rush = this.lift = this.look = this.stoop = this.leap = 0;
+    this.thrust = this.climb = this.cruise = this.wash = this.rush = this.lift = this.look = this.stoop = this.leap = 0;
     this.leaning = this.tipping = this.bank = 0;
     this.stretch = this.load = 1;
     this.wanted = null;
-    this.eager = this.landing = this.kept = this.crowded = this.broken = false;
+    this.eager = this.landing = this.kept = this.crowded = this.broken = this.wrecked = false;
     this.legs = [0, 0, 0];
     this.from = [0, 0, 0];
     this.gear = 0;
     this.since = this.airborne = 9;
-    this.tail = { pitch: 0, yaw: 0 };
+    this.moves.reset();
     this.apply(0);
   }
 
   private settle(x: number, z: number) {
-    stand(this.feet, this.land, x, z, Math.PI - this.heading, this.restAt, this.restTurn);
+    stand(this.feet, this.land, x, z, Math.PI - this.heading, this.restAt, this.restTurn, this.position.y);
     this.raised = this.land.heave.at(x, z);
   }
 
@@ -388,7 +422,7 @@ export class Flight {
 
   /** Height at which it stands: wings that beat carry part of it. */
   private get stands() {
-    return this.restAt.y + SPRING.lift * clamp(this.beating / rate(this.craft.rig.file.modes.Hover));
+    return this.restAt.y + SPRING.lift * clamp(this.beating / GAITS.Hover.rate);
   }
 
   /** On its legs the hull goes down, comes back and settles. */
@@ -415,7 +449,7 @@ export class Flight {
     if (this.engines === 'running' || this.engines === 'waking') return;
     if (this.engines === 'asleep') {
       this.clock = at;
-      this.beats = 0;
+      this.moves.beats = 0;
     }
     this.stretch = 1;
     this.engines = 'waking';
@@ -429,8 +463,9 @@ export class Flight {
     const h = 1 / 240;
     let left = 0;
     for (let t = this.clock; t > CRANK; t -= h * BACK) left += this.craft.startup.rate(t) * h;
-    const end = Math.ceil(this.beats + left - 0.25);
-    this.stretch = left > 0.5 ? (end - this.beats) / left : 1;
+    const { beats } = this.moves;
+    const end = Math.ceil(beats + left - 0.25);
+    this.stretch = left > 0.2 ? (end - beats) / left : 1;
   }
 
   private fold(folded: boolean) {
@@ -444,7 +479,6 @@ export class Flight {
 
   /** `wish` is null when nobody holds the controls. `gaze`: direction one looks at, and how high. */
   step(dt: number, wish: Wish | null, gaze: Gaze) {
-    this.breath += dt;
     this.led = 0;
     // ---- engines
     if (this.engines === 'waking') {
@@ -453,7 +487,7 @@ export class Flight {
     } else if (this.engines === 'running') this.clock += dt;
     else if (this.engines === 'dozing') {
       this.clock -= dt * BACK;
-      if (this.clock <= CRANK && this.beats % 1) this.beats = Math.round(this.beats);
+      if (this.clock <= CRANK && this.moves.beats % 1) this.moves.beats = Math.round(this.moves.beats);
       if (this.clock <= 0) {
         this.clock = 0;
         this.engines = 'asleep';
@@ -464,6 +498,13 @@ export class Flight {
       if (this.power.jets) this.power.fire(false);
       if (!this.landing) this.crowded = false;
       this.landing = true;
+    }
+
+    if (this.wrecked && !this.broken) {
+      // mended: back on its legs
+      this.wrecked = false;
+      this.settle(this.position.x, this.position.z);
+      this.fold(false);
     }
 
     // ---- on the ground
@@ -481,10 +522,10 @@ export class Flight {
     else this.fly(dt, w, gaze);
     this.power.step(dt, this.thrust);
 
-    // ---- legs, pair after pair
+    // ---- legs, one after the other
     this.since += dt;
     const { time, lag } = this.gear ? FOLD : UNFOLD;
-    this.legs = this.from.map((a, i) => a + (this.gear - a) * clamp((this.since - i * lag) / time)) as [number, number, number];
+    this.legs = this.from.map((a, i) => a + (this.gear - a) * clamp((this.since - lag[i]) / time)) as [number, number, number];
     this.apply(dt);
   }
 
@@ -511,7 +552,7 @@ export class Flight {
   roomy(x: number, z: number) {
     // once it is this low, it is for them to step aside
     if (this.bystander && this.height > LIE && Math.hypot(x - this.bystander.x, z - this.bystander.z) < ASIDE) return false;
-    const low = this.land.height(x, z) + STANDING;
+    const low = this.land.height(x, z, this.position.y) + STANDING;
     for (let y = low; y < Math.max(this.position.y, low + 1); y += 8) if (this.solids.distance(this.there.set(x, y, z)) < BODY + 0.6) return false;
     return true;
   }
@@ -623,7 +664,6 @@ export class Flight {
     if (run) up = Math.max(up, Math.min(1.6 * ((this.eager ? CARRIED.over : this.high(this.ahead)) + 5 - over), SPEED.up));
 
     // ---- attitude: it leans into its turns and into its speed
-    const { modes } = this.craft.rig.file;
     this.cruise += (step(this.ahead, 7, 34) - this.cruise) * ease(dt, 1.5);
     this.climb += (clamp(this.up / 11) * (1 - 0.7 * this.cruise) - this.climb) * ease(dt, 1.5);
     const push = clamp((to - this.ahead) / 40, -1, 1);
@@ -631,7 +671,7 @@ export class Flight {
     return {
       up,
       quickly: 1.7,
-      nose: THREE.MathUtils.degToRad(this.gait().nose + modes.Hover.nose - 8 * push * near) + slope * 0.72 * step(this.ahead, 10, 30),
+      nose: THREE.MathUtils.degToRad(this.gait().nose + GAITS.Hover.nose - 8 * push * near) + slope * 0.72 * step(this.ahead, 10, 30),
       roll: clamp(Math.atan2(this.spin * this.ahead, G) * 0.62 + (this.side / SPEED.side) * 0.17, -0.85, 0.85) * near,
       low: STANDING + (LOW - STANDING) * step(this.airborne, 0.4, 2.8) + 0.055 * Math.max(this.ahead - 10, 0),
     };
@@ -640,9 +680,8 @@ export class Flight {
   /** Down to the sand, where it is: the wings stop it, it sinks, lies along the slope under it, and touches softly. */
   private descend(dt: number): Course {
     const p = this.position;
-    const lost = this.broken ? step(p.y - this.stands, ...WRECK.from) : 0;
     this.thrust += (0 - this.thrust) * ease(dt, 6);
-    this.spin += (lost * WRECK.spin * (Math.sign(this.spin) || 1) - this.spin) * ease(dt, 3.2 - 1.7 * lost);
+    this.spin += (0 - this.spin) * ease(dt, 3.2);
     this.veer(dt, 0);
     const [s, c] = [Math.sin(this.heading), Math.cos(this.heading)];
     const go = Math.hypot(this.ahead, this.side);
@@ -676,7 +715,7 @@ export class Flight {
     const left = h + this.up / quickly - wait; // where it will be by the time it does what it is asked
     const sink = left > 0 ? DOWN.touch * (1 - step(wait, 0, 0.6)) + Math.sqrt(2 * DOWN.hold * left + soft * soft) - soft : 2 * left;
     // the sand goes up and down under it while it still moves
-    const under = ((this.land.height(p.x + vx * 0.25, p.z + vz * 0.25) - this.land.height(p.x, p.z)) / 0.25) * (1 - step(h, 15, 60));
+    const under = ((this.land.height(p.x + vx * 0.25, p.z + vz * 0.25, p.y) - this.land.height(p.x, p.z, p.y)) / 0.25) * (1 - step(h, 15, 60));
     const fastest = DOWN.beside + (DOWN.sink - DOWN.beside) * step(this.solids.distance(p) - BODY, 4, 24); // along a stone, with care
     const up = Math.max(under - (this.crowded ? 0 : Math.min(sink, fastest)), this.up - DOWN.pull / quickly);
 
@@ -687,10 +726,36 @@ export class Flight {
     return {
       up,
       quickly,
-      nose: THREE.MathUtils.degToRad(this.gait().nose + this.craft.rig.file.modes.Hover.nose) + 0.4 * rear * step(h, 1, 12) - WRECK.tips * lost,
-      roll: clamp((this.side / SPEED.side) * 0.17, -0.4, 0.4) + WRECK.roll * lost * Math.sin(2.7 * this.breath),
-      low: Math.min(STANDING, this.restAt.y - this.land.height(p.x, p.z)) - 0.3,
+      nose: THREE.MathUtils.degToRad(this.gait().nose + GAITS.Hover.nose) + 0.4 * rear * step(h, 1, 12),
+      roll: clamp((this.side / SPEED.side) * 0.17, -0.4, 0.4),
+      low: Math.min(STANDING, this.restAt.y - this.land.height(p.x, p.z, p.y)) - 0.3,
     };
+  }
+
+  /** Brought down: it falls, turning on itself, its nose first. */
+  private fall(dt: number): Course {
+    this.thrust += (0 - this.thrust) * ease(dt, 6);
+    this.spin += (WRECK.spin * (Math.sign(this.spin) || 1) - this.spin) * ease(dt, 1.3);
+    this.veer(dt, 0);
+    this.fold(true);
+    this.ahead += (WRECK.goes - this.ahead) * ease(dt, 0.9);
+    this.side += (0 - this.side) * ease(dt, 0.9);
+    const k = ease(dt, 12);
+    return { up: k > 0 ? Math.max(-WRECK.falls, this.up - (G * dt) / k) : this.up, quickly: 12, nose: -WRECK.tips, roll: WRECK.roll * Math.sign(this.spin), low: -1e3 };
+  }
+
+  /** It hits the sand, and stays there as it fell. */
+  private crash() {
+    const { position: p, restAt, restTurn, before } = this;
+    this.grounded = true;
+    this.landing = this.met = false;
+    this.wrecked = true;
+    restTurn.multiply(WRECK.lies);
+    restAt.set(p.x, this.land.height(p.x, p.z, p.y) + WRECK.high - SPRING.lift, p.z);
+    this.sway.set(0.25 * before.x, -4, 0.25 * before.z);
+    this.velocity.set(0, 0, 0);
+    this.ahead = this.side = this.up = 0;
+    this.sleep();
   }
 
   /** The wings are locked: they bank the craft, the bank turns it. It falls, or its jets push it. It does not stop. */
@@ -749,7 +814,7 @@ export class Flight {
   /** Down goes the nose, back go the wings; they come out when one looks up again, or when the sand is near. */
   private dive(dt: number, path: number, slope: number) {
     const { power, position: p } = this;
-    const over = p.y - this.land.height(p.x, p.z);
+    const over = p.y - this.land.height(p.x, p.z, p.y);
     const left = (over - LOW) / Math.max(-this.up, 1);
     if (power.swept) {
       if (left < DIVE.last || (power.steady && path > DIVE.up) || (power.turned > 2 && slope > DIVE.flat)) power.sweep(false);
@@ -763,7 +828,7 @@ export class Flight {
   private fly(dt: number, w: Wish | null, gaze: Gaze) {
     const p = this.position;
     this.airborne += dt;
-    const over = p.y - this.land.height(p.x, p.z);
+    const over = p.y - this.land.height(p.x, p.z, p.y);
     this.commit(w);
     this.choose(w, over);
     const { gliding } = this;
@@ -771,6 +836,7 @@ export class Flight {
     if (down) {
       // does it touch the sand? Its legs take the speed that is left, and it settles on them
       this.settle(p.x, p.z);
+      if (this.broken && over < FOLDED + 0.1) return this.crash();
       if (this.legs[2] === 0 && Math.hypot(this.ahead, this.side) < 1 && (p.y - this.stands) * DOWN.keen < Math.max(-this.up, DOWN.touch)) {
         this.grounded = true;
         this.landing = false;
@@ -780,7 +846,7 @@ export class Flight {
         return;
       }
     }
-    const course = gliding ? this.glide(dt, w, gaze) : down ? this.descend(dt) : this.flap(dt, w, gaze, over);
+    const course = gliding ? this.glide(dt, w, gaze) : down ? (this.broken ? this.fall(dt) : this.descend(dt)) : this.flap(dt, w, gaze, over);
     let { up, quickly } = course;
 
     // ---- the sand ahead, and under the tips of the wings when they lean: it always has the time to climb over it
@@ -790,15 +856,15 @@ export class Flight {
     let must = -1e9;
     // on its way down it is about to stop, and to sink more slowly: it only minds the sand it will still fly over
     const halt = down ? Math.max(Math.hypot(this.ahead, this.side) / DOWN.stop, 1e-3) : 1e9;
-    for (const t of [0.12, 0.3, 0.6, 1, 1.5, 2.1, 2.8, 3.6]) {
+    for (const t of this.broken ? [] : [0.12, 0.3, 0.6, 1, 1.5, 2.1, 2.8, 3.6]) {
       const far = Math.min(t, halt) * (1 - Math.min(t, halt) / (2 * halt));
-      must = Math.max(must, (this.land.height(p.x + vx * far, p.z + vz * far) + course.low - p.y) / t - (down ? 0.5 * DOWN.hold * t : 0));
+      must = Math.max(must, (this.land.height(p.x + vx * far, p.z + vz * far, p.y) + course.low - p.y) / t - (down ? 0.5 * DOWN.hold * t : 0));
     }
-    if (this.ahead > 18)
+    if (this.ahead > 18 && !this.broken)
       for (const t of [0.2, 0.5, 1, 1.6])
         for (const tip of [-1, 1]) {
           const out = tip * TIPS.out * Math.cos(this.roll);
-          const under = this.land.height(p.x + vx * t + cos * out, p.z + vz * t + sin * out);
+          const under = this.land.height(p.x + vx * t + cos * out, p.z + vz * t + sin * out, p.y);
           must = Math.max(must, (under + TIPS.over + tip * TIPS.out * Math.sin(this.roll) - p.y) / t);
         }
     if (must > up) {
@@ -850,8 +916,8 @@ export class Flight {
     p.y += this.up * dt;
     // on its legs, or about to be, the slope under all of them counts, not the sand under its heart
     if (down) this.settle(p.x, p.z);
-    const sand = this.land.height(p.x, p.z);
-    const floor = this.gear ? sand + 3.2 : down || this.airborne < 1.5 ? Math.min(sand + STANDING - 0.03, this.restAt.y) : sand + STANDING - 0.03;
+    const sand = this.land.height(p.x, p.z, p.y);
+    const floor = this.gear || this.broken ? sand + FOLDED : down || this.airborne < 1.5 ? Math.min(sand + STANDING - 0.03, this.restAt.y) : sand + STANDING - 0.03;
     if (p.y < floor) {
       p.y = floor;
       this.up = Math.max(this.up, 0);
@@ -864,15 +930,14 @@ export class Flight {
     if (!gliding) this.bank = this.roll;
   }
 
-  private gait(): Gait {
-    const { Hover, Cruise, Climb } = this.craft.rig.file.modes;
-    return mixGait(mixGait(Hover, Cruise, this.cruise), Climb, this.climb);
+  private gait() {
+    return gaitOf([this.cruise, this.climb]);
   }
 
   /** The craft as it is at this moment. */
   private apply(dt: number) {
     const { craft } = this;
-    const { startup, power } = craft;
+    const { power } = craft;
     // from the ground to the air and back, without a step: it already lies along the slope when it touches it
     const down = this.landing && !this.gliding;
     const leaving = !this.grounded && !down && !this.gliding && this.airborne < LEAVE.time;
@@ -894,31 +959,14 @@ export class Flight {
       this.met = true;
       this.onTouch?.();
     } else if (!down && !this.grounded) this.met = false;
-    this.height = this.position.y - this.land.height(this.position.x, this.position.z);
+    this.height = this.position.y - this.land.height(this.position.x, this.position.z, this.position.y);
     craft.group.position.copy(this.position);
     craft.group.quaternion.copy(this.turn);
 
-    const { modes } = craft.rig.file;
-    const g = this.gait();
-    const t = this.clock;
-    this.beating = t < CRANK ? 0 : t < FULL ? startup.rate(t) * this.stretch : power.rate(rate(g));
-    this.beats += this.beating * dt;
-    const wings = (at: number, side: 1 | -1) => (t < FULL ? startup.blades(t, at) : power.blades(g, at, this.load, side * this.lift));
-    // a tail that beats against the lean of the hull, or one that steers it
-    const flown = power.beaten;
-    const deg = THREE.MathUtils.radToDeg;
-    this.tail.pitch += (flown * (g.tail - modes.Hover.tail + deg(this.nose) * 0.35) - (1 - flown) * 1.6 * (this.load - 1) - this.tail.pitch) * ease(dt, 1.8);
-    this.tail.yaw += (deg(this.spin) * 0.42 - this.tail.yaw) * ease(dt, 1.8);
-    const pose: Pose = {
-      blades: wings(this.beats, 1),
-      right: flown < 1 ? wings(this.beats, -1) : undefined,
-      legs: this.legs,
-      steps: this.stance.steps,
-      tailPitch: (this.tail.pitch + 0.5 * flown * Math.sin(this.breath * 0.9)) * (1 - this.hold),
-      tailYaw: this.tail.yaw * (1 - this.hold),
-    };
-    if (this.engines !== 'asleep' || dt === 0 || this.hold < 1 || this.sway.lengthSq() > 0) craft.pose(pose, startup.lamps(t, power.flame));
-    const strength = clamp(this.beating / rate(modes.Hover));
+    const { cruise, climb, legs, load, lift, spin, nose, thrust, hold, grounded } = this;
+    this.moves.step(dt, craft, { clock: this.clock, gait: [cruise, climb], legs, load, lift, spin, nose, thrust, hold, stands: grounded, lands: down, over: this.height - STANDING }, this.stance.steps, this.stretch,
+      this.engines === 'asleep' && dt > 0 && hold === 1 && this.sway.lengthSq() === 0);
+    const strength = clamp(this.beating / GAITS.Hover.rate);
     const rush = this.grounded ? 0 : Math.max(step(this.speed, RUSH.from, RUSH.to), this.stoop * step(this.speed, RUSH.dive, RUSH.full));
     this.rush += (rush - this.rush) * ease(dt, RUSH.comes);
     if (this.rush < 1e-3) this.rush = 0;
@@ -927,8 +975,6 @@ export class Flight {
       0.75 * power.lit * (1 - step(this.height, 9, 24)),
       RUSH.wake * rush * (1 - step(this.height, RUSH.low, RUSH.high)),
     );
-    craft.beat = { at: this.beats, rate: this.beating, blades: (at) => wings(at, 1) };
-    craft.flow(dt * (6 + 16 * this.thrust));
     craft.group.updateMatrixWorld(true);
   }
 }

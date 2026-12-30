@@ -5,15 +5,17 @@ import { Sound } from '../audio/Sound';
 import { HEARING, type Mic } from '../audio/Speech';
 import { flags } from '../content/flags';
 import { placeAt, SCREENS, shareAt } from '../content/scenes';
-import type { Call } from '../content/calls';
+import { PINGS, type Call } from '../content/calls';
 import { keepLook, look as worn, type Look } from '../content/looks';
 import { invent, keepName, name as called, ROOMS } from '../content/rooms';
+import type { Region } from '../content/regions';
 import { keep, likely, NAMES, Spoken, WORDS, type Words } from '../content/words';
 import { Experience } from '../experience/core/Experience';
 import { smooth } from '../experience/animation/track';
 import { PLACES, type Message, type Named } from '../experience/company/Company';
 import { Controls, walkingKeys } from '../experience/play/Controls';
 import type { Journey } from '../experience/play/Journey';
+import { Chart } from '../interface/Chart';
 import { Cockpit, type CockpitHandle } from '../interface/Cockpit';
 import { Credits } from '../interface/Credits';
 import { Film, type FilmHandle } from '../interface/Film';
@@ -70,7 +72,7 @@ export function App() {
   spoken.current = lang;
   /** the desert is ready: the sun may rise */
   const rise = useRef<(() => void) | null>(null);
-  /** the film of the opening, in which the worm eats us while the desert loads; it is over, and one stands on Arrakis */
+  /** the film of the opening, in which the Gouffre eats us while the desert loads; it is over, and one stands on Arrakis */
   const film = useRef<FilmHandle>(null);
   const [landed, setLanded] = useState(false);
   /** what is loaded next, as soon as there is time for it */
@@ -111,12 +113,15 @@ export function App() {
   const [name, setName] = useState(called);
   const [busy, setBusy] = useState(false);
   const [look, setLook] = useState(worn);
+  /** the planet from space: on its way, there, or it did not arrive */
+  const [chart, setChart] = useState<'off' | 'comes' | 'on' | 'lost'>('off');
 
   const again = () => {
     part();
     controls.current?.give();
     sound.current?.leave();
     setPlay(0);
+    setChart('off');
     setLanded(false);
     setPhase('loading');
     setAttempt((n) => n + 1);
@@ -306,6 +311,28 @@ export function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('choosing', asking && !playing);
   }, [asking, playing]);
+  /** What is told of whoever shares the desert: those who play, and those the game plays. */
+  const news = (experience: Experience) => {
+    const company = experience.company!;
+    /** what the guns do to one or the other */
+    const tells = (what: (guns: Words['guns'], name: (who: Named) => string | null) => string) => {
+      const { guns, together } = WORDS[spoken.current];
+      cockpit.current?.tell(what(guns, (who) => who && (who.name || together.unnamed(who.place + 1))));
+    };
+    company.onFall = (who, by) => tells((guns, name) => (by === 'me' ? guns.youHit(name(who)!) : guns.fell(name(who)!, name(by))));
+    company.onSpoils = (who, grams) => {
+      experience.journey!.gather.stored += grams;
+      tells((guns, name) => guns.spoils(name(who)!, grams));
+    };
+    company.onShame = (who) => tells((guns, name) => guns.shame(name(who)!));
+    const { harm } = experience.journey!;
+    harm.onFall = (by) => tells((guns, name) => guns.youFell(name(company.named(by))));
+    harm.onShame = () => tells((guns) => guns.yours);
+    company.onHeard = (heard) => {
+      cockpit.current?.hear(heard);
+      sound.current?.calls.whistle(heard.call, heard.side, heard.away);
+    };
+  };
   /** Meets the others first, then goes in: each has a place of their own. */
   const join = async () => {
     const experience = world.current;
@@ -339,23 +366,9 @@ export function App() {
       const { together } = WORDS[spoken.current];
       cockpit.current?.tell(together[what === 'in' ? 'came' : 'left'](who || together.unnamed(at + 1)));
     };
-    /** what the guns do to one or the other */
-    const tells = (what: (guns: Words['guns'], name: (who: Named) => string | null) => string) => {
-      const { guns, together } = WORDS[spoken.current];
-      cockpit.current?.tell(what(guns, (who) => who && (who.name || together.unnamed(who.place + 1))));
-    };
-    company.onFall = (who, by) => tells((guns, name) => (by === 'me' ? guns.youHit(name(who)!) : guns.fell(name(who)!, name(by))));
-    company.onSpoils = (who, grams) => {
-      experience.journey!.gather.stored += grams;
-      tells((guns, name) => guns.spoils(name(who)!, grams));
-    };
-    company.onShame = (who) => tells((guns, name) => guns.shame(name(who)!));
-    const { harm } = experience.journey;
-    harm.onFall = (by) => tells((guns, name) => guns.youFell(name(company.named(by))));
-    harm.onShame = () => tells((guns) => guns.yours);
-    company.onHeard = (heard) => {
-      cockpit.current?.hear(heard);
-      sound.current?.calls.whistle(heard.call, heard.side, heard.away);
+    company.onSide = (who, at, ours, first) => {
+      const { together } = WORDS[spoken.current];
+      cockpit.current?.tell(together.sided(who || together.unnamed(at + 1), ours, first));
     };
     await line.answer();
     setBusy(false);
@@ -382,7 +395,9 @@ export function App() {
   /** One calls out to the others, or writes to them; to send them somewhere is to look at the place. */
   const speak = (call: Call | null, text: string) => {
     const experience = world.current;
-    if (!experience?.company?.speak({ call, text, at: call === 'there' ? experience.aim() : null })) return cockpit.current?.tell(words.together.lost);
+    const word = { call, text, at: PINGS.includes(call) && experience ? experience.aim() : null };
+    if (!room.current) experience?.company?.point(word);
+    else if (!experience?.company?.speak(word)) return cockpit.current?.tell(words.together.lost);
     cockpit.current?.say(call, text);
     sound.current?.calls.whistle(call);
   };
@@ -415,8 +430,29 @@ export function App() {
     controls.current?.take();
   };
 
+  /** The planet, from space. */
+  const survey = async () => {
+    const experience = world.current;
+    if (!experience || chart === 'comes' || chart === 'on') return;
+    stroll.current?.kill();
+    setChart('comes');
+    const now = await experience.chart().then(
+      () => (experience.charted ? 'on' : 'off'),
+      (e: unknown) => {
+        console.warn(e);
+        return 'lost' as const;
+      },
+    );
+    if (world.current === experience) setChart(now);
+  };
+  /** Back from the planet to the visit. */
+  const comeBack = async () => {
+    await world.current?.uncharted();
+    setChart('off');
+  };
+
   /** `later`: only the hands and the ears; `begin` does the rest. */
-  const enter = (later = false) => {
+  const enter = (later = false, region?: Region) => {
     const experience = world.current;
     if (!experience?.journey || experience.playing || !hands.current || play !== 'ready') return;
     stroll.current?.kill();
@@ -429,14 +465,16 @@ export function App() {
       return false;
     };
     c.onLetGo = (code, at) => cockpit.current?.letGo(code, at);
+    c.onPlan = () => cockpit.current?.plan();
     c.onLayout = setKeys;
     c.take();
     const heard = sound.current;
     const voice = heard?.voice;
     experience.hands = (dt) => c.read(dt);
+    news(experience);
     experience.onJourney = (journey, dt) => {
       cockpit.current?.update(journey, dt);
-      heard?.follow(journey);
+      heard?.follow(journey, experience.company);
       if (room.current) listen(journey, dt);
       const word = room.current && experience.company!.tell(journey, experience.paused);
       if (word) room.current!.say(word);
@@ -446,14 +484,12 @@ export function App() {
     const { journey } = experience;
     const { walker, flight, travel, guns } = journey;
     if (guns) heard?.shots.follow(guns);
+    if (journey.arms) heard?.arms.follow(journey.arms);
+    experience.onArms = (arms) => heard?.arms.follow(arms);
     const { power } = flight;
     journey.onMode = (mode) => {
       if (mode === 'arriving' && !calm()) heard?.travel(travel.time);
       if (mode === 'boarding' || mode === 'leaving') c.ahead();
-    };
-    journey.onRide = (turn) => {
-      heard?.deep.turn(turn);
-      if (turn === 'lands') voice?.step(1.6, 1);
     };
     walker.onStep = (strength, steep) => voice?.step(strength, steep, !!journey.site?.on && journey.site.inside(walker.position) > 0.3);
     journey.onGive = () => voice?.give();
@@ -463,12 +499,12 @@ export function App() {
     power.onSweep = (swept) => voice?.sweep(swept);
     power.onIgnite = () => voice?.ignite();
     power.onDouse = () => voice?.douse(0.12);
-    if (!later) begin();
+    if (!later) begin(region);
   };
-  const begin = () => {
+  const begin = (region?: Region) => {
     sound.current?.hear(true);
     keepLook(look); // the first time chance chose: one stays who one was
-    world.current!.play(look);
+    world.current!.play(look, region);
     setPlay('on');
   };
   const pause = () => {
@@ -479,6 +515,22 @@ export function App() {
     sound.current?.hear(false);
     sound.current?.speech.shut(true);
     setPlay('paused');
+  };
+  /** The map: the mouse is for it. Alone, everything waits; among others, nothing can. */
+  const spread = (open: boolean) => {
+    const experience = world.current;
+    if (!experience?.playing) return;
+    if (open) {
+      controls.current?.give();
+      if (room.current) return;
+      experience.paused = true;
+      sound.current?.hear(false);
+    } else {
+      controls.current?.take();
+      if (!experience.paused) return;
+      experience.paused = false;
+      sound.current?.hear(true);
+    }
   };
   const carryOn = () => {
     if (!world.current) return;
@@ -507,6 +559,10 @@ export function App() {
     document.addEventListener('visibilitychange', look);
     return () => document.removeEventListener('visibilitychange', look);
   }, []);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('charting', chart === 'on');
+  }, [chart]);
 
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   /** Where the page must be scrolled for this place of the journey. */
@@ -550,13 +606,14 @@ export function App() {
       {flags.salon && together}
       {way(words.enter, () => enter())}
       {!flags.salon && together}
+      {way(chart === 'comes' ? words.chart.comes : chart === 'lost' ? words.chart.lost : words.chart.open, () => void survey())}
     </>
   );
 
   if (phase === 'unsupported') {
     return (
       <main className="still">
-        <h1 className="only-read">Dune: Arrakis</h1>
+        <h1 className="only-read">Ocrane</h1>
         <p className="signature">{words.signature}</p>
         <p className="still-note">{words.noWebgl}</p>
       </main>
@@ -568,7 +625,7 @@ export function App() {
       <canvas key={attempt} ref={canvas} className="world" aria-hidden="true" />
       <div ref={shade} className="shade" aria-hidden="true" />
       <main>
-        <h1 className="only-read">Dune: Arrakis. {words.signature}</h1>
+        <h1 className="only-read">Ocrane. {words.signature}</h1>
         <div ref={track} style={{ height: `${100 * (SCREENS + 1)}vh` }} />
         <div ref={signature} className="opening veiled">
           <p className="signature">{words.signature}</p>
@@ -597,9 +654,9 @@ export function App() {
           <h2>{words.third.title}</h2>
           <p>{words.third.line}</p>
           <p className="ways">{doors()}</p>
-          <p className="notice">
+          <div className="notice">
             {words.notice} <Credits lines={world.current?.desert?.land.credits ?? []} />
-          </p>
+          </div>
         </section>
       </main>
       <div ref={hands} className="hands" hidden={!playing} />
@@ -616,13 +673,22 @@ export function App() {
           onSay={speak}
           mic={mic}
           onMic={(what, at) => void speakUp(what, at)}
+          onPlan={spread}
           onResume={carryOn}
           onLeave={leave}
+          camp={look.camp}
+          onCamp={(camp) => {
+            const now = { ...look, camp };
+            setLook(now);
+            keepLook(now);
+            world.current?.side(camp);
+          }}
         />
       )}
-      <header ref={header} className="veiled">
+      {/* while one plays, the top of the picture belongs to the compass; the name and the language come back in the pause */}
+      <header ref={header} className={play === 'on' ? 'veiled away' : 'veiled'}>
         <span className="wordmark">
-          <Inked text="Dune" />
+          <Inked text="Ocrane" />
         </span>
         <button type="button" className="tongue" lang={other} onClick={() => setLang(other)}>
           <Inked text={NAMES[other]} />
@@ -679,6 +745,19 @@ export function App() {
             setAsking(false);
             dress(null);
           }}
+        />
+      )}
+      {chart === 'on' && world.current?.atlas && (
+        <Chart
+          world={world.current}
+          lang={lang}
+          touch={touch}
+          onTravel={() => !calm() && sound.current?.travel(5)}
+          onLand={(region) => {
+            setChart('off');
+            enter(false, region);
+          }}
+          onClose={() => void comeBack()}
         />
       )}
       {flags.stats && <Stats world={world} />}

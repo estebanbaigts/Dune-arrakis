@@ -42,33 +42,37 @@
  },
  "play": {
   "both": [
-   "models/ornithopter/craft.json",
-   "sound/air.mp3",
-   "sound/beat.mp3",
-   "sound/fold.mp3",
-   "sound/free.mp3",
-   "sound/ignite.mp3",
-   "sound/land.mp3",
-   "sound/legs.mp3",
-   "sound/lock.mp3",
-   "sound/roar.mp3",
-   "sound/turbine.mp3",
-   "sound/wake.mp3"
+   "sound/air.mp3"
   ],
   "phone": [
-   "models/ornithopter/craft_light.glb"
+   "models/martinet/martinet_light.glb"
   ],
   "computer": [
-   "models/ornithopter/craft.glb"
+   "models/martinet/martinet.glb"
   ]
  },
  "deep": {
-  "both": [],
+  "both": [
+   "models/gouffre/grain.webp",
+   "models/gouffre/whirl.webp",
+   "models/gouffre/banks.webp"
+  ],
   "phone": [
-   "models/sandworm/sandworm_light.glb"
+   "models/gouffre/gouffre_light.glb"
   ],
   "computer": [
-   "models/sandworm/sandworm.glb"
+   "models/gouffre/gouffre.glb"
+  ]
+ },
+ "rides": {
+  "both": [],
+  "phone": [
+   "models/rides/lame_light.glb",
+   "models/rides/rafale_light.glb"
+  ],
+  "computer": [
+   "models/rides/lame.glb",
+   "models/rides/rafale.glb"
   ]
  },
  "toil": {

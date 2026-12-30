@@ -1,15 +1,20 @@
 // Light shared by every surface of the desert. Units and laws are those of the
 // Blender scene (see Daylight.ts and export_light.py).
+import { lampPars } from './lamp.glsl';
+
 export const lightPars = /* glsl */ `
 precision highp float;
 precision highp sampler2DShadow;
-uniform vec3 uSunDir;
-uniform vec3 uSunE;            // sun irradiance, W/m2, facing the sun
+${lampPars}
+uniform vec3 uSunDir;          // towards what throws the shadows: the sun, the moon at night
+uniform vec3 uSunE;            // its irradiance, W/m2, facing it
+uniform vec3 uSkyTo;           // towards the sun, even behind the horizon: the sky is lit from there
 uniform vec3 uSh[6];           // sky and ground light (Daylight.projectSky)
 uniform vec3 uHaze;
 uniform vec3 uHazeGlow;        // base, forward, power
 uniform float uVisibility;
 uniform float uSunRadius;
+uniform vec3 uBright;          // what shines by itself is as bright as that: the same in the picture by day and by night
 uniform highp sampler2DShadow uStoneShadow;   // the standing stones, all but the gate
 uniform mat4 uStoneMatrix;
 uniform vec4 uStoneSoft;                      // map per metre (2), least blur, distance kept from the surface (metres)
@@ -21,7 +26,7 @@ uniform float uTurn;                          // changes with every picture draw
 #define PI 3.14159265
 
 vec3 skyIrradiance(vec3 n) {
-  vec2 s = normalize(uSunDir.xz);
+  vec2 s = normalize(uSkyTo.xz);
   vec3 m = vec3(dot(n.xz, s), n.y, dot(n.xz, vec2(-s.y, s.x)));
   return max(uSh[0] + uSh[1] * m.y + uSh[2] * m.x + uSh[3] * m.x * m.y
            + uSh[4] * (3.0 * m.y * m.y - 1.0) + uSh[5] * (m.x * m.x - m.z * m.z), vec3(0.0));
@@ -43,13 +48,13 @@ vec3 clearSky(float el, float az) {
   return mix(texture(uSky, vec3(q, uSkyAt.x)).rgb, texture(uSky, vec3(q, uSkyAt.y)).rgb, uSkyAt.z);
 }
 float fromSun(vec3 d) {
-  vec2 s = normalize(uSunDir.xz);
+  vec2 s = normalize(uSkyTo.xz);
   return abs(atan(dot(d.xz, vec2(-s.y, s.x)), dot(d.xz, s)));
 }
 // dust at the horizon: under the sun it is lit through and glows like the sky
 // just above it, so that the horizon is never a grey line
 vec3 horizonDust(vec3 dir) {
-  float w = 0.9 * smoothstep(0.80, 0.985, 0.5 + 0.5 * dot(dir, uSunDir));
+  float w = 0.9 * smoothstep(0.80, 0.985, 0.5 + 0.5 * dot(dir, uSkyTo));
   vec3 base = hazeRadiance(dir);
   if (w <= 0.0) return base;
   return mix(base, clearSky(max(asin(clamp(dir.y, 0.0, 1.0)), min(0.045, uSunEl)), fromSun(dir)), w);

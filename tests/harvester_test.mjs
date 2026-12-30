@@ -1,6 +1,6 @@
 // The spice harvester. It is where the hour says, for everyone; it comes by itself, last of all; it stands on the sand,
 // stops whoever walks into it, sends a craft aside that stands in its way, throws sparks when it is shot at; its beacons turn
-// and its horn calls when the worm comes, which keeps away from it; one hears it, and is told where it is.
+// and its horn calls when the Gouffre comes, which keeps away from it; one hears it, and is told where it is.
 //   npm run build && npx vite preview --port 4173 &   then   npm run test:harvester [http://127.0.0.1:4173/] [computer|phone]
 // Nearly nothing is drawn: it proves what happens, never how fast it is drawn.
 import { createRequire } from 'node:module';
@@ -8,6 +8,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pictures } from './pictures.mjs';
+import { still } from './still.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const url = process.argv[2] ?? 'http://127.0.0.1:4173/';
@@ -30,6 +31,7 @@ async function visit(device, lang, enter) {
     if (!ok) failed++;
   };
   const context = await browser.newContext(device);
+  await still(context);
   await context.addInitScript(() => {
     // what is played: how long it lasts, and through which gain
     window.__PLAYED__ = [];
@@ -48,7 +50,7 @@ async function visit(device, lang, enter) {
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => (m.type() === 'error' || /Not heard|harvester/i.test(m.text())) && errors.push(m.text().slice(0, 300)));
-  await page.goto(`${url}?lang=${lang}#play`);
+  await page.goto(`${url}?lang=${lang}&clock=0#play`);
   const button = page.getByRole('button', { name: enter, exact: true }).first();
   await button.waitFor({ timeout: PATIENCE });
   await page.waitForFunction(() => window.__ARRAKIS__?.journey, null, { timeout: PATIENCE });
@@ -161,7 +163,7 @@ async function computer() {
     });
     return { least, fast, feet: f.stance.standing, grounded: f.grounded };
   });
-  check(craft.least > 6 && craft.grounded && craft.feet === 6, `an ornithopter that stands in its way steps aside (${craft.least.toFixed(1)} m from the iron, at most ${craft.fast.toFixed(1)} m/s, ${craft.feet} feet on the sand)`);
+  check(craft.least > 6 && craft.grounded && craft.feet === 2, `an ornithopter that stands in its way steps aside (${craft.least.toFixed(1)} m from the iron, at most ${craft.fast.toFixed(1)} m/s, ${craft.feet} feet on the sand)`);
 
   // ---- bolts
   const struck = await page.evaluate(() => {
@@ -197,7 +199,7 @@ async function computer() {
   });
   check(heard.near > 0.25 && heard.far < 0.03, `one hears it from close by, and hardly from afar (${heard.near.toFixed(2)}, then ${heard.far.toFixed(3)})`);
 
-  // ---- the worm
+  // ---- the Gouffre
   const worm = await page.evaluate(async () => {
     const J = window.__ARRAKIS__.journey;
     const { hunt, solids, walker } = J;
@@ -229,9 +231,9 @@ async function computer() {
     window.live(160, {}, () => hunt.deed !== 'away' && deeds.add(hunt.deed));
     return { alone, turned, horn, least, deeds: [...deeds], after: window.__ARRAKIS__.harvester.alarm, deed: hunt.deed };
   });
-  check(worm.alone && worm.turned, `its beacons turn once the worm comes (${worm.deeds})`);
+  check(worm.alone && worm.turned, `its beacons turn once the Gouffre comes (${worm.deeds})`);
   check(worm.horn, 'and its horn calls');
-  check(worm.least > 100, `the worm keeps away from it (${worm.least.toFixed(0)} m)`);
+  check(worm.least > 100, `the Gouffre keeps away from it (${worm.least.toFixed(0)} m)`);
   check(worm.deed !== 'away' || !worm.after, 'once it is gone the beacons stop');
 
   // ---- one is told
@@ -254,7 +256,7 @@ async function computer() {
   const words = () => page.evaluate(() => document.querySelector('.say')?.textContent ?? '');
   const told = await page.waitForFunction(() => {
     window.__ARRAKIS__.onJourney(window.__ARRAKIS__.journey, 0.05);
-    return /moissonneuse d’épice, à \d,\d km/.test(document.querySelector('.say')?.textContent ?? '');
+    return /moissonneuse de braise, à \d,\d km/.test(document.querySelector('.say')?.textContent ?? '');
   }, null, { timeout: 8000 }).then(() => true, () => false);
   check(told, `in the air, one is told where it is: “${await words()}”`);
   await page.evaluate(() => window.__ARRAKIS__.run(1 / 60, {}, 1 / 60, 2));

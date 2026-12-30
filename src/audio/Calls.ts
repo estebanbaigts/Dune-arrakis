@@ -12,6 +12,8 @@ const TUNES: Record<Call | 'text', Tune> = {
   still: [[7, 0.1], [0, 0.42]],
   yes: [[5, 0.07], [null, 0.05], [9, 0.12]],
   wait: [[9, 0.2], [5, 0.3]],
+  spice: [[4, 0.08], [7, 0.08], [11, 0.3]],
+  foe: [[11, 0.08], [null, 0.04], [11, 0.08], [null, 0.04], [3, 0.24]],
   text: [[7, 0.06]],
 };
 /** Its lowest note, Hz; how soon it gets to a note, seconds; its breath, how loud next to it; how much it trembles, half tones, times per second. */

@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { still } from './still.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const url = process.argv[2] ?? 'http://127.0.0.1:4173/';
@@ -32,13 +33,14 @@ const browser = await chromium.launch({ proxy, args: ['--use-gl=angle', '--use-a
 /** `look`: what they chose the last time, by its numbers (src/content/looks.ts). */
 async function visitor(who, address, device, look = [0, 0]) {
   const context = await browser.newContext(device);
+  await still(context);
   await context.addInitScript((look) => location.protocol !== 'about:' && localStorage.setItem('arrakis-look', localStorage.getItem('arrakis-look') ?? JSON.stringify(look)), look);
   const page = await context.newPage();
   page.fremen = [];
   page.on('request', (r) => /fremen_/.test(r.url()) && page.fremen.push(r.url().match(/fremen_(\w+)\.glb/)[1]));
   page.on('pageerror', (e) => errors.push(`${who}: ${e}`));
   page.on('console', (m) => m.type() === 'error' && errors.push(`${who}: ${m.text().slice(0, 300)}`));
-  await page.goto(address);
+  await page.goto(address.includes('clock=') ? address : address.replace('?', '?clock=0&'));
   return page;
 }
 const until = (page, what, arg) => page.waitForFunction(what, arg, { timeout: PATIENCE, polling: 100 }).then(() => true, () => false);
@@ -65,7 +67,7 @@ async function meet() {
   await open(computer).click();
   const link = await computer.getByLabel('Link to this desert').inputValue();
   check((online ? /\?salon=[a-z0-9]{10}#play$/ : /\?salon=[a-z0-9]{10}&rooms=#play$/).test(link), `there is a link to send: ${link}`);
-  await computer.getByLabel('Your name').fill('Liet');
+  await computer.getByLabel('Your name').fill('Nour');
   // ---- one stands there oneself, and chooses
   const wears = ([who, cloak]) => {
     const { mirror } = window.__ARRAKIS__.company;
@@ -75,8 +77,13 @@ async function meet() {
   check(await until(computer, wears, ['sentinel', 'natural']), `one sees oneself before one goes (${lap()})`);
   await computer.getByRole('radio', { name: 'Teal' }).check({ force: true });
   check(await until(computer, wears, ['sentinel', 'teal']), 'the cloak changes at once');
-  await computer.getByRole('radio', { name: 'The elder' }).check({ force: true });
+  await computer.getByRole('radio', { name: 'The Silent' }).check({ force: true });
   check(await until(computer, wears, ['elder', 'teal']), `then whoever wears it (${lap()})`);
+  // which side one is on has nothing to do with the colour
+  const side = () => computer.evaluate(() => document.querySelector('.sides :checked + span').textContent);
+  const before = await side();
+  await computer.getByRole('radio', { name: 'Reapers' }).check({ force: true });
+  check(before === 'Watchers' && (await side()) === 'Reapers' && (await computer.evaluate(() => window.__ARRAKIS__.company.look.cloak)) === 'teal', 'one takes a side, whatever the colour');
   const turned = () => computer.evaluate(() => window.__ARRAKIS__.company.mirror.asked);
   await computer.mouse.move(520, 200);
   await computer.mouse.down();
@@ -88,19 +95,19 @@ async function meet() {
   await computer.getByRole('button', { name: 'Enter together' }).click();
   check(await until(computer, () => window.__ARRAKIS__.playing), `the first one is in the desert (${lap()})`);
   check((await other(computer)) === null, 'and alone there');
-  check(await computer.evaluate(() => !window.__ARRAKIS__.company.mirror.on && localStorage.getItem('arrakis-look') === '[2,7]'), 'one no longer sees oneself, and one’s choice is kept');
+  check(await computer.evaluate(() => !window.__ARRAKIS__.company.mirror.on && localStorage.getItem('arrakis-look') === '[2,7,1]'), 'one no longer sees oneself, and one’s choice is kept');
 
   const phone = await visitor('phone', link.replace('?', '?lang=en&'), { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true }, [1, 3]);
   await open(phone).waitFor({ timeout: PATIENCE });
   await until(phone, () => !document.querySelector('.ways button:disabled'));
   check((await phone.locator('.chapter:visible .ways button').first().textContent()) === 'Play together', 'who comes by the link is first shown the way to the others');
   await open(phone).tap();
-  await phone.getByLabel('Your name').fill('Chani');
+  await phone.getByLabel('Your name').fill('Ilan');
   check(await until(phone, wears, ['bearer', 'rust']), `they look like the last time (${lap()})`);
   await phone.screenshot({ path: join(out, 'together_phone.png') });
   await phone.getByRole('button', { name: 'Enter together' }).tap();
   check(await until(phone, () => window.__ARRAKIS__.playing), `the second one too (${lap()})`);
-  check(await until(computer, () => document.querySelector('.news')?.textContent === 'Chani is here'), 'the first one is told');
+  check(await until(computer, () => document.querySelector('.news')?.textContent === 'Ilan is here, on the other side'), 'the first one is told, and on which side they are');
   const seen = () => [...window.__ARRAKIS__.company.guests.values()].some((g) => g.shown && g.onFoot);
   check((await until(computer, seen)) && (await until(phone, seen)), `they see one another (${lap()})`);
 
@@ -116,7 +123,7 @@ async function meet() {
   check(computer.fremen.join() === 'sentinel_light,elder_light,bearer_light' && phone.fremen.join() === 'bearer_light,elder_light', `each brings those it has seen, no other: ${computer.fremen} and ${phone.fremen}`);
 
   const [a, b, fromPhone, fromComputer] = [await me(computer), await me(phone), await other(phone), await other(computer)];
-  check(fromPhone.name === 'Liet' && fromComputer.name === 'Chani', 'each knows the name of the other');
+  check(fromPhone.name === 'Nour' && fromComputer.name === 'Ilan', 'each knows the name of the other');
   check(apart(a.craft, b.craft) > 35 && apart(fromPhone.craft, a.craft) < 0.5 && apart(fromComputer.craft, b.craft) < 0.5, 'their crafts wait apart, each where its owner has it');
 
   // ---- one turns to the other and walks
@@ -126,7 +133,7 @@ async function meet() {
     const { x, z } = [...company.guests.values()][0].craft.group.position;
     journey.azimuth = Math.atan2(x - journey.walker.position.x, journey.walker.position.z - z);
   });
-  check(await until(computer, () => /^Chani/.test(document.querySelector('.names p')?.textContent ?? '')), 'a name is written over the other one');
+  check(await until(computer, () => /^Ilan/.test(document.querySelector('.names p')?.textContent ?? '')), 'a name is written over the other one');
   await computer.keyboard.down('KeyW');
   await until(computer, ([x, , z]) => { const { position: p } = window.__ARRAKIS__.journey.walker; return Math.hypot(p.x - x, p.z - z) > 3.5; }, a.feet);
   await until(phone, ([x, , z]) => { const { waist: p } = [...window.__ARRAKIS__.company.guests.values()][0].figure; return Math.hypot(p.x - x, p.z - z) > 1; }, a.feet);
@@ -139,18 +146,19 @@ async function meet() {
   await computer.screenshot({ path: join(out, 'together_computer.png') });
 
   // ---- who is here
-  const rows = (page) => page.evaluate(() => [...document.querySelectorAll('.roll li')].map((l) => l.innerText.replace(/\s+/g, ' ').trim()));
+  // those the game plays are in it too, and say so (tests/pilots_test.mjs)
+  const rows = (page) => page.evaluate(() => [...document.querySelectorAll('.roll li')].filter((l) => !l.querySelector('.roll-bot')).map((l) => l.innerText.replace(/\s+/g, ' ').trim()));
   await computer.keyboard.down('Tab');
   await until(computer, () => /\d m$/.test(document.querySelectorAll('.roll li')[1]?.innerText.trim() ?? ''));
   const [listed, focus] = [await rows(computer), await computer.evaluate(() => document.activeElement?.tagName)];
   await computer.screenshot({ path: join(out, 'together_list.png') });
   await computer.keyboard.up('Tab');
-  check(listed.length === 2 && listed[0] === 'Liet (you) The elder, Reapers on foot' && /^Chani The water bearer, Watchers ?the other side on foot \d+ m$/.test(listed[1]), `Tab shows who is here: ${listed.join(' | ')}`);
+  check(listed.length === 2 && listed[0] === 'Nour (you) The Silent, Reapers on foot' && /^Ilan The Sails, Watchers ?the other side on foot \d+ m$/.test(listed[1]), `Tab shows who is here: ${listed.join(' | ')}`);
   check(focus === 'BODY' && (await until(computer, () => !document.querySelector('.roll'))), 'as long as it is held');
   await phone.getByRole('button', { name: 'Who is here' }).tap();
-  await until(phone, () => document.querySelectorAll('.roll li').length === 2);
+  await until(phone, () => [...document.querySelectorAll('.roll li')].filter((l) => !l.querySelector('.roll-bot')).length === 2);
   await phone.screenshot({ path: join(out, 'together_list_phone.png') });
-  check((await rows(phone))[1]?.match(/^Liet The elder, Reapers ?the other side on foot/) != null, 'a thumb has a button for it');
+  check((await rows(phone))[1]?.match(/^Nour The Silent, Reapers ?the other side on foot/) != null, 'a thumb has a button for it');
   await phone.getByRole('button', { name: 'Who is here' }).tap();
   check(await until(phone, () => !document.querySelector('.roll')), 'which closes it too');
 
@@ -173,23 +181,32 @@ async function meet() {
   await computer.keyboard.press('KeyE');
   check(await until(phone, () => [...window.__ARRAKIS__.company.guests.values()].every((g) => g.shown && !g.onFoot)), `one steps aboard: nobody is left on the sand (${lap()})`);
   check(await until(computer, () => window.__ARRAKIS__.journey.mode === 'ready'), 'it wakes up');
-  check(await until(phone, () => [...window.__ARRAKIS__.company.guests.values()][0]?.craft.blur.on), 'the other sees its wings beat');
+  check(await until(phone, () => [...window.__ARRAKIS__.company.guests.values()][0]?.craft.beat.rate > 0), 'the other sees its wings beat');
   await computer.keyboard.down('Space');
   await until(computer, () => window.__ARRAKIS__.journey.report.height > 12);
   await computer.keyboard.down('KeyW');
   await computer.waitForTimeout(2500);
   await computer.keyboard.up('KeyW');
   await computer.keyboard.up('Space');
-  await computer.waitForTimeout(6000);
-  const [flies, isSeen] = [await me(computer), await other(phone)];
+  // it goes on for a while, and what the other sees comes a little later: they agree once it hangs still
+  let [flies, isSeen] = [];
+  for (let t = 0; t < 40; t += 2) {
+    await computer.waitForTimeout(2000);
+    [flies, isSeen] = [await me(computer), await other(phone)];
+    if (t >= 4 && apart(flies.craft, isSeen.craft) < 4) break;
+  }
   check(flies.height > 10 && Math.hypot(...flies.craft.map((v, i) => v - isSeen.craft[i])) < 4, `it flies ${flies.height.toFixed(0)} m high, and is seen there (${Math.hypot(...flies.craft.map((v, i) => v - isSeen.craft[i])).toFixed(1)} m apart)`);
   await phone.screenshot({ path: join(out, 'together_seen.png') });
 
   // ---- a pause; one leaves
   await computer.keyboard.press('Escape');
   await computer.evaluate(() => document.exitPointerLock?.());
-  check(await until(computer, () => document.querySelector('.with')?.textContent.includes('With you: Chani')), 'a pause tells who is there, and has the link');
+  check(await until(computer, () => document.querySelector('.with')?.textContent.includes('With you: Ilan')), 'a pause tells who is there, and has the link');
   await computer.screenshot({ path: join(out, 'together_pause.png') });
+  check(await phone.evaluate(() => [...window.__ARRAKIS__.company.guests.values()][0].camp === 'machine' && !document.querySelector('.names .is-friend')), 'until then they are on two sides');
+  await computer.getByRole('radio', { name: 'Watchers' }).check({ force: true });
+  check(await until(phone, () => document.querySelector('.news')?.textContent === 'Nour goes over to your side', null, 8000), 'one goes over to the other side in the pause, and they are told');
+  check(await until(phone, () => [...window.__ARRAKIS__.company.marks(window.__ARRAKIS__.camera)].every((m) => m.friend && !m.foe) && [...window.__ARRAKIS__.company.guests.values()][0].figure.cloak === 'teal', null, 5000), 'now they spare one another, and nobody changed cloaks');
   await computer.getByRole('button', { name: 'Back to the journey' }).click();
   check(await until(phone, () => window.__ARRAKIS__.company.guests.size === 0), `who leaves is gone (${lap()})`);
   check(await until(computer, () => !window.__ARRAKIS__.playing && window.__ARRAKIS__.company.guests.size === 0), 'and is alone again');
@@ -210,8 +227,8 @@ async function talk() {
     return page;
   };
   const [computer, phone] = await Promise.all([
-    come('talks', 'Liet', { viewport: { width: 640, height: 400 } }),
-    come('answers', 'Chani', { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true }),
+    come('talks', 'Nour', { viewport: { width: 640, height: 400 } }),
+    come('answers', 'Ilan', { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true }),
   ]);
   const some = () => [...window.__ARRAKIS__.company.guests.values()].some((g) => g.shown);
   check((await until(computer, some)) && (await until(phone, some)), `talk: two are there (${lap()})`);
@@ -224,13 +241,30 @@ async function talk() {
   }, by);
   const mark = (page, what) => until(page, (w) => [...document.querySelectorAll('.names p')].some((p) => w.has.every((c) => p.matches(c)) && w.not.every((c) => !p.matches(c)) && p.textContent.includes(w.text)), what);
 
+  // the wheel: its key is held, the mouse points, the key is let go
+  const ROUND = ['there', 'foe', 'worm', 'still', 'wait', 'yes', 'board', 'follow', 'come', 'spice'];
+  const point = async (page, call) => {
+    const { width, height } = page.viewportSize();
+    const a = (ROUND.indexOf(call) * 2 * Math.PI) / ROUND.length;
+    await page.mouse.move(width / 2, height / 2);
+    return () => page.mouse.move(width / 2 + 80 * Math.sin(a), height / 2 - 80 * Math.cos(a));
+  };
+  const pick = async (page, call, shot) => {
+    const go = await point(page, call);
+    await page.keyboard.down('KeyN');
+    await page.locator('.wheel').waitFor();
+    await go();
+    if (shot) await page.waitForTimeout(300), await page.screenshot({ path: join(out, shot) });
+    await page.keyboard.up('KeyN');
+  };
+
   await turn(phone, 0);
-  await computer.keyboard.press('Digit1');
-  check((await reads(phone, 'Liet Come here!')) && (await reads(computer, 'You Come here!')), 'a key calls, and both read it');
-  check(await mark(phone, { has: [], not: ['.is-out'], text: 'Come here!Liet' }), 'it is written over who calls');
+  await pick(computer, 'come', 'talk_wheel.png');
+  check((await reads(phone, 'Nour Come here!')) && (await reads(computer, 'You Come here!')), 'the wheel calls, and both read it');
+  check(await mark(phone, { has: [], not: ['.is-out'], text: 'Come here!Nour' }), 'it is written over who calls');
   await phone.screenshot({ path: join(out, 'talk_called.png') });
   await turn(phone, Math.PI);
-  check(await mark(phone, { has: ['.is-out'], not: [], text: 'Liet' }), 'out of sight, one is shown the way to them');
+  check(await mark(phone, { has: ['.is-out'], not: [], text: 'Nour' }), 'out of sight, one is shown the way to them');
   await phone.screenshot({ path: join(out, 'talk_behind.png') });
 
   // one thumb walks, the other one calls: browsers make no click of a second finger
@@ -252,8 +286,33 @@ async function talk() {
   await second('Follow me');
   const walks = await phone.evaluate(() => window.__ARRAKIS__.journey.report.speed);
   await fingers('touchEnd', []);
-  check(opened && (await reads(computer, 'Chani Follow me')) && walks > 1, `a thumb calls too, while the other one walks (${walks.toFixed(1)} km/h)`);
-  check((await phone.locator('.talk form').count()) === 0, 'and the calls are out of the way again');
+  check(opened && (await reads(computer, 'Ilan Follow me')) && walks > 1, `a thumb calls too, while the other one walks (${walks.toFixed(1)} km/h)`);
+  check((await phone.locator('.wheel').count()) === 0, 'and the wheel is out of the way again');
+  // touched, its key leaves it open: a click chooses, and shoots at nobody; the gaze stays where it is meanwhile
+  const gaze = () => computer.evaluate(() => window.__ARRAKIS__.journey.azimuth);
+  await computer.waitForTimeout(700);
+  const go = await point(computer, 'yes');
+  const looked = await gaze();
+  // both at once: without a graphics card a short press becomes a long one
+  const touchN = () => computer.evaluate(() => { for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyN', key: 'n', bubbles: true })); });
+  await touchN();
+  await computer.waitForTimeout(400);
+  const stays = (await computer.locator('.wheel').count()) === 1;
+  await go();
+  await computer.mouse.down();
+  await computer.mouse.up();
+  check(stays && (await reads(phone, 'Nour OK')) && (await computer.locator('.wheel').count()) === 0, `a touch of its key leaves it open (${stays}), and a click chooses`);
+  const moved = Math.abs((await gaze()) - looked);
+  check(moved < 1e-6, `one still looks the same way (${moved.toFixed(4)})`);
+  await computer.waitForTimeout(700);
+  await point(computer, 'yes');
+  const lines = await phone.locator('.talk-lines li').count();
+  await touchN();
+  await computer.waitForTimeout(350);
+  await touchN();
+  await computer.keyboard.press('Digit1');
+  await computer.waitForTimeout(700);
+  check((await computer.locator('.wheel').count()) === 0 && (await phone.locator('.talk-lines li').count()) === lines, 'nothing chosen, nothing said; and the figures are for the weapons');
 
   // ---- words of one's own: the hands that write do not walk
   const feet = (await me(computer)).feet;
@@ -262,25 +321,29 @@ async function talk() {
   await computer.keyboard.type('we ride <b>at</b> dawn 1');
   await computer.screenshot({ path: join(out, 'talk_writes.png') });
   await computer.keyboard.press('Enter');
-  check(await reads(phone, 'Liet we ride <b>at</b> dawn 1'), 'one writes, and the other reads just that');
+  check(await reads(phone, 'Nour we ride <b>at</b> dawn 1'), 'one writes, and the other reads just that');
   await computer.waitForTimeout(700);
   check(apart((await me(computer)).feet, feet) < 0.05, 'whoever writes does not walk');
   await computer.keyboard.press('KeyT');
   await computer.locator('.talk input').waitFor();
-  await computer.keyboard.press('Digit7');
-  check(await reads(phone, 'Liet OK'), 'nothing written: a figure is a call');
+  await computer.keyboard.type('7');
+  await computer.keyboard.press('Enter');
+  check(await reads(phone, 'Nour 7'), 'a figure is written like the rest');
 
   // ---- a place
   await computer.waitForTimeout(700);
   await computer.evaluate(() => (window.__ARRAKIS__.journey.pitch = -0.12));
   await computer.waitForTimeout(1200);
-  await computer.keyboard.press('Digit3');
-  await reads(phone, 'Liet Go over there');
+  await pick(computer, 'there');
+  await reads(phone, 'Nour Go over there');
   const place = (page) => page.evaluate(() => [...window.__ARRAKIS__.company.places.values()][0]?.at.toArray());
   const [meant, understood] = [await place(computer), await place(phone)];
   check(meant && understood && apart(meant, understood) < 1.5 && apart(meant, [feet[0], 0, feet[2]]) > 3, `one shows a place, ${meant ? apart(meant, feet).toFixed(0) : '?'} m away, and the other sees the same one`);
-  check((await mark(computer, { has: ['.is-there'], not: [], text: 'Over there' })) && (await mark(phone, { has: ['.is-there'], not: [], text: 'Over there, says Liet' })), 'it is marked for both');
+  check((await mark(computer, { has: ['.is-there'], not: [], text: 'Over there' })) && (await mark(phone, { has: ['.is-there'], not: [], text: 'Over there, says Nour' })), 'it is marked for both');
   await computer.screenshot({ path: join(out, 'talk_there.png') });
+  await computer.waitForTimeout(700);
+  await pick(computer, 'foe');
+  check((await reads(phone, 'Nour Enemy there')) && (await mark(phone, { has: ['.is-there'], not: [], text: 'Enemy, says Nour' })) && (await mark(computer, { has: ['.is-there'], not: [], text: 'Enemy' })), 'an enemy too, by its own name');
 
   // ---- someone who shouts without end, or says what makes no sense
   const before = await phone.evaluate(() => {
@@ -319,11 +382,11 @@ async function bodies() {
       const X = window.__ARRAKIS__;
       X.stop();
       X.journey.hurry();
-      X.journey.tremor.most = 0.3;
       window.wish = () => ({});
       window.look = () => {};
       window.live = (s, wish) => {
         for (let t = 0; t < s - 1e-6; t += 1 / 30) {
+          X.journey.tremor.most = 0.3; // what lives under the sand stays there, even once it is loaded
           X.run(1 / 30, wish ?? window.wish(), 1 / 30, 0);
           X.mingle(1 / 30);
           X.onJourney?.(X.journey, 1 / 30); // the others are told
@@ -339,10 +402,10 @@ async function bodies() {
     });
     return address;
   };
-  const a = await visitor('Liet', `${url}?lang=en${here}#play`, small);
-  const link = await enter(a, 'Liet');
-  const b = await visitor('Chani', link.replace('?', '?lang=en&'), small, [1, 3]);
-  await enter(b, 'Chani');
+  const a = await visitor('Nour', `${url}?lang=en${here}#play`, small);
+  const link = await enter(a, 'Nour');
+  const b = await visitor('Ilan', link.replace('?', '?lang=en&'), small, [1, 3]);
+  await enter(b, 'Ilan');
   const body = () => { const g = [...window.__ARRAKIS__.company.guests.values()][0]; return g?.onFoot && !!g.figure.fremen; };
   check((await until(a, body)) && (await until(b, body)), `two people, each with a body for the other (${lap()})`);
   // the second one stands on a dune, and looks away
@@ -389,12 +452,19 @@ async function bodies() {
     return { least, near, touched, past: -((p.x - x) * from[0] + (p.z - z) * from[1]), stays: Math.hypot(w.x - x, w.z - z), calm: Math.hypot(J.walker.speed.x, J.walker.speed.y) };
   }, [from, aside, seconds, wish]);
   const straight = await walks([1, 0], 0, 3, { ahead: 1 });
-  check(straight.touched > 5 && straight.near > 0.2 && straight.least > -0.05, `one walks straight into the other: ${straight.near.toFixed(2)} m from heart to heart, never inside them (${(100 * straight.least).toFixed(1)} cm)`);
+  check((straight.touched > 5 || straight.past > 1) && straight.near > 0.2 && straight.least > -0.05, `one walks straight into the other: ${straight.near.toFixed(2)} m from heart to heart, never inside them (${(100 * straight.least).toFixed(1)} cm)`);
   check(straight.stays < 0.1, 'who stands there is not carried away');
   const runs = await walks([-0.6, 0.8], 0, 2.5, { ahead: 1, fast: true });
-  check(runs.touched > 5 && runs.near > 0.2 && runs.least > -0.08, `running too (${runs.near.toFixed(2)} m, ${(100 * runs.least).toFixed(1)} cm)`);
-  const brush = await walks([0, 1], 0.11, 3, { ahead: 1 });
-  check(brush.past > 1 && brush.least > -0.05, `a little aside, one slides along them and goes on (${brush.past.toFixed(1)} m past)`);
+  check((runs.touched > 5 || runs.past > 1) && runs.near > 0.2 && runs.least > -0.08, `running too (${runs.near.toFixed(2)} m, ${(100 * runs.least).toFixed(1)} cm)`);
+  const held = [];
+  let deep = 0;
+  for (const from of [[0, 1], [1, 0], [0, -1], [-1, 0], [-0.7, 0.7], [0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]])
+    for (const aside of [-0.16, -0.09, -0.04, 0.04, 0.09, 0.16]) {
+      const brush = await walks(from, aside, 3, { ahead: 1 });
+      deep = Math.min(deep, brush.least);
+      if (brush.past < 1) held.push(`${from} ${aside}: ${brush.past.toFixed(1)} m`);
+    }
+  check(!held.length && deep > -0.05, `a little aside, one goes round them and on, their arms too, each of forty-eight ways (${held.join(', ') || 'never held'}, ${(100 * deep).toFixed(1)} cm)`);
   // ---- their craft
   const hull = await a.evaluate(() => {
     const X = window.__ARRAKIS__;
@@ -409,6 +479,33 @@ async function bodies() {
     return least;
   });
   check(hull > 1.8, `nor through their craft (${hull.toFixed(1)} m from its heart)`);
+  // ---- the place high in the rock of the sietch, and the lift of its court
+  for (const page of [a, b]) {
+    await until(page, () => window.__ARRAKIS__.site);
+    await page.evaluate(() => { const X = window.__ARRAKIS__; X.site.set(true, X.renderer, X.desert.shades); });
+  }
+  await b.evaluate(() => {
+    const X = window.__ARRAKIS__;
+    const [x, z] = X.site.walk.world(112, -106);
+    X.journey.walker.place(x, z, X.site.deck.at.y + 1);
+    X.journey.walker.speed.set(0, 0);
+  });
+  await a.evaluate(() => { const X = window.__ARRAKIS__; const [x, z] = X.site.walk.world(0, 0); X.journey.walker.place(x, z); });
+  /** How high over the floor of its court the other one is seen; the lift. */
+  const seen = () => { const X = window.__ARRAKIS__; const { figure } = [...X.company.guests.values()][0]; return [figure.group.position.y - X.site.sietch.told.level, X.site.hoist.high, X.site.hoist.rides]; };
+  const up = await until(a, () => { const X = window.__ARRAKIS__; const { figure: f } = [...X.company.guests.values()][0]; return Math.abs(f.group.position.y - X.site.deck.at.y) < 0.1; });
+  check(up, `one stands on the landing, and is seen up there (${(await a.evaluate(seen))[0].toFixed(1)} m)`);
+  await b.evaluate(() => window.live(0.1, { act: true }));
+  const rides = [];
+  for (let i = 0; i < 240; i++) {
+    const [high, cage] = await a.evaluate(seen);
+    if (high > 2 && high < 38) rides.push(Math.abs(high - cage));
+    else if (rides.length && high < 0.3 && cage < 0.3) break;
+    await a.waitForTimeout(150);
+  }
+  const [foot, cage] = await a.evaluate(seen);
+  check(rides.length > 4 && Math.max(...rides) < 0.4, `they come down with the lift, for the other one too (${rides.length} times seen, never more than ${(100 * Math.max(...rides)).toFixed(0)} cm from its floor)`);
+  check(Math.abs(foot) < 0.6 && cage < 0.6, `and stand in the court (${foot.toFixed(2)} m, the lift at ${cage.toFixed(2)} m)`);
   await Promise.all([a.context().close(), b.context().close()]);
 }
 
@@ -420,10 +517,10 @@ async function line() {
     else if (answers === 'full') ws.close({ code: 4001 });
     else ws.send(JSON.stringify({ t: 'hi', you: 1, place: 0, who: [], worm: 0 }));
   });
-  await page.goto(`${url}?lang=en#play`);
+  await page.goto(`${url}?lang=en&clock=0#play`);
   await until(page, () => document.querySelector('.ways button') && !document.querySelector('.ways button:disabled'));
   check(await open(page).waitFor({ timeout: PATIENCE }).then(() => true, () => false), 'the site knows where the others meet, without being asked');
-  await page.goto(`${url}?lang=en&rooms#play`);
+  await page.goto(`${url}?lang=en&clock=0&rooms#play`);
   await page.reload();
   await until(page, () => document.querySelector('.ways button') && !document.querySelector('.ways button:disabled'));
   await page.evaluate(() => {

@@ -13,6 +13,7 @@ attribute vec4 seed;           // where it lies, 0..1; what it is like, 0..1
 uniform float uSide;           // side of the square, metres
 uniform float uQuake;          // 0..1
 uniform float uBeat;           // seconds
+uniform float uLit;            // 0..1: how much of the sun nothing large hides from the eye
 uniform vec2 uVeilTexel;
 varying vec2 vQ;
 varying vec4 vLight;           // light it sends, opacity
@@ -45,7 +46,7 @@ void main() {
   gl_Position.z = 0.0;
   // lit from behind us it shows the side the sun is on; against the light it glows
   float mu = dot(normalize(world - cameraPosition), uSunDir), shown = 0.25 + 0.55 * pow(0.5 - 0.5 * mu, 1.5) + 0.75 * pow(max(mu, 0.0), 3.0);
-  vec3 light = vec3(0.52, 0.36, 0.215) / PI * (skyIrradiance(vec3(0.0, 1.0, 0.0)) + uSunE * duneShadow(world) * shown);
+  vec3 light = vec3(0.52, 0.36, 0.215) / PI * (skyIrradiance(vec3(0.0, 1.0, 0.0)) + uSunE * uLit * duneShadow(world) * shown);
   float d;
   vLight = vec4(throughAir(light, world, d), awake * min(pow(wide / drawn, 0.8), 1.0) * smoothstep(0.0, 0.12, u * (1.0 - u) * 4.0));
 }`;

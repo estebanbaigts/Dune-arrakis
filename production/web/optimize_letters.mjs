@@ -5,7 +5,7 @@
 // million triangles). Each stone keeps the triangles that show from where the
 // camera passes; anything finer comes from a tiled relief. Written to
 // public/assets/models/letters/:
-//   letters.glb   the seven stones of the first picture, and the fallen blocks
+//   letters.glb   the six stones of the first picture, and the fallen blocks
 //   gate.glb      the stone one walks under and the same blocks, fine
 //   strata.png    colours of the beds, bottom to top
 //   beds.png      how the tiled relief is laid on each bed
@@ -28,13 +28,13 @@ const io = new NodeIO()
   .registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
 
 /** Triangles of each letter, in thousands, by how close the camera comes. */
-const TRIANGLES = [20, 26, 40, 44, 40, 20, 20];
+const TRIANGLES = [26, 26, 40, 44, 40, 26];
 const GATE = 3;
 const GATE_FINE = 220;
 const BLOCK = 0.3;
 const BLOCK_FINE = 3.2;
 /** Height of each stone under which no dune ever uncovers it, whatever the shape of the screen (metres). */
-const UNSEEN = [-10.5, -11, -8.5, 4, -8.5, 2, -11.5];
+const UNSEEN = [-14, -14, -8.5, -8.5, -11, -20];
 
 const meta = JSON.parse(readFileSync(join(src, 'letters.json')));
 const { beds } = meta;

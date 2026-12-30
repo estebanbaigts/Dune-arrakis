@@ -1,8 +1,8 @@
 // The film of the opening, shot after shot: how long, seconds; how it begins; where the camera is at each moment.
-// Someone stands on the crest of a dune; it comes from the sun. A frame that stands has framings of its own.
+// Someone stands on the crest of a dune; the Gouffre comes from the sun. A frame that stands has framings of its own.
 (() => {
   const { stage } = window;
-  const { hunt, height, step, wait, DEG, x } = stage;
+  const { height, step, wait, DEG, x } = stage;
   const { storm } = x;
   const tall = stage.high > stage.wide;
   const mix = (a, b, k) => a + (b - a) * k;
@@ -25,44 +25,21 @@
   /** A camera held by hand: it breathes; it takes the blow. */
   const hand = (u, k) => [0, 1, 2].map((i) => k * (Math.sin(u * (1.7 + i * 0.6) + i * 2.1) + 0.5 * Math.sin(u * (4.1 + i) + i) + 0.22 * Math.sin(u * (9.7 - i) + 3 * i)));
   const jolt = (u, k) => [0, 1, 2].map((i) => k * (Math.sin(u * (61 + 13 * i) + i) + 0.7 * Math.sin(u * (97 - 11 * i) + 2 * i)));
-  const head = (n = 0) => {
-    const e = hunt.worm.joints[n].matrixWorld.elements;
-    return [e[12], e[13], e[14]];
-  };
-  /** Its mouth, and where it looks. */
-  const mouth = () => {
-    const [a, b] = [head(0), head(3)];
-    const d = a.map((v, i) => v - b[i]);
-    const long = Math.hypot(...d);
-    return { lips: a, looks: d.map((v) => v / long) };
-  };
-  const along = ({ lips, looks }, d) => lips.map((v, i) => v + looks[i] * d);
-  /** High over the desert, almost level, its mouth towards the sun. */
-  const level = {
-    pose(l, p, turn) {
-      p.set(0, 620 + 0.05 * l, l);
-      turn.set(Math.sin(-0.025), 0, 0, Math.cos(-0.025));
-      return 400;
-    },
-  };
-  const lie = (lips, open, dt) => {
-    hunt.worm.place(SPOT[0], 0, SPOT[1], (FROM + 180) * DEG);
-    hunt.worm.lie(level, lips, open, dt);
-  };
-  const facing = ({ looks: [a, b, c] }) => [Math.asin(b) / DEG + 1.2, Math.atan2(a, -c) / DEG];
-  // nothing may hide its mouth from us: the dust goes the other way
-  const { puff } = storm;
-  const clear = (on) => {
-    storm.puff = !on
-      ? puff
-      : function (X, Y, Z, vx, vy, vz, ...rest) {
-          const k = Math.min(0, 2 * (vx * s + vz * o));
-          return puff.call(this, X, Y, Z, vx - k * s, vy, vz - k * o, ...rest);
-        };
-  };
+  const along = ({ at: p, looks }, d) => p.map((v, i) => v + looks[i] * d);
+  /** Metres from them to where it comes out; for the last look at them, and at it. */
+  const FAR = 1900;
+  const TAKES = 1150;
   let shakes = 1;
   /** how far they have looked up, 0..1 */
   let lifts = 0;
+
+  /** Seconds of `Rise` at so many seconds after the sand has opened: its point comes through at 1.35. */
+  const RISES = (t) => {
+    const at_ = [[0, -4], [1, 1.1], [2.2, 5.2], [3.4, 9.6], [4.5, 13.6]];
+    const i = Math.max(1, at_.findIndex(([a]) => a >= t));
+    const [[a, p], [b, q]] = t >= 4.5 ? [at_[3], at_[4]] : [at_[i - 1], at_[i]];
+    return p + ((q - p) * (t - a)) / (b - a);
+  };
 
   const shots = {
     // it comes
@@ -75,12 +52,12 @@
       },
       shot(u) {
         const k = u / 2.9;
-        const eye = at(mix(-14.5, -12.6, k), tall ? 0.5 : 2.5, 0);
+        const eye = at(mix(-14.5, -12.6, k), tall ? 1.05 : 2.5, 0);
         eye[1] = Math.max(eye[1] + 0.4, crest - 0.25);
-        return { camera: { eye: add(eye, hand(u, 0.012)), at: add(at(300, tall ? 4 : -20, tall ? 42 : 25, crest), hand(u + 9, 0.5)), fov: tall ? 27 : 19.5 }, sun: [6.5, FROM + (tall ? 4 : 7)], exposure: -1.05, dark: 1 - smooth(u, 0, 0.7) };
+        return { camera: { eye: add(eye, hand(u, 0.012)), at: add(at(300, tall ? -3.6 : -20, tall ? 42 : 25, crest), hand(u + 9, 0.5)), fov: tall ? 27 : 19.5 }, sun: [6.5, FROM + (tall ? 4 : 7)], exposure: -1.05, dark: 1 - smooth(u, 0, 0.7) };
       },
     },
-    // the sand jumps at one's feet, then nothing moves
+    // the sand jumps at one's feet; it goes under, and nothing moves
     2: {
       long: 1.9,
       async begin() {
@@ -91,6 +68,7 @@
       },
       after(dt, u) {
         if (u > 1.15) shakes = Math.max(0, shakes - dt * 5);
+        stage.sinks(smooth(u, 0.75, 1.5));
       },
       shot(u) {
         const k = smooth(u, 0, 0.9) * shakes;
@@ -110,63 +88,65 @@
         lifts = smooth(u, 0.35, 1.25);
       },
       shot(u) {
-        return { camera: { eye: add(at(mix(2.5, 2.35, u / 1.4), tall ? 0.9 : 1.15, 1.42, crest), hand(u, 0.004)), at: add(at(0, tall ? 0 : -0.2, tall ? 1.6 : 1.67, crest), hand(u + 4, 0.004)), fov: tall ? 26 : 14.5 }, sun: [6, FROM + 56], exposure: -1.1, quake: 0 };
+        return { camera: { eye: add(at(mix(2.5, 2.35, u / 1.4), tall ? 0.9 : 1.15, 1.42, crest), hand(u, 0.004)), at: add(at(0, tall ? 0 : -0.2, tall ? 1.6 : 1.69, crest), hand(u + 4, 0.004)), fov: tall ? 26 : 16 }, sun: [6, FROM + 56], exposure: -1.1, quake: 0 };
       },
     },
-    // the desert bursts open
+    // the desert opens, and it screws itself out of it
     4: {
-      long: 3,
+      long: 3.4,
       async begin() {
         await stage.someone(...SPOT, from);
-        stage.takes(...SPOT, from, 1000);
-        wait(0.45);
+        stage.rises(...SPOT, from, FAR, (t) => ['Rise', RISES(t)]);
+        wait(1);
       },
       shot(u) {
-        const blow = u > 0.1 ? Math.exp(-(u - 0.1) / 0.5) : 0;
-        const up = smooth(u, 0.4, 2.9);
-        const eye = at(mix(-8.2, -7.3, u / 3), tall ? 0.45 : 1.75, 0);
+        const blow = u > 0.12 ? Math.exp(-(u - 0.12) / 0.5) : 0;
+        const up = smooth(u, 0.2, 3.1);
+        const eye = at(mix(-8.6, -7.4, u / 3.4), tall ? 0.45 : 1.75, 0);
         eye[1] = Math.max(eye[1] + 0.35, crest - 0.25);
-        return { camera: { eye: add(eye, add(hand(u, 0.012), jolt(u, 0.02 * blow))), at: add(at(1000, tall ? 0 : -70, mix(tall ? 235 : 190, tall ? 470 : 330, up), crest), jolt(u + 2, 9 * blow + 1.5)), fov: tall ? 56 : 40 }, sun: [11, FROM + 24], exposure: -0.9 };
+        return { camera: { eye: add(eye, add(hand(u, 0.012), jolt(u, 0.018 * blow))), at: add(at(1000, tall ? 0 : -90, mix(tall ? 200 : 130, tall ? 470 : 350, up), crest), jolt(u + 2, 8 * blow + 1.2)), fov: tall ? 58 : 44 }, sun: [8, FROM + 30], exposure: mix(-0.9, -0.62, up) };
       },
     },
-    // it is for us: it swallows us, and all is dark
+    // it is for us: its beak opens, and all is dark
     5: {
-      long: 1.72,
+      long: 2.1,
       begin() {
-        clear(true);
-        stage.takes(...SPOT, from, 1000);
         stage.nobody();
-        wait(4.02);
+        stage.rises(...SPOT, from, TAKES, (t) => ['Roar', Math.max(0, 0.2 + 1.3 * (t - 1))]);
+        wait(1);
       },
       shot(u) {
-        const t = 4.02 + u;
-        const near = smooth(t, 4.6, 5.6);
-        const [a, b, k] = [head(), at(700, 0, 620, crest), smooth(t, 4.95, 5.55)];
-        return { camera: { eye: add(at(0, 0, 1.6), add(hand(u, 0.03), jolt(u, 0.012 * near))), at: add(a.map((v, i) => mix(v, b[i], k)), jolt(u + 3, 3.2 * near + 0.7)), fov: tall ? 74 : 50 }, sun: [11, FROM + 62], exposure: mix(-0.62, -0.4, near), dark: smooth(t, 5.5, 5.74) };
+        const mouth = stage.bone('Head');
+        const k = Math.min(u / 1.98, 1.02) ** 2.3;
+        const start = at(0, 0, 1.7);
+        const inside = along(mouth, -40);
+        const before = add(along(mouth, 700), [0, 170, 0]); // over its arms
+        // up from the sand, in front of it, then straight in
+        const bend = (i) => mix(mix(start[i], before[i], k), mix(before[i], inside[i], k), k);
+        const eye = [0, 1, 2].map(bend);
+        const near = smooth(u, 0.9, 1.9);
+        return { camera: { eye: add(eye, add(hand(u, 0.05), jolt(u, 0.6 * near))), at: add(along(mouth, -420), add(hand(u + 3, 4), jolt(u + 3, 5 * near + 1))), up: [0.22 * smooth(u, 0.3, 2), 1, 0], fov: tall ? mix(62, 80, k) : mix(38, 62, k) }, sun: [8, FROM + 30], exposure: mix(-0.7, 0.05, near), dark: smooth(u, 1.94, 2.08) };
       },
     },
-    // the way out, over the desert of the site: its mouth opens at once, and we are thrown between its teeth
+    // the way out, over the desert of the site: its beak opens at once, and we are thrown between its teeth
     out: {
       long: 1.7,
       matte: true,
       begin() {
-        clear(false);
-        stage.takes(...SPOT, from, 1000);
         stage.nobody();
-        wait(4.3);
+        this.pose = stage.hangs(...SPOT, from, 2400);
         storm.clear();
-        this.after(1 / 60, 0);
+        this.after(0, 0);
       },
       after(dt, u) {
-        lie(1500 - 60 * u, 0.86 * smooth(u, 0.1, 0.62) + 0.14 * smooth(u, 0.5, 1), dt);
-        hunt.worm.veil.mesh.visible = false;
+        this.pose('Roar', 2.6 * smooth(u, 0.08, 0.62));
         storm.clear();
       },
       shot(u) {
-        const it = mouth();
-        const deep = 425 - 315 * Math.max(0, (u - 0.12) / 1.5) ** 2.3;
+        const mouth = stage.bone('Head');
+        const deep = -175 + 560 * Math.max(0, (u - 0.16) / 1.54) ** 2.2;
         const blow = u > 0.08 ? Math.exp(-Math.max(0, u - 0.1) / 0.22) : 0;
-        return { camera: { eye: add(along(it, -deep), add(hand(u, 1), jolt(u, 2.5 * blow))), at: add(along(it, 500), add(hand(u + 4, 5), jolt(u + 1, 16 * blow))), up: [Math.sin(-0.16 * (1 - smooth(u, 0.1, 1.5))), 1, 0], fov: tall ? 66 : 50 }, sun: facing(it), exposure: -0.75 + 0.5 * smooth(u, 0.1, 0.6), quake: 0 };
+        return { camera: { eye: add(along(mouth, deep), add(hand(u, 1), jolt(u, 2.2 * blow))), at: add(along(mouth, 1200), add(hand(u + 4, 6), jolt(u + 1, 16 * blow))), up: [Math.sin(-0.2 * (1 - smooth(u, 0.1, 1.5))), 1, 0], fov: tall ? 74 : 58 }, sun: [13, FROM + 205], exposure: -0.35, dark: 1 - smooth(u, 0.02, 0.2) };
       },
     },
   };

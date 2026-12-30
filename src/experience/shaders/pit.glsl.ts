@@ -33,7 +33,7 @@ struct Pit { vec2 lean; float high, taken, stirred, sun; };
 Pit pitOf(vec2 xz) {
   Pit p;
   vec2 at = pitAt(xz), off = abs(at - 0.5);
-  float e = 1.0 / float(textureSize(uPitOf, 0).x), in_ = max(off.x, off.y) < 0.5 - e ? 1.0 : 0.0;
+  float e = 1.0 / float(textureSize(uPitOf, 0).x), in_ = uPit.w > 0.0 && max(off.x, off.y) < 0.5 - e ? 1.0 : 0.0;
   vec2 here = textureLod(uPitOf, clamp(at, 0.0, 1.0), 0.0).rg * in_;
   p.high = here.r * 0.1;
   p.taken = here.g;

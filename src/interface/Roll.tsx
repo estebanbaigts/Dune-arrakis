@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { campOf, GOAL } from '../content/camps';
+import { GOAL } from '../content/camps';
 import { useWords } from '../content/words';
 import { PLACES, type Here } from '../experience/company/Company';
 import { Mouth } from './Mouth';
@@ -19,7 +19,7 @@ export function Roll({ name, here, scores }: { name: string; here(): Here[]; sco
   }, [here]);
   return (
     <div className="roll" role="dialog" aria-label={together.people}>
-      <h2>{together.count(all.length, PLACES.length)}</h2>
+      <h2>{together.count(all.filter((one) => !one.bot).length, PLACES.length)}</h2>
       <p className="roll-scores">{camps.scores(...scores(), GOAL)}</p>
       <ul>
         {all.map((one, i) => (
@@ -28,11 +28,12 @@ export function Roll({ name, here, scores }: { name: string; here(): Here[]; sco
             <span className="roll-name">
               <b>{(i ? one.name : name) || together.unnamed(one.place + 1)}</b>
               {i === 0 && ` (${together.you})`}
+              {one.bot && <i className="roll-bot"> {together.bot}</i>}
               {one.open && <Mouth speaks={one.speaks} name={voice.on} />}
               {one.look && (
                 <small>
-                  {together.names[one.look.who]}, {camps.names[campOf(one.look.cloak)]}
-                  {(i > 0 || one.shame) && <em className={one.shame ? 'is-traitor' : one.friend ? 'is-friend' : undefined}>{together.sides[one.shame ? 'shame' : one.friend ? 'friend' : 'foe']}</em>}
+                  {together.names[one.look.who]}, {camps.names[one.look.camp]}
+                  {(i > 0 || one.shame) && <em className={one.shame ? 'is-traitor' : one.friend ? 'is-friend' : 'is-foe'}>{together.sides[one.shame ? 'shame' : one.friend ? 'friend' : 'foe']}</em>}
                 </small>
               )}
               {one.stored + one.held >= 0.5 && <small className="roll-spice">{spice.owns(one.stored, one.held)}</small>}

@@ -11,7 +11,13 @@ import type { Solids } from './Solids';
 const GAIT = {
   walk: { pace: 2.6, stride: 0.78, climb: 1.15, leap: 0.5 },
   run: { pace: 6.4, stride: 1.35, climb: 2.4, leap: 0.2 },
+  soft: { pace: 1.9, stride: 0.72, climb: 1.15, leap: 0 },
 };
+/**
+ * The wind's step: no two of them follow one another as steps do. One after the other, how long and how quick each is, times
+ * those above. One goes lower then, metres; how soon one is down, per second; each weighs so little, and so much sand is heard to follow it.
+ */
+const WIND = { long: [0.86, 0.5, 0.72, 0.42, 0.95, 0.6, 0.48], quick: [1.2, 0.5, 1, 1, 0.8, 0.45, 1.1], low: 0.16, soon: 3.5, weighs: 0.16, drags: 0.2 } as const;
 /**
  * On a steep face, metres up or down for one ahead between which it is felt. Up: the sand gives way under the foot, which
  * nearly stops at each step (`surge`, 0..1); the steps get shorter (`short`), the head goes down farther (`low`, metres).
@@ -42,13 +48,15 @@ export class Walker {
   /** metres per second, east and south */
   readonly speed = new THREE.Vector2();
   private readonly slope = new THREE.Vector3();
-  private stride = 0;
+  stride = 0;
   private feet = 0;
   /** how many steps so far, and how heavy the last one was, 0..1 */
   steps = 0;
   weight = 0;
   private sway = 0;
   private low = 0;
+  /** 0..1: one goes as the wind does (WIND) */
+  soft = 0;
   /** 0..1: how hard one climbs, how far one leaps down */
   private effort = 0;
   private leap = 0;
@@ -56,9 +64,10 @@ export class Walker {
   onStep: ((strength: number, steep: number) => void) | null = null;
   obstacles: Obstacle[] = [];
   /** how far the nearest wall is, metres; null: one is not between walls */
-  walls: ((x: number, z: number) => number | null) | null = null;
-  /** the others: they are not walked through either */
-  others: ((at: THREE.Vector3, speed: THREE.Vector2) => void) | null = null;
+  walls: ((x: number, z: number, y: number) => number | null) | null = null;
+  /** the others: they are not walked through either; `wants`: how fast one would go, were nobody there */
+  others: ((at: THREE.Vector3, speed: THREE.Vector2, wants: Readonly<THREE.Vector2>) => void) | null = null;
+  private readonly wants = new THREE.Vector2();
   private readonly chest = new THREE.Vector3();
   private readonly way = new THREE.Vector3();
 
@@ -74,28 +83,31 @@ export class Walker {
     this.speed.y += z;
   }
 
-  place(x: number, z: number) {
-    this.position.set(x, this.land.height(x, z), z);
+  /** `from`: on the floor under that height, where there are several. */
+  place(x: number, z: number, from?: number) {
+    this.position.set(x, this.land.height(x, z, from), z);
     this.speed.set(0, 0);
-    this.stride = this.sway = this.effort = this.leap = 0;
+    this.stride = this.sway = this.effort = this.leap = this.soft = 0;
   }
 
-  /** `calm`: no surge at each step, for those who asked their machine to move less; `dazed`: one's legs do not answer, one slides to a stop. */
-  step(dt: number, wish: Wish, azimuth: number, calm = false, dazed = false) {
+  /** `calm`: no surge at each step, for those who asked their machine to move less; `soft`: one goes as the wind does. */
+  step(dt: number, wish: Wish, azimuth: number, calm = false, soft = false) {
     const p = this.position;
     const [sin, cos] = [Math.sin(azimuth), Math.cos(azimuth)];
-    const gait = wish.fast ? GAIT.run : GAIT.walk;
+    const gait = soft ? GAIT.soft : wish.fast ? GAIT.run : GAIT.walk;
+    this.soft += ((soft ? 1 : 0) - this.soft) * ease(dt, WIND.soon);
+    const which = this.steps % WIND.long.length;
     let vx = sin * wish.ahead + cos * wish.side;
     let vz = -cos * wish.ahead + sin * wish.side;
     // rise per metre in the direction one walks
-    const n = this.land.normal(p.x, p.z, this.slope, 0.8);
+    const n = this.land.normal(p.x, p.z, this.slope, 0.8, p.y);
     const will = Math.hypot(vx, vz);
     const up = will > 0 ? -(vx * n.x + vz * n.z) / (will * n.y) : 0;
     const leap = step(-up, LEAP.from, LEAP.to);
-    const pace = gait.pace * (up > 0 ? 1 / (1 + (1.1 + gait.climb * up) * up) : 1 + 0.25 * Math.min(-up, 0.6) + gait.leap * leap);
+    const pace = gait.pace * (soft ? WIND.quick[which] : 1) * (up > 0 ? 1 / (1 + (1.1 + gait.climb * up) * up) : 1 + 0.25 * Math.min(-up, 0.6) + gait.leap * leap);
     vx *= pace;
     vz *= pace;
-    const k = ease(dt, dazed ? 1.9 : 7);
+    const k = ease(dt, 7);
     this.speed.x += (vx - this.speed.x) * k;
     this.speed.y += (vz - this.speed.y) * k;
     this.effort += (step(up, EFFORT.from, EFFORT.to) - this.effort) * ease(dt, 5);
@@ -106,8 +118,8 @@ export class Walker {
     p.x += this.speed.x * surge * dt;
     p.z += this.speed.y * surge * dt;
     for (const o of this.obstacles) this.keepOut(o);
-    this.others?.(p, this.speed);
-    const h = this.land.height(p.x, p.z);
+    this.others?.(p, this.speed, this.wants.set(vx, vz));
+    const h = this.land.height(p.x, p.z, p.y);
     p.y += (h - p.y) * ease(dt, 16);
     p.y = Math.max(p.y, h - 0.06);
 
@@ -115,15 +127,15 @@ export class Walker {
     const go = this.speed.length();
     const { walk, run } = GAIT;
     const running = step(go, walk.pace, run.pace);
-    const long = walk.stride + (run.stride - walk.stride) * Math.max(running, wish.fast ? this.effort : 0);
+    const long = soft ? GAIT.soft.stride * WIND.long[which] : walk.stride + (run.stride - walk.stride) * Math.max(running, wish.fast ? this.effort : 0);
     this.stride += (go * dt) / (long * (1 - EFFORT.short * this.effort) + LEAP.longer * this.leap);
     if (Math.floor(this.stride) !== this.feet) {
       this.feet = Math.floor(this.stride);
       const steep = Math.max(this.effort, this.leap);
-      if (go > 0.5 && !dazed) {
+      if (go > (soft ? 0.2 : 0.5)) {
         this.steps++;
-        this.weight = Math.min(0.55 + 0.45 * running + 0.3 * steep, 1);
-        this.onStep?.(this.weight, steep);
+        this.weight = soft ? WIND.weighs : Math.min(0.55 + 0.45 * running + 0.3 * steep, 1);
+        this.onStep?.(this.weight, soft ? WIND.drags : steep);
       }
     }
     this.sway += (Math.min(go / walk.pace, 1) - this.sway) * ease(dt, 6);
@@ -134,7 +146,7 @@ export class Walker {
   /** Along the stones, not through them. */
   private touch() {
     const { x, y, z } = this.position;
-    const wall = this.walls?.(x, z) ?? null;
+    const wall = this.walls?.(x, z, y) ?? null;
     if (wall !== null) return this.brush(wall - ELBOW, x, z);
     const d = this.solids.distance(this.chest.set(x, y + 1.1, z)) - BODY;
     if (d > 3) return;
@@ -147,7 +159,7 @@ export class Walker {
   /** Along a wall, `d` metres from it. */
   private brush(d: number, x: number, z: number) {
     if (d > 3) return;
-    const far = (dx: number, dz: number) => this.walls!(x + dx, z + dz) ?? 0;
+    const far = (dx: number, dz: number) => this.walls!(x + dx, z + dz, this.position.y) ?? 0;
     const [ox, oz] = [far(0.4, 0) - far(-0.4, 0), far(0, 0.4) - far(0, -0.4)];
     const flat = Math.hypot(ox, oz);
     if (flat > 1e-3) this.slide(d, ox / flat, oz / flat);
@@ -174,13 +186,18 @@ export class Walker {
     this.position.z += dz * (1 / d - 1);
   }
 
+  /** 0..1: how much one's head goes up and down as one walks */
+  get swing() {
+    return this.sway;
+  }
+
   /** Where the eyes are: they rise and fall with each step, hardly more than one feels. */
   eyes(target: THREE.Vector3, azimuth: number) {
     const a = this.stride * Math.PI;
     const side = Math.sin(a) * 0.018 * this.sway;
     return target.set(
       this.position.x + Math.cos(azimuth) * side,
-      this.position.y + EYES - this.low + Math.abs(Math.sin(a)) * this.low * 1.6,
+      this.position.y + EYES - WIND.low * this.soft - this.low + Math.abs(Math.sin(a)) * this.low * 1.6,
       this.position.z + Math.sin(azimuth) * side,
     );
   }

@@ -23,9 +23,10 @@ export const BODY = [
   ]),
 ] as readonly { from: string; to: string; r: number; on?: number }[];
 
-/** The ways out one looks at, radians from the one that leads straight away from the other; how much longer than it seems the last one is. */
+/** The ways out one looks at, radians from the one that leads straight away from the other; how much longer than it seems the last one is, and one that leads back from the side one goes by on. */
 const WAYS = [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4] as const;
 const LONGER = 0.3;
+const BACK = 1.5;
 /** Two rods that far apart, metres, are never in one another; how near one looks for where they part; nobody is pushed farther than that at once. */
 const FREE = 1.6;
 const FINE = 5e-4;
@@ -79,9 +80,9 @@ const pairs: [Limb, Limb][] = [];
 
 /**
  * How far to push one body aside, east and south, so that none of its limbs is inside those of the other: the shortest of
- * the ways out. `away`: straight away from the other. Nobody climbs on anybody.
+ * the ways out. `away`: straight away from the other; `side`: the one they go by on. Nobody climbs on anybody.
  */
-export function apart(mine: readonly Limb[], theirs: readonly Limb[], away: THREE.Vector2, to: THREE.Vector2) {
+export function apart(mine: readonly Limb[], theirs: readonly Limb[], away: THREE.Vector2, to: THREE.Vector2, side: Readonly<THREE.Vector2> | null = null) {
   to.set(0, 0);
   pairs.length = 0;
   let inside = false;
@@ -96,7 +97,7 @@ export function apart(mine: readonly Limb[], theirs: readonly Limb[], away: THRE
   for (const turn of WAYS) {
     const [c, s] = [Math.cos(turn), Math.sin(turn)];
     const [x, z] = [away.x * c - away.y * s, away.x * s + away.y * c];
-    const costs = 1 + (LONGER * Math.abs(turn)) / 1.4;
+    const costs = (1 + (LONGER * Math.abs(turn)) / 1.4) * (side && x * side.x + z * side.y < -0.05 ? BACK : 1);
     let k = 0;
     // once it is out of one of them it never is in that one again farther on
     for (let again = true; again && k * costs < best; ) {
@@ -113,4 +114,42 @@ export function apart(mine: readonly Limb[], theirs: readonly Limb[], away: THRE
   }
   if (to.length() > MOST) to.setLength(MOST);
   return to;
+}
+
+/** What one leaves between oneself and them, metres; the shortest way ahead one reckons with. */
+const LEAVES = 0.04;
+const LEAST = 0.12;
+const spans: [number, number][] = [];
+
+/**
+ * One walks that way (a unit vector) and goes by them on one side, 1 or -1: how far aside one has to go to be clear of all
+ * of their limbs, for each metre there is still to go before one is at the nearest of those in the way. 0: the way is free.
+ */
+export function slantRound(mine: readonly Limb[], theirs: readonly Limb[], gx: number, gz: number, side: number) {
+  const { a: heart } = mine[0];
+  const ahead = (v: THREE.Vector3) => (v.x - heart.x) * gx + (v.z - heart.z) * gz;
+  const across = (v: THREE.Vector3) => side * ((v.z - heart.z) * gx - (v.x - heart.x) * gz);
+  let [inner, outer, front] = [0, 0, 0];
+  for (const { a, b, r } of mine) {
+    inner = Math.min(inner, across(a) - r, across(b) - r);
+    outer = Math.max(outer, across(a) + r, across(b) + r);
+    front = Math.max(front, ahead(a) + r, ahead(b) + r);
+  }
+  spans.length = 0;
+  let nearest = Infinity;
+  for (const { a, b, r } of theirs) {
+    if (Math.max(ahead(a), ahead(b)) + r < 0) continue;
+    spans.push([Math.min(across(a), across(b)) - r, Math.max(across(a), across(b)) + r]);
+    nearest = Math.min(nearest, ahead(a) - r, ahead(b) - r);
+  }
+  let shift = 0;
+  for (let again = true; again; ) {
+    again = false;
+    for (const [from, to] of spans)
+      if (from < shift + outer && to + LEAVES > shift + inner + 1e-4) {
+        shift = to + LEAVES - inner;
+        again = true;
+      }
+  }
+  return shift / Math.max(nearest - front, LEAST);
 }

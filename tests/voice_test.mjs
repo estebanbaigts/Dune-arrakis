@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { still } from './still.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const url = process.argv[2] ?? 'http://127.0.0.1:4173/';
@@ -61,6 +62,7 @@ const until = (page, what, arg, timeout = PATIENCE) => page.waitForFunction(what
 /** Someone in that desert, on their feet. */
 async function come(browser, code, name, device) {
   const context = await browser.newContext(device);
+  await still(context);
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(`${name}: ${e}`));
   page.on('console', (m) => m.type() === 'error' && errors.push(`${name}: ${m.text().slice(0, 300)}`));
@@ -73,7 +75,7 @@ async function come(browser, code, name, device) {
     const get = media.getUserMedia.bind(media);
     media.getUserMedia = (what) => (window.asked++, get(what));
   });
-  await page.goto(`${url}?lang=en&salon=${code}&rooms#play`);
+  await page.goto(`${url}?lang=en&clock=0&salon=${code}&rooms#play`);
   await until(page, () => document.querySelector('.ways button') && !document.querySelector('.ways button:disabled'));
   await page.getByRole('button', { name: 'Play together' }).click();
   await page.getByLabel('Your name').fill(name);
@@ -82,7 +84,7 @@ async function come(browser, code, name, device) {
   await page.evaluate(() => {
     const { journey } = window.__ARRAKIS__;
     journey.hurry();
-    // a voice from a file never stops: it would bring the worm in the middle of all this
+    // a voice from a file never stops: it would bring the Gouffre in the middle of all this
     Object.defineProperty(journey.tremor, 'most', { get: () => 0.3, set() {} });
   });
   await until(page, () => window.__ARRAKIS__.journey.mode === 'walking');
@@ -105,8 +107,8 @@ async function speak() {
   const browser = await chromium.launch({ args: [...GPU, ...MIC] });
   const salon = code();
   const [computer, phone] = await Promise.all([
-    come(browser, salon, 'Liet', { viewport: { width: 640, height: 400 }, permissions: ['microphone'] }),
-    come(browser, salon, 'Chani', { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true, permissions: ['microphone'] }),
+    come(browser, salon, 'Nour', { viewport: { width: 640, height: 400 }, permissions: ['microphone'] }),
+    come(browser, salon, 'Ilan', { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true, permissions: ['microphone'] }),
   ]);
   const some = () => [...window.__ARRAKIS__.company.guests.values()].some((g) => g.shown);
   check((await until(computer, some)) && (await until(phone, some)), `two are there (${lap()})`);
@@ -144,11 +146,11 @@ async function speak() {
     journey.azimuth = Math.atan2(above.x - journey.walker.position.x, journey.walker.position.z - above.z);
     journey.pitch = 0;
   });
-  check(await until(phone, () => document.querySelector('.names p.is-heard:not(.is-out)')?.textContent.includes('Liet'), null, SLOW), 'one sees who speaks');
+  check(await until(phone, () => document.querySelector('.names p.is-heard:not(.is-out)')?.textContent.includes('Nour'), null, SLOW), 'one sees who speaks');
   await phone.screenshot({ path: join(out, 'voice_heard.png') });
   check(await until(computer, () => window.__ARRAKIS__.journey.tremor.voice > 0.2 && document.querySelector('.speak.is-open')?.textContent.includes('Microphone open'), null, SLOW), 'one sees that one’s own microphone is open');
   await computer.keyboard.down('Tab');
-  check(await until(computer, () => document.querySelector('.roll li:first-child :is(.waves, .mouth)') && !document.querySelector('.roll li:last-child :is(.waves, .mouth)'), null, SLOW), 'and the list says whose is');
+  check(await until(computer, () => document.querySelector('.roll li:first-child :is(.waves, .mouth)') && !document.querySelector('.roll li:nth-child(2) :is(.waves, .mouth)'), null, SLOW), 'and the list says whose is');
   await computer.screenshot({ path: join(out, 'voice_list.png') });
   await computer.keyboard.up('Tab');
   await phone.evaluate(() => (window.__ARRAKIS__.journey.azimuth += Math.PI));
@@ -206,7 +208,7 @@ async function speak() {
 /** The browser has never been asked; then it says yes, or no. */
 async function first(refuses) {
   const browser = await chromium.launch({ args: refuses ? GPU : [...GPU, ...MIC] });
-  const page = await come(browser, code(), 'Liet', { viewport: { width: 480, height: 320 } });
+  const page = await come(browser, code(), 'Nour', { viewport: { width: 480, height: 320 } });
   await page.evaluate((refuses) => {
     const media = navigator.mediaDevices;
     const get = media.getUserMedia;

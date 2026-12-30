@@ -19,7 +19,7 @@ const FLOOD = 4002;
 /** Milliseconds without a word after which whoever leads the worm has lost it. */
 const SILENT = 3000;
 /** Who may come: the site, and whoever works on it. */
-const DOORS = /^(https:\/\/estebanbaigts\.github\.io|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
+const DOORS = /^(https:\/\/(www\.)?ocrane\.fr|https:\/\/estebanbaigts\.github\.io|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
 const CODE = /^[a-z0-9]{6,16}$/;
 
 const named = (name) => (typeof name === 'string' ? name.replace(/[\p{C}<>]/gu, '').trim().slice(0, 18) : '');

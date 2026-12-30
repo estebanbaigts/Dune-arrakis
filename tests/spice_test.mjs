@@ -11,6 +11,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pictures } from './pictures.mjs';
+import { still } from './still.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const url = process.argv[2] ?? 'http://127.0.0.1:4173/';
@@ -29,6 +30,7 @@ const until = (page, what, arg, timeout = 30000) => page.waitForFunction(what, a
 
 async function visitor(who, address, device, look = [0, 0]) {
   const context = await browser.newContext(device);
+  await still(context);
   await context.addInitScript((look) => location.protocol !== 'about:' && localStorage.setItem('arrakis-look', JSON.stringify(look)), look);
   await context.addInitScript(() => {
     // a browser without a screen that holds the mouse sends itself its moves without end: here nobody holds it
@@ -44,7 +46,7 @@ async function visitor(who, address, device, look = [0, 0]) {
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(`${who}: ${e}`));
   page.on('console', (m) => (m.type() === 'error' || /Not heard/.test(m.text())) && errors.push(`${who}: ${m.text().slice(0, 300)}`));
-  await page.goto(address);
+  await page.goto(address.includes('clock=') ? address : address.replace('?', '?clock=0&'));
   return page;
 }
 
@@ -66,6 +68,7 @@ async function ready(page) {
         T += 0.05;
         X.run(0.05, typeof wish === 'function' ? wish(t) : wish, 0.05, 0);
         if (typeof wish !== 'function') wish = { ...wish, act: false, call: false };
+        X.company.eye.copy(J.eye); // nothing is drawn: it is not told otherwise
         X.company.step(0.05);
         look?.(t);
       }
@@ -87,7 +90,7 @@ async function ready(page) {
   return came;
 }
 const solo = async (who, lang, name, device) => {
-  const page = await visitor(who, `${url}?lang=${lang}#play`, device);
+  const page = await visitor(who, `${url}?lang=${lang}&clock=0#play`, device);
   const enter = page.getByRole('button', { name, exact: true }).first();
   await enter.waitFor({ timeout: PATIENCE });
   await until(page, () => window.__ARRAKIS__?.journey, null, PATIENCE);
@@ -111,6 +114,49 @@ async function photo(page, name) {
   });
   await page.screenshot({ path: join(out, `${name}.png`) });
 }
+/** How much of one's own hand is in the picture, and with nothing of one's body before it, 0..1. */
+const seen = (page) => page.evaluate(() => {
+  const X = window.__ARRAKIS__;
+  const { figure } = X.company.own;
+  const { fremen } = figure;
+  const [V, camera] = [X.journey.eye.constructor, X.camera];
+  X.run(1e-4, {}, 1e-4, 2);
+  const skin = [];
+  figure.group.updateMatrixWorld(true);
+  figure.group.traverse((m) => {
+    if (!m.isSkinnedMesh) return;
+    for (let o = m; o; o = o.parent) if (!o.visible) return;
+    const { index, attributes: { position, skinIndex, skinWeight } } = m.geometry;
+    const { uHeight: { value: up }, uNeck: { value: neck }, uHead: { value: head } } = m.material.uniforms;
+    // one's own head is not drawn, nor what is higher than one's neck
+    const drawn = (i) => position.getY(i) * up.x + up.y <= neck && [0, 1, 2, 3].reduce((w, k) => w + (skinIndex.getComponent(i, k) === head ? skinWeight.getComponent(i, k) : 0), 0) <= 0.4;
+    const kept = Array.from({ length: position.count }, (_, i) => drawn(i));
+    const at = Array.from({ length: position.count }, (_, i) => m.getVertexPosition(i, new V()).applyMatrix4(m.matrixWorld));
+    skin.push({ at, index: Array.from({ length: index.count / 3 }, (_, t) => [0, 1, 2].map((k) => index.getX(3 * t + k))).filter((t) => t.some((i) => kept[i])).flat() });
+  });
+  const eye = new V().setFromMatrixPosition(camera.matrixWorld);
+  const wrist = fremen.hand(0, new V()).applyMatrix4(figure.group.matrixWorld);
+  const [b, c, d, n, o, w] = Array.from({ length: 6 }, () => new V());
+  // from the eye to every piece of the hand: what is nearer than the hand itself hides it
+  const covered = (to) => {
+    const far = d.subVectors(to, eye).length() - 0.2;
+    d.normalize();
+    for (const { at, index } of skin) for (let i = 0; i < index.length; i += 3) {
+      const a = at[index[i]];
+      const det = b.subVectors(at[index[i + 1]], a).dot(n.crossVectors(d, c.subVectors(at[index[i + 2]], a)));
+      if (Math.abs(det) < 1e-12) continue;
+      const u = o.subVectors(eye, a).dot(n) / det;
+      if (u < 0 || u > 1) continue;
+      const v = d.dot(w.crossVectors(o, b)) / det;
+      if (v < 0 || u + v > 1) continue;
+      const t = c.dot(w) / det;
+      if (t > 0.05 && t < far) return true;
+    }
+    return false;
+  };
+  const hand = skin.flatMap(({ at }) => at.filter((p) => p.distanceTo(wrist) < 0.12)).filter((_, i) => i % 12 === 0);
+  return hand.filter((p) => { const s = p.clone().project(camera); return Math.max(Math.abs(s.x), Math.abs(s.y)) < 1 && !covered(p); }).length / hand.length;
+});
 const state = (page) => page.evaluate(() => {
   const { journey: J, pocket: P, geyser } = window.__ARRAKIS__;
   const { gather: g, report: r } = J;
@@ -124,7 +170,7 @@ async function mouse() {
   await page.mouse.move(450, 320);
   await page.evaluate(() => window.stand(-1500, -1900, 0));
   const found = await state(page);
-  check(found.rich > 0.5 && (await told(page, 'Take some of the spice')), `on the plain of the harvester there is spice at one’s feet: ${await says(page)}`);
+  check(found.rich > 0.5 && (await told(page, 'Take some of the ember')), `on the plain of the harvester there is spice at one’s feet: ${await says(page)}`);
   await page.evaluate(() => window.live(0.05, { act: true }));
   await page.evaluate(() => window.live(2.4));
   const down = await state(page);
@@ -140,6 +186,7 @@ async function mouse() {
   });
   const [rests] = [await hand()];
   check(rests.deed === 'hovers' && rests.high > 0 && rests.high < 0.35, `one sees one’s own hand over the sand (${rests.high.toFixed(2)} m)`);
+  const clear = [await seen(page)];
   await page.mouse.move(500, 300);
   await digs(0.2);
   const moved = await hand();
@@ -149,9 +196,12 @@ async function mouse() {
   for (let i = 0; i < 8; i++) (await page.mouse.move(500, 300 + 14 * i), await digs(0.05));
   const dug = await hand();
   check(dug.deed === 'digs' && dug.deep < -0.015 && dug.up > 0.002 && dug.ground && dug.full > 0.5 && dug.held === 0, `held, it digs: ${(-1000 * dug.deep).toFixed(0)} mm deep, the sand heaps up ${(1000 * dug.up).toFixed(0)} mm beside it`);
+  clear.push(await seen(page));
   await page.mouse.up();
   await digs(0.35);
   const up_ = await hand();
+  clear.push(await seen(page));
+  check(clear.every((c) => c > 0.8), `one’s body never comes before it: over the sand, in it and full, ${clear.map((c) => `${(100 * c).toFixed(0)} %`).join(', ')} of it in sight`);
   check(up_.deed === 'lifts' && up_.heap && up_.high > dug.high + 0.08 && up_.held === 0, `let go, it comes up full (${up_.cup.toFixed(1)} g in it)`);
   await photo(page, 'spice_hand');
   check((await hand()).body, 'and it is one’s own body that is drawn there');
@@ -188,7 +238,7 @@ async function mouse() {
   check(raked.spent && raked.t >= 3 && raked.t <= 25, `after ${raked.t} s nothing is left there`);
   check(raked.loud > 0.3 && raked.noise > 0.08, `it is heard under the sand (${raked.noise.toFixed(2)})`);
   check(await told(page, 'Nothing is left here'), `one is told: ${await says(page)}`);
-  check(await told(page, 'g of spice'), 'and sees how much one carries');
+  check(await told(page, 'g of ember'), 'and sees how much one carries');
   const played = await page.evaluate(async () => {
     const heard = () => window.__PLAYED__.some((p) => p.loop && Math.abs(p.long - 5.4) < 0.2);
     for (let i = 0; i < 40 && !heard(); i++) await new Promise((r) => (window.live(0.05), setTimeout(r, 100)));
@@ -234,7 +284,7 @@ async function mouse() {
   const open = await state(page);
   check(open.open && open.age > 3 && open.wide > 8, `at its hour the sand bursts, and stains (${open.wide.toFixed(0)} m)`);
   check(burst.most > 60 && burst.high > 25, `a cloud goes up (${burst.most} pieces, ${burst.high.toFixed(0)} m)`);
-  check(await told(page, 'Spice bursts out of the sand, 1[0-9]0 m'), `one is told where: ${await says(page)}`);
+  check(await told(page, 'Ember bursts out of the sand, 1[0-9]0 m'), `one is told where: ${await says(page)}`);
   await photo(page, 'spice_pocket');
   const sounded = await page.evaluate(async () => {
     const { pocket } = window.__ARRAKIS__;
@@ -296,7 +346,7 @@ async function mouse() {
     window.live(0.05, { act: true });
   });
   const safe = await state(page);
-  check(safe.held === 0 && safe.stored > 6 && (await told(page, 'g of spice aboard. Only the worm')), `aboard, what one carried is safe (${safe.stored.toFixed(1)} g): ${await says(page)}`);
+  check(safe.held === 0 && safe.stored > 6 && (await told(page, 'g of ember aboard. Only the Maw')), `aboard, what one carried is safe (${safe.stored.toFixed(1)} g): ${await says(page)}`);
   check(await told(page, '\\d+ g aboard'), 'and one sees how much there is');
   const shot = await page.evaluate(() => {
     const J = window.__ARRAKIS__.journey;
@@ -305,17 +355,18 @@ async function mouse() {
     window.live(6);
     J.gather.held = 12;
     J.harm.fall();
-    window.live(4);
+    window.live(8); // one sees oneself fall, wakes up and gets up
     return { held: J.gather.held, stored: J.gather.stored, mode: J.mode };
   });
   check(shot.mode === 'walking' && shot.held === 0 && shot.stored > 6, 'whoever is shot on foot loses what they carried, not what is aboard');
-  // ---- the worm takes someone: on foot far from their craft, then at the controls
+  // ---- the Gouffre takes someone: on foot far from their craft, then at the controls
   const eaten = await page.evaluate(() => {
     const J = window.__ARRAKIS__.journey;
     const { x, z } = J.flight.position;
     const take = () => {
       J.hunt.seize(J.prey);
-      for (let t = 0; J.hunt.takes && t < 20; t += 0.5) window.live(0.5);
+      let seen = false; // it first has to come out
+      for (let t = 0; (!seen || J.hunt.takes) && t < 40; t += 0.5, seen ||= J.hunt.takes) window.live(0.5);
       window.live(0.5);
       return { held: J.gather.held, stored: J.gather.stored, mode: J.mode, told: J.report.eaten };
     };
@@ -331,9 +382,9 @@ async function mouse() {
     const { mode, gather } = J;
     return { far, mode, aboard: gather.stored, near: take() };
   });
-  check(eaten.far.mode === 'walking' && eaten.far.held === 0 && eaten.far.stored === 40 && eaten.far.told === 12, 'taken by the worm far from their craft: what they carried is lost, not what is aboard');
+  check(eaten.far.mode === 'walking' && eaten.far.held === 0 && eaten.far.stored === 40 && eaten.far.told === 12, 'taken by the Gouffre far from their craft: what they carried is lost, not what is aboard');
   check(eaten.mode === 'ready' && eaten.aboard === 45 && eaten.near.mode === 'walking' && eaten.near.stored === 0 && eaten.near.held === 0, 'taken with their craft: all there was in it is lost');
-  check(await told(page, 'The worm swallowed your 45 g'), `and one is told so: ${await says(page)}`);
+  check(await told(page, 'The Maw swallowed your 45 g'), `and one is told so: ${await says(page)}`);
   const read = await page.evaluate(pictures);
   check(read.most <= 16, `no shader reads more than the 16 pictures an Apple chip allows (at most ${read.most}, ${read.programs} shaders)`);
   await page.context().close();
@@ -343,8 +394,8 @@ async function mouse() {
 async function thumb() {
   const page = await solo('thumb', 'fr', 'Entrer', { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   await page.evaluate(() => window.stand(-1500, -1900, 0));
-  check(await told(page, 'Prendre de l’épice'), `the words are the button: ${await says(page)}`);
-  await page.getByRole('button', { name: 'Prendre de l’épice' }).tap();
+  check(await told(page, 'Prendre de la braise'), `the words are the button: ${await says(page)}`);
+  await page.getByRole('button', { name: 'Prendre de la braise' }).tap();
   // from now on the real hands
   const real = (seconds) => page.evaluate((s) => {
     const X = window.__ARRAKIS__;
@@ -353,7 +404,20 @@ async function thumb() {
   await real(2.6);
   check((await state(page)).mode === 'kneeling', 'a tap on them, and one kneels');
   check(await told(page, 'Glissez le doigt'), `one is told how: ${await says(page)}`);
+  const clear = await seen(page);
+  check(clear > 0.8, `one’s hand is in sight there too: ${(100 * clear).toFixed(0)} % of it`);
   await photo(page, 'spice_thumb');
+  const over = await page.evaluate(() => {
+    const all = [...document.querySelectorAll('.say > *, .thumbs button, .vigour')].map((e) => [e.getAttribute('aria-label') ?? e.textContent, e.getBoundingClientRect()]);
+    return all.flatMap(([a, r], i) => all.slice(i + 1).filter(([, q]) => r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top).map(([b]) => `${a} / ${b}`));
+  });
+  check(!over.length, `nothing lies on anything else (${over.join('; ') || 'all has its place'})`);
+  await page.getByRole('button', { name: 'Voir les grains' }).tap();
+  await real(1.2);
+  check(await page.evaluate(() => window.__ARRAKIS__.journey.report.closer), 'a button shows the grains');
+  await page.getByRole('button', { name: 'Revenir à la main' }).tap();
+  await real(1.2);
+  check(!(await page.evaluate(() => window.__ARRAKIS__.journey.report.closer)), 'and the hand again');
   const hand = await page.context().newCDPSession(page);
   const touch = (type, x, y) => hand.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
   await touch('touchStart', 110, 420);
@@ -439,12 +503,12 @@ async function share() {
       if (left > 0.004) window.live(left, (t) => window.wish(t));
     }, 60);
   });
-  const a = await visitor('Liet', `${url}?lang=en&rooms#play`, small, [0, 3]);
-  const link = await enter(a, 'Liet');
+  const a = await visitor('Nour', `${url}?lang=en&clock=0&rooms#play`, small, [0, 3]);
+  const link = await enter(a, 'Nour');
   check(await ready(a), 'the spice comes to the first one');
   await lives(a);
-  const b = await visitor('Chani', link.replace('?', '?lang=en&'), small, [1, 7]);
-  await enter(b, 'Chani');
+  const b = await visitor('Ilan', link.replace('?', '?lang=en&'), small, [1, 7]);
+  await enter(b, 'Ilan');
   check(await ready(b), 'and to the second');
   await lives(b);
   const met = () => [...window.__ARRAKIS__.company.guests.values()].some((g) => g.shown);
@@ -468,6 +532,11 @@ async function share() {
   });
   const seen = await until(a, () => [...window.__ARRAKIS__.company.guests.values()][0].doing === 'gathers', null, 8000);
   check(seen && (await a.evaluate(() => window.__ARRAKIS__.roll()[1].doing)) === 'gathers', 'each sees the other gather');
+  const sifted = await until(a, () => {
+    const { sifts } = window.__ARRAKIS__.company;
+    return sifts.heap.visible && sifts.spill.visible;
+  }, null, 20000);
+  check(sifted, 'ember in their open hand, and grains of it that run through their fingers');
   await until(a, () => window.__ARRAKIS__.journey.gather.taken > 8, null, 25000);
   await both(() => (window.wish = () => ({})));
   await a.waitForTimeout(1600);
@@ -475,7 +544,7 @@ async function share() {
   check(one[0] > 1 && two[0] > 1 && Math.abs(one[1] - two[1]) < 0.5 && Math.abs(600 - one[0] - two[0] - one[1]) < 0.5, `they share it: ${one[0].toFixed(0)} g and ${two[0].toFixed(0)} g, ${one[1].toFixed(0)} g left for both`);
   // ---- the list says who has what
   await a.keyboard.down('Tab');
-  const listed = await until(a, () => /g of spice, \d+ g in hand/.test(document.querySelector('.roll')?.textContent ?? ''), null, 5000);
+  const listed = await until(a, () => /g of ember, \d+ g in hand/.test(document.querySelector('.roll')?.textContent ?? ''), null, 5000);
   check(listed, `the list says who has what: ${await a.evaluate(() => [...document.querySelectorAll('.roll-spice')].map((e) => e.textContent).join(' | '))}`);
   await a.keyboard.up('Tab');
   // ---- a picture of the other one, down on their heels
@@ -502,7 +571,7 @@ async function share() {
   });
   const won = await until(a, (g) => Math.abs(window.__ARRAKIS__.journey.gather.stored - g) < 0.2, carried, 8000);
   check(won && (await b.evaluate(() => window.__ARRAKIS__.journey.gather.held)) === 0, `whoever is shot loses what they carried, ${carried.toFixed(1)} g, to the one who did it`);
-  check(await until(a, () => /You shot down Chani: \d+ g of spice for you/.test(document.querySelector('.news')?.textContent ?? ''), null, 6000), 'who is told');
+  check(await until(a, () => /You shot down Ilan: \d+ g of ember for you/.test(document.querySelector('.news')?.textContent ?? ''), null, 6000), 'who is told');
   await Promise.all([a.context().close(), b.context().close()]);
 }
 

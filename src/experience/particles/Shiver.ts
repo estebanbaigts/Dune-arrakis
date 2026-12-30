@@ -18,7 +18,7 @@ export class Shiver {
     this.mesh = new THREE.Mesh(
       geometry,
       new THREE.ShaderMaterial({
-        uniforms: { ...shared, uSide: { value: GRAINS.side }, uQuake: { value: 0 }, uBeat: { value: 0 } },
+        uniforms: { ...shared, uSide: { value: GRAINS.side }, uQuake: { value: 0 }, uBeat: { value: 0 }, uLit: { value: 1 } },
         vertexShader: shiverVertex,
         fragmentShader: shiverFragment,
         transparent: true,
@@ -37,11 +37,12 @@ export class Shiver {
     this.mesh.visible = false;
   }
 
-  /** `quake`: 0..1; `time`: seconds. */
-  update(quake: number, time: number) {
+  /** `quake`: 0..1; `time`: seconds; `lit`: 0..1, how much of the sun nothing large hides. */
+  update(quake: number, time: number, lit = 1) {
     this.mesh.visible = quake > 0.02;
     this.mesh.material.uniforms.uQuake.value = quake;
     this.mesh.material.uniforms.uBeat.value = time % 600;
+    this.mesh.material.uniforms.uLit.value = lit;
   }
 
   dispose() {

@@ -18,15 +18,20 @@ export interface Wish {
   look: boolean;
   /** notches of the wheel since the last picture: away from the craft, or closer */
   zoom: number;
-  /** asked for since the last picture: to step aboard, to step out, to plant the hook; the same key held: one holds on to it, or pulls */
+  /** asked for since the last picture: to step aboard, to step out */
   act: boolean;
-  hold: boolean;
   /** asked for since the last picture: that the craft come by itself */
   call: boolean;
   /** the guns shoot for as long as one asks; down on one's heels, the hand is in the sand */
   fire: boolean;
   /** asked for since the last picture, down on one's heels: closer to the sand, or back */
   near: boolean;
+  /** asked for since the last picture, on foot: the arm in one's hands, or on one's back; the next one; a new load */
+  arm: boolean;
+  next: boolean;
+  load: boolean;
+  /** that very one, by its number: in one's hands; there already, back on one's back */
+  take: number | null;
   /** they play with two thumbs, on the picture itself */
   thumbs: boolean;
   /** the point of the picture under their finger, or under a mouse that is not ours, -1..1, up; none: null */
@@ -34,9 +39,9 @@ export interface Wish {
 }
 
 /** Nothing at all. */
-export const nothing = (): Wish => ({ side: 0, ahead: 0, rise: 0, fast: false, swap: false, jets: false, land: false, turn: 0, tilt: 0, look: false, zoom: 0, act: false, hold: false, call: false, fire: false, near: false, thumbs: false, point: null });
+export const nothing = (): Wish => ({ side: 0, ahead: 0, rise: 0, fast: false, swap: false, jets: false, land: false, turn: 0, tilt: 0, look: false, zoom: 0, act: false, call: false, fire: false, near: false, arm: false, next: false, load: false, take: null, thumbs: false, point: null });
 
-export type Hold = 'up' | 'down' | 'fast' | 'hook' | 'fire';
+export type Hold = 'up' | 'down' | 'fast' | 'fire';
 
 /** Keys by their place on the keyboard: the same hand on a French one and on an English one. */
 const KEYS: Record<string, readonly [side: number, ahead: number, rise: number]> = {
@@ -53,6 +58,13 @@ const ACT = ['KeyE', 'Enter'];
 const LOOK = 'KeyV';
 const CALL = 'KeyR';
 const FIRE = 'KeyF';
+/** The key of the map: the one that writes an M, which is elsewhere on a French keyboard; where the letters are others, the one in its place on an English one. */
+export const isPlan = (e: KeyboardEvent) => /^m$/i.test(e.key) || (e.code === 'KeyM' && !/^[ -~]$/.test(e.key));
+/** the arms one carries, one key for each; the one in one's hands, loaded again */
+const ARMS = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'];
+const LOAD = 'KeyQ';
+/** How far the mouse may go from the middle of the wheel, pixels: it comes back as soon as one turns back. */
+const DIAL = 90;
 /** in PointerEvent.buttons */
 const LEFT = 1;
 const RIGHT = 2;
@@ -75,6 +87,8 @@ export class Controls {
   refused = false;
   /** a finger has touched the picture */
   touch = false;
+  /** an arm in one's hands: to look around is to aim, and a thumb goes no faster then */
+  armed = false;
   /** on one's knees, the whole picture is for the hand: nothing walks, any finger is the one that rakes */
   private low = false;
   /** where the left thumb landed and where it is, pixels of the window */
@@ -85,6 +99,12 @@ export class Controls {
   onKey: ((code: string, at: number) => boolean) | null = null;
   /** such a key is let go */
   onLetGo: ((code: string, at: number) => void) | null = null;
+  /** the wheel of what one may say is open: how far the mouse went from its middle, pixels, and the gaze stays where it is */
+  dial: { x: number; y: number } | null = null;
+  /** a click on it */
+  onPick: (() => void) | null = null;
+  /** one asks for the map */
+  onPlan: (() => void) | null = null;
   /** the names of the walking keys, learnt from the ones that are pressed */
   onLayout: ((keys: string) => void) | null = null;
 
@@ -97,6 +117,10 @@ export class Controls {
   private zoom = 0;
   private act = false;
   private near = false;
+  private arm = false;
+  private next = false;
+  private load = false;
+  private pick: number | null = null;
   private call = false;
   private swap = false;
   private jets = false;
@@ -126,13 +150,14 @@ export class Controls {
     };
     on(window, 'keydown', (e) => {
       if (!this.active || e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement) return; // or one is writing
-      if (e.code in KEYS || e.code === LAND || e.code === LOOK || e.code === CALL || e.code === FIRE || FAST.includes(e.code) || ACT.includes(e.code)) {
+      if (e.code in KEYS || e.code === LAND || e.code === LOOK || e.code === CALL || e.code === FIRE || e.code === LOAD || ARMS.includes(e.code) || FAST.includes(e.code) || ACT.includes(e.code)) {
         // the button of a panel keeps its keys
         if (e.target instanceof HTMLButtonElement && (e.code === 'Space' || e.code === 'Enter')) return;
         e.preventDefault();
       }
       if (this.seized.has(e.code)) e.preventDefault();
       if (e.repeat) return;
+      if (isPlan(e)) return this.onPlan?.();
       this.held.add(e.code);
       if (e.code === 'KeyW' && /^[wz]$/i.test(e.key)) this.onLayout?.(e.key.toLowerCase() === 'z' ? 'ZQSD' : 'WASD');
       if (ACT.includes(e.code)) this.act = true;
@@ -140,6 +165,8 @@ export class Controls {
       if (e.code === JETS) this.jets = true;
       if (e.code === LAND) this.land = true;
       if (e.code === CALL) this.call = true;
+      if (e.code === LOAD) this.load = true;
+      if (ARMS.includes(e.code)) this.pick = ARMS.indexOf(e.code) % 3;
       if (e.code === LOOK && this.low) this.near = true;
       else if (e.code === LOOK) this.look(true, e);
       if (!this.onKey?.(e.code, e.timeStamp)) return;
@@ -206,11 +233,10 @@ export class Controls {
     if (on && button === 'fast') this.swap = true;
     if (on && button === 'up') this.jets = true;
     if (on && button === 'down') this.land = true;
-    if (on && button === 'hook') this.act = true;
   }
 
   /** A line of the interface, tapped: step aboard or out, call the craft, lock the wings or let them beat, light the jets or put them out, look around or ahead. */
-  press(what: 'act' | 'call' | 'swap' | 'jets' | 'look' | 'near') {
+  press(what: 'act' | 'call' | 'swap' | 'jets' | 'look' | 'near' | 'land' | 'arm' | 'next' | 'load') {
     if (what === 'look') this.around.kept = !this.around.kept;
     else this[what] = true;
   }
@@ -253,6 +279,7 @@ export class Controls {
   }
 
   private drop() {
+    this.dial = null;
     this.held.clear();
     for (const code of this.seized) this.onLetGo?.(code, performance.now());
     this.seized.clear();
@@ -261,13 +288,18 @@ export class Controls {
     this.dragging = this.right = this.left = false;
     this.ahead();
     this.turn = this.tilt = this.zoom = 0;
-    this.act = this.call = this.swap = this.jets = this.land = this.near = false;
+    this.act = this.call = this.swap = this.jets = this.land = this.near = this.arm = this.next = this.load = false;
+    this.pick = null;
   }
 
   /** A finger or a button of the mouse goes down on the picture. */
   down(e: PointerEvent) {
     if (!this.active) return;
     if (e.pointerType !== 'touch') {
+      if (this.dial) {
+        this.spent = true; // it shoots at nobody
+        return this.onPick?.();
+      }
       this.spent = !this.locked;
       if (!this.locked && !this.refused) this.take();
       this.dragging = true;
@@ -289,7 +321,7 @@ export class Controls {
         this.stick.x = e.clientX;
         this.stick.y = e.clientY;
       } else if (this.thumb?.id === e.pointerId) {
-        const way = this.around.held || this.around.kept ? THUMB_AROUND : THUMB;
+        const way = !this.armed && (this.around.held || this.around.kept) ? THUMB_AROUND : THUMB;
         this.gaze((e.clientX - this.thumb.x) * way, (this.thumb.y - e.clientY) * way);
         this.thumb.x = e.clientX;
         this.thumb.y = e.clientY;
@@ -299,6 +331,12 @@ export class Controls {
     this.at.x = (2 * e.clientX) / innerWidth - 1;
     this.at.y = (2 * e.clientY) / innerHeight - 1;
     this.at.inside = true;
+    if (this.dial) {
+      const [x, y] = this.locked ? [this.dial.x + e.movementX, this.dial.y + e.movementY] : [e.clientX - innerWidth / 2, e.clientY - innerHeight / 2];
+      const k = this.locked ? Math.min(1, DIAL / Math.max(Math.hypot(x, y), 1)) : 1;
+      this.dial = { x: x * k, y: y * k };
+      return;
+    }
     this.at.free ||= Math.abs(this.at.x) < EDGE.from && Math.abs(this.at.y) < EDGE.from;
     // a second button that goes down or up is a move, not a press; any other move, once the mouse is ours, may forget which are down
     if (e.button !== -1 || !this.locked) this.pressed(e);
@@ -334,10 +372,11 @@ export class Controls {
 
   /** What was asked during the last `dt` seconds. */
   read(dt: number): Wish {
-    const { swap, jets, land, turn, tilt, zoom, act, call, near } = this;
-    const w: Wish = { ...nothing(), swap, jets, land, turn, tilt, zoom, act, call, near, look: this.right || this.around.held || this.around.kept, thumbs: this.touch };
+    const { swap, jets, land, turn, tilt, zoom, act, call, near, arm, next, load } = this;
+    const w: Wish = { ...nothing(), swap, jets, land, turn, tilt, zoom, act, call, near, arm, next, load, take: this.pick, look: this.right || this.around.held || this.around.kept, thumbs: this.touch };
     this.turn = this.tilt = this.zoom = 0;
-    this.act = this.call = this.swap = this.jets = this.land = this.near = false;
+    this.act = this.call = this.swap = this.jets = this.land = this.near = this.arm = this.next = this.load = false;
+    this.pick = null;
     for (const code of this.held) {
       const k = KEYS[code];
       if (!k) continue;
@@ -346,7 +385,6 @@ export class Controls {
       w.rise += k[2];
     }
     w.fast = FAST.some((c) => this.held.has(c)) || this.buttons.has('fast');
-    w.hold = ACT.some((c) => this.held.has(c)) || this.buttons.has('hook');
     w.fire = this.left || this.held.has(FIRE) || this.buttons.has('fire');
     if (this.buttons.has('up')) w.rise += 1;
     if (this.stick) {
@@ -364,7 +402,7 @@ export class Controls {
       else if (!this.touch && !this.locked && this.at.inside) w.point = { x: this.at.x, y: -this.at.y };
     }
     // the mouse stays with the page around us: the gaze turns when it comes near a border
-    if (!this.low && this.refused && !this.touch && this.at.inside && this.at.free && !this.dragging) {
+    if (!this.dial && !this.low && this.refused && !this.touch && this.at.inside && this.at.free && !this.dragging) {
       const pull = (v: number) => Math.sign(v) * Math.max(0, (Math.abs(v) - EDGE.from) / (1 - EDGE.from)) ** 1.6;
       w.turn += pull(this.at.x) * EDGE.speed * dt;
       w.tilt -= pull(this.at.y) * EDGE.speed * 0.55 * dt;

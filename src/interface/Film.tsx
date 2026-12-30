@@ -51,7 +51,7 @@ interface Props {
 }
 
 /**
- * The opening: a film, shot in the desert of the site with its own worm
+ * The opening: a film, shot in the desert of the site with its own Gouffre
  * (production/web/make_film.mjs). It comes for us and swallows us: the dark.
  * Then its mouth opens again, all at once, and throws us out between its teeth;
  * what one sees through them is the desert of the site itself. It loads

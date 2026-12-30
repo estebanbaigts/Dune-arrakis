@@ -2,19 +2,21 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { raw } from '../core/files';
 import {
-  COLUMNS, crowdFragment, flatVertex, foldsFragment, hiddenFragment, lightFragment, marchFragment, NAMES, plumeFragment, plumeVertex, rideFragment, steadyFragment,
+  COLUMNS, crowdFragment, EVERY, flatVertex, foldsFragment, hiddenFragment, lightFragment, marchFragment, NAMES, plumeFragment, plumeVertex, rideFragment, steadyFragment,
   type Box, type PlumeFile,
 } from '../shaders/plume.glsl';
 import type { Post } from './Rows';
 
 /** Rays at most, steps along each, how long these are beside those of the film, share of the dust after which its light is worked out again. */
 const FINE = {
-  computer: { rays: 2.2e5, steps: 110, rough: 2.4, lit: 0.05 },
-  phone: { rays: 6e4, steps: 72, rough: 3.6, lit: 0.1 },
+  computer: { rays: 1.1e5, steps: 110, rough: 2.4, lit: 0.05 },
+  phone: { rays: 3e4, steps: 72, rough: 3.6, lit: 0.1 },
 } as const;
 /** A machine that draws a coarser desert to keep up has fewer rays too: so many for a pixel of the desert, and never fewer than that. */
-const RAYS = { pixel: 0.25, least: 3.2e4 } as const;
-/** Rays for a point of the veils it is laid on, along a side. */
+const RAYS = { pixel: 0.125, least: 1.6e4 } as const;
+/** The points that have a ray, picture after picture. */
+const TURNS = [[0, 0], [1, 1], [1, 0], [0, 1]] as const;
+/** Points of dust for one of the veils it is laid on, along a side. */
 const SHARE = 1;
 /** Farther than this it is lost in the haze, metres. */
 const UNSEEN = 6000;
@@ -22,8 +24,8 @@ const UNSEEN = 6000;
 const RELIT = [[400, 0.08], [1200, 0.2], [Infinity, 0.6]] as const;
 /** Beside the haze of the horizon, the light that comes to it from everywhere. */
 const SKY = 0.62;
-/** What a new picture adds to what is known of the dust, per second; it forgets it all if the eye went farther than this, metres, or if so long went by, seconds. */
-const STEADY = { learns: 8, least: 0.1, jump: 40, long: 0.5 } as const;
+/** What a new ray adds to what its point knew of the dust, per second, and at least and at most; all is forgotten if the eye went farther than this, metres, or if so long went by, seconds. */
+const STEADY = { learns: 8 * EVERY ** 2, least: 0.25, most: 0.7, jump: 40, long: 0.5 } as const;
 /** The part of the picture its box is in grows and shrinks by steps: so many in the whole width. */
 const PARTS = 12;
 /** Points along each side of the pattern of the folds. */
@@ -135,6 +137,7 @@ export class Plume {
       uLight: { value: this.lit.texture },
     };
     const v3 = () => ({ value: new THREE.Vector3() });
+    const turn = { value: new THREE.Vector2() };
     const pass = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>, defines = {}) =>
       new THREE.ShaderMaterial({ vertexShader: flatVertex, fragmentShader, uniforms: { ...this.know, ...uniforms }, defines, depthTest: false, depthWrite: false });
     const { uSun } = this.see;
@@ -165,6 +168,8 @@ export class Plume {
           uFocal: { value: 1000 },
           uRough: { value: this.fine.rough },
           uFrame: { value: 0 },
+          uWhole: { value: new THREE.Vector2(1, 1) },
+          uTurn: turn,
         },
         phone ? {} : { CREASES: 1 },
       ),
@@ -178,6 +183,9 @@ export class Plume {
       uPartBefore: { value: new THREE.Vector4(0, 0, 1, 1) },
     };
     this.steady = pass(steadyFragment(told), {
+      uBehind: shared.uBehind,
+      uTurn: turn,
+      uLost: { value: true },
       ...this.see,
       ...this.before,
       uFresh: { value: this.fresh.textures[0] },
@@ -341,21 +349,24 @@ export class Plume {
     (u.uSkyLight.value as THREE.Vector3).copy(shared.uHaze.value as THREE.Vector3).multiplyScalar(base * SKY);
 
     const [wide, tall] = [part.z * veils.width * SHARE, part.w * veils.height * SHARE];
-    const less = Math.min(1, Math.sqrt(Math.min(this.fine.rays, Math.max(RAYS.pixel * pixels, RAYS.least)) / (wide * tall)));
-    const [w, h] = [Math.max(2, Math.round(wide * less)), Math.max(2, Math.round(tall * less))];
-    if (fresh.width !== w || fresh.height !== h) fresh.setSize(w, h);
+    const less = Math.min(1, Math.sqrt(Math.min(this.fine.rays, Math.max(RAYS.pixel * pixels, RAYS.least)) / (wide * tall)) * EVERY);
+    const [w, h] = [wide, tall].map((x) => EVERY * Math.max(1, Math.round((x * less) / EVERY)));
+    if (fresh.width !== w / EVERY || fresh.height !== h / EVERY) fresh.setSize(w / EVERY, h / EVERY);
+    (u.uWhole.value as THREE.Vector2).set(w, h);
     u.uFocal.value = Math.max(h / part.w, 540) / 2 / tan;
     const since = this.hour - this.drawn;
     const lost = since < 0 || since > STEADY.long || before.uEyeBefore.value.distanceTo(eye) > STEADY.jump;
     this.drawn = this.hour;
     for (let i = 0; i < times; i++) {
       u.uFrame.value = (u.uFrame.value + 1) % 64;
+      (u.uTurn.value as THREE.Vector2).fromArray(TURNS[u.uFrame.value % 4]);
       this.paint(renderer, passes.march, fresh);
       const [past, next] = this.dust;
       if (next.width !== w || next.height !== h) next.setSize(w, h);
       steady.uniforms.uPast.value = past.texture;
       steady.uniforms.uSince.value = i ? 0 : since;
-      steady.uniforms.uShare.value = i ? 1 / (i + 1) : lost ? 1 : Math.max(STEADY.least, 1 - Math.exp(-STEADY.learns * since));
+      steady.uniforms.uLost.value = lost && !i;
+      steady.uniforms.uShare.value = i ? 1 / (1 + Math.floor(i / EVERY ** 2)) : Math.min(STEADY.most, Math.max(STEADY.least, 1 - Math.exp(-STEADY.learns * since)));
       this.paint(renderer, steady, next);
       this.dust = [next, past];
       before.uEyeBefore.value.copy(eye);

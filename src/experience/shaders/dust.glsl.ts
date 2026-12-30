@@ -30,7 +30,10 @@ void main() {
   vSide = vec3(dot(uSunDir, right), dot(uSunDir, up), dot(uSunDir, v));
   vec3 rho = look.z < 0.0 ? vec3(0.052, 0.047, 0.044) : vec3(0.52, 0.36, 0.215);
   float mu = max(dot(-v, uSunDir), 0.0);
-  vec3 sky = rho / PI * skyIrradiance(vec3(0.0, 1.0, 0.0)) * 0.95;
+  // before a lamp it is bright, never so much that its rags are lost
+  vec3 lamps = lampsAt(c, vec3(0.0, 1.0, 0.0), 1.0);
+  lamps /= 1.0 + max(lamps.r, lamps.b) / 5.0;
+  vec3 sky = rho / PI * (skyIrradiance(vec3(0.0, 1.0, 0.0)) * 0.95 + lamps);
   vec3 sun = rho / PI * uSunE * duneShadow(c + vec3(0.0, 0.4 * puff.w, 0.0));
   float d;
   vSky = vec4(throughAir(sky, c, d), dist);

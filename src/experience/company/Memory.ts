@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Flown } from '../play/Flight';
 import { towards } from '../play/Flight';
-import type { Moment } from './said';
+import type { Moment, Ridden } from './said';
 
 /**
  * Seconds. The others are shown as they were a moment ago, for their next word to be there already; without it they go on as
@@ -83,7 +83,7 @@ export class Memory {
     const span = b.when - from;
     const k = Math.min(t, b.when + BLIND) - from;
     const jump = Math.hypot(b.craft.at[0] - a.craft.at[0], b.craft.at[2] - a.craft.at[2]) > LEAP;
-    return { when: t, craft: jump ? b.craft : this.fly(a.craft, b.craft, span, k / span), foot: this.walk(a, b, span, k / span) };
+    return { when: t, craft: jump ? b.craft : this.fly(a.craft, b.craft, span, k / span), foot: this.walk(a, b, span, k / span), rides: this.ride(a, b, span, k / span), left: b.left };
   }
 
   private fly(a: Flown, b: Flown, span: number, k: number): Flown {
@@ -108,8 +108,23 @@ export class Memory {
     };
   }
 
+  private ride({ rides: a }: Moment, { rides: b }: Moment, span: number, k: number): Ridden | null {
+    if (!a || !b || a.kind !== b.kind || Math.hypot(b.at[0] - a.at[0], b.at[1] - a.at[1]) > LEAP) return b;
+    const c = Math.min(k, 1);
+    const goes = ({ turn, v }: Ridden): [number, number] => [Math.sin(turn) * v, Math.cos(turn) * v];
+    return {
+      kind: b.kind,
+      at: pass(a.at, goes(a), b.at, goes(b), span, k),
+      // past the last word it goes on turning as it did
+      turn: a.turn + towards(a.turn, b.turn) * c + b.v * b.bend * Math.max(k - 1, 0) * span,
+      v: mix(a.v, b.v, c),
+      bend: mix(a.bend, b.bend, c),
+      gas: mix(a.gas, b.gas, c),
+    };
+  }
+
   private walk({ foot: a }: Moment, { foot: b }: Moment, span: number, k: number) {
-    if (!a || !b || !a.perch !== !b.perch || Math.hypot(b.at[0] - a.at[0], b.at[1] - a.at[1]) > LEAP) return b;
+    if (!a || !b || Math.hypot(b.at[0] - a.at[0], b.at[1] - a.at[1]) > LEAP) return b;
     const c = Math.min(k, 1);
     return {
       at: pass(a.at, a.speed, b.at, b.speed, span, k),
@@ -118,7 +133,8 @@ export class Memory {
       pitch: mix(a.pitch, b.pitch, c),
       high: mix(a.high, b.high, c),
       kneels: b.kneels,
-      perch: a.perch && b.perch && Math.abs(a.perch[0] - b.perch[0]) < 30 ? each(a.perch, b.perch, c) : b.perch,
+      soft: b.soft,
+      dies: b.dies,
     };
   }
 }

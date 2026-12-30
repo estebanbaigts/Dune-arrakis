@@ -1,4 +1,5 @@
-// The sign of the site: the sun of Arrakis, and what one sees of a sandworm from in front, which is the same drawing.
+// The sign of the site: the sun of Ocrane, and what one sees of the Gouffre from in front, which is the same drawing: nine
+// arms for rays, a crown of long fangs, and the ember at the bottom of its throat.
 //   node production/web/make_icon.mjs      writes public/icon.svg and the pictures made from it (needs Playwright)
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
@@ -23,15 +24,34 @@ function ring(outer, gum, tip, teeth, { turn = 0, wide = 0.86, belly = 0 } = {})
   return `${d}Z`;
 }
 const row = (fill, ...of) => `<path d="${ring(...of)}" fill="${fill}" fill-rule="evenodd"/>`;
-/** Few teeth, for a picture a few pixels wide; three rows of them where there is room. */
-const FEW = row('#a5491a', 28, 24, 13, 11, { turn: 0.5, wide: 0.9 }) + row('url(#s)', 31, 25.5, 17, 11);
+/** Its arms: so many, from the sun to the tip, bent all the same way, as it turns; each as wide as that share of its place. */
+function arms(from, to, many, { wide = 0.62, bend = 0.34 } = {}) {
+  const step = (2 * Math.PI) / many;
+  let d = '';
+  for (let i = 0; i < many; i++) {
+    const a = i * step;
+    const half = (step * wide) / 2;
+    const middle = from + (to - from) * 0.5;
+    d += `M${at(from, a - half)}Q${at(middle, a - 0.3 * half + 0.1 * bend)} ${at(to, a + bend)}Q${at(middle, a + 0.75 * half + 0.35 * bend)} ${at(from, a + half)}Z`;
+  }
+  return d;
+}
+const rays = (...of) => `<path d="${arms(...of)}" fill="url(#s)"/>`;
+/** The ember: a small star that burns. */
+const ember = (small, large, points) => {
+  let d = '';
+  for (let i = 0; i < 2 * points; i++) d += `${i ? 'L' : 'M'}${at(i % 2 ? small : large, (i * Math.PI) / points)}`;
+  return `<path d="${d}Z" fill="#ff6a1c"/><circle cx="32" cy="32" r="${n(small * 0.72)}" fill="#ffd890"/>`;
+};
+/** Few fangs, for a picture a few pixels wide; two rows of them where there is room. */
+const FEW = rays(21, 31.5, 9) + row('url(#s)', 23, 19, 8, 11, { wide: 0.86, belly: -0.04 }) + ember(2.2, 4.4, 7);
 const MANY =
-  row('#5d260d', 26, 22, 10.5, 16, { belly: 0.05 }) + row('#a5491a', 28, 24.5, 15, 16, { turn: 0.5, belly: 0.05 }) + row('url(#s)', 31, 26.5, 19.5, 16, { wide: 0.8, belly: 0.06 });
+  rays(21, 31.5, 9) + row('#a5491a', 22, 19, 6.4, 16, { turn: 0.5, wide: 0.84, belly: -0.06 }) + row('url(#s)', 23, 19.6, 9, 16, { wide: 0.9, belly: -0.05 }) + ember(2.1, 4.3, 9);
 
 /** `room`: how much of the picture the sun takes. */
 const sign = ({ teeth, room = 1, ground = '' }) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
 <defs><radialGradient id="s" gradientUnits="userSpaceOnUse" cx="32" cy="32" r="31"><stop offset=".35" stop-color="#ffe9c0"/><stop offset=".7" stop-color="#ffb45c"/><stop offset="1" stop-color="#e06a22"/></radialGradient></defs>
-${ground}<g transform="translate(32 32) scale(${room}) translate(-32 -32)"><circle cx="32" cy="32" r="30" fill="${NIGHT}"/>${teeth}</g>
+${ground}<g transform="translate(32 32) scale(${room}) translate(-32 -32)"><circle cx="32" cy="32" r="22" fill="${NIGHT}"/>${teeth}</g>
 </svg>
 `;
 const whole = `<rect width="64" height="64" fill="${NIGHT}"/>`;

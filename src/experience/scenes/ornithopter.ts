@@ -8,7 +8,7 @@ const DEG = Math.PI / 180;
 /** Where the ornithopter waits: a flat of the ground below the pass. Axes of three.js; heading 0 is the north, a quarter turn the east. */
 export const PLACE = { x: -1128, z: 1232, heading: 292 * DEG };
 /** From the sand to the middle of the craft, metres. */
-const MIDDLE = 2.5;
+const MIDDLE = 3.1;
 
 /** The end of the first scene: the craft stands clear of the words, on their right or above them. */
 export const PASS = { lens: 35, iris: -1, wide: [0.65, 0.61], tall: [0.5, 0.44] } as const;

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { KEPT, RINGS } from '../shaders/ground.glsl';
 import { hills } from './noise';
 import { spline } from './spline';
+import { Whirl } from './Whirl';
 
 /**
  * The picture of the sand it moved: metres along its side, and points along it on a computer and on a phone, powers of two.
@@ -19,12 +20,6 @@ const STRIDE = 4;
  * so wide; the lumps of sand that fell back, large and small. Nothing is touched farther than `reach`.
  */
 const TRAIL = { deep: 7, bed: 115, high: 11, aside: 215, bank: 72, lumps: [4.2, 1.8], reach: 420 };
-/**
- * When its back is out of the sand, metres: what it pushes aside stands against its flanks, so high, and falls away from
- * them that steep; under it, a trench so deep, as steep on its sides. It goes through the dunes, not under them: over its
- * back nothing is left that would hide it, `bare` to each side; farther, the sand stands as steep as it can.
- */
-const FURROW = { high: 13, steep: 0.34, deep: 24, sides: 0.6, bare: 105, lumps: [3, 1.4], reach: 420 };
 /** What it leaves comes out of what it lifts over so many metres behind the crest; it is prepared a little ahead of it. */
 const REVEAL = 200;
 const EARLY = 30;
@@ -78,7 +73,10 @@ interface Mould {
  * asks the desert how high it is gets it with the rest.
  */
 export class Heave {
+  /** the sand that turns, and opens */
+  readonly whirl = new Whirl();
   readonly uniforms = {
+    ...this.whirl.uniforms,
     uTracks: { value: null as THREE.Texture | null },
     /** middle of that picture (east, south), one over its side, how much of it the wind has left */
     uTracksAt: { value: new THREE.Vector4(0, 0, 1 / SIDE, 0) },
@@ -134,7 +132,7 @@ export class Heave {
 
   /** Is the sand anywhere other than where the wind left it? */
   get moved() {
-    return this.kept > 0 || this.swelling.high !== 0;
+    return this.kept > 0 || this.swelling.high !== 0 || this.whirl.on;
   }
 
   /** All is as the wind left it; what comes will be kept around this place. */
@@ -181,6 +179,7 @@ export class Heave {
   /** The wind has filled everything in. */
   end() {
     if (this.kept > 0) this.stale = this.size;
+    this.whirl.end();
     this.kept = this.swelling.high = this.swelling.rings = this.swelling.veiled = 0;
     this.mould = null;
   }
@@ -207,14 +206,14 @@ export class Heave {
 
   // ---- how high
 
-  /** Metres added there to the relief. */
-  at(x: number, z: number) {
+  /** Metres added there to the relief. `still`: how high the wind left it, metres. */
+  at(x: number, z: number, still = 0) {
     if (!this.moved) return 0;
     const s = this.swelling;
     const [dx, dz] = [x - s.x, z - s.z];
     const [sin, cos] = [Math.sin(s.way), Math.cos(s.way)];
     const along = dx * sin - dz * cos;
-    let h = 0;
+    let h = this.whirl.at(x, z, still);
     if (s.high !== 0) {
       const f = Math.min(Math.max(1 - (along > 0 ? along / s.ahead : -along / s.behind), 0), 1);
       const across = (dx * cos + dz * sin) / s.aside;
@@ -243,8 +242,9 @@ export class Heave {
     const s = this.swelling;
     const tracks = this.kept > 0 && Math.max(Math.abs(x - this.middle.x), Math.abs(z - this.middle.y)) - half < SIDE / 2;
     const swells = s.high !== 0 && Math.hypot(x - s.x, z - s.z) - 1.42 * half < Math.hypot(Math.max(s.behind, s.ahead), s.aside);
-    if (!tracks && !swells) return FLAT;
-    return [(tracks ? -PIT.deep - 8 : 0) + (swells ? Math.min(s.high, 0) : 0), (tracks ? RIM.high * 1.3 + 14 : 0) + (swells ? Math.max(s.high, 0) + s.rings : 0)];
+    const [low, top] = this.whirl.room(x, z, half) ?? FLAT;
+    if (!tracks && !swells && !low) return FLAT;
+    return [low + (tracks ? -PIT.deep - 8 : 0) + (swells ? Math.min(s.high, 0) : 0), top + (tracks ? RIM.high * 1.3 + 14 : 0) + (swells ? Math.max(s.high, 0) + s.rings : 0)];
   }
 
   /** How far that place is from the border of the picture, metres; below zero, nothing is kept there. */
@@ -294,22 +294,6 @@ export class Heave {
       const fell = lumps[0] * (hills(px / 44, pz / 44 + 3) - 0.5) * 2 + lumps[1] * (hills(px / 17 + 9, pz / 17) - 0.5) * 2;
       return shape + rough * fell;
     }, aside);
-  }
-
-  /**
-   * The same, its back out of the sand: a bank along each of its flanks, and the bed it lies in. `aside`: how far from the
-   * middle of its way they are; `back`: how high its back is there, and `still` how high the wind left the sand, metres.
-   */
-  plough(length: number, much: number, aside: number, back: number, still: (x: number, z: number) => number) {
-    const { high, steep, deep, sides, bare, lumps } = FURROW;
-    this.leave(length, much, FURROW.reach, (px, pz, across) => {
-      const top = high * (0.65 + 0.7 * hills(px / 130 + 7, pz / 130)) + lumps[0] * (hills(px / 47, pz / 47 + 3) - 0.5) * 2;
-      const out = across - aside;
-      const heap = out > 0 ? top - steep * out * (0.8 + 0.4 * hills(px / 70, pz / 70 + 5)) : Math.max(top + sides * out, -deep);
-      const far = out > 0 ? 0.5 * (Math.sqrt(heap * heap + 16) + heap) : heap; // it dies away on the dune
-      const most = back + sides * Math.max(across - bare, 0) - still(px, pz);
-      return Math.min(far, most) + lumps[1] * (hills(px / 15 + 9, pz / 15) - 0.5) * 2 * smooth(aside + 110, aside, across);
-    }, aside + 40);
   }
 
   /** What something leaves behind it: `shape` says how high, that far to the side of its way. Everything is stirred up to `aside`, metres. */

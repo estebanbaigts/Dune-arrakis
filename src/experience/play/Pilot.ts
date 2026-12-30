@@ -18,6 +18,15 @@ const STONES = { sight: 170, room: 11, near: 14, slow: 55 };
 /** back beside its visitor it waits, wings beating, for so long, seconds, and as long as they stay this close, metres */
 const WAIT = { time: 45, far: 70 };
 
+/** Up to a rock: how high it comes in over that place, how near it goes to where it turns towards it, metres. */
+const DECK = { over: 17, turns: 26 } as const;
+/** A place high in a rock where it may land: its middle, where it lands, and from where one comes to it. */
+export interface Deck {
+  at: Readonly<THREE.Vector3>;
+  air: Readonly<THREE.Vector3>;
+  places: readonly Readonly<THREE.Vector3>[];
+}
+
 const clamp = (x: number, a = 0, b = 1) => Math.min(Math.max(x, a), b);
 
 /**
@@ -35,13 +44,17 @@ export class Pilot {
   /** seconds since it came back, while nobody has stepped aboard yet; null when it was not called */
   private waited: number | null = null;
   private readonly place = new THREE.Vector2();
+  private readonly goal = new THREE.Vector2();
   private again = 0;
   private readonly v = new THREE.Vector3();
+  /** the place high in a rock where it is wanted, how one comes to it; it is past the rock */
+  private deck: Deck | null = null;
+  private clear = false;
 
   constructor(private readonly flight: Flight, private readonly land: Land, private readonly solids: Solids) {}
 
-  /** `at`: where in the score of the start-up it wakes, seconds. */
-  call(visitor: THREE.Vector3, at: number) {
+  /** `at`: where in the score of the start-up it wakes, seconds. `deck`: they are up there. */
+  call(visitor: THREE.Vector3, at: number, deck: Deck | null = null) {
     if (this.coming) return;
     this.flight.wake(at);
     this.coming = true;
@@ -49,6 +62,8 @@ export class Pilot {
     this.left = false;
     this.waited = null;
     this.again = 0;
+    this.deck = deck;
+    this.clear = false;
   }
 
   /** Someone else holds the controls, or it is put back in its place. */
@@ -88,9 +103,12 @@ export class Pilot {
       this.choose(visitor);
     }
 
-    // ---- towards that place, slowly as long as it has to turn round
-    const [dx, dz] = [this.place.x - p.x, this.place.y - p.z];
-    const far = Math.hypot(dx, dz);
+    // ---- towards that place, slowly as long as it has to turn round; up to a rock, from its open side
+    const { deck } = this;
+    if (deck && !this.clear && Math.hypot(deck.air.x - p.x, deck.air.z - p.z) < DECK.turns && p.y > deck.at.y + DECK.over - 6) this.clear = true;
+    const to = deck && !this.clear ? this.goal.set(deck.air.x, deck.air.z) : this.place;
+    const [dx, dz] = [to.x - p.x, to.y - p.z];
+    const far = Math.max(Math.hypot(dx, dz), 1e-3);
     gaze.azimuth = Math.atan2(dx, -dz);
     const off = towards(flight.heading, gaze.azimuth);
     const sight = clamp(far - STONES.near, 0, STONES.sight);
@@ -98,14 +116,28 @@ export class Pilot {
     const stones = room < sight - 1;
     wish.ahead = clamp(Math.cos(off), 0.2, 1) * THREE.MathUtils.smoothstep(flight.height, CLEAR.from, CLEAR.to) * (stones ? clamp(room / STONES.slow) : 1);
     wish.rise = stones ? 1 : clamp((HIGH - flight.height) / 14, -0.6, 1);
+    if (deck) {
+      wish.rise = clamp((deck.at.y + DECK.over - p.y) / 14, -0.6, 1);
+      if (!this.clear) wish.ahead *= clamp(far / 60, 0.25, 1) * (stones ? 0.4 : 1);
+      else wish.ahead = Math.max(wish.ahead, 0.25) * clamp(far / 90, 0.3, 1);
+    }
     // its wings stop it in so many metres: it comes down just in time
-    wish.land = flight.height > CLEAR.to && far < flight.halt + 1.5;
+    wish.land = (deck ? this.clear && flight.height < DECK.over + 12 : flight.height > CLEAR.to) && far < flight.halt + 1.5;
     return wish;
   }
 
   /** The flattest sand close to the visitor, away from the stones, rather on the side it comes from. */
   private choose(visitor: THREE.Vector3) {
     const { flight, land } = this;
+    if (this.deck) {
+      // up there, as far from them as there is room
+      let most = -1;
+      for (const { x, z } of this.deck.places) {
+        const away = Math.hypot(x - visitor.x, z - visitor.z);
+        if (away > most) [most] = [away, this.place.set(x, z)];
+      }
+      return;
+    }
     const from = Math.atan2(flight.position.x - visitor.x, visitor.z - flight.position.z);
     this.place.set(visitor.x + Math.sin(from) * PLACE.away[0], visitor.z - Math.cos(from) * PLACE.away[0]);
     let best = Infinity;

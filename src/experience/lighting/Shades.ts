@@ -18,8 +18,9 @@ const STRAY = 0.09;
 const LOST = 0.28;
 /** The sun has moved, radians: a fraction of its own width. */
 const MOVED = 0.0004;
-/** Passes per picture while the sun moves. */
+/** Passes per picture while the sun moves; while it only follows its way across the sky, that far behind at most, radians. */
 const PASSES = 4;
+const BEHIND = 0.02;
 
 /**
  * What the sun does to the dunes: their shadows, and the light they throw back
@@ -40,6 +41,8 @@ export class Shades {
   readonly uniforms;
   /** pictures until all is as the sun wants it */
   settled = true;
+  /** the sun has hardly moved: what is seen now is nearly as it wants it */
+  close = true;
   private readonly erg = new Turns(0);
   private readonly country = new Turns(2);
   private readonly around = new Turns(AROUND);
@@ -95,6 +98,7 @@ export class Shades {
     const turned = this.sun.distanceTo(sun);
     const away = Math.max(Math.abs(eye.x - middle.x), Math.abs(-eye.z - middle.y)) / (SIZE * this.land.erg.cell);
     now ||= away > LOST;
+    this.close = turned < BEHIND;
     for (const t of turns) t.step(now ? 1 : 1 / this.round);
     if (now) this.making = null; // begun for another moment
     if (!this.making) {
@@ -106,11 +110,17 @@ export class Shades {
     if (this.making) {
       const previous = renderer.getRenderTarget();
       this.spent++;
-      for (let i = 0; this.making && (now || i < PASSES); i++) if (this.making.next().done) this.making = null;
+      const passes = this.close && away < STRAY ? 1 : PASSES;
+      for (let i = 0; this.making && (now || i < passes); i++) if (this.making.next().done) this.making = null;
       renderer.setRenderTarget(previous);
       if (now) for (const t of turns) t.step(1);
     }
     this.settled = !this.making && turns.every((t) => t.free);
+  }
+
+  /** How far the sun is from where it was when all this was made, radians. */
+  far(sun: THREE.Vector3) {
+    return this.sun.distanceTo(sun);
   }
 
   /** The sand is no longer what it was: everything is to be made anew. */

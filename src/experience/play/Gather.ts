@@ -33,6 +33,8 @@ const HANDY = { mouse: 74, catches: 26, turns: 9 } as const;
 /** Slower than this, millimetres per second, the hand does nothing; how fast it goes at most. */
 const STILL = 6;
 const FASTEST = 900;
+/** and a hand nobody must hear, share of it */
+const SOFTLY = 0.3;
 /** How far the hand rakes for the sand to be heard as loud as can be, millimetres per second. */
 const LOUD = 420;
 /** Less than that share of what there was, or less than so many grams: there is nothing left to take. */
@@ -86,9 +88,10 @@ export class Gather {
   held = 0;
   stored = 0;
   dropped = 0;
-  /** what was put aboard the last time, or what the worm took, and seconds since */
+  /** what was put aboard the last time, or what the Gouffre took, or what burnt with the craft, and seconds since */
   stowed = 0;
   eaten = 0;
+  burnt = 0;
   since = Infinity;
   /** grams taken since one knelt; what there was then; nothing is left of it */
   taken = 0;
@@ -250,7 +253,7 @@ export class Gather {
   stow() {
     if (this.held < 0.05) return;
     this.stored += this.held;
-    Object.assign(this, { stowed: this.held, eaten: 0, since: 0, held: 0 });
+    Object.assign(this, { stowed: this.held, eaten: 0, burnt: 0, since: 0, held: 0 });
   }
 
   /** Out of the craft, close to home: one takes all of it on one's back. */
@@ -273,12 +276,19 @@ export class Gather {
     if (outside) this.held = 0;
   }
 
-  /** The worm took one; `aboard`: and the craft, with all there was in it. */
+  /** The Gouffre took one; `aboard`: and the craft, with all there was in it. */
   sink(aboard: boolean) {
     const eaten = this.held + (aboard ? this.stored : 0);
     if (aboard) this.stored = 0;
     this.held = 0;
-    if (eaten >= 0.5) Object.assign(this, { stowed: 0, eaten, since: 0 });
+    if (eaten >= 0.5) Object.assign(this, { stowed: 0, eaten, burnt: 0, since: 0 });
+  }
+
+  /** The craft has burnt, with all there was in it. */
+  burn() {
+    const burnt = this.held + this.stored;
+    this.stored = this.held = 0;
+    if (burnt >= 0.5) Object.assign(this, { stowed: 0, eaten: 0, burnt, since: 0 });
   }
 
   /** On one's feet at once; `lost`: with nothing left of what one carried. */
@@ -385,7 +395,8 @@ export class Gather {
     const was = across.clone();
     const k = 1 - Math.exp(-HANDY.catches * dt);
     const go = wants.clone().sub(hand).multiplyScalar(k);
-    if (go.length() > FASTEST * dt) go.setLength(FASTEST * dt);
+    const fastest = FASTEST * (this.scoop.soft ? SOFTLY : 1);
+    if (go.length() > fastest * dt) go.setLength(fastest * dt);
     hand.add(go);
     if (dt > 0) speed.lerp(go.divideScalar(dt), 1 - Math.exp(-18 * dt));
     const v = speed.length();

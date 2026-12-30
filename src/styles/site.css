@@ -61,6 +61,9 @@ h2 {
   opacity: 0;
   visibility: hidden;
 }
+.away {
+  display: none;
+}
 
 header {
   position: fixed;
@@ -179,12 +182,19 @@ header {
   -webkit-touch-callout: none;
 }
 .cockpit {
+  /* held upright, a phone has no room for the compass between its buttons: it hangs lower, and all that is under it */
+  --sky: 0px;
   position: fixed;
   inset: 0;
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
   animation: open 1.6s 1.4s both ease-out;
+}
+@media (max-width: 620px) and (orientation: portrait) {
+  .cockpit {
+    --sky: 48px;
+  }
 }
 @keyframes open {
   from {
@@ -194,56 +204,136 @@ header {
 .cockpit button {
   pointer-events: auto;
 }
-.fps {
+/* the horizon, at the top: where one looks, and where what one may go to is */
+.compass {
   position: absolute;
-  top: calc(clamp(18px, 3.1vh, 36px) + env(safe-area-inset-top));
   left: 50%;
+  top: calc(clamp(8px, 1.5vh, 18px) + var(--sky) + env(safe-area-inset-top));
+  width: clamp(300px, 48vw, 620px);
+  height: 62px;
   transform: translateX(-50%);
-  padding: 3px 10px;
-  border-radius: 3px;
-  background: rgb(18 10 5 / 0.42);
-  font-size: 13px;
+  /* the sky is as light as its ink around the sun: a dark edge holds it */
+  filter: drop-shadow(0 0 1px rgb(18 10 5 / 0.95)) drop-shadow(0 0 2px rgb(18 10 5 / 0.8)) drop-shadow(0 0 7px rgb(18 10 5 / 0.45));
+}
+
+/* what each side has brought, in the corner the compass leaves free */
+.score {
+  position: absolute;
+  right: calc(var(--edge) + env(safe-area-inset-right));
+  top: calc(clamp(9px, 1.6vh, 20px) + env(safe-area-inset-top));
+  display: grid;
+  gap: 5px;
+  width: clamp(146px, 14vw, 200px);
+  font: 400 13px/1.2 var(--cockpit);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  /* as the compass: the sun may be right behind it */
+  text-shadow: 0 0 1px rgb(18 10 5 / 0.95), 0 0 2px rgb(18 10 5 / 0.8), 0 0 7px rgb(18 10 5 / 0.6);
 }
-.fps span + span {
-  margin-left: 1.1em;
+.score p {
+  --ink: var(--amber);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
 }
-.fps:empty {
-  visibility: hidden;
+.score .is-ours {
+  --ink: var(--ally);
 }
-@media (max-width: 520px) {
-  .fps {
-    padding: 3px 7px;
-    font-size: 11px;
+.score i {
+  flex: 0 0 100%;
+  height: 4px;
+  margin-top: 1px;
+  border-radius: 2px;
+  background: rgb(18 10 5 / 0.5);
+  box-shadow: 0 0 0 1px rgb(18 10 5 / 0.35);
+  overflow: hidden;
+}
+.score b {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  transform-origin: left;
+  transition: transform 0.6s ease;
+}
+
+@media (max-width: 700px) {
+  .score {
+    gap: 3px;
+    width: 134px;
+    font-size: 12px;
   }
-  .fps span + span {
-    margin-left: 0.8em;
+  .score i {
+    height: 3px;
   }
+}
+
+/* how many more bolts one can take: a notch for each */
+.vigour {
+  position: absolute;
+  left: calc(var(--edge) + env(safe-area-inset-left));
+  bottom: calc(clamp(18px, 3vh, 32px) + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--ivory);
+  filter: drop-shadow(0 0 1px rgb(18 10 5 / 0.9)) drop-shadow(0 0 5px rgb(18 10 5 / 0.5));
+}
+.vigour svg {
+  width: 20px;
+  margin-right: 5px;
+  fill: currentcolor;
+}
+.vigour i {
+  width: 7px;
+  height: 15px;
+  border-radius: 1.5px;
+  background: rgb(18 10 5 / 0.45);
+  box-shadow: inset 0 0 0 1px rgb(251 238 219 / 0.4);
+  overflow: hidden;
+}
+.vigour.is-body i {
+  width: 26px;
+}
+.vigour b {
+  display: block;
+  height: 100%;
+  background: currentcolor;
+  transform-origin: left;
+}
+.vigour.is-low {
+  color: var(--amber);
 }
 
 .say {
   position: absolute;
-  left: var(--edge);
-  bottom: clamp(28px, 4.2vh, 44px);
-  max-width: min(50vw, 760px);
-  text-shadow: 0 0 14px rgb(18 10 5 / 0.4);
+  /* one thing to know, and under it one thing to do, in the middle; the corners keep their own */
+  left: 50%;
+  bottom: calc(clamp(18px, 3vh, 32px) + 34px);
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: min(100vw - 2 * var(--edge), 760px);
+  transform: translateX(-50%);
+  text-align: center;
+  text-shadow: 0 0 2px rgb(18 10 5 / 0.55), 0 0 14px rgb(18 10 5 / 0.6);
 }
 .say-line {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-top: 8px;
+  margin: 0;
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
-  font: 500 clamp(25px, 2.2vw, 38px) / 1.15 var(--display);
-  text-align: left;
+  font: 500 clamp(21px, 1.7vw, 30px) / 1.2 var(--display);
   text-wrap: balance;
 }
-.say-line span span {
+.say-line > span {
   display: block;
+}
+.say-do {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: clamp(24px, 2vw, 34px);
 }
 kbd {
   min-width: 34px;
@@ -256,8 +346,9 @@ kbd {
   text-align: center;
 }
 .teach {
-  margin-top: 12px;
-  color: rgb(251 238 219 / 0.88);
+  margin: 0;
+  color: rgb(251 238 219 / 0.92);
+  text-wrap: balance;
 }
 
 .flight {
@@ -274,7 +365,7 @@ kbd {
 .sand-line {
   position: absolute;
   left: 50%;
-  top: calc(clamp(18px, 3.1vh, 36px) + 30px + env(safe-area-inset-top));
+  top: calc(clamp(8px, 1.5vh, 18px) + 58px + var(--sky) + env(safe-area-inset-top));
   width: clamp(320px, 34vw, 560px);
   height: 64px;
   transform: translateX(-50%);
@@ -325,7 +416,7 @@ kbd {
   position: relative;
   grid-column: 2;
 }
-.thumbs .high {
+.thumbs :is(.high, .aside) {
   grid-row: 1;
 }
 .thumbs .middle {
@@ -335,7 +426,7 @@ kbd {
 .thumbs .eye {
   grid-row: 3;
 }
-.thumbs :is(.eye, .fire) {
+.thumbs :is(.eye, .fire, .aside) {
   grid-column: 1;
 }
 .thumbs .fire {
@@ -360,15 +451,6 @@ kbd {
   border-color: var(--ivory);
   background: rgb(196 98 34 / 0.62);
 }
-/* a circle closes on the hook: when it is there, the hook holds */
-.thumbs button i {
-  position: absolute;
-  inset: -1.5px;
-  border: 2px solid var(--ivory);
-  border-radius: 50%;
-  opacity: 0;
-  pointer-events: none;
-}
 .thumbs svg {
   width: 26px;
   fill: none;
@@ -379,11 +461,10 @@ kbd {
 }
 .halt {
   position: absolute;
-  left: 50%;
-  top: calc(52px + env(safe-area-inset-top));
+  left: calc(var(--edge) + env(safe-area-inset-left));
+  top: calc(clamp(8px, 1.5vh, 18px) + env(safe-area-inset-top));
   width: 44px;
   height: 44px;
-  margin-left: -22px;
   border: 0;
   background: none;
   grid-auto-flow: column;
@@ -410,7 +491,7 @@ kbd {
   pointer-events: auto;
 }
 /* its words take the place of the others */
-.is-paused :is(.say, .flight, .sand-line, .names, .news, .talk, .sight) {
+.is-paused :is(.reticle, .glass, .rounds, .say, .flight, .score, .vigour, .compass, .sand-line, .names, .news, .talk, .sight) {
   visibility: hidden;
 }
 .pause h2 {
@@ -482,6 +563,239 @@ kbd {
 }
 
 /* with others: the link, one's name, and theirs over their heads. One stands in the desert oneself, beside the words */
+/* ---- the planet from space: the names on the left, or below it in a tall window */
+.chart {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ivory);
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: open 0.6s both ease-out;
+}
+.chart:active {
+  cursor: grabbing;
+}
+.chart:focus,
+.chart h2:focus {
+  outline: none;
+}
+.chart::backdrop {
+  background: none;
+}
+.charting :is(main, header, .shade, .chapter, .opening) {
+  visibility: hidden !important;
+}
+.chart-all,
+.chart-one {
+  position: absolute;
+  left: var(--edge);
+  bottom: clamp(28px, 4.2vh, 44px);
+  pointer-events: none;
+}
+.chart-all > *,
+.chart-one > * {
+  pointer-events: auto;
+}
+.chart h2 {
+  font: 700 clamp(44px, 5.2vw, 100px) / 0.96 var(--display);
+  text-wrap: balance;
+}
+.chart p {
+  margin-top: 12px;
+  font: 500 clamp(18px, 1.5vw, 27px) / 1.3 var(--display);
+}
+.chart ul {
+  width: max-content;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.chart li button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  padding: 0 14px 0 0;
+  border: 0;
+  background: none;
+  color: rgb(251 238 219 / 0.86);
+  font: 500 clamp(20px, 1.55vw, 28px) / 1.2 var(--display);
+  text-align: left;
+  cursor: pointer;
+}
+.chart li button:is(:hover, :focus-visible) {
+  color: var(--ivory);
+  text-decoration: underline 1px;
+  text-underline-offset: 0.28em;
+}
+/* a full mark: one can go down there; a hollow one: one only looks */
+.chart li button::before,
+.chart-key span::before {
+  content: '';
+  flex: none;
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid currentcolor;
+  border-radius: 50%;
+}
+.chart .open::before {
+  background: currentcolor;
+}
+.chart .chart-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 26px;
+  margin-top: 14px;
+  font: 400 13px/1.5 var(--cockpit);
+  color: rgb(251 238 219 / 0.82);
+}
+.chart-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+.chart .ways {
+  margin-top: 14px;
+}
+.chart-one {
+  max-width: min(60vw, 860px);
+  text-shadow: 0 0 24px rgb(18 10 5 / 0.75);
+  transition: opacity 0.8s ease-out;
+}
+/* the ground there is bright: the words keep their own shade */
+.chart-one::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -90px -160px -60px calc(-1 * var(--edge));
+  background: linear-gradient(to top, rgb(18 10 5 / 0.78), rgb(18 10 5 / 0.5) 55%, transparent);
+  mask-image: linear-gradient(to right, #000 60%, transparent);
+  pointer-events: none;
+}
+.chart .credit {
+  align-self: center;
+}
+.chart .again:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.chart .chart-says {
+  position: absolute;
+  right: var(--edge);
+  bottom: clamp(28px, 4.2vh, 44px);
+  max-width: 34ch;
+  margin: 0;
+  font: 400 14px/1.6 var(--cockpit);
+  color: rgb(251 238 219 / 0.86);
+  text-align: right;
+  text-shadow: 0 0 10px rgb(18 10 5 / 0.8);
+  pointer-events: none;
+}
+/* the place one points at */
+.chart-pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.chart-pin::before {
+  content: '';
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  margin: -11px;
+  box-sizing: border-box;
+  border: 2px solid var(--ivory);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px rgb(18 10 5 / 0.6), inset 0 0 0 1.5px rgb(18 10 5 / 0.6);
+}
+.chart-pin span {
+  position: absolute;
+  left: 20px;
+  transform: translateY(-50%);
+  padding: 3px 9px;
+  border-radius: 3px;
+  background: rgb(18 10 5 / 0.72);
+  font: 500 17px/1.4 var(--display);
+  white-space: nowrap;
+}
+@media (orientation: portrait) {
+  .chart-one {
+    right: var(--edge);
+    max-width: none;
+    bottom: 84px;
+  }
+  .chart-one::before {
+    inset: -80px calc(-1 * var(--edge)) -84px;
+    mask-image: none;
+  }
+  .chart-all {
+    right: var(--edge);
+    bottom: 74px;
+  }
+  .chart-all h2 {
+    font-size: 40px;
+  }
+  .chart-all p {
+    margin-top: 4px;
+  }
+  .chart ul {
+    display: grid;
+    grid: repeat(4, auto) / auto-flow auto;
+    justify-content: space-between;
+    width: auto;
+    margin-top: 8px;
+  }
+  .chart li button {
+    gap: 9px;
+    min-height: 44px;
+    padding: 0;
+    font-size: clamp(14px, 3.95vw, 26px);
+  }
+  .chart .chart-key {
+    margin-top: 6px;
+  }
+  .chart .chart-says {
+    left: var(--edge);
+    bottom: 22px;
+    max-width: none;
+    text-align: left;
+    font-size: 13px;
+  }
+}
+/* a phone on its side: the names in two columns */
+@media (max-height: 560px) and (orientation: landscape) {
+  .chart ul {
+    columns: 2;
+    margin-top: 6px;
+  }
+  .chart-all p {
+    margin-top: 6px;
+  }
+  .chart-all h2 {
+    font-size: 34px;
+  }
+  .chart li button {
+    min-height: 36px;
+    font-size: 16px;
+  }
+  .chart .chart-says {
+    display: none;
+  }
+}
+
 .together {
   position: fixed;
   inset: 0;
@@ -562,7 +876,7 @@ kbd {
   text-shadow: 0 0 10px rgb(18 10 5 / 0.7);
   pointer-events: none;
 }
-.together fieldset {
+:is(.together, .pause) fieldset {
   display: flex;
   flex-wrap: wrap;
   min-width: 0;
@@ -570,17 +884,17 @@ kbd {
   padding: 0;
   border: 0;
 }
-.together legend {
+:is(.together, .pause) legend {
   margin-bottom: 6px;
   padding: 0;
   font: 400 14px/1.5 var(--cockpit);
   color: rgb(251 238 219 / 0.82);
 }
-.together legend b {
+:is(.together, .pause) legend b {
   margin-left: 0.4em;
   color: var(--ivory);
 }
-.together input[type='radio'] {
+:is(.together, .pause) input[type='radio'] {
   position: absolute;
   width: 1px;
   min-height: 0;
@@ -607,28 +921,28 @@ kbd {
 .who :checked + span {
   border-color: var(--amber);
 }
-.cloaks {
-  gap: 2px 26px;
-}
-/* the two sides, each with its colours */
-.cloaks > div {
-  display: flex;
-  flex-wrap: wrap;
+.cloaks > label:nth-of-type(1) {
   margin-left: -7px;
 }
-.cloaks > div > span {
-  flex-basis: 100%;
-  margin-left: 7px;
-  font-size: 13px;
-  color: rgb(251 238 219 / 0.62);
-}
-.cloaks > .is-mine > span {
-  color: var(--amber);
-}
-.cloaks p {
+/* what one's side does, and how friends fight */
+.sides p {
   flex-basis: 100%;
   margin: 2px 0 0;
   font-size: 13px;
+}
+/* its name and the two of them on one line */
+.sides {
+  align-items: baseline;
+}
+:is(.together, .pause) .sides legend {
+  float: left;
+  margin: 0;
+}
+.pause .sides {
+  gap: 4px 26px;
+}
+.pause .sides p {
+  display: none;
 }
 .cloaks label {
   padding: 7px;
@@ -645,7 +959,7 @@ kbd {
   outline: 2px solid var(--ivory);
   outline-offset: 3px;
 }
-.together :focus-visible:is([type='radio']) + * {
+:is(.together, .pause) :focus-visible:is([type='radio']) + * {
   outline: 2px solid var(--amber);
   outline-offset: 3px;
 }
@@ -715,14 +1029,6 @@ kbd {
   .together-all {
     gap: 11px;
   }
-  .cloaks {
-    gap: 2px 14px;
-    flex-wrap: wrap;
-  }
-  .cloaks > div {
-    flex: 1;
-    margin-right: -7px;
-  }
   .cloaks label {
     display: grid;
     flex: 1;
@@ -748,6 +1054,9 @@ kbd {
   }
   .together-all {
     gap: 6px;
+  }
+  .together .sides p {
+    display: none;
   }
 }
 @media (max-height: 520px) {
@@ -797,6 +1106,10 @@ kbd {
   font: 500 17px/1.15 var(--display);
   text-shadow: 0 0 3px rgb(18 10 5 / 0.8), 0 0 10px rgb(18 10 5 / 0.5);
   will-change: transform;
+  transition: opacity 0.2s;
+}
+.names .is-under {
+  opacity: 0;
 }
 .names .far {
   font: 400 12px/1.3 var(--cockpit);
@@ -838,6 +1151,13 @@ kbd {
 }
 .is-friend {
   color: var(--ally);
+}
+.names .is-foe,
+.roll .is-foe {
+  color: var(--amber);
+}
+.names .is-friend .way {
+  background: var(--ally);
 }
 .is-traitor {
   color: var(--traitor);
@@ -897,10 +1217,146 @@ kbd {
 .sight.is-hot .heat {
   stroke: var(--traitor);
 }
+/* the arm in one's hands: four marks that open as it strays, in the middle of the picture */
+.reticle {
+  --open: 8px;
+  position: absolute;
+  left: calc(50% - 60px);
+  top: calc(50% - 60px);
+  width: 120px;
+  height: 120px;
+  overflow: visible;
+  fill: none;
+  stroke: var(--ivory);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  opacity: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 0 1.5px rgb(18 10 5 / 0.75));
+}
+.reticle.is-out {
+  opacity: 0.92;
+}
+.reticle circle {
+  fill: currentcolor;
+  color: var(--ivory);
+  stroke: none;
+}
+.reticle .mark:nth-of-type(1) {
+  transform: translateY(calc(-1 * var(--open)));
+}
+.reticle .mark:nth-of-type(2) {
+  transform: translateX(var(--open));
+}
+.reticle .mark:nth-of-type(3) {
+  transform: translateY(var(--open));
+}
+.reticle .mark:nth-of-type(4) {
+  transform: translateX(calc(-1 * var(--open)));
+}
+.reticle .hit {
+  stroke-width: 2.6;
+  visibility: hidden;
+}
+.reticle.is-hit .hit {
+  visibility: visible;
+}
+.reticle.is-aimed :is(.mark, circle) {
+  visibility: hidden;
+}
+.reticle.is-foe {
+  stroke: var(--amber);
+}
+.reticle.is-foe circle {
+  color: var(--amber);
+}
+.reticle.is-friend {
+  stroke: var(--ally);
+}
+.reticle.is-friend circle {
+  color: var(--ally);
+}
+/* through the glass of the long one: a round of desert, and the dark of the tube around it */
+.glass {
+  --round: 43vmin;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at center, transparent calc(var(--round) * 0.8), rgb(18 9 3 / 0.55) calc(var(--round) * 0.97), transparent var(--round)),
+    radial-gradient(circle at center, transparent calc(var(--round) - 1px), rgb(7 4 2) calc(var(--round) + 1px));
+}
+.glass svg {
+  position: absolute;
+  left: calc(50% - var(--round));
+  top: calc(50% - var(--round));
+  width: calc(2 * var(--round));
+  height: calc(2 * var(--round));
+  fill: none;
+  stroke: rgb(20 10 4 / 0.9);
+  stroke-width: 0.42;
+}
+.glass .steps {
+  stroke-width: 0.34;
+}
+.glass .arch {
+  stroke: rgb(214 118 40 / 0.85);
+  stroke-width: 0.5;
+}
+.glass .rim {
+  stroke: rgb(142 98 48);
+  stroke-width: 2.2;
+}
+/* what is left in it */
+.rounds {
+  position: absolute;
+  right: var(--edge);
+  bottom: calc(var(--edge) + 30px);
+  display: flex;
+  align-items: baseline;
+  gap: 0.4em;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ivory);
+  font: inherit;
+  text-shadow: 0 0 6px rgb(18 10 5 / 0.6);
+  pointer-events: none;
+}
+.rounds[hidden] {
+  display: none;
+}
+.rounds b {
+  font: 700 28px / 1 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.rounds i::before {
+  content: '/ ';
+}
+.rounds i {
+  font-style: normal;
+  opacity: 0.7;
+}
+.rounds.is-few b {
+  color: var(--amber);
+}
+.rounds.is-loads b {
+  opacity: 0.4;
+}
+.is-touch .rounds {
+  right: calc(var(--edge) + env(safe-area-inset-right) + 152px);
+  bottom: calc(28px + env(safe-area-inset-bottom));
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 8px;
+  pointer-events: auto;
+}
 .news {
   position: absolute;
   right: var(--edge);
-  top: calc(clamp(18px, 3.1vh, 36px) + 52px + env(safe-area-inset-top));
+  top: calc(clamp(18px, 3.1vh, 36px) + 52px + 1.8 * var(--sky) + env(safe-area-inset-top));
   max-width: 44vw;
   text-align: right;
   font: 500 clamp(18px, 1.5vw, 24px) / 1.2 var(--display);
@@ -910,7 +1366,7 @@ kbd {
 .talk {
   position: absolute;
   right: var(--edge);
-  top: calc(clamp(18px, 3.1vh, 36px) + 92px + env(safe-area-inset-top));
+  top: calc(clamp(18px, 3.1vh, 36px) + 92px + 1.8 * var(--sky) + env(safe-area-inset-top));
   display: grid;
   justify-items: end;
   grid-template-columns: minmax(0, 1fr);
@@ -959,16 +1415,9 @@ kbd {
   gap: 10px;
   width: 100%;
 }
-.talk-calls {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-.talk-calls button,
 .talk-write button {
   display: flex;
   align-items: center;
-  gap: 9px;
   min-height: 44px;
   padding: 4px 12px;
   border: 1px solid rgb(251 238 219 / 0.42);
@@ -976,17 +1425,7 @@ kbd {
   background: rgb(18 10 5 / 0.62);
   color: var(--ivory);
   font: 500 17px/1.1 var(--display);
-  text-align: left;
   cursor: pointer;
-}
-.talk-calls button:is(:hover, :active) {
-  border-color: var(--ivory);
-  background: rgb(196 98 34 / 0.62);
-}
-.talk-calls kbd {
-  min-width: 25px;
-  padding: 4px 6px 5px;
-  font-size: 12px;
 }
 .talk-write {
   display: flex;
@@ -1016,9 +1455,104 @@ kbd {
   .talk.is-open .talk-lines {
     display: none;
   }
-  .talk-calls {
-    grid-template-columns: repeat(4, 1fr);
+}
+/* everything one may say without speaking, around the middle of the picture */
+.wheel {
+  --wide: min(470px, 100vw - 20px, 100dvh - 20px);
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: var(--wide);
+  height: var(--wide);
+  transform: translate(-50%, -50%);
+  font: 400 max(11px, calc(var(--wide) * 0.0315)) / 1.12 var(--cockpit);
+  text-align: center;
+  animation: open 0.1s both ease-out;
+}
+/* over what else is written; held upright, under the button that closes it */
+.talk:has(.wheel) {
+  z-index: 1;
+}
+@media (max-width: 620px) and (orientation: portrait) {
+  .wheel.is-touched {
+    top: calc(50% + 48px);
   }
+}
+.wheel > svg {
+  position: absolute;
+  inset: 0;
+}
+.wheel path {
+  fill: rgb(18 10 5 / 0.66);
+  stroke: rgb(251 238 219 / 0.24);
+  stroke-width: 1;
+}
+.wheel path.is-on {
+  fill: rgb(196 98 34 / 0.88);
+  stroke: var(--ivory);
+}
+.wheel > button {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  width: 21%;
+  height: 22%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ivory);
+  font: inherit;
+  text-wrap: balance;
+  transform: translate(-50%, -50%);
+}
+.talk .wheel:not(.is-touched) button {
+  pointer-events: none;
+}
+.wheel > button svg {
+  width: 13px;
+}
+.wheel > button path {
+  fill: var(--amber);
+  stroke: none;
+}
+.wheel > button.is-on {
+  font-weight: 700;
+}
+.wheel > button.is-on path {
+  fill: var(--ivory);
+}
+.wheel.is-touched > button:active {
+  color: var(--amber);
+}
+.wheel-heart {
+  position: absolute;
+  inset: 30%;
+  display: grid;
+  place-content: center;
+  gap: 10px;
+  text-wrap: balance;
+  text-shadow: 0 0 3px rgb(18 10 5 / 0.8), 0 0 10px rgb(18 10 5 / 0.7);
+}
+.wheel-heart button {
+  min-height: 48px;
+  padding: 6px 14px;
+  border: 1.5px solid rgb(251 238 219 / 0.55);
+  border-radius: 24px;
+  background: rgb(18 10 5 / 0.6);
+  color: var(--ivory);
+  font: inherit;
+}
+.wheel-key kbd {
+  display: inline-block;
+  min-width: 25px;
+  margin-right: 4px;
+  padding: 4px 6px 5px;
+  font-size: 12px;
+}
+.cockpit:has(.wheel) :is(.reticle, .rounds, .sight, .names, .say, .thumbs) {
+  visibility: hidden;
 }
 .bubble {
   display: grid;
@@ -1040,30 +1574,276 @@ kbd {
   stroke-linejoin: round;
 }
 
-/* its hand is free of the other bubble */
+/* beside the pause */
 .people {
   position: absolute;
-  right: calc(var(--edge) + 60px);
-  top: calc(clamp(18px, 3.1vh, 36px) + 92px + env(safe-area-inset-top));
-}
-@media (max-height: 480px) {
-  .people {
-    top: calc(64px + env(safe-area-inset-top));
-  }
+  left: calc(var(--edge) + 52px + env(safe-area-inset-left));
+  top: calc(clamp(8px, 1.5vh, 18px) - 3px + env(safe-area-inset-top));
 }
 .people svg {
   width: 27px;
   stroke-width: 1.7;
 }
-.cockpit:has(.talk.is-open) :is(.people, .bubble.speak),
+.cockpit:has(.talk.is-open) :is(.people, .plan-button, .bubble.speak),
 .is-paused :is(.people, .bubble.speak) {
   visibility: hidden;
+}
+/* the map: its button, beside the others; on a computer, its key */
+.plan-button {
+  position: absolute;
+  left: calc(var(--edge) + 108px + env(safe-area-inset-left));
+  top: calc(clamp(8px, 1.5vh, 18px) - 3px + env(safe-area-inset-top));
+}
+.plan-button svg {
+  stroke-width: 1.7;
+}
+.plan-key {
+  position: absolute;
+  left: var(--edge);
+  top: clamp(14px, 2.2vh, 26px);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-shadow: 0 0 3px rgb(18 10 5 / 0.7), 0 0 10px rgb(18 10 5 / 0.6);
+  cursor: pointer;
+}
+.plan-key kbd {
+  display: inline-block;
+  margin-right: 6px;
+}
+.is-mapped > :not(.plan) {
+  visibility: hidden;
+}
+.plan {
+  --side: min(100dvh - 56px, 54vw);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: var(--side) minmax(0, 400px);
+  justify-content: center;
+  align-items: center;
+  gap: clamp(28px, 7vw, 100px);
+  padding: 0 calc(var(--edge) + env(safe-area-inset-right)) 0 calc(var(--edge) + env(safe-area-inset-left));
+  background: rgb(18 10 5 / 0.86);
+  font: 400 15px/1.35 var(--cockpit);
+  pointer-events: auto;
+  animation: open 0.18s both ease-out;
+}
+.plan:focus {
+  outline: none;
+}
+.plan canvas {
+  width: var(--side);
+  height: var(--side);
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px rgb(251 238 219 / 0.22), 0 18px 60px rgb(0 0 0 / 0.5);
+  cursor: crosshair;
+  touch-action: none;
+}
+.plan-side {
+  display: grid;
+  gap: clamp(14px, 3.6vh, 34px);
+  max-height: 100dvh;
+  padding: 14px 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+/* the cross is beside it */
+.plan h2 {
+  margin-right: 64px;
+  font: 500 clamp(30px, 6.8vh, 56px) / 1.05 var(--display);
+}
+.plan h3 {
+  margin: 0 0 8px;
+  color: rgb(251 238 219 / 0.72);
+  font: 700 11px/1.2 var(--cockpit);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.plan ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plan li button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.plan li button:is(:hover, [aria-pressed='true']) {
+  color: var(--amber);
+}
+.plan li button[aria-pressed='true'] {
+  font-weight: 700;
+}
+.plan li svg {
+  flex: none;
+  width: 22px;
+}
+.plan-far {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  opacity: 0.85;
+}
+.plan-round p {
+  position: relative;
+  display: flex;
+  margin-top: 6px;
+  padding-bottom: 8px;
+}
+.plan-round p::after,
+.plan-round i {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  border-radius: 2px;
+  background: rgb(251 238 219 / 0.18);
+}
+.plan-round i {
+  z-index: 1;
+  background: var(--amber);
+  transform-origin: left;
+}
+.plan-round .is-ours > i {
+  background: var(--ally);
+}
+.plan .plan-to {
+  font: 500 24px/1.2 var(--display);
+}
+.plan-goal p + p {
+  min-height: 1.35em;
+  margin-top: 5px;
+  opacity: 0.85;
+}
+.plan-forget {
+  margin-left: 0.6em;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--amber);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.plan dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 9px 14px;
+  margin: 0;
+}
+.plan dl div {
+  display: contents;
+}
+.plan dt kbd {
+  display: inline-block;
+  padding: 4px 8px 5px;
+  font-size: 13px;
+}
+.plan dd {
+  align-self: center;
+  margin: 0;
+}
+.plan-close {
+  position: absolute;
+  right: calc(var(--edge) + env(safe-area-inset-right));
+  top: calc(clamp(12px, 3vh, 28px) + env(safe-area-inset-top));
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 1.5px solid rgb(251 238 219 / 0.55);
+  border-radius: 50%;
+  background: rgb(18 10 5 / 0.6);
+  cursor: pointer;
+}
+.plan-close svg {
+  width: 23px;
+  fill: none;
+  stroke: var(--ivory);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+@media (max-height: 680px) and (orientation: landscape) {
+  .plan-side {
+    gap: 14px;
+  }
+  .plan li button {
+    min-height: 28px;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .plan {
+    --side: calc(100dvh - 20px);
+    grid-template-columns: var(--side) minmax(0, 1fr);
+    gap: 26px;
+    padding-right: calc(var(--edge) + 62px + env(safe-area-inset-right));
+    font-size: 14px;
+  }
+  .plan-side {
+    gap: 7px;
+    padding: 6px 0;
+  }
+  .plan li button {
+    min-height: 30px;
+  }
+  .plan h2 {
+    font-size: 28px;
+  }
+  .plan h3 {
+    margin-bottom: 3px;
+  }
+  .plan-goal {
+    order: -1;
+  }
+  .plan h2 {
+    order: -2;
+  }
+  .plan .plan-to {
+    font-size: 20px;
+  }
+}
+@media (orientation: portrait) {
+  .plan {
+    --side: min(100vw - 2 * var(--edge), 56dvh);
+    grid-template: auto auto minmax(0, 1fr) / var(--side);
+    align-items: start;
+    gap: 0;
+    padding-top: calc(74px + env(safe-area-inset-top));
+  }
+  .plan-side {
+    gap: 20px;
+    max-height: 100%;
+    grid-row: span 2;
+  }
+  .plan li button {
+    min-height: 32px;
+  }
+  .plan h2 {
+    position: absolute;
+    top: calc(24px + env(safe-area-inset-top));
+    font-size: 34px;
+  }
 }
 /* one's own microphone: amber as long as it is open, and it swells as one speaks */
 .bubble.speak {
   position: absolute;
   right: calc(var(--edge) + 120px);
-  top: calc(clamp(18px, 3.1vh, 36px) + 92px + env(safe-area-inset-top));
+  top: calc(clamp(18px, 3.1vh, 36px) + 92px + 1.8 * var(--sky) + env(safe-area-inset-top));
 }
 @media (max-height: 480px) {
   .bubble.speak {
@@ -1171,6 +1951,10 @@ kbd {
 .roll-name b {
   font: 600 20px/1.2 var(--display);
   overflow-wrap: anywhere;
+}
+.roll-name .roll-bot {
+  font-style: normal;
+  opacity: 0.6;
 }
 .roll-name small {
   display: block;
@@ -1302,17 +2086,39 @@ button:focus-visible {
 .is-touch .flight {
   right: auto;
   left: var(--edge);
-  bottom: calc(24px + env(safe-area-inset-bottom));
+  bottom: calc(46px + env(safe-area-inset-bottom));
   flex-direction: column-reverse;
   gap: 0;
   white-space: nowrap;
 }
+/* held upright, over the buttons of the right thumb; held sideways, between them and the left corner */
 .is-touch .say {
-  bottom: calc(96px + env(safe-area-inset-bottom));
-  max-width: calc(100vw - 2 * var(--edge) - 84px);
+  bottom: calc(256px + env(safe-area-inset-bottom));
 }
 .is-touch .say-line {
-  font-size: 21px;
+  font-size: 20px;
+}
+/* on one's knees there are two buttons, and one's hand is in the middle */
+.is-touch.is-kneeling .say {
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  max-width: calc(100vw - 2 * var(--edge) - 148px);
+}
+@media (orientation: landscape) {
+  .is-touch .say,
+  .is-touch.is-kneeling .say {
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 2 * var(--edge) - 370px);
+  }
+  /* with an arm in one's hands, what is left in it stands beside the buttons: its number is enough */
+  .is-touch .rounds span {
+    display: none;
+  }
+  .is-touch:has(.rounds:not([hidden])) .say {
+    max-width: calc(100vw - 2 * var(--edge) - 424px);
+  }
+}
+.is-touch.is-kneeling .thumbs .aside {
+  grid-column: 2;
 }
 .is-touch button.say-line {
   min-height: 50px;
@@ -1322,11 +2128,7 @@ button:focus-visible {
   background: rgb(18 10 5 / 0.36);
   touch-action: none;
 }
-.is-touch .teach {
-  max-width: 24ch;
-}
 .is-touch .sand-line {
-  top: calc(84px + env(safe-area-inset-top));
   width: min(80vw, 360px);
 }
 
@@ -1345,18 +2147,29 @@ button:focus-visible {
   .pause dl {
     flex: 0 0 100%;
     grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-    margin: 6px 0 0;
+    gap: 0;
+    margin: 4px 0 0;
+    font-size: 14px;
+    line-height: 1.25;
   }
   /* the keys of a computer are more than what the fingers do */
   .cockpit:not(.is-touch) .pause {
     row-gap: 0;
   }
   .cockpit:not(.is-touch) .pause dl {
-    gap: 0;
-    margin-top: 2px;
+    /* short ones share a line */
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 28px;
+    margin-top: 0;
     font-size: 13px;
-    line-height: 1.25;
+    line-height: 1.2;
+  }
+  .cockpit:not(.is-touch) .pause dl div {
+    gap: 9px;
+  }
+  .cockpit:not(.is-touch) .pause dt {
+    min-width: 0;
   }
   .signature {
     font-size: 28px;

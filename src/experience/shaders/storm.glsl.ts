@@ -4,17 +4,17 @@ import { VOLUTES } from '../particles/Volutes';
 
 /** What reaches sand that hangs in the air: the sun, the sky from three sides, what the air adds. After lightPars, in a vertex shader. */
 export const litPars = /* glsl */ `
-uniform highp sampler2DShadow uWormShadow;
-uniform mat4 uWormMatrix;
-uniform vec4 uWormSoft;
-uniform vec4 uWormAt;
+uniform highp sampler2DShadow uGouffreShadow;
+uniform mat4 uGouffreMatrix;
+uniform vec4 uGouffreSoft;
+uniform vec4 uGouffreAt;
 varying vec3 vSun;             // what each sends at most
 varying vec3 vSkies[3];        // what comes from above, from the sides, from below
 varying vec4 vHaze;            // what the air adds; distance
 // at c, so many metres wide, seen from v; shade: share of the sun that gets there through the rest of the cloud
 void litAt(vec3 c, float wide, vec3 v, vec3 rho, float shade) {
   float sun = duneShadow(c + vec3(0.0, 0.3 * wide, 0.0));
-  if (sun > 0.0 && uWormAt.w > 0.0) sun *= shadowOf(uWormShadow, uWormMatrix, uWormSoft, 0.0, c, uSunDir * 20.0);
+  if (sun > 0.0 && uGouffreAt.w > 0.0) sun *= shadowOf(uGouffreShadow, uGouffreMatrix, uGouffreSoft, 0.0, c, uSunDir * 20.0);
   // deep in a cloud the light has met many grains: there is less of it, never none, and it is redder
   vec3 inside = pow(vec3(sun * (0.13 + 0.87 * shade)), vec3(0.85, 1.0, 1.2));
   float d;
@@ -45,7 +45,7 @@ float grains(vec2 at, vec2 box_, float wide, float share, float pixel, float see
   return mix(min(1.6 * r * r / (box_.x * box_.y), 1.0), smoothstep(seen, 0.35 * seen, length(d)) * min(r * r / (seen * seen), 1.0), near_);
 }`;
 
-// The sand that the worm throws in the air (particles/Storm.ts): billows, lit from the side the sun is on by the
+// The sand that the Gouffre throws in the air (particles/Storm.ts): billows, lit from the side the sun is on by the
 // six lights worked out beforehand (volute.glsl.ts); jets, a million grains each, drawn grain by grain; clods.
 export const stormVertex = /* glsl */ `
 #define gl_FragCoord vec4(0.0)
@@ -69,8 +69,12 @@ void main() {
   vec3 v = cameraPosition - c, right, up;
   float dist = length(v);
   v /= dist;
+  float room = dist / max(one.w, 1.0);
   if (jet) {
-    vec3 axis = two.xyz - one.xyz;
+    vec3 axis = two.xyz - one.xyz, from = cameraPosition - one.xyz;
+    // the nearest place of it; one that comes straight at the eye would show that it is flat
+    float by = clamp(dot(from, axis) / dot(axis, axis), 0.0, 1.0);
+    room = 0.55 * length(from - by * axis) / max(mix(one.w, two.w, by), 1.0) * smoothstep(0.1, 0.4, length(cross(normalize(axis), v)));
     float k = position.y * 0.5 + 0.5, wide = mix(one.w, two.w, k);
     up = normalize(axis);
     right = normalize(cross(up, v));
@@ -98,7 +102,7 @@ void main() {
   vQ = position.xy;
   vFine = more.w;
   // nothing right in front of the eye
-  vLook = vec4(look.x * smoothstep(0.25, 1.1, dist / max(one.w, 1.0)), more.y, more.x, look.w);
+  vLook = vec4(look.x * smoothstep(0.25, 1.1, room), more.y, more.x, look.w);
   vec3 rho = clod ? vec3(0.34, 0.20, 0.105) : mix(vec3(0.64, 0.475, 0.285), vec3(0.52, 0.25, 0.10), look.z);
   // a jet stands clear of the cloud: the desert in the sun lights it from everywhere
   litAt(c, one.w, v, rho, jet ? 0.3 + 0.7 * look.y : look.y);

@@ -1,5 +1,5 @@
 // The server of the shared deserts (server/src/index.js), without the desert: who comes, who leaves, what one hears of
-// the others, who leads the worm.
+// the others, who leads the Gouffre.
 //   npm --prefix server run dev &   then   npm run test:rooms [http://127.0.0.1:8787]
 import { createRequire } from 'node:module';
 
@@ -43,10 +43,10 @@ const b = await come(code);
 await until(() => a.last('in'));
 check(a.hi?.t === 'hi' && a.hi.who.length === 0 && b.hi.who.length === 1 && a.hi.place !== b.hi.place, 'two people in one desert, each in a place of their own');
 check(a.last('in')?.id === b.hi.you, 'the first one is told that someone came');
-b.say({ t: 'name', name: '  <b>Chani</b>\u0007 of the very deep desert ' });
+b.say({ t: 'name', name: '  <b>Ilan</b>\u0007 of the very deep desert ' });
 b.say({ t: 's', p: [1, 2, 3], id: 99 });
 await until(() => a.last('s'));
-check(a.last('name')?.name === 'bChani/b of the ve', 'a name is short, and nothing but a name');
+check(a.last('name')?.name === 'bIlan/b of the ver', 'a name is short, and nothing but a name');
 check(a.last('s')?.p[2] === 3 && a.last('s').id === b.hi.you && b.of('s') === 0, 'what one does reaches the other, not oneself, and nobody speaks for someone else');
 const c = await come(room());
 a.say({ t: 's', p: [4] });
@@ -62,13 +62,13 @@ await until(() => b.last('s')?.on === 1);
 const told = b.of('worm');
 b.say({ t: 'worm', take: true });
 await until(() => b.of('worm') > told);
-check(b.of('worm') > told && b.last('worm').id === a.hi.you, 'whoever rides the worm keeps it');
+check(b.of('worm') > told && b.last('worm').id === a.hi.you, 'whoever holds on to the Gouffre keeps it');
 a.say({ t: 's', on: 0 });
 await until(() => b.last('s').on === 0);
 b.say({ t: 'worm', take: true });
-check(await until(() => a.last('worm')?.id === b.hi.you), 'whoever climbs on a worm nobody rides leads it');
+check(await until(() => a.last('worm')?.id === b.hi.you), 'whoever takes a Gouffre nobody holds leads it');
 b.socket.close();
-check(await until(() => a.last('out')?.id === b.hi.you && a.last('worm').id === 0), 'the one who leaves lets go of the worm');
+check(await until(() => a.last('out')?.id === b.hi.you && a.last('worm').id === 0), 'the one who leaves lets go of the Gouffre');
 
 const before = a.of('s');
 const d = await come(code);

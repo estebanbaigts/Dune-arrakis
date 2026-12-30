@@ -11,14 +11,14 @@ const LOOP = { turn: 12, start: 0.2 } as const;
 const LOUD = { works: 0.85, half: 85, last: 2400, load: 3200 } as const;
 /** What stops as it turns at the end of a row: the chains, not the engines. */
 const IDLE = 0.55;
-/** The horn, when the worm comes: how loud, metres at which half of that is lost, seconds between two calls. */
+/** The horn, when the Gouffre comes: how loud, metres at which half of that is lost, seconds between two calls. */
 const HORN = { loud: 0.9, half: 520, every: 11 } as const;
 /** What the air lets through, Hz, from right here to that far, metres; how much more of it there is in the sky. */
 const AIR = { through: [15000, 170], far: 2000 } as const;
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(Math.max(x, a), b);
 
-/** The harvester: its engines, its iron and the sand that runs through it, from where it is; its horn, once the worm comes. */
+/** The harvester: its engines, its iron and the sand that runs through it, from where it is; its horn, once the Gouffre comes. */
 export class Works {
   private context: AudioContext | null = null;
   private master!: GainNode;
@@ -62,7 +62,7 @@ export class Works {
     })().catch((e: unknown) => console.warn('Not heard of the harvester:', e)));
   }
 
-  /** Once per picture. `hush`: 0..1, how much of everything the worm has silenced. */
+  /** Once per picture. `hush`: 0..1, how much of everything the Gouffre has silenced. */
   update({ machine, report: r, eye, azimuth }: Journey, hush: number) {
     const c = this.context;
     if (!c || !this.wanted || c.state !== 'running' || !machine) return;

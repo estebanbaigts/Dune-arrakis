@@ -1,83 +1,52 @@
-import { PAIRS, type Blade, type Blades, type Gait, type Rig } from './Rig';
-
-// How the wings move (production/blender/scripts/lib/flight.py). Three pairs
-// beat a third of a stroke apart: their lifts add up to one that hardly
-// changes, and the hull stays still while the wings are a blur around it.
+// How the wings go: which of the moves Blender gave them, and how much of each.
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(Math.max(x, a), b);
 export const step = (x: number, a: number, b: number) => {
   const t = clamp((x - a) / (b - a));
   return t * t * (3 - 2 * t);
 };
-const FPS = 24;
-/** Wings against the hull, pair after pair, degrees: rise, sweep, turn about the spar, bend, twist. */
-const SWEPT = [
-  [15.2, -87.8, 57.6, -21.5, -3.6],
-  [5.4, -93.1, 4.9, -9.8, -0.9],
-  [-7.2, -96.4, -8.2, -27.9, -8.8],
-] as const;
-
-export const mixGait = (a: Gait, b: Gait, k: number): Gait => {
-  const m = (x: keyof Gait) => a[x] + (b[x] - a[x]) * k;
-  return { beats: m('beats'), frames: m('frames'), down: m('down'), up: m('up'), bend: m('bend'), whip: m('whip'), twist: m('twist'), nose: m('nose'), tail: m('tail') };
+/** Speed and force both start and end at nothing. */
+export const swell = (t: number, a: number, b: number) => {
+  const k = clamp((t - a) / (b - a));
+  return k * k * k * (k * (6 * k - 15) + 10);
 };
-/** Beats per second. */
-export const rate = (g: Gait) => (g.beats * FPS) / g.frames;
 
-export class Wings {
-  readonly parked: Blades;
-  readonly ready: Blades;
-  /** laid back along the hull and the tail, one above the other: a falcon that stoops; as close as they go without touching anything */
-  readonly swept: Blades;
-  private readonly spread: Blades;
-
-  constructor(private readonly rig: Rig) {
-    const { wings, modes } = rig.file;
-    this.parked = PAIRS.map((w) => ({ turn: rig.turnFor(wings[w].parked[0]), sweep: wings[w].parked[1], pitch: 0, bend: -2, twist: 0, open: 0 })) as Blades;
-    this.ready = this.beat(modes.Hover, 0, 0).map((b) => ({ ...b, open: 0 })) as Blades;
-    this.swept = SWEPT.map(([rise, sweep, pitch, bend, twist]) => ({ turn: rig.turnFor(rise), sweep, pitch, bend, twist, open: 0 })) as Blades;
-    this.spread = PAIRS.map((w) => ({ turn: rig.turnFor(wings[w].rise), sweep: wings[w].sweep - 4, pitch: 2.5, bend: 5, twist: -3, open: 0 })) as Blades;
-  }
-
-  private read(table: number[], turn: number) {
-    const t = ((turn % 360) + 360) % 360;
-    const i = Math.floor(t);
-    return table[i] + (table[(i + 1) % 360] - table[i]) * (t - i);
-  }
-
-  /** After `t` beats. `power`: how hard the air pushes back; a wing that turns slowly hardly bends. */
-  beat(m: Gait, t: number, power = 1): Blades {
-    const { wings } = this.rig.file;
-    return PAIRS.map((w) => {
-      const turn = 360 * (((t + wings[w].phase) % 1) + 1) % 360;
-      const v = this.read(this.rig.speed, turn);
-      const a = this.read(this.rig.pull, turn);
-      const lead = this.read(this.rig.speed, turn + 20); // the wing starts to turn before the end of its stroke
-      const k = 0.35 + 0.65 * power;
-      return {
-        turn,
-        pitch: k * (m.down * step(-lead, -0.15, 0.75) - m.up * step(lead, -0.15, 0.75)),
-        bend: power * (m.bend * (Math.max(-v, 0) - 0.4 * Math.max(v, 0)) - m.whip * a) - 1.5 * (1 - power),
-        twist: power * m.twist * (Math.max(-v, 0) - 0.8 * Math.max(v, 0)),
-        open: step(v, 0.05, 0.55),
-        sweep: wings[w].sweep + 1.5 * a * power,
-      };
-    }) as Blades;
-  }
-
-  /**
-   * Wings locked, spread, leaves shut: they do not beat any more, they only
-   * steer. `load`: weights of the craft they carry; `lift`: -1..1, what this side
-   * is asked to do, to sink or to rise.
-   */
-  locked(load: number, lift: number): Blades {
-    return this.spread.map((b) => ({ ...b, pitch: b.pitch - 9 * lift, bend: b.bend + 1.1 * (load - 1) + 1.2 * lift, twist: b.twist - 7 * lift })) as Blades;
-  }
+/** A way to fly on beating wings: its attitude and that of its tail, degrees; beats per second. */
+export interface Gait {
+  nose: number;
+  tail: number;
+  rate: number;
 }
+/** Blender's beat lasts a second and a quarter; it hurries a little to stay where it is, and to climb. */
+export const GAITS = {
+  Hover: { nose: 0, tail: 0, rate: 0.95 },
+  Cruise: { nose: -5, tail: 3, rate: 0.8 },
+  Climb: { nose: 4, tail: -3, rate: 1.15 },
+} as const satisfies Record<string, Gait>;
 
-export function mixBlade(a: Blade, b: Blade, k: number, crank = k): Blade {
-  const m = (x: keyof Blade) => a[x] + (b[x] - a[x]) * k;
-  const way = ((((b.turn - a.turn + 180) % 360) + 360) % 360) - 180; // cranks take the short way round
-  return { turn: a.turn + way * crank, sweep: m('sweep'), pitch: m('pitch'), bend: m('bend'), twist: m('twist'), open: m('open') };
+export const mixGait = (a: Gait, b: Gait, k: number): Gait => ({ nose: a.nose + (b.nose - a.nose) * k, tail: a.tail + (b.tail - a.tail) * k, rate: a.rate + (b.rate - a.rate) * k });
+
+/** How much of each move the wings make: they add up to one. */
+export interface Wings {
+  /** they wake: folded at first, half open at the end; how far into it, seconds */
+  wake: number;
+  woken: number;
+  beat: number;
+  /** locked and spread; along the hull; raised against the air */
+  glide: number;
+  dive: number;
+  brake: number;
+  /** degrees by which both are bent upwards, by a lock that slams home */
+  bend: number;
 }
-export const mixBlades = (a: Blades, b: Blades, k: number): Blades => a.map((x, i) => mixBlade(x, b[i], k)) as Blades;
+/** How long they take to wake, seconds. */
+export const WAKES = 3.4;
+/** On the sand, engines on, they only stir: this share of a full beat, half open. */
+export const STIRS = 0.32;
+/** That much higher than on its legs, metres, they beat in full. */
+export const CLEARS = 1.8;
+/** Just before it stands: how high above that they are raised against the air, metres, the most of it there; share of them at most. */
+const BRAKES = { from: 13, to: 5, most: 0.6 } as const;
+
+/** 0..1: the sand is right under it; it comes down to it. `over`: how much higher than on its legs, metres. */
+export const nearSand = (over: number, stands: boolean, lands: boolean) => ({ sand: stands ? 1 : 1 - step(over, 0, CLEARS), brakes: lands && !stands ? BRAKES.most * (1 - step(over, BRAKES.to, BRAKES.from)) : 0 });

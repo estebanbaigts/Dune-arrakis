@@ -402,6 +402,7 @@ void main() {
   vec3 own = back * clamp(vBack.a, 0.0, 1.0) / PI / max(1.0 - vSight.w - 0.667 * dot(vSight.xyz, n), 0.15);
   env = mix(own, env * underfoot(r, ax), sight(r));
   vec3 light = env * (f0 * ab.x + ab.y) * bounce + S.glow;
+  if (uLampsLit > 0) light += lampsOn(vWorld, n) * (diffuse / PI + 0.12 * f0);
   if (S.metal < 0.999) light += diffuse / PI * (skyOver(n) * open_() + back);
   float nl = dot(n, uSunDir), sun = nl > 0.0 && dot(flat_, uSunDir) > -0.05 ? sunAt(vWorld, flat_) : 0.0;
   if (sun > 0.0) {

@@ -1,9 +1,14 @@
+import type { Company } from '../experience/company/Company';
 import type { Journey } from '../experience/play/Journey';
 import { Calls } from './Calls';
 import { Deep } from './Deep';
+import { Flyby } from './Flyby';
+import { Folk } from './Folk';
 import { Hand } from './Hand';
 import { Reel } from './Reel';
+import { Rides } from './Rides';
 import { Rock } from './Rock';
+import { Arms } from './Arms';
 import { Shots } from './Shots';
 import { Speech } from './Speech';
 import { Spout } from './Spout';
@@ -13,7 +18,7 @@ import { Works } from './Works';
 
 /**
  * Everything one hears, through one door: the wind of the erg from the first
- * touch, the ornithopter once it is there, what the noise of the visitor
+ * touch, the craft once it is there, what the noise of the visitor
  * wakes under the sand. Sound is part of the journey: no
  * button takes it away. Browsers keep silent until the visitor clicks, taps
  * or presses a key; from then on it only stops while the page is hidden.
@@ -21,9 +26,15 @@ import { Works } from './Works';
 export class Sound {
   readonly wind = new Wind();
   readonly voice = new Voice();
+  /** those of the others, when they pass close by */
+  readonly flyby = new Flyby();
+  /** the machines of the sand */
+  readonly rides = new Rides();
   readonly deep = new Deep();
   /** the guns, and what they hit */
   readonly shots = new Shots();
+  /** the arms people carry on foot */
+  readonly arms = new Arms();
   /** the harvester */
   readonly works = new Works();
   /** the hand in the spice */
@@ -32,6 +43,8 @@ export class Sound {
   readonly spout = new Spout();
   /** the sietch: its door, its hall */
   readonly rock = new Rock();
+  /** the people of the rock */
+  readonly folk = new Folk();
   /** what people call out to one another */
   readonly calls = new Calls();
   /** their voices, and one's own */
@@ -69,26 +82,33 @@ export class Sound {
   }
 
   /** Once per picture of the open desert: the craft, and what it leaves to hear of the wind. */
-  follow(journey: Journey) {
+  follow(journey: Journey, company: Company | null) {
     const hush = journey.hunt?.hush ?? 0;
     this.voice.update(journey, hush);
+    this.flyby.update(journey, company, hush);
+    this.rides.update(journey, company, hush);
     this.deep.update(journey);
     this.works.update(journey, hush);
     this.hand.update(journey);
     this.spout.update(journey);
     this.rock.update(journey, journey.eye, { x: Math.cos(journey.azimuth), z: Math.sin(journey.azimuth) });
-    this.wind.surround(journey.report.height, Math.max(this.voice.cover, this.deep.cover, this.works.cover, this.rock.shelter), hush);
+    this.folk.update(journey, journey.eye, { x: Math.cos(journey.azimuth), z: Math.sin(journey.azimuth) });
+    this.wind.surround(journey.report.height, Math.max(this.voice.cover, this.deep.cover, this.works.cover, this.rides.cover, this.rock.shelter), hush);
   }
 
   /** The visitor goes into the open desert; pauses, or goes back to the guided visit. */
   hear(on: boolean) {
     this.voice.hear(on);
+    this.flyby.hear(on);
+    this.rides.hear(on);
     this.deep.hear(on);
     this.shots.hear(on);
+    this.arms.hear(on);
     this.works.hear(on);
     this.hand.hear(on);
     this.spout.hear(on);
     this.rock.hear(on);
+    this.folk.hear(on);
   }
 
   /** On the way to the craft, for that many seconds. */
@@ -105,12 +125,16 @@ export class Sound {
   /** Back to the guided visit. */
   leave() {
     this.voice.rest();
+    this.flyby.hear(false);
+    this.rides.rest();
     this.deep.hear(false);
     this.shots.hear(false);
+    this.arms.hear(false);
     this.works.hear(false);
     this.hand.hear(false);
     this.spout.hear(false);
     this.rock.hear(false);
+    this.folk.hear(false);
     this.wind.surround(0, 0);
   }
 
@@ -147,12 +171,16 @@ export class Sound {
     this.outside.connect(world);
     this.wind.connect(c, this.outside);
     this.voice.connect(c, world);
+    this.flyby.connect(c, world);
+    this.rides.connect(c, world);
     this.deep.connect(c, top);
     this.shots.connect(c, world);
+    this.arms.connect(c, world);
     this.works.connect(c, world);
     this.hand.connect(c, world);
     this.spout.connect(c, world);
     this.rock.connect(c, world);
+    this.folk.connect(c, world, this.rock.hall);
     this.voice.answer(this.rock.hall);
     this.reel.connect(c, top);
     this.calls.connect(c, top);

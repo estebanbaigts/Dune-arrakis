@@ -7,6 +7,8 @@ import gate from './sand/gate.mp3';
 
 /** The great door, metres: as loud as it can be up to there, and half as loud every so often. */
 const GATE = { loud: 0.9, near: 12, half: 26 } as const;
+/** The lift of the court, real iron too: which part of it goes round, seconds, how fast, how loud, the highest note; what one hears as it stops. */
+const LIFT = { from: 1.6, to: 5.4, rate: 1.55, loud: 0.42, high: 1500, near: 5, half: 18, stops: { rate: 2.3, loud: 0.7, long: 0.55 } } as const;
 /** What the hall gives back: seconds, how loud, the highest note stone sends back, Hz. */
 const ECHO = { long: 2.6, loud: 0.5, high: 2400 } as const;
 /** The drops that fall into the basin: seconds between two of them, how loud from one step away, how far one hears them, metres. */
@@ -25,6 +27,9 @@ export class Rock {
   private turning: { source: AudioBufferSourceNode; gain: GainNode; side: StereoPannerNode } | null = null;
   private wanted = false;
   private wide: boolean | null = null;
+  private winch: { source: AudioBufferSourceNode; gain: GainNode; side: StereoPannerNode } | null = null;
+  private iron: AudioBuffer | null = null;
+  private stops: number | null = null;
   private next = 0;
 
   connect(c: AudioContext, out: AudioNode) {
@@ -82,12 +87,55 @@ export class Rock {
     this.wide = site.wide;
     this.turning?.gain.gain.setTargetAtTime(loud, t, 0.1);
     this.turning?.side.pan.setTargetAtTime(side, t, 0.1);
-    // ---- the hall
-    const inside = report.home ? site.inside(walker.position) : 0;
-    this.shelter = report.home ? 0.55 + 0.45 * inside : 0;
+    this.lift(c, site, ear, right);
+    // ---- the hall; the cave where craft land
+    const vault = report.deck ? site.shelter(walker.position) : 0;
+    const inside = report.home ? site.inside(walker.position) : 0.6 * vault;
+    this.shelter = report.home ? 0.55 + 0.45 * inside : vault;
     if (inside > 0 && !this.answers) this.wall(c);
     this.hall.gain.setTargetAtTime(inside, t, 0.2);
-    if (inside > 0) this.drip(c, site, ear);
+    if (inside > 0 && report.home) this.drip(c, site, ear);
+  }
+
+  /** The lift goes, or stops. */
+  private lift(c: AudioContext, { hoist, cage }: Site, ear: Readonly<{ x: number; y: number; z: number }>, right: Readonly<{ x: number; z: number }>) {
+    const [dx, dy, dz] = [cage.x - ear.x, cage.y - ear.y, cage.z - ear.z];
+    const far = Math.hypot(dx, dy, dz);
+    const near = 2 ** (-Math.max(far - LIFT.near, 0) / LIFT.half);
+    const pan = far > 1 ? (0.6 * (dx * right.x + dz * right.z)) / far : 0;
+    const t = c.currentTime;
+    const goes = Math.min(Math.abs(hoist.pace) / 4, 1);
+    if (goes > 0 && near > 0.02 && !this.winch) {
+      if (!this.iron) return void this.load().then((iron) => (this.iron = iron));
+      const source = new AudioBufferSourceNode(c, { buffer: this.iron, loop: true, loopStart: LIFT.from, loopEnd: Math.min(LIFT.to, this.iron.duration), playbackRate: LIFT.rate });
+      const gain = new GainNode(c, { gain: 0 });
+      const side = new StereoPannerNode(c, { pan });
+      source.connect(new BiquadFilterNode(c, { type: 'lowpass', frequency: LIFT.high })).connect(gain).connect(side).connect(this.master);
+      side.connect(this.hall);
+      source.start(0, LIFT.from);
+      this.winch = { source, gain, side };
+    }
+    const { winch } = this;
+    if (winch) {
+      winch.gain.gain.setTargetAtTime(LIFT.loud * near * goes, t, 0.09);
+      winch.side.pan.setTargetAtTime(pan, t, 0.1);
+      if (goes === 0) {
+        winch.source.stop(t + 0.6);
+        winch.source.onended = () => winch.side.disconnect();
+        this.winch = null;
+      }
+    }
+    if (this.stops !== null && hoist.stops !== this.stops && this.iron && near > 0.02) {
+      const { rate, loud, long } = LIFT.stops;
+      const gain = new GainNode(c, { gain: loud * near });
+      gain.gain.setTargetAtTime(0, t + 0.5 * long, 0.2 * long);
+      const source = new AudioBufferSourceNode(c, { buffer: this.iron, playbackRate: rate });
+      source.connect(gain).connect(this.master);
+      gain.connect(this.hall);
+      source.start(t, 0, long * rate * 1.6);
+      source.onended = () => gain.disconnect();
+    }
+    this.stops = hoist.stops;
   }
 
   private async turn(loud: number, pan: number) {

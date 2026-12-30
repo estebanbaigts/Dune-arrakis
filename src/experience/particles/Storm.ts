@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { stormFragment, stormVertex } from '../shaders/storm.glsl';
 import type { Swelling } from '../world/Heave';
 import type { Land } from '../world/Land';
-import type { Worm } from '../worm/Worm';
 import { VOLUTES, Volutes } from './Volutes';
 
 /** The wind of the erg carries what flies: metres per second, east. */
@@ -16,7 +15,7 @@ const HOLD = 4.9;
 const PUSH = { worth: 0.95, over: 0.28 };
 /** The cloud seen from the sun, to know what is in the shade of what: boxes across and up, and how wide each one is, metres. */
 const SHADE = { across: 44, up: 26, wide: 62, tall: 46, thick: 0.62 };
-/** What makes a storm smaller than that of the worm: how many pieces at once, how large its boxes are beside those, the pictures of dust of another one. */
+/** What makes a storm smaller than that of the Gouffre: how many pieces at once, how large its boxes are beside those, the pictures of dust of another one. */
 export interface Lesser {
   most: number;
   size: number;
@@ -26,24 +25,10 @@ export interface Lesser {
 /** A swelling so high, metres, throws all it can: one piece of each kind for so many metres of its way. */
 const WAKE = { full: 120, every: { spray: 5.5, roll: 7.5, hang: 14, jets: 13 } };
 
-/**
- * The sand that runs down it. Sheets of it off each ring that has just come out, how many per second at first, and how
- * soon that dries up, seconds; how far from its middle they start, metres. At its foot, one billow for so many metres it
- * slides.
- */
-const POUR = { sheets: 2.3, dries: 2.6, skin: 207, foot: 6.5 };
-
-/**
- * It swims, its back out of the sand: one billow of each kind for so many metres of its way. `bow`: what its head throws up on
- * both sides; `heap`: what rolls down the banks it raises; `graze`: what its rings scrape off all along; `mist`: what is left
- * hanging beside it. `skin`: how far its skin is from its axis; `rubs`: over how many metres behind its head.
- */
-const WASH = { every: { bow: 1.8, heap: 3, graze: 1.2, mist: 18 }, skin: 218, rubs: 1500, full: 34 };
-
+/** Nothing runs off a place that stands so high over the middle of what carries it, metres: up there the sand lies still. */
+const TOP = 114;
 /** How far from where the sand flies the dust still counts for the shadow it throws, metres. */
 const GATHER = 1200;
-/** How far to each side of the way it falls no jet is thrown, radians. */
-const CLEAR = 1.15;
 /** From how far the grains of a jet are drawn as large as they get, metres: nearer, there are more of them, and finer. */
 const FINE = 1500;
 /** The same for the jets of a lesser one, thrown much nearer to the eye: so much finer. */
@@ -110,7 +95,7 @@ const smooth = (a: number, b: number, x: number) => {
 };
 
 /**
- * The sand that goes up in the air when the worm moves: billows of dust that
+ * The sand that goes up in the air when the Gouffre moves: billows of dust that
  * roll, rise and thin out in the wind, and jets of grains that fly off and
  * fall back. The processor moves them, sorts them from the farthest to the
  * nearest and finds out which ones are in the shade of the others.
@@ -218,40 +203,12 @@ export class Storm {
   }
 
   /** A sheet of sand that runs off a ring for so many seconds, from there (metres, in the axes of its joint). */
-  private sheet(tie: THREE.Object3D, ox: number, oy: number, oz: number, flow: number, wide: number) {
+  sheet(tie: THREE.Object3D, ox: number, oy: number, oz: number, flow: number, wide: number) {
     const p = this.take();
     if (!p) return;
     const { x, y, z } = AXIS.set(ox, oy, oz).applyMatrix4(tie.matrixWorld);
     Object.assign(p, { kind: FALL, tie, x, y, z, bx: x, by: y, bz: z, vx: ox, vy: oy, vz: oz, least: flow, small: wide, open: rand(0.05, 0.11), life: flow + rand(6, 8), thick: rand(0.7, 1), grains: rand(0.35, 0.8), which: 1 + Math.random() * 40 });
     p.sand = this.land.height(x, z);
-  }
-
-  /** What runs down the rings that have just come out, and what it stirs at its foot as long as it slides. */
-  pour(dt: number, worm: Worm) {
-    const few = this.phone ? 0.5 : 1;
-    const { joints, since, slide, group: { position: o } } = worm;
-    for (let i = 1; i < joints.length - 1 && since[i] >= 0; i++) {
-      if (since[i] > 4 * POUR.dries || Math.random() > few * dt * POUR.sheets * Math.exp(-since[i] / POUR.dries)) continue;
-      // round the body, under what looks up: up there the sand lies still
-      const e = joints[i].matrixWorld.elements;
-      const t = Math.random() * 2 * Math.PI;
-      const [c, k] = [Math.cos(t), Math.sin(t)];
-      const up = e[1] * c + e[5] * k;
-      if (up > 0.45 || up < -0.6) continue;
-      const head = i < 4;
-      this.sheet(joints[i], c * POUR.skin, k * POUR.skin, rand(-40, 40), rand(1.8, 5), head ? rand(16, 60) : rand(9, 26));
-    }
-    const fast = Math.min(Math.abs(slide) / 60, 1);
-    this.owed.foot += (few * dt * Math.abs(slide)) / POUR.foot;
-    for (; this.owed.foot >= 1; this.owed.foot--) {
-      const a = Math.random() * 2 * Math.PI;
-      const far = rand(205, 300);
-      const down = slide < 0;
-      const out = down ? rand(8, 74) : rand(12, 50);
-      const up = rand(12, 62) * (down ? 2.3 : 1) * fast;
-      const p = this.puff(o.x + Math.sin(a) * far, o.y, o.z - Math.cos(a) * far, Math.sin(a) * out, up, -Math.cos(a) * out, rand(34, 60), rand(95, 175), rand(0.6, 0.95) * (0.4 + 0.6 * fast), rand(8, 15), 0.5);
-      if (p) Object.assign(p, { sink: rand(1, 4), soon: 3, spice: 0.2 * Math.random() ** 2 });
-    }
   }
 
   /** The sand falls in behind it, and what air was left down there blows it up again. */
@@ -275,8 +232,8 @@ export class Storm {
     }
   }
 
-  /** The sand bursts open there. It will fall upon that one: no jet stands in its way (and none is seen through its body). */
-  blast(x: number, z: number, prey?: THREE.Vector3) {
+  /** The sand bursts open there. */
+  blast(x: number, z: number) {
     const few = this.phone ? 0.45 : 1;
     const y = this.land.height(x, z);
     this.heart.set(x, y, z);
@@ -318,8 +275,7 @@ export class Storm {
     // ---- the fan of jets; dust hangs along the larger ones
     const jets = 150 * few;
     for (let i = 0; i < jets; i++) {
-      const around = round(i, jets) * 7; // seven times around: no gap, no order
-      const a = prey ? Math.atan2(prey.x - x, z - prey.z) + CLEAR + (around % (2 * Math.PI)) * (1 - CLEAR / Math.PI) : around;
+      const a = round(i, jets) * 7; // seven times around: no gap, no order
       const lean = THREE.MathUtils.degToRad(Math.max(30 + 15 * gauss(), 2));
       const fast = rand(120, 330);
       const far = rand(130, 260);
@@ -386,58 +342,7 @@ export class Storm {
     }
   }
 
-  /** It swims at the surface and went on so far, metres: the sand it opens and that closes behind it. `out`: 0..1, how much of it is out. */
-  wash(worm: Worm, length: number, pace: number, out: number) {
-    const few = this.phone ? 0.5 : 1;
-    const much = Math.min(pace / WASH.full, 1.3) * out;
-    if (much <= 0.02) return;
-    const { joints, over } = worm;
-    const due = (name: keyof typeof WASH.every) => this.due(name, (few * length) / WASH.every[name]);
-    // where its skin goes into the sand: so far behind its first joint, on that side; the way it goes there, and outwards
-    const at = (far: number, side: number, off = 0) => {
-      const k = Math.min(Math.max(far / 80, 0), joints.length - 2);
-      const i = Math.floor(k);
-      const [a, b] = [joints[i].matrixWorld.elements, joints[i + 1].matrixWorld.elements];
-      const high = over[i] + (over[i + 1] - over[i]) * (k - i);
-      const flat = Math.hypot(a[8], a[10]) || 1;
-      const [fx, fz] = [a[8] / flat, a[10] / flat];
-      const wide = Math.sqrt(Math.max(WASH.skin ** 2 - high ** 2, 0)) + off;
-      const ahead = Math.max(-far, 0);
-      const [x, z] = [a[12] + (b[12] - a[12]) * (k - i) + fx * ahead - fz * side * wide, a[14] + (b[14] - a[14]) * (k - i) + fz * ahead + fx * side * wide];
-      return { x, z, y: this.land.height(x, z), fx, fz, ox: -fz * side, oz: fx * side, there: Math.abs(high) < WASH.skin };
-    };
-    const head = at(120, 1);
-    this.heart.set(head.x, head.y, head.z);
-    const side = () => (Math.random() < 0.5 ? -1 : 1);
-    for (let i = due('bow'); i > 0; i--) {
-      // the nearer the tip of its head, the more of it goes up in front of it
-      const far = rand(-170, 240);
-      const { x, y, z, fx, fz, ox, oz } = at(far, side(), far < -60 ? -rand(0, 180) : rand(-10, 50));
-      const [f, r, up] = [pace * rand(0.4, 1.05), rand(6, 30) * much, rand(8, 36) * much];
-      const p = this.puff(x, y, z, fx * f + ox * r, up, fz * f + oz * r, rand(20, 38), rand(62, 118), rand(0.6, 0.95) * much, rand(4.5, 8), 0.5);
-      if (p) Object.assign(p, { sink: rand(2, 8), soon: 2.2, spin: rand(-0.2, 0.2), spice: 0.22 * Math.random() ** 2 });
-    }
-    for (let i = due('heap'); i > 0; i--) {
-      const { x, y, z, fx, fz, ox, oz } = at(rand(-60, 700), side(), rand(5, 45));
-      const [f, r] = [pace * rand(0.1, 0.5), rand(4, 14) * much];
-      const p = this.puff(x, y, z, fx * f + ox * r, 0, fz * f + oz * r, rand(16, 30), rand(55, 105), rand(0.4, 0.75) * much, rand(7, 12), 0.35);
-      if (p) Object.assign(p, { rolls: rand(0.3, 0.7), flat: rand(0.7, 1), soon: 3, spin: rand(-0.16, 0.16) });
-    }
-    for (let i = due('graze'); i > 0; i--) {
-      const { x, y, z, fx, fz, ox, oz, there } = at(WASH.rubs * Math.random(), side(), rand(-6, 8));
-      if (!there) continue;
-      const [f, r] = [pace * rand(0.4, 0.9), rand(1, 7)];
-      const p = this.puff(x, y, z, fx * f + ox * r, rand(3, 14), fz * f + oz * r, rand(8, 16), rand(26, 52), rand(0.4, 0.75) * much, rand(4.5, 8), 0.7);
-      if (p) Object.assign(p, { sink: rand(0, 3), soon: 2.5 });
-    }
-    for (let i = due('mist'); i > 0; i--) {
-      const { x, y, z, fx, fz, ox, oz } = at(rand(200, 1700), side(), rand(-60, 120));
-      const p = this.puff(x, y + rand(5, 30), z, fx * pace * 0.2 + ox * 5, rand(1, 5), fz * pace * 0.2 + oz * 5, rand(34, 55), rand(95, 150), rand(0.14, 0.3) * much, rand(9, 14), 0.35);
-      if (p) p.soon = 5;
-    }
-  }
-
-  private readonly owed = { spray: 0, roll: 0, hang: 0, jets: 0, foot: 0, bow: 0, heap: 0, graze: 0, mist: 0 };
+  private readonly owed = { spray: 0, roll: 0, hang: 0, jets: 0 };
 
   /** How many whole pieces of that kind there are to throw, with what was left of the last time. */
   private due(name: keyof Storm['owed'], more: number) {
@@ -465,7 +370,7 @@ export class Storm {
       if (p.kind === FALL && p.age * p.life < p.least) {
         const e = p.tie!.matrixWorld.elements;
         // the head leans, and that side of it looks up by now: nothing runs off there any more
-        if (e[1] * p.vx + e[5] * p.vy > 0.55 * POUR.skin) p.age = 1;
+        if (e[1] * p.vx + e[5] * p.vy > TOP) p.age = 1;
         const { x, y, z } = AXIS.set(p.vx, p.vy, p.vz).applyMatrix4(p.tie!.matrixWorld);
         [p.x, p.y, p.z] = [x, y, z];
       }
