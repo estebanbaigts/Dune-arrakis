@@ -55,6 +55,8 @@ const SHOUTS = { most: 6, within: 5 };
 const BELIEVED = { far: 1.4, rate: 11, most: 12 };
 /** Whoever hits one is shown for so many seconds, even out of sight. */
 const HOSTILE = 3;
+/** One is told that one of those the game plays shot down another one no farther than that, metres. */
+const NEWS = 900;
 /** Those the game plays get their body once they are on foot that close, metres. */
 const BROUGHT = 700;
 /** Their name is only written from close by, and never through a dune: on foot, in their craft, as they shoot at one, metres; once it is, a little farther. */
@@ -218,6 +220,8 @@ export class Company {
   onNote: ((id: number, note: Note) => void) | null = null;
   /** one's own microphone is open; who is heard speaking, 0: oneself */
   open = false;
+  /** one has opened it once, in this desert */
+  joined = false;
   speaks: (id: number) => boolean = () => false;
   /** who one is here, 0: alone; in which place; who leads the Gouffre, 0: nobody; what they say of it; when one last said something of it, seconds */
   private me = 0;
@@ -432,6 +436,7 @@ export class Company {
     if (moment) {
       g.memory.hear(moment, this.clock());
       g.open = m.m === 1;
+      if (!g.bot) g.joined = m.j === 1;
       const before = g.look?.camp ?? g.camp;
       this.dress(g, lookOf(m) ?? plainLook(g.place));
       g.camp = g.look?.camp ?? before;
@@ -484,7 +489,8 @@ export class Company {
     }
     if (more(said.falls, fought.falls)) {
       const mine = said.by === this.me;
-      this.onFall?.(g, mine ? 'me' : this.named(said.by));
+      // those the game plays bring one another down all over the desert: only what one could see is told
+      if (mine || !g.bot || said.by < FIRST || g.above.distanceTo(this.eye) < NEWS) this.onFall?.(g, mine ? 'me' : this.named(said.by));
       // nobody grows rich on their own side
       if (mine && dropped > 0 && !this.friend(g)) this.onSpoils?.(g, Math.min(dropped, MOST));
     }
@@ -574,6 +580,11 @@ export class Company {
   /** Who one is here, 0: alone. */
   get self() {
     return this.me;
+  }
+
+  /** Both have opened their microphone, now or before: a line for their voices may be made. */
+  agrees(id: number) {
+    return this.joined && this.guests.get(id)?.joined === true;
   }
 
   /** One is about to stand there: nobody goes through anybody. Moves that place aside, and takes from one's pace what goes into them. */
@@ -718,9 +729,9 @@ export class Company {
     const now = this.clock();
     const word = this.utters.shift();
     if (!word && now - this.told.at < WORDS.moving - 0.004) return null;
-    const said: Said = { ...tell(journey, now, paused), l: tellLook(this.look), ...(this.open && { m: 1 as const }), ...this.fighting(journey), a: borne(journey), e: owned(journey), ...(this.site?.moved && { o: this.site.told }), b: journey.tally.told, z: this.crew.tells };
+    const said: Said = { ...tell(journey, now, paused), l: tellLook(this.look), ...(this.open && { m: 1 as const }), ...(this.joined && { j: 1 as const }), ...this.fighting(journey), a: borne(journey), e: owned(journey), ...(this.site?.moved && { o: this.site.told }), b: journey.tally.told, z: this.crew.tells };
     if (word) return { ...said, w: utter(word) };
-    const text = JSON.stringify([said.c, said.f, said.l, said.m, said.g, said.h, said.a, said.d, said.k, said.q, said.e, said.o, said.b, said.z, said.r, said.u, said.p]);
+    const text = JSON.stringify([said.c, said.f, said.l, said.m, said.j, said.g, said.h, said.a, said.d, said.k, said.q, said.e, said.o, said.b, said.z, said.r, said.u, said.p]);
     if (text === this.told.text && now - this.told.at < WORDS.still) return null;
     this.told = { at: now, text };
     return said;

@@ -82,6 +82,18 @@ const more = await Promise.all(Array.from({ length: 7 }, () => come(code)));
 await until(() => more.some((m) => m.refused));
 check(more.filter((m) => m.refused === 4001).length === 1 && more.filter((m) => m.hi).length === 6, `eight people, not one more (${more.map((m) => (m.hi ? 'in' : m.refused || 'silence')).join(', ')})`);
 check((await come(code, 'https://elsewhere.example')).refused !== 0 && (await come('NO')).refused !== 0, 'nobody comes from another site, nor to a desert without a name');
+for (let i = 0; i < 800; i++) d.say({ t: 's', i });
+check(await until(() => d.refused === 4002) && (await until(() => a.last('out')?.id === d.hi.you)), 'who goes on shouting is shown out');
 for (const x of [a, c, d, ...more]) x.socket.terminate();
+// last of all, and only on this machine: it shuts the door on this address for a minute
+if (at.includes('127.0.0.1') || at.includes('localhost')) {
+  let shut = false;
+  for (let i = 0; i < 60 && !shut; i++) {
+    const x = await come(room());
+    shut = !x.hi && !!x.refused;
+    x.socket.terminate();
+  }
+  check(shut, 'one address does not knock without end');
+}
 console.log(failed ? `${failed} FAILED` : 'all good');
 process.exit(failed ? 1 : 0);

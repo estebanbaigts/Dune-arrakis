@@ -70,6 +70,8 @@ export interface Said {
   w?: [what: number | string, x?: number, z?: number];
   /** their microphone is open */
   m?: 1;
+  /** they have opened it once: a line for voices may be made with them */
+  j?: 1;
   /** how many times they shot, and which way the last time, radians */
   g?: number[];
   /** how many times their bolts hit each of us: who, their craft, themselves */
@@ -172,7 +174,7 @@ const LONG = 24;
 /** Whatever else they list is not longer than that. */
 const MANY = 80;
 /** Others they may have hit: those who play, those the game plays. */
-const FOES = 16;
+const FOES = 32;
 export const sound = (a: unknown, n?: number): a is number[] => Array.isArray(a) && (n === undefined ? a.length <= MANY : a.length === n) && a.every((x) => typeof x === 'number' && Math.abs(x) < 1e6);
 
 /** Words without what nobody can see, nor lines of their own. */

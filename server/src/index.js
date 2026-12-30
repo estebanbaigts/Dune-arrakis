@@ -13,6 +13,9 @@
 const MOST = 8;
 const LONG = 24000;
 const RATE = { each: 30, atOnce: 90 };
+/** Messages one may send over that, in all, before being shown out. Nobody who plays sends a single one. */
+const DEAF = 600;
+const FLOOD = 4002;
 /** Milliseconds without a word after which whoever leads the worm has lost it. */
 const SILENT = 3000;
 /** Who may come: the site, and whoever works on it. */
@@ -27,6 +30,9 @@ export default {
     if (room !== 'room' || !CODE.test(code ?? '')) return new Response('No desert here', { status: 404 });
     if (!DOORS.test(request.headers.get('Origin') ?? '')) return new Response('Not from here', { status: 403 });
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('A websocket is needed', { status: 426 });
+    // one address does not knock without end: it would use up the day of everyone (wrangler.jsonc says how often)
+    const from = request.headers.get('CF-Connecting-IP') ?? '';
+    if (env.KNOCKS && !(await env.KNOCKS.limit({ key: from })).success) return new Response('Too often', { status: 429 });
     return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(request);
   },
 };
@@ -48,7 +54,7 @@ export class Room {
     }
     const taken = new Set([...this.people.values()].map((p) => p.place));
     const place = Array.from({ length: MOST }, (_, i) => i).find((i) => !taken.has(i));
-    const me = { id: ++this.count, place, name: '', left: RATE.atOnce, at: Date.now(), heard: Date.now(), on: false };
+    const me = { id: ++this.count, place, name: '', left: RATE.atOnce, at: Date.now(), heard: Date.now(), on: false, over: 0 };
     server.send(JSON.stringify({ t: 'hi', you: me.id, place, who: [...this.people.values()].map((p) => [p.id, p.place, p.name]), worm: this.worm }));
     this.people.set(server, me);
     this.tell({ t: 'in', id: me.id, place, name: '' }, server);
@@ -60,10 +66,17 @@ export class Room {
   }
 
   hear(socket, me, data) {
+    if (!this.people.has(socket)) return; // shown out: what is still on its way is not heard
     const now = Date.now();
     me.left = Math.min(RATE.atOnce, me.left + ((now - me.at) / 1000) * RATE.each);
     me.at = now;
-    if (typeof data !== 'string' || data.length > LONG || me.left < 1) return;
+    if (typeof data !== 'string' || data.length > LONG || me.left < 1) {
+      if (++me.over === DEAF) {
+        this.leave(socket, me);
+        socket.close(FLOOD, 'too much');
+      }
+      return;
+    }
     me.left--;
     let said;
     try {

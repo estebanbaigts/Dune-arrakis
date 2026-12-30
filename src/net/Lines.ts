@@ -46,11 +46,14 @@ const believed = (v: unknown): v is Note => {
 };
 
 /**
- * Voices go straight from one to the other: the server never hears them. Of two people, the one who came first opens the
+ * Voices go straight from one to the other: the server never hears them. So each learns the internet address of the other,
+ * and a line is only made between two who have both opened their microphone (`welcome`). Of two people, the one who came first opens the
  * line, the other answers; it is made once, both ways, and stays silent as long as nobody speaks into it.
  */
 export class Lines {
   onSay: ((note: Note) => void) | null = null;
+  /** whether a line may be made with them: it shows each the internet address of the other */
+  welcome: (id: number) => boolean = () => false;
   onVoice: ((id: number, voice: MediaStream) => void) | null = null;
   onEnd: ((id: number) => void) | null = null;
   /** one's own voice, while the microphone is open */
@@ -75,7 +78,7 @@ export class Lines {
 
   /** Someone answers, or calls. */
   hear(id: number, note: unknown) {
-    if (!believed(note) || note.to !== this.me) return;
+    if (!believed(note) || note.to !== this.me || !this.welcome(id)) return;
     const { n, d, c } = note;
     if (this.me > id && d !== undefined && this.lines.get(id)?.n !== n) void this.answer(id, n, d);
     const line = this.lines.get(id);
