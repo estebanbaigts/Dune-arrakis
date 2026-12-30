@@ -185,8 +185,9 @@ function lines(r: Report, kept: boolean, landed: boolean, ahead: string, trigger
     if (r.door === 'busy') return [{ text: sietch.busy }];
     if (r.door && !r.near) return [...news, ...(news.length ? [] : bring), { key: 'E', text: sietch[r.door], tap: 'act' }];
     // on the Enclume or at its foot, where one goes from there comes before what happens far away
-    const own = news.length || r.eaten || r.burnt || r.stowed ? spice : [];
-    if (r.boards) return [...(r.boards === 'helm' ? own : spice), ...(r.boards === 'helm' ? [{ text: words.ships.deck }] : []), { key: 'E', text: words.ships.on[r.boards], tap: 'act' }];
+    const bars: Line[] = r.blocked > 0 ? [{ text: words.guns.blocked(Math.ceil(r.blocked)) }] : [];
+    const own = [...bars, ...(news.length || r.eaten || r.burnt || r.stowed ? spice : [])];
+    if (r.boards) return [...(r.boards === 'helm' ? own : [...bars, ...spice]), ...(r.boards === 'helm' ? [{ text: words.ships.deck }] : []), { key: 'E', text: words.ships.on[r.boards], tap: 'act' }];
     if (r.rides || r.aloft) return news;
     if (r.lies) {
       const now = [...own, ...(r.coming ? [{ text: words.onItsWay(Math.round(r.away), null) }] : []), { text: r.lies === 'deck' ? words.ships.deck : words.ships.lift }];
