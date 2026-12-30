@@ -61,11 +61,14 @@ def strata():
     return st
 
 
-def worn(phi, lo, h, st):
+CHIPS = ((37.0, 31.0, 0.45, 6.0, 13), (17.0, 14.0, 0.5, 4.6, 3), (7.5, 6.5, 0.5, 2.6, 5), (3.6, 3.0, 0.45, 1.3, 9))
+
+
+def worn(phi, lo, h, st, chips=CHIPS, years=0.38):
     """Blocks gone from the edges, then the weather: soft beds go in, edges wear a little."""
     n = 2 * max(1, int(round(5.0 / h))) + 1
     phi = np.maximum(phi, ndi.minimum_filter(ndi.maximum_filter(phi, n), n))            # no blade of rock thinner than it could be
-    for size, tall, share, most, seed in ((37.0, 31.0, 0.45, 6.0, 13), (17.0, 14.0, 0.5, 4.6, 3), (7.5, 6.5, 0.5, 2.6, 5), (3.6, 3.0, 0.45, 1.3, 9)):
+    for size, tall, share, most, seed in chips:
         if size > 1.6 * h:
             phi = chipped(phi, lo, h, size, tall, share, most, seed)
     phi = rock.tidy(phi, h, 6)
@@ -76,7 +79,7 @@ def worn(phi, lo, h, st):
     tough = rock.toughness(phi, lo, h, 5 * h, 3, st.lo, st.STEP, st.hard, st.slant, st.pits, st.base, st.pitch, none)
     limit = np.full((phi.shape[0], phi.shape[2]), 1e9, np.float32)
     drive = np.ones(phi.shape[0], np.float32)
-    return rock.weather(phi, tough, limit, drive, h, 0.38 * h, fine=1.0 * h, wide=2.6 * h)
+    return rock.weather(phi, tough, limit, drive, h, years * h, fine=1.0 * h, wide=2.6 * h)
 
 
 def part(name, st, C, S, scale):
@@ -145,9 +148,14 @@ def fallen(G, px, half, many=2600, seed=5):
     heap = np.clip(0.12 + 1.9 * R._clouds(X, Y, 150, 83, 3), 0.03, 1) ** 1.5
     w = np.where(out & (d > 3), np.exp(-d / 24) * heap, 0).ravel()
     way, slit = cKDTree(R._spline(R.WAY)[:, :2]), cKDTree(S[:, :2])
+    np.savez(CACHE / "fallen.npz", **scattered(r, G, px, half, X, Y, d, w, lambda x, y, broad, size: way.query((x, y))[0] < 10 + broad or (slit.query((x, y))[0] < 60 and size > 0.5), many))
+
+
+def scattered(r, G, px, half, X, Y, d, w, taken, many, cache=CACHE):
+    """Blocks thrown at random (r), w: how likely each place of the grid X, Y is, d: metres from there to the rock, taken: what has to stay free."""
     tops = []
     for k in range(6):
-        c = np.load(HERE.parent / "cache" / "rock" / f"boulder_{k}.npz")["co"]
+        c = rock.fallen(cache, k)["co"]
         tops.append((np.ptp(c[:, 2]), np.abs(c[:, :2]).max()))
     rows, at, wide = [], np.empty((0, 2)), np.empty(0)
     for q in r.choice(w.size, many * 4, p=w / w.sum()):
@@ -156,7 +164,7 @@ def fallen(G, px, half, many=2600, seed=5):
         x, y = X.flat[q] + r.uniform(-2, 2), Y.flat[q] + r.uniform(-2, 2)
         size, kind = min(0.34 * (1 - r.random()) ** -0.78, 5.0), int(r.choice(6, p=(0.12, 0.27, 0.05, 0.28, 0.25, 0.03)))      # hardly any flat ones: sand hides them
         broad = tops[kind][1] * size
-        if d.flat[q] < 0.55 * broad or (way.query((x, y))[0] < 10 + broad) or (slit.query((x, y))[0] < 60 and size > 0.5):
+        if d.flat[q] < 0.55 * broad or taken(x, y, broad, size):
             continue
         if len(at) and (np.hypot(*(at - (x, y)).T) < 0.62 * (wide + broad)).any():
             continue
@@ -172,9 +180,9 @@ def fallen(G, px, half, many=2600, seed=5):
             continue
         v, u = np.mgrid[-m:m + 1, -m:m + 1] * px
         G[i - m:i + m + 1, j - m:j + m + 1] += (0.38 * s * np.exp(-(v / (2.6 * s)) ** 2 - (np.where(u < 0, u / 6.5, u / 2.6) / s) ** 2)).astype(np.float32)
-    np.savez(CACHE / "fallen.npz", kind=rows[:, 0].astype(np.int32), at=np.c_[rows[:, 1:3], z + high * (0.5 - rows[:, 7])].astype(np.float32), size=rows[:, 3].astype(np.float32),
-             turn=rows[:, 4].astype(np.float32), lean=rows[:, 5:7].astype(np.float32), high=(high * (0.5 - rows[:, 7])).astype(np.float32), tint=rows[:, 8].astype(np.int32))
     print("fallen:", len(rows), "blocks, the largest", round(float(2 * wide.max()), 1), "m wide")
+    return dict(kind=rows[:, 0].astype(np.int32), at=np.c_[rows[:, 1:3], z + high * (0.5 - rows[:, 7])].astype(np.float32), size=rows[:, 3].astype(np.float32),
+             turn=rows[:, 4].astype(np.float32), lean=rows[:, 5:7].astype(np.float32), high=(high * (0.5 - rows[:, 7])).astype(np.float32), tint=rows[:, 8].astype(np.int32))
 
 
 def sand(a):

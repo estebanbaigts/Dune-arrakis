@@ -59,6 +59,17 @@
 <div class="pad" id="steer"><i></i></div>
 <div class="pad" id="right"><button id="brake">Frein</button><button id="gas">Gaz</button></div>
 <div id="wait"><h1>Le Rempart du nord</h1><p id="step">Les dunes arrivent</p><div id="bar"><i></i></div><button id="go" hidden>Rouler</button></div>
-<script type="module" src="./essai.js"></script>
+<script type="module">
+import { trial } from './essai.js';
+import { loadRampart } from '../rampart.js';
+trial({
+  folder: '../', name: 'rampart', first: 'mouth', load: loadRampart,
+  site: ([x, y, z], v) => v.set(-x, z + 34, y),          // the axes of Blender (x east, y north, z up) to those of the game
+  places: {
+    front: { eye: [-863, -1814, 3], at: [110, 0, 205], lens: 24 }, mouth: { eye: [330, -930, 3], at: [20, 200, 235], lens: 19 }, tower: { eye: [-801, -572, 1.8], at: [-759, -546, 13], lens: 20 }, fallen: { eye: [-300, 296, 1.8], at: [-222, 301, 13], lens: 24 },
+    bridge: { eye: [-118, 470, 2.4], at: [20, 755, 136], lens: 18, open: 0.7 }, cirque: { eye: [330, 1150, 7], at: [185, 1540, 150], lens: 17, open: 0.7 }, slit: { eye: [-446, 1712, 2.6], at: [-552, 1838, 34], lens: 17, open: 2.2 }, air: { eye: [1150, -2100, 1250], at: [-60, 1250, 60], lens: 25, high: true },
+  },
+});
+</script>
 </body>
 </html>

@@ -15,6 +15,7 @@
  * as for the Hollow. strata, beds: `rampart_strata.png`, `rampart_beds.png` (Textures). None of them is a colour for Three.js: leave their colorSpace alone.
  * air: { pars, uniforms, sky, through, sun }: the light of the desert, in GLSL: `sky`, the light that the sky sends to a face turned towards `n`; `through`, what is
  * left of `light` once it has gone from `world` to the eye; `sun`, the part of the sun that the dunes let through at `world`. Without it, a plain sky and clear air.
+ * The same loader serves the Twin Walls: see ../gorges/gorges.js. What it needs to know of a place (sizes, distances, what the sun sees) can be given in `place`.
  * The colours that come out are light, not yet a picture: the tone curve is for whoever calls. Tried with three 0.188. More in docs/ETAT_3D.md, "Le Rempart du nord, pour le code".
  */
 import { BufferAttribute, ClampToEdgeWrapping, DepthTexture, DoubleSide, Group, HalfFloatType, InstancedBufferAttribute, InstancedMesh, LessEqualCompare, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, NearestFilter, NoColorSpace, OrthographicCamera, PlaneGeometry, Quaternion, RepeatWrapping, Scene, ShaderMaterial, Sphere, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget } from 'three';
@@ -77,7 +78,7 @@ float shadeIn(highp sampler2DShadow map, mat4 seen, vec4 soft, vec3 p, vec3 n) {
 }
 float rampartSun(vec3 world, vec3 n) { float s = shadeIn(uSunNear, uSunNearAt, uSoft[0], world, n); if (s < 0.0) s = shadeIn(uSunFar, uSunFarAt, uSoft[1], world, n); return s < 0.0 ? 1.0 : s; }`;
 const DARK = new ShaderMaterial({ side: DoubleSide, vertexShader: 'void main() { vec4 p = vec4(position, 1.0);\n#ifdef USE_INSTANCING\n p = instanceMatrix * p;\n#endif\n gl_Position = projectionMatrix * modelViewMatrix * p; }', fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }', polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 });
-/** A picture of what the sun sees: how far each thing is. box: [from, to] in the axes of the game. */
+/** A picture of what the sun sees: how far each thing is. box: its eight corners, in the axes of the game. */
 class SunMap {
   constructor(box, size) {
     Object.assign(this, { box, size, eye: new OrthographicCamera(), at: new Matrix4(), soft: new Vector4() });
@@ -86,9 +87,9 @@ class SunMap {
     this.target = new WebGLRenderTarget(size[0], size[1], { depthTexture, minFilter: NearestFilter, magFilter: NearestFilter });
   }
   draw(renderer, sun, meshes) {
-    const e = this.eye, [a, b] = this.box, c = new Vector3(), lo = new Vector3(1e9, 1e9, 1e9), hi = new Vector3(-1e9, -1e9, -1e9), stage = new Scene();
+    const e = this.eye, c = new Vector3(), lo = new Vector3(1e9, 1e9, 1e9), hi = new Vector3(-1e9, -1e9, -1e9), stage = new Scene();
     e.up.set(0, sun.y > 0.95 ? 0 : 1, sun.y > 0.95 ? 1 : 0); e.position.set(0, 0, 0); e.lookAt(-sun.x, -sun.y, -sun.z); e.updateMatrix(); const back = e.matrix.clone().invert();
-    for (let i = 0; i < 8; i++) { c.set(i & 1 ? a[0] : b[0], i & 2 ? a[1] : b[1], i & 4 ? a[2] : b[2]).applyMatrix4(back); lo.min(c); hi.max(c); }
+    for (const at of this.box) { c.set(...at).applyMatrix4(back); lo.min(c); hi.max(c); }
     Object.assign(e, { left: lo.x, right: hi.x, bottom: lo.y, top: hi.y, near: -hi.z - 6000, far: -lo.z + 5 });
     e.updateMatrixWorld(true); e.updateProjectionMatrix();
     for (const o of meshes) { const m = o.isInstancedMesh ? new InstancedMesh(o.geometry, DARK, o.count) : new Mesh(o.geometry, DARK); if (o.isInstancedMesh) m.instanceMatrix = o.instanceMatrix; m.frustumCulled = false; m.matrixAutoUpdate = false; m.matrix.copy(o.matrixWorld); stage.add(m); }
@@ -103,6 +104,7 @@ class SunMap {
 // ====================================================================================================== the stone
 const PLAIN = { pars: 'uniform vec3 uPlainSky;', uniforms: { uPlainSky: { value: new Vector3(4.6, 5, 6) } }, sky: 'uPlainSky * (0.6 + 0.4 * n.y)', through: 'light', sun: '1.0' };
 const POINTS = (told) => /* glsl */ `
+${told.bent ? 'attribute float _bend;                // how far the beds are from level' : ''}
 attribute vec4 _rock;                  // wave of the beds, share of the light that comes from the sky, from the sand, metres above the sand
 #ifdef USE_INSTANCING
 attribute vec4 fallen; attribute float foot;       // of a fallen block: its size, its height in the bedding, sky, sand; where the sand is
@@ -118,7 +120,7 @@ void main() {
 #else
   vec4 w = modelMatrix * vec4(position, 1.0);
   vN = normalize(mat3(modelMatrix) * normal); vStone = vec3(-w.x, w.y - ${told.level.toFixed(1)}, -w.z);                      // the rock was carved the other way round
-  vBed = vStone.y + ${told.lean.toFixed(4)} * vStone.x + ${told.wave.toFixed(2)} * (_rock.x * 2.0 - 1.0);
+  vBed = vStone.y + ${told.bent ? `${told.bent[0].toFixed(1)} + ${told.bent[1].toFixed(1)} * _bend` : `${told.lean.toFixed(4)} * vStone.x + ${told.wave.toFixed(2)} * (_rock.x * 2.0 - 1.0)`};
   vSeen = vec3(_rock.yz * 1.0119, _rock.w * 31.875 - 5.0);
 #endif
   vWorld_ = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
@@ -204,16 +206,17 @@ void main() {
   gl_FragColor = vec4(clamp(toEye_(light, vWorld_), 0.0, 6e4), 1.0);
 }`;
 
-export async function loadRampart(url, loader, renderer, { cliff, skin, strata, beds, air = PLAIN, phone = false, bedsFrom = [-420, 1120] }) {
+export async function loadRampart(url, loader, renderer, { cliff, skin, strata, beds, air = PLAIN, phone = false, bedsFrom = [-420, 1120], place = {} }) {
   const { scene: root } = await loader.loadAsync(url); let told = null;
   root.traverse((o) => { if (o.userData.places) told = o.userData; });
-  const size = phone ? 'phone' : 'computer', reach = REACH[size], many = STONES[size];
+  const size = phone ? 'phone' : 'computer', reach = (place.reach ?? REACH)[size], strays = (place.stray ?? STRAY)[size], coarse = place.coarse ?? 'wings', many = STONES[size];
   root.updateWorldMatrix(true, true);
   const anisotropy = Math.min(phone ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
   for (const [t, wrap, mips] of [[cliff, RepeatWrapping, true], [skin.map, RepeatWrapping, true], [strata, ClampToEdgeWrapping, false], [beds, ClampToEdgeWrapping, false]]) {
     Object.assign(t, { wrapS: wrap, wrapT: wrap, colorSpace: NoColorSpace, generateMipmaps: mips, minFilter: mips ? LinearMipmapLinearFilter : t === beds ? NearestFilter : LinearFilter, magFilter: t === beds ? NearestFilter : LinearFilter, anisotropy: mips ? anisotropy : 1, flipY: false, needsUpdate: true });
   }
-  const level = told.level, near = new SunMap([[-970, level - 30, -660], [970, level + 740, 3075]], phone ? [2048, 1024] : [4096, 2048]), far = new SunMap([[-9230, level - 30, -1540], [9230, level + 980, 4520]], phone ? [2048, 512] : [4096, 1024]);
+  const level = told.level, box = (a, b) => Array.from({ length: 8 }, (_, i) => [i & 1 ? a[0] : b[0], level + (i & 2 ? a[1] : b[1]), i & 4 ? a[2] : b[2]]);
+  const near = new SunMap(place.near ?? box([-970, -30, -660], [970, 740, 3075]), phone ? [2048, 1024] : [4096, 2048]), far = new SunMap(place.far ?? box([-9230, -30, -1540], [9230, 980, 4520]), phone ? [2048, place.far ? 1024 : 512] : [4096, place.far ? 2048 : 1024]);
   const U = {
     ...uniformsOf({
       uFace: paint(renderer, FACE, 1024, anisotropy, uniformsOf({ uHeight: skin.map, uTile: skin.tile, uRange: skin.range })), uFaceTile: skin.tile, uFaceRange: skin.range, uCliff: cliff, uStrata: strata, uBedsMap: beds,
@@ -223,7 +226,7 @@ export async function loadRampart(url, loader, renderer, { cliff, skin, strata, 
   };
   // both sides: here and there the lightening has folded the surface, and one would see through the rock.
   // The same stone for every size of the rock; what is drawn from afar is a few metres away from what throws the shadows, and must not be in its own
-  const made = new Map(), stone = (part, q) => { const k = part + q; if (!made.has(k)) made.set(k, new ShaderMaterial({ side: DoubleSide, uniforms: { ...U, uDrawn: { value: new Vector3(...(q ? [STRAY[size][part], STRAY[size][part] + 6, 0.7] : [0, 6, 0.2])) } }, defines: { DUST_: '14.0' }, vertexShader: POINTS(told), fragmentShader: STONE(air) })); return made.get(k); };
+  const made = new Map(), stone = (part, q) => { const k = part + q; if (!made.has(k)) made.set(k, new ShaderMaterial({ side: DoubleSide, uniforms: { ...U, uDrawn: { value: new Vector3(...(q ? [strays[part], strays[part] + 6, 0.7] : [0, 6, 0.2])) } }, defines: { DUST_: '14.0' }, vertexShader: POINTS(told), fragmentShader: STONE(air) })); return made.get(k); };
   const block = new ShaderMaterial({ side: DoubleSide, uniforms: { ...U, uDrawn: { value: new Vector3() } }, defines: { DUST_: '1.2' }, vertexShader: POINTS(told), fragmentShader: STONE(air) });
 
   // ---- its blocks, each in two sizes; the whole of it
@@ -231,7 +234,7 @@ export async function loadRampart(url, loader, renderer, { cliff, skin, strata, 
   root.traverse((o) => {
     if (!o.isMesh) return;
     const [, part, k, q] = /^(rock_[a-z]+|far|stone)_?(\d+)?_(\d)$/.exec(o.name) ?? [];
-    if (part !== 'stone') o.material = stone(part === 'far' ? 'wings' : part.slice(5), part === 'far' ? 1 : +q);
+    if (part !== 'stone') o.material = stone(part === 'far' ? coarse : part.slice(5), part === 'far' ? 1 : +q);
     o.matrixAutoUpdate = false;
     if (part === 'far') whole = o;
     else if (part === 'stone') { (stones[+k] ??= [])[+q] = o; }
@@ -256,8 +259,8 @@ export async function loadRampart(url, loader, renderer, { cliff, skin, strata, 
   root.add(group);
   // ---- all those that are large enough to throw a shadow that is seen
   const casting = heaps.map(({ each, meshes }) => { const big = each.filter((e) => e.size > 0.45), m = new InstancedMesh(meshes.at(-1).geometry, block, big.length); big.forEach((e, i) => m.setMatrixAt(i, e.matrix)); m.updateMatrixWorld(); return m; });
-  const last = new Vector3(1e9, 0, 0), ball = new Sphere(), box = [[-9216, 0, -1040], [9216, level + 800, 4500]];
-  const away = (p) => Math.hypot(...[p.x, p.y, p.z].map((v, i) => Math.max(box[0][i] - v, 0, v - box[1][i])));
+  const last = new Vector3(1e9, 0, 0), ball = new Sphere(), extent = place.extent ?? [[-9216, 0, -1040], [9216, level + 800, 4500]];
+  const away = (p) => Math.hypot(...[p.x, p.y, p.z].map((v, i) => Math.max(extent[0][i] - v, 0, v - extent[1][i])));
 
   return {
     root, told, U, triangles: 0,

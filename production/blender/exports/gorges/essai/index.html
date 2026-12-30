@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Ocrane, essai des Murs jumeaux</title>
+<meta name="claude:search" content="Page d'essai en 3D des Murs jumeaux d'Ocrane : une montagne fendue en deux, 900 mètres de roche de chaque côté, du sable qui coule des hauteurs et des pierres coincées entre les parois. On la traverse en Lame ou en volant.">
+<script>self.createImageBitmap = undefined; /* pictures go through <img>, which every host allows */</script>
+<script type="importmap">{ "imports": { "three": "../../rides/essai/lib/three.module.js", "three/addons/": "../../rides/essai/lib/addons/" } }</script>
+<style>
+  :root { color-scheme: dark; --ink: #f6e9d8; --dim: rgba(246, 233, 216, .66); --line: rgba(246, 233, 216, .28); --ember: #ff8a45; --plate: rgba(28, 17, 10, .52); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #a8693f; color: var(--ink); font: 500 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  button { font: inherit; color: inherit; background: var(--plate); border: 1px solid var(--line); border-radius: 4px; padding: 10px 16px; min-height: 44px; cursor: pointer; }
+  button:hover { border-color: var(--ink); }
+  button:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+  button[aria-pressed="true"] { background: var(--ink); color: #24150b; border-color: var(--ink); }
+  #top { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right)); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  #top .gap { flex: 1; }
+  #said { position: fixed; left: max(18px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom)); text-shadow: 0 1px 6px rgba(40, 20, 8, .7); pointer-events: none; }
+  #speed { font-size: 44px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #speed small { font-size: 14px; font-weight: 500; color: var(--dim); margin-left: 4px; }
+  #fps { color: var(--dim); }
+  #keys { color: var(--dim); margin-top: 6px; max-width: 46ch; }
+  #wait { position: fixed; inset: 0; display: grid; place-content: center; gap: 14px; text-align: center; background: #2a180d; transition: opacity .5s; }
+  #wait h1 { margin: 0; font-size: 26px; font-weight: 600; text-wrap: balance; }
+  #wait p { margin: 0; color: var(--dim); }
+  #bar { width: min(280px, 70vw); height: 2px; background: var(--line); justify-self: center; }
+  #go { justify-self: center; background: var(--ember); color: #24150b; border-color: var(--ember); font-weight: 600; padding: 12px 34px; }
+  [hidden] { display: none; }
+  #bar i { display: block; height: 100%; width: 0; background: var(--ember); }
+  .pad { position: fixed; bottom: max(22px, env(safe-area-inset-bottom)); display: none; }
+  body.touch .pad { display: block; }
+  body.touch #keys { display: none; }
+  body.touch #said { bottom: auto; top: calc(max(14px, env(safe-area-inset-top)) + 58px); }
+  body.touch #top { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  body.touch #top button { flex: none; }
+  body.touch #top .gap { display: none; }
+  #steer { left: max(20px, env(safe-area-inset-left)); width: 168px; height: 84px; border: 1px solid var(--line); border-radius: 42px; background: var(--plate); }
+  #steer i { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px; border-radius: 50%; background: rgba(246, 233, 216, .82); }
+  #right { right: max(20px, env(safe-area-inset-right)); }
+  #right button { width: 76px; height: 76px; padding: 0; border-radius: 50%; margin-left: 10px; }
+  #right button.on { background: var(--ember); color: #24150b; border-color: var(--ember); }
+</style>
+</head>
+<body>
+<div id="top">
+  <button data-place="far">De loin</button>
+  <button data-place="mouth" aria-pressed="true">L’entrée</button>
+  <button data-place="stuck">Les pierres coincées</button>
+  <button data-place="fall">La chute de sable</button>
+  <button data-place="slab">La dalle</button>
+  <button data-place="blade">La lame</button>
+  <button data-place="air">Vue du ciel</button>
+  <span class="gap"></span>
+  <button id="fly">Voler ou rouler</button>
+</div>
+<div id="said"><div id="speed"><span>0</span><small>km/h</small></div><div id="fps"></div><div id="keys">Flèches ou ZQSD pour conduire, espace pour freiner, V pour se rapprocher. F pour voler : glisser pour regarder, Maj pour aller plus vite, espace pour monter.</div></div>
+<div class="pad" id="steer"><i></i></div>
+<div class="pad" id="right"><button id="brake">Frein</button><button id="gas">Gaz</button></div>
+<div id="wait"><h1>Les Murs jumeaux</h1><p id="step">Les dunes arrivent</p><div id="bar"><i></i></div><button id="go" hidden>Rouler</button></div>
+<script type="module">
+import { trial } from '../../rampart/essai/essai.js';
+import { loadGorges, placed } from '../gorges.js';
+const falls = await (await fetch('../gorges_falls.json')).json();
+trial({
+  folder: '../../gorges/', name: 'gorges', first: 'mouth', deep: [0.50, 0.29, 0.155], load: (url, loader, renderer, how) => loadGorges(url, loader, renderer, { falls, ...how }),
+  site: ([u, v, h], to) => to.set(...placed(u, v, h)),   // metres across the crack, along it, up
+  places: {
+    far: { eye: [-760, -4400, 95], at: [60, -1500, 300], lens: 30 }, mouth: { eye: [-70, -2900, 3], at: [20, -1500, 330], lens: 18 }, stuck: { eye: [-14, -740, 2.6], at: [4, -262, 285], lens: 19, open: 1.4 },
+    fall: { eye: [-150, 520, 2.6], at: [195, 770, 290], lens: 19, open: 1.4 }, slab: { eye: [-50, 372, 3], at: [-46, 900, 185], lens: 16, open: 2.3 }, blade: { eye: [12, 1500, 3], at: [-4, 2260, 230], lens: 20, open: 2.3 },
+    air: { eye: [-1500, -4000, 2300], at: [80, -350, 100], lens: 25, high: true },
+  },
+});
+</script>
+</body>
+</html>

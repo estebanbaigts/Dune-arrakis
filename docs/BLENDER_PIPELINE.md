@@ -449,6 +449,35 @@ python production/blender/scripts/export_rampart.py skins production/blender/exp
 - **The site has it the other way round**: x and y are turned by half a turn, so that the evening sun of the game lights the side one comes from.
 - **What is far is lighter**, but the surface never strays by more than a metre where one walks (three on a phone).
 
+### The Twin Walls
+
+Same tools as the Rampart, told to work on another place (`--place gorges`). `lib/gorges.py` is its plan: where the crack runs, how wide it is, the stones that are stuck, the slab, the notches the sand pours from.
+
+```bash
+python production/blender/scripts/simulate_gorges.py plan                                # the mountain and its crack (kept in cache/gorges)
+python production/blender/scripts/simulate_gorges.py rock                                # twelve minutes; --piece x0 x1 y0 y1 z0 z1 is a small box, for tests
+python production/blender/scripts/simulate_boulders.py --fresh --years 0.02 --voxel 0.06 --out production/blender/cache/gorges    # blocks freshly broken
+python production/blender/scripts/simulate_gorges.py sand                                # what lies between the walls, and the blocks that have fallen
+python production/blender/scripts/simulate_gorges.py falls                               # the way down of each fall of sand
+python production/blender/scripts/build_gorges.py --shot stuck --res 1600x900 --samples 20 --out stuck.png    # far mouth stuck slab blade fall near air
+```
+
+For the browser, in this order (the ground needs what `light` finds, or the sand in the shade is far too pale):
+
+```bash
+python production/blender/scripts/export_rampart.py rock <folder> --place gorges
+node production/blender/scripts/pack_rampart.mjs lighten <folder>
+python production/blender/scripts/export_rampart.py light <folder> --place gorges
+node production/blender/scripts/pack_rampart.mjs pack <folder> production/blender/exports/gorges gorges
+python production/blender/scripts/export_rampart.py ground production/blender/exports/gorges/ground --place gorges
+python production/blender/scripts/export_rampart.py walk <folder> production/blender/exports/gorges --place gorges
+python production/blender/scripts/export_rampart.py skins production/blender/exports/gorges --place gorges      # writes cliff.webp too: the page reads the Rampart's, do not keep this one
+python production/blender/scripts/export_rampart.py falls production/blender/exports/gorges --place gorges
+```
+
+- **Strips close the joints** between the parts of the rock. They stop before they come out on the other side of a thin blade (`within` in `export_rampart.py`): longer ones showed as black shards.
+- **The shade needs little haze**: the sun does not light the dust between the walls (`SHADE` and `DEEP` in `build_gorges.py`).
+
 ### The planet
 
 ```bash
@@ -542,6 +571,9 @@ python production/blender/scripts/render_previews.py --shot CAM_BrinkAlong --lig
 | its plume for the site, six seconds | 6 min |
 | Rampart of the north: a picture, 1600×900, 20 spp | 2.5 to 4.5 min, 8 GB of memory |
 | Rampart of the north for the site: rock, light, ground, walk | about 5 min |
+| Twin Walls: the rock, then the sand and its falls | 12 min, then 1 min |
+| Twin Walls: a picture, 1600×900, 20 spp | 3 to 4 min, 9 GB of memory |
+| Twin Walls for the site | about 3 min |
 
 Evaluating the veils in the shader instead of on a grid cost about 11 s per veil before the first ray; the grids replaced it.
 

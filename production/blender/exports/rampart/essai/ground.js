@@ -8,11 +8,13 @@ export const LIGHT = { sun: new Color(8.0, 5.7, 3.5), haze: new Color(0.215, 0.1
 const vec = (c) => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
 
 /** What rampart.js asks for: the light of this desert, in GLSL. */
+/** How far one sees where the eye stands, metres: between high walls the sun does not light the dust of the air, and far less of it is seen. */
+const clear = { value: LIGHT.far };
 export const air = (uniforms) => ({
-  uniforms, pars: `uniform sampler2D uShade; uniform vec3 uEye;
+  uniforms: { ...uniforms, uClear: clear }, pars: `uniform sampler2D uShade; uniform vec3 uEye; uniform float uClear;
 float shadeAt(vec2 xz) { vec2 q = vec2(xz.x, -xz.y) / 8192.0 + 0.5; return any(greaterThan(abs(q - 0.5), vec2(0.495))) ? 1.0 : smoothstep(0.0, 1.0, texture(uShade, q).r); }`,
   sky: `${vec(LIGHT.sky)} * (0.62 + 0.38 * n.y)`, sun: 'shadeAt(world.xz)',
-  through: `mix(${vec(LIGHT.haze)}, light, exp(-distance(world, cameraPosition) / ${LIGHT.far.toFixed(1)}))`,
+  through: `mix(${vec(LIGHT.haze)}, light, exp(-distance(world, cameraPosition) / uClear))`,
 });
 
 export class Ground {
@@ -51,7 +53,7 @@ export class Ground {
   build(scene, renderer, furrows, sun, open, { fine = 1 } = {}) {
     const sheet = ({ n, v }) => { const t = new DataTexture(v, n, n, RedIntegerFormat, UnsignedShortType); t.internalFormat = 'R16UI'; t.minFilter = t.magFilter = NearestFilter; t.unpackAlignment = 2; t.needsUpdate = true; return t; }, { near, far } = this.sheets;
     this.sun = sun.clone();
-    const uniforms = (this.uniforms = { uNear: { value: sheet(near) }, uFar: { value: sheet(far) }, uShade: { value: this.shade(sun) }, uOpen: { value: open }, uFurrows: { value: furrows.texture }, uFurrowsAt: { value: furrows.at }, uMid: { value: new Vector2() }, uEye: { value: new Vector3() }, uSunTo: { value: this.sun }, uUndo: { value: new Vector2(1, 1) } });
+    const uniforms = (this.uniforms = { uNear: { value: sheet(near) }, uFar: { value: sheet(far) }, uShade: { value: this.shade(sun) }, uOpen: { value: open }, uFurrows: { value: furrows.texture }, uFurrowsAt: { value: furrows.at }, uMid: { value: new Vector2() }, uEye: { value: new Vector3() }, uSunTo: { value: this.sun }, uUndo: { value: new Vector2(1, 1) }, uClear: clear, uBounce: { value: new Color(1, 1, 1) } });
     const told = (s) => `vec4(${s.extent.toFixed(1)}, ${s.n.toFixed(1)}, ${s.low.toFixed(5)}, ${s.step.toFixed(8)})`;
     this.pars = /* glsl */ `
 uniform highp usampler2D uNear, uFar; uniform vec2 uMid; uniform vec3 uSunTo;
@@ -66,7 +68,7 @@ float high(vec2 xz) { return max(abs(xz.x), abs(xz.y)) < 4092.0 ? sheet(uNear, $
           .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
           .replace('#include <begin_vertex>', `vec2 at = uMid + position.xz; float r = length(position.xz);
   vec3 transformed = vec3(at.x, high(at) + (r < 26.0 ? furrow(at).x : 0.0), at.y); vAt = transformed;`);
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${this.pars}\n${furrowsPars}\n${sunMap.glsl}\n${air({}).pars}\nuniform sampler2D uOpen; uniform vec2 uUndo;\nvarying vec3 vAt;
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${this.pars}\n${furrowsPars}\n${sunMap.glsl}\n${air({}).pars}\nuniform sampler2D uOpen; uniform vec2 uUndo; uniform vec3 uBounce;\nvarying vec3 vAt;
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.0), f.x), f.y); }
 float some(vec2 p) { return 0.55 * noise(p) + 0.3 * noise(p * 2.03 + 5.0) + 0.15 * noise(p * 4.1 + 11.0); }
@@ -75,7 +77,9 @@ vec4 stirred; vec3 lie;
 float ripple(vec2 p) { vec2 q = vec2(dot(p, vec2(0.94, -0.34)), dot(p, vec2(0.34, 0.94))); float w = fract(q.x / 0.19 + 2.6 * noise(p * 0.55) + 1.1 * noise(vec2(q.x * 0.9, q.y * 1.7) + 9.0)); w = w < 0.7 ? w / 0.7 : (1.0 - w) / 0.3; return w * w * (3.0 - 2.0 * w); }`)
           .replace('#include <color_fragment>', `
   stirred = furrow(vAt.xz);
-  float away = distance(vAt, uEye), grain = noise(vAt.xz * 330.0) * 0.6 + noise(vAt.xz * 790.0) * 0.4, near = 1.0 - smoothstep(3.0, 14.0, away);
+  float away = distance(vAt, uEye), wide = length(fwidth(vAt.xz)), near = 1.0 - smoothstep(3.0, 14.0, away);
+  // what is finer than the screen can show would draw rings on it: grains and ripples fade before that
+  float grain = 0.5 + 0.6 * (noise(vAt.xz * 330.0) - 0.5) * (1.0 - smoothstep(0.0012, 0.0036, wide)) + 0.4 * (noise(vAt.xz * 790.0) - 0.5) * (1.0 - smoothstep(0.0005, 0.0015, wide));
   vec3 sandy = mix(vec3(0.53, 0.33, 0.175), mix(vec3(0.36, 0.21, 0.10), vec3(0.70, 0.45, 0.25), smoothstep(0.2, 0.8, grain)), 0.65 * near);
   sandy *= mix(1.0, 0.86, smoothstep(0.35, 0.7, some(vAt.xz * 0.04)));
   sandy = mix(sandy, vec3(0.40, 0.23, 0.115), 0.34 * stirred.w);
@@ -83,22 +87,24 @@ float ripple(vec2 p) { vec2 q = vec2(dot(p, vec2(0.94, -0.34)), dot(p, vec2(0.34
           .replace('#include <normal_fragment_begin>', `
   float e = max(1.6, 0.004 * away); vec2 lean = vec2(high(vAt.xz + vec2(e, 0.0)) - high(vAt.xz - vec2(e, 0.0)), high(vAt.xz + vec2(0.0, e)) - high(vAt.xz - vec2(0.0, e))) / (2.0 * e);
   lie = normalize(vec3(-lean.x, 1.0, -lean.y));
-  float steep = length(lean), calm = (1.0 - stirred.w) * (1.0 - smoothstep(6.0, 42.0, away)) * mix(0.25, 1.0, smoothstep(0.3, 0.62, noise(vAt.xz * 0.22))) * (1.0 - 0.7 * smoothstep(0.42, 0.6, steep));
+  float steep = length(lean), calm = (1.0 - stirred.w) * (1.0 - smoothstep(6.0, 42.0, away)) * (1.0 - smoothstep(0.26, 0.58, fwidth(dot(vAt.xz, vec2(0.94, -0.34))) / 0.19)) * mix(0.25, 1.0, smoothstep(0.3, 0.62, noise(vAt.xz * 0.22))) * (1.0 - 0.7 * smoothstep(0.42, 0.6, steep));
   float d = 0.012 + 0.0016 * away, rp = ripple(vAt.xz);
   lean += 0.0048 * calm * vec2(ripple(vAt.xz + vec2(d, 0.0)) - rp, ripple(vAt.xz + vec2(0.0, d)) - rp) / d;
   lean += vec2(stirred.y, -stirred.z);
   vec2 k = vAt.xz * 26.0;
-  lean += (0.22 * stirred.w * (1.0 - smoothstep(6.0, 22.0, away)) + 0.05 * near) * vec2(some(k + vec2(0.35, 0.0)) - some(k - vec2(0.35, 0.0)), some(k + vec2(0.0, 0.35)) - some(k - vec2(0.0, 0.35))) * 2.0;
+  lean += (0.22 * stirred.w * (1.0 - smoothstep(6.0, 22.0, away)) + 0.05 * near) * (1.0 - smoothstep(0.004, 0.013, wide)) * vec2(some(k + vec2(0.35, 0.0)) - some(k - vec2(0.35, 0.0)), some(k + vec2(0.0, 0.35)) - some(k - vec2(0.0, 0.35))) * 2.0;
   vec3 normal = normalize((viewMatrix * vec4(normalize(vec3(-lean.x, 1.0, -lean.y)), 0.0)).xyz);
   vec3 nonPerturbedNormal = normal;`)
           .replace('#include <normal_fragment_maps>', '')
           .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
   { vec2 q = vec2(vAt.x, vAt.z) / 8192.0 + 0.5; float open = any(greaterThan(abs(q - 0.5), vec2(0.495))) ? 1.0 : texture(uOpen, vec2(q.x, q.y)).r, lit = shadeAt(vAt.xz) * rampartSun(vAt, lie) * uUndo.x; open *= open / (open + 0.05);
     reflectedLight.directDiffuse *= lit; reflectedLight.directSpecular *= 0.0;
-    reflectedLight.indirectDiffuse *= uUndo.y * open * (1.0 - 0.30 * clamp(-stirred.x / 0.05, 0.0, 1.0));
+    // where little of the sky is seen, what comes has already touched the red rock
+    reflectedLight.indirectDiffuse *= 1.0 + 0.42 * calm * (rp - 0.6);      // the sky does not reach the bottom of the ripples
+    reflectedLight.indirectDiffuse *= mix(uBounce, vec3(1.0), smoothstep(0.08, 0.85, open)) * uUndo.y * open * (1.0 - 0.30 * clamp(-stirred.x / 0.05, 0.0, 1.0));
     reflectedLight.indirectDiffuse += diffuseColor.rgb * RECIPROCAL_PI * ${vec(LIGHT.sun)} * vec3(0.30, 0.20, 0.09) * 0.11 * (1.0 - open) * smoothstep(0.02, 0.30, open); }`)
           .replace('#include <opaque_fragment>', `#include <opaque_fragment>
-  gl_FragColor.rgb = mix(${vec(LIGHT.haze)}, gl_FragColor.rgb, exp(-away / ${LIGHT.far.toFixed(1)}));`);
+  gl_FragColor.rgb = mix(${vec(LIGHT.haze)}, gl_FragColor.rgb, exp(-away / uClear));`);
       };
       sand.needsUpdate = true;
     };
@@ -140,6 +146,8 @@ void main() { vec3 d = normalize(vD); float up = max(d.y, 0.0), s = max(dot(d, u
   }
 
   /** at: what everything turns around. */
+  /** open: the share of the sky that is seen where the eye stands. */
+  clears(open) { const k = Math.min(Math.max((0.62 - open) / 0.4, 0), 1); clear.value = LIGHT.far * (1 + 3.6 * k * k * (3 - 2 * k)); }
   follow(at, eye) {
     this.uniforms.uMid.value.set(eye.x, eye.z);
     this.uniforms.uEye.value.copy(eye);

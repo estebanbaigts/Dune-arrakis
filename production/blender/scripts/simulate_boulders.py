@@ -5,6 +5,7 @@
 Each block starts as the piece a cliff lets go of: two faces along the bedding,
 the others along joints, corners knocked off by the fall. The wind then dulls
 it for a while. Writes cache/rock/boulder_N.npz, read by build_letters.py.
+Those of the Twin Walls have only just fallen: --fresh --years 0.02 --out <cache/gorges>.
 """
 from __future__ import annotations
 
@@ -33,7 +34,7 @@ BLOCKS = [
 ]
 
 
-def block(index, h):
+def block(index, h, fresh=False):
     """Signed distance to a broken block, metres."""
     r = np.random.default_rng(index + 40)
     half, z0 = BLOCKS[index]
@@ -57,12 +58,23 @@ def block(index, h):
     for d, at in planes:
         d = np.array(d) / np.linalg.norm(d)
         phi = np.maximum(phi, (d[0] * x + d[1] * y + d[2] * z - at).astype(np.float32))
-    return (phi + rough).astype(np.float32), origin
+    if not fresh:
+        return (phi + rough).astype(np.float32), origin
+    # it came off in steps: smaller pieces are gone from its edges, along the same joints and the same beds
+    u, v = np.cos(turn) * x + np.sin(turn) * y, np.cos(turn) * y - np.sin(turn) * x
+    for _ in range(5):
+        side = r.choice((-1, 1), 3)
+        on = np.array(half) * r.uniform((0.30, 0.30, 0.0), (0.88, 0.88, 0.70))
+        out = np.maximum(np.maximum(on[0] - side[0] * u, on[1] - side[1] * v), on[2] - side[2] * z)
+        if r.random() < 0.5:                   # right along one side
+            out = np.maximum(on[0] - side[0] * u, on[2] - side[2] * z) if r.random() < 0.5 else np.maximum(on[1] - side[1] * v, on[2] - side[2] * z)
+        phi = np.maximum(phi, -out.astype(np.float32))
+    return (phi + 0.45 * rough).astype(np.float32), origin
 
 
-def boulder(index, h, years):
+def boulder(index, h, years, fresh=False):
     t0 = time.time()
-    phi, origin = block(index, h)
+    phi, origin = block(index, h, fresh)
     phi = rock.tidy(phi, h, 10)
     strata = rock.Strata(**STRATA)
     none = np.zeros((0, 7), np.float32)
@@ -87,11 +99,12 @@ def main():
     p.add_argument("--only", type=int, nargs="*", default=range(len(BLOCKS)))
     p.add_argument("--voxel", type=float, default=0.07)
     p.add_argument("--years", type=float, default=0.20, help="metres lost by an ordinary flat face")
+    p.add_argument("--fresh", action="store_true", help="broken in steps, its edges still sharp")
     p.add_argument("--out", type=Path, default=CACHE)
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     for i in a.only:
-        np.savez(a.out / f"boulder_{i}.npz", **boulder(i, a.voxel, a.years))
+        np.savez(a.out / f"boulder_{i}.npz", **boulder(i, a.voxel, a.years, a.fresh))
 
 
 if __name__ == "__main__":

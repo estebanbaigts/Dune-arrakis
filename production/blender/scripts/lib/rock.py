@@ -629,3 +629,10 @@ def around(phi, origin, h, level, size=(128, 96), step=1.5, rays=224):
     u, v = np.abs(xs) / xs[-1], np.abs(ys)[:, None] / ys[-1]
     fade = lambda q: 1 - np.clip((q - 0.62) / 0.38, 0, 1) ** 2 * (3 - 2 * np.clip((q - 0.62) / 0.38, 0, 1))
     return (1 - (1 - left) * fade(u) * fade(v)).astype(F)
+
+
+def fallen(cache, k):
+    """The k-th block that lies at the foot of a wall: the place's own (cache), or one of those of the title."""
+    from pathlib import Path
+    own = Path(cache) / f"boulder_{k}.npz"
+    return np.load(own if own.exists() else Path(cache).parent / "rock" / own.name)

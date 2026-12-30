@@ -53,6 +53,17 @@ def desert():
         im = bpy.data.images[name]
         im.filepath = str(f)
         im.reload()
+    # what the sand is made of follows this ground, not the first one: crests, hollows and slip faces are found again (the wind comes from the other side), the rest turns with it
+    from generate_dunes import relief_maps
+    f = CACHE / "relief.png"
+    if not f.exists() or f.stat().st_mtime < (CACHE / "sand.npy").stat().st_mtime:
+        H = np.load(CACHE / "sand.npy")[::-1, ::-1]
+        Image.fromarray((relief_maps(H, L.HERO_EXTENT / len(H))[:, ::-1] * 255).astype(np.uint8), "RGB").save(f)
+        Image.open(TERRAIN / "erg_hero_masks.png").rotate(180).save(CACHE / "masks.png")
+    for name in ("relief", "masks"):
+        im = bpy.data.images[f"erg_hero_{name}"]
+        im.filepath = str(CACHE / f"{name}.png")
+        im.reload()
     root = bpy.data.objects.new("RAMPART", None)
     root.location = (0, 0, LEVEL)
     col.objects.link(root)
@@ -78,7 +89,7 @@ def stone():
     beds = skin[np.clip(np.round((x - lo) / step).astype(int), 0, len(skin) - 1)] / (1.0, 1.0, 1.5)
     mat = B.sandstone_material(lo, hi)
     for node, v in (("strata", np.sqrt(np.clip(rgb, 0, 1))), ("beds", beds)):
-        f = SKIN / f"rampart_{node}.png"
+        f = SKIN / f"{CACHE.name}_{node}.png"
         Image.fromarray((np.clip(v, 0, 1) * 255 + 0.5).astype(np.uint8)[None]).save(f)
         mat.node_tree.nodes[node].image = bpy.data.images.load(str(f), check_existing=True)
         mat.node_tree.nodes[node].image.colorspace_settings.name = "Non-Color"
@@ -134,13 +145,14 @@ def stone():
 
 def blocks(col, root, mat):
     """What has fallen from the walls."""
+    from rock import fallen
     d = np.load(CACHE / "fallen.npz")
     meshes, sizes = {}, np.array((0.4, 0.8, 1.6, 3.0, 5.0))         # the grain of the rock keeps its size on the large ones
     for k in range(len(d["kind"])):
         c = int(np.abs(np.log(sizes / d["size"][k])).argmin())
         key = int(d["kind"][k]), int(d["tint"][k]), c
         if key not in meshes:
-            b = np.load(ROOT / "cache" / "rock" / f"boulder_{key[0]}.npz")
+            b = fallen(CACHE, key[0])
             me = bpy.data.meshes.new("Block_%d_%d_%d" % key)
             me.from_pydata((b["co"] * sizes[c]).tolist(), [], b["quads"].tolist())
             me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool))
@@ -174,6 +186,16 @@ def ride(col, root, at):
             o.parent = hold
 
 
+def settings(sc, res, samples, exposure, out):
+    c = sc.cycles
+    sc.render.engine, sc.render.resolution_percentage = "CYCLES", 100
+    sc.render.resolution_x, sc.render.resolution_y = map(int, res.split("x"))
+    c.samples, c.use_denoising, c.use_adaptive_sampling, c.adaptive_threshold = samples, True, True, 0.03
+    c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transparent_max_bounces, c.sample_clamp_direct, c.sample_clamp_indirect = 6, 5, 3, 24, 45.0, 12.0
+    sc.view_settings.exposure = exposure
+    sc.render.image_settings.file_format, sc.render.image_settings.color_depth, sc.render.filepath = "PNG", "8", str(out.resolve())
+
+
 def main():
     import render_previews as RP
     import sietch_scene as C
@@ -205,13 +227,7 @@ def main():
     look = dict(shot["light"])
     D.light(cam, detail=a.detail, **look)
     haze(sc, look["vis"])
-    c = sc.cycles
-    sc.render.engine, sc.render.resolution_percentage = "CYCLES", 100
-    sc.render.resolution_x, sc.render.resolution_y = map(int, a.res.split("x"))
-    c.samples, c.use_denoising, c.use_adaptive_sampling, c.adaptive_threshold = a.samples, True, True, 0.03
-    c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transparent_max_bounces, c.sample_clamp_direct, c.sample_clamp_indirect = 6, 5, 3, 24, 45.0, 12.0
-    sc.view_settings.exposure = RP.BASE_EXPOSURE + look["exposure"]
-    sc.render.image_settings.file_format, sc.render.image_settings.color_depth, sc.render.filepath = "PNG", "8", str(a.out.resolve())
+    settings(sc, a.res, a.samples, RP.BASE_EXPOSURE + look["exposure"], a.out)
     print(f"ready in {time.time() - t:.0f} s, {sum(len(q.data.polygons) for q in col.objects if q.type == 'MESH')} faces", flush=True)
     bpy.ops.render.render(write_still=True)
     print(f"done in {time.time() - t:.0f} s", flush=True)

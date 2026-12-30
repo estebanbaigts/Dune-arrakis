@@ -1,4 +1,4 @@
-"""What the browser needs of the rampart, before it is packed.
+"""What the browser needs of the rampart, before it is packed. With --place gorges, the same for the Twin Walls (simulate_gorges.py): their files bear that name instead of `rampart`.
 
     python export_rampart.py rock <dir>      the stone, cut into blocks: rock.bin, rock.json; the blocks that have fallen: fallen.json
     node pack_rampart.mjs lighten <dir>      fewer triangles, for computers and for phones
@@ -6,7 +6,8 @@
     python export_rampart.py ground <out>    the sand of the place, in the very format of the desert of the game: ground.json and its four sheets, sky_view.png
     python export_rampart.py walk <dir> <out>    where the rock stands: rampart_walk.bin, rampart_walk.json
     python export_rampart.py skins <out>     the pictures of the stone: cliff.webp, rampart_strata.png, rampart_beds.png
-    node pack_rampart.mjs pack <dir> <out>
+    python export_rampart.py falls <out> --place gorges     the sand that pours from the lip: gorges_falls.json
+    node pack_rampart.mjs pack <dir> <out> [gorges]
 
 In the game the place is turned by half a turn: its north is the south of the game, so that the sun, which never leaves the north-east there, lights the
 face one comes to. x of the game = -x, y (up) = z + LEVEL, z (south) = y.
@@ -29,11 +30,20 @@ from PIL import Image  # noqa: E402
 from scipy import ndimage as ndi  # noqa: E402
 
 from export_sietch import normals  # noqa: E402
+from rock import fallen  # noqa: E402
 
-CACHE, SKIN = HERE.parent / "cache" / "rampart", HERE.parent / "textures" / "rock"
+CACHES, SKIN = HERE.parent / "cache", HERE.parent / "textures" / "rock"
 LEVEL, HALF, LEAN = 34.0, 4096.0, 0.035
 # metres across a block; heights where it is cut (each cut keeps all its points: few of them); how far its surface may stray, metres, from below
-BLOCKS = {"pass": (240, (90.0,), 0.75, 1.4), "front": (700, (), 1.6), "wings": (2100, (), 8.0)}
+# cuts: metres to the nearest limit between two parts, along x, along y. around: the sand (y) where the rock hides some of the sky. walk: x from, y from, x to, y to, metres a cell; bent: the beds lean too much for one byte
+PLACES = dict(
+    rampart=dict(blocks={"pass": (240, (90.0,), 0.75, 1.4), "front": (700, (), 1.6), "wings": (2100, (), 8.0)}, cuts=lambda x, y: (np.minimum(np.abs(np.abs(x) - 961), np.abs(np.abs(x) - 3074)), np.abs(y - 722)),
+                 around=(-1900, 4000), out={"pass": 0.35, "front": 0.8, "wings": 2.0}, buried={"wings": 9.0}, bent=False, deep=40.0,
+                 walk=(((-3072, -1296, 3072, 3792), 4.0), ((-9216, -1536, 9216, 4608), 16.0)), solid=(((-1200, -960, 1200, 3840), 16.0, 912), ((-9216, -1536, 9216, 4608), 48.0, 912))),
+    gorges=dict(blocks={"crack": (300, (120.0, 420.0), 0.7, 1.5, 3.0), "flanks": (900, (), 5.0)}, cuts=lambda x, y: (np.abs(x - 300 * np.round(x / 300)), np.abs(y - 300 * np.round(y / 300))),
+                around=(-4000, 4000), out={"crack": 0.8, "flanks": 2.0}, buried={"flanks": 7.0}, bent=True, deep=11.0,
+                walk=(((-1296, -2736, 1296, 2736), 4.0), ((-3072, -3840, 3072, 3840), 16.0)), solid=(((-1296, -2736, 1296, 2736), 16.0, 1024), ((-3072, -3840, 3072, 3840), 48.0, 1152))),
+)
 
 
 def sand(x, y):
@@ -47,12 +57,30 @@ def sand(x, y):
     return out - LEVEL
 
 
-def hems(co, q, bed, n, still, lone, deep=40.0):
+def within(at, into, most):
+    """How far one can go into the rock from these points and stay well inside it: thin blades are soon crossed. Every part of the place is there."""
+    global SOLID
+    if "SOLID" not in globals():
+        from embreex import rtcore_scene
+        from embreex.mesh_construction import TriangleMesh
+        SOLID = rtcore_scene.EmbreeScene()
+        for part in PLACE["blocks"]:
+            d = np.load(CACHE / f"{part}.npz")
+            TriangleMesh(SOLID, d["co"], np.concatenate([d["quads"][:, [0, 1, 2]], d["quads"][:, [0, 2, 3]]]).astype(np.int32))
+    far = np.full(len(at), most, np.float32)
+    for off in (0.6, 5.0):                                                     # past the lips of the joint
+        t = SOLID.run((at - into * off).astype(np.float32), (-into).astype(np.float32), query="DISTANCE")
+        far = np.minimum(far, np.where(t < 1e5, (t + off) * 0.45, most))
+    return far
+
+
+def hems(co, q, bed, n, still, lone):
     """The three parts were carved one by one, and their surfaces do not quite meet: from the edge of each, along the cut, a strip goes down into the rock, so that nobody sees through."""
     a, b = lone // len(co), lone % len(co)
     mid = (co[a] + co[b]) / 2
-    x = np.minimum(np.abs(np.abs(mid[:, 0]) - 961), np.abs(np.abs(mid[:, 0]) - 3074)) < 12
-    y = ~x & (np.abs(mid[:, 1] - 722) < 12)
+    x, y = PLACE["cuts"](mid[:, 0], mid[:, 1])
+    x, y = (x < 12) & (x <= y if PLACE["bent"] else True), (y < 12)
+    y &= ~x
     ok = (x | y) & (mid[:, 2] > sand(mid[:, 0], mid[:, 1]))
     a, b, x = a[ok], b[ok], x[ok]
     k = len(a)
@@ -63,7 +91,8 @@ def hems(co, q, bed, n, still, lone, deep=40.0):
     into = n[i] - cut * (n[i] * cut).sum(1, keepdims=True)
     size = np.linalg.norm(into, axis=1, keepdims=True)
     into = np.where(size > 0.1, into / np.maximum(size, 1e-6), [[0, 0, 1.0]])
-    low = co[i] - into * deep
+    deep = PLACE["deep"]
+    low = co[i] - into * (deep if deep > 20 else within(co[i], into, deep)[:, None])
     c = low.astype(co.dtype) - co[i]
     at = len(co) + np.arange(4 * k).reshape(4, k)
     return (np.concatenate([co, co[i], low.astype(co.dtype)]), np.concatenate([q, np.stack([at[0], at[1], at[3], at[2]], 1).astype(q.dtype)]), np.concatenate([bed, bed[i], bed[i] + c[:, 2] + LEAN * c[:, 0]]),
@@ -111,7 +140,7 @@ def rock(a):
         out.write(b)
         at += len(b)
         return at - len(b)
-    for part, (wide, bands, *stray) in BLOCKS.items():
+    for part, (wide, bands, *stray) in PLACE["blocks"].items():
         d = np.load(CACHE / f"{part}.npz")
         co, q, bed = d["co"], d["quads"], d["bed"]
         n = normals(co, q)
@@ -122,7 +151,7 @@ def rock(a):
         still[np.concatenate([e[m == 1] // len(co), e[m == 1] % len(co)])] = 1
         co, q, bed, n, still = hems(co, q, bed, n, still, e[m == 1])
         mid = co[q].mean(1)
-        ok = mid[:, 2] > sand(mid[:, 0], mid[:, 1]) - (4.0 if part != "wings" else 9.0)            # what the sand hides
+        ok = mid[:, 2] > sand(mid[:, 0], mid[:, 1]) - PLACE["buried"].get(part, 4.0)            # what the sand hides
         q, mid = q[ok], mid[ok]
         g = np.floor(mid[:, :2] / wide).astype(int)
         key = (g[:, 0] + 100) * 10000 + (g[:, 1] + 100) * 10 + np.digitize(mid[:, 2], bands).astype(int)
@@ -141,12 +170,12 @@ def rock(a):
         print(part, len(blocks), "blocks,", at // 1000000, "MB", flush=True)
     d, stones, scale = np.load(CACHE / "fallen.npz"), [], []
     for k in range(6):
-        b = np.load(HERE.parent / "cache" / "rock" / f"boulder_{k}.npz")
+        b = fallen(CACHE, k)
         q = b["quads"]
         stones.append(dict(points=len(b["co"]), triangles=2 * len(q), position=write(b["co"].astype(np.float32)), normal=write(normals(b["co"], q)), bed=write(b["bed"].astype(np.float32)),
                            index=write(np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]).astype(np.uint32))))
         scale.append([float(np.abs(b["co"][:, :2]).max()), float(np.ptp(b["co"][:, 2]))])
-    (a.dir / "rock.json").write_text(json.dumps(dict(blocks=blocks, stones=stones, scale=scale)))
+    (a.dir / "rock.json").write_text(json.dumps(dict(blocks=blocks, stones=stones, scale=scale, bent=PLACE["bent"])))
     (a.dir / "fallen.json").write_text(json.dumps({k: np.round(d[k].astype(float), 3).tolist() for k in d}))
 
 
@@ -189,7 +218,7 @@ def light(a):
         to[used] = np.arange(len(used)) + count
         Q.append(to[get(small, q["computer"][0]["at"], np.uint32, q["computer"][0]["n"])].reshape(-1, 3))
         V.append(co[used]), M.append(no[used]), line.append(used)
-        stops.append(np.full(len(used), {"pass": 0.35, "front": 0.8, "wings": 2.0}[b["part"]], np.float32))
+        stops.append(np.full(len(used), PLACE["out"][b["part"]], np.float32))
         count += len(used)
     d = np.load(CACHE / "fallen.npz")
     P, N, OUT = np.concatenate(V), np.concatenate(M), np.concatenate(stops)
@@ -207,7 +236,7 @@ def light(a):
     c = (np.arange(1024) + 0.5) * 8 - HALF
     X, Y = np.meshgrid(c, c)
     spots = np.stack([X.ravel(), Y.ravel(), sand(X.ravel(), Y.ravel()) + 0.4], 1)
-    around = np.nonzero((spots[:, 1] > -1900) & (spots[:, 1] < 4000))[0]
+    around = np.nonzero((spots[:, 1] > PLACE["around"][0]) & (spots[:, 1] < PLACE["around"][1]))[0]
     more = np.concatenate([spots[around], d["at"] + np.c_[np.zeros((len(d["at"]), 2)), 0.6 * d["size"] + 0.5]]).astype(np.float32)
     P = np.concatenate([P, more])
     N = np.concatenate([N, np.tile(np.float32([[0, 0, 1]]), (len(more), 1))])
@@ -254,7 +283,7 @@ def walk(a):
     from scipy.spatial import cKDTree
     t0 = time.time()
     V, Q, at = [], [], 0
-    for part in BLOCKS:
+    for part in PLACE["blocks"]:
         d = np.load(CACHE / f"{part}.npz")
         V.append(d["co"]), Q.append(d["quads"] + at)
         at += len(d["co"])
@@ -273,7 +302,7 @@ def walk(a):
         sheets[name] = dict(at=at, bytes=len(z), kind=kind, **told)
         at += len(z)
         print(f"{name}: {v.shape}, {len(z) / 1e6:.2f} MB, {time.time() - t0:.0f} s", flush=True)
-    for name, (x0, y0, x1, y1), h in (("near", (-3072, -1296, 3072, 3792), 4.0), ("far", (-9216, -1536, 9216, 4608), 16.0)):
+    for name, ((x0, y0, x1, y1), h) in zip(("near", "far"), PLACE["walk"]):
         X, Y = np.meshgrid(np.arange(x0, x1 + 1, h), np.arange(y0, y1 + 1, h))
         X, Y = X[::-1, ::-1], Y[::-1, ::-1]                                    # as the game reads it: from its west, from its south
         X, Y = X[::-1], Y[::-1]                                                # rows go south
@@ -291,7 +320,7 @@ def walk(a):
         top = np.where(got[:, 0] < z, z, got[:, 0]).reshape(X.shape)
         put(f"top_{name}", np.round((top + 40) * 16), "uint16", metres=1 / 16, zero=640, **told)
     tree = cKDTree(V[::3])
-    for name, (x0, y0, x1, y1), h, high in (("near", (-1200, -960, 1200, 3840), 16.0, 912), ("far", (-9216, -1536, 9216, 4608), 48.0, 912)):
+    for name, ((x0, y0, x1, y1), h, high) in zip(("near", "far"), PLACE["solid"]):
         x, y, z = np.arange(x0, x1 + 1, h)[::-1], np.arange(y0, y1 + 1, h), np.arange(-16, high + 1, h)
         Z, Y, X = np.meshgrid(z, y, x, indexing="ij")
         P = np.stack([X.ravel(), Y.ravel(), Z.ravel()], 1)
@@ -304,8 +333,8 @@ def walk(a):
         m = most / 125
         put(f"solid_{name}", np.clip(np.round(d.reshape(X.shape) / m) + 128, 0, 255).astype(np.uint8), "uint8", metres=m, zero=128, layers=len(z), rows=len(y), columns=len(x),
             from_=[-float(x1), float(y0)], low=-16.0, step=h)
-    (a.out / "rampart_walk.bin").write_bytes(b"".join(out))
-    (a.out / "rampart_walk.json").write_text(json.dumps(dict(level=LEVEL, sheets=sheets, encoding="zlib; uint16 as in ground.json; row 0 = north of the game, column 0 = west; layers from below")))
+    (a.out / f"{NAME}_walk.bin").write_bytes(b"".join(out))
+    (a.out / f"{NAME}_walk.json").write_text(json.dumps(dict(level=LEVEL, sheets=sheets, encoding="zlib; uint16 as in ground.json; row 0 = north of the game, column 0 = west; layers from below")))
 
 
 def skins(a):
@@ -317,17 +346,37 @@ def skins(a):
     print("steepest", np.percentile(np.abs(gx), 99.9), np.percentile(np.abs(gy), 99.9))
     rgb = np.stack([0.5 + gx / 6, 0.5 - gy / 6, v], -1)
     Image.fromarray((np.clip(rgb, 0, 1) * 255 + 0.5).astype(np.uint8)).save(a.dir / "cliff.webp", quality=88, method=6)
-    for f in ("rampart_strata.png", "rampart_beds.png"):
+    for f in (f"{NAME}_strata.png", f"{NAME}_beds.png"):
         (a.dir / f).write_bytes((SKIN / f).read_bytes())
     print("cliff.webp", (a.dir / "cliff.webp").stat().st_size)
 
 
+def falls(a):
+    """The sand that pours over the lip of the Twin Walls, for the page: its sheets (gorges.curtains, coarser), in the axes of the game, and where each lands."""
+    import gorges
+    d, at, P, Q, T, foot = np.load(CACHE / "falls.npz"), 0, [], [], [], []
+    turned = lambda p: np.stack([-p[:, 0], p[:, 2] + LEVEL, p[:, 1]], 1)
+    for i, name in enumerate(sorted(d.files)):
+        co, q, told = gorges.curtains(d[name], i, 4, 5)
+        P.append(turned(co)), Q.append(q + at), T.append(told)
+        at += len(co)
+        u, v, z = d[name][-1]
+        foot.append(turned(np.array([[*gorges.ground(u, v), z]]))[0].round(1).tolist())
+    P, Q, T = np.concatenate(P), np.concatenate(Q), np.concatenate(T)
+    f = a.dir / f"{NAME}_falls.json"
+    f.write_text(json.dumps(dict(points=[round(float(v), 1) for v in P.ravel()], told=[round(float(v), 2) for v in T.ravel()], index=np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]]).ravel().tolist(), foot=foot), separators=(",", ":")))
+    print("falls:", len(P), "points,", 2 * len(Q), "triangles,", f.stat().st_size // 1000, "kB")
+
+
 def main():
+    global CACHE, NAME, PLACE
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=("ground", "rock", "light", "walk", "skins"))
+    ap.add_argument("what", choices=("ground", "rock", "light", "walk", "skins", "falls"))
+    ap.add_argument("--place", choices=list(PLACES), default="rampart")
     ap.add_argument("dir", type=Path)
     ap.add_argument("out", type=Path, nargs="?")
     a = ap.parse_args()
+    CACHE, NAME, PLACE = CACHES / a.place, a.place, PLACES[a.place]
     for d in (a.dir, a.out):
         if d:
             d.mkdir(parents=True, exist_ok=True)

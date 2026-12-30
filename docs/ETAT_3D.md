@@ -19,6 +19,7 @@ Cette copie, sur la branche `blender`, est la plus récente. Celle de `main` est
 | Armes tenues en main | aucun | rien | demandées le 26 décembre, pas commencées |
 | Sietch (le Creux) | fait par `build_sietch.py` | `models/sietch/` | en place : on y entre à pied, on se pose sur sa plateforme |
 | **Le Rempart du nord** (région de la planète) | fait par `build_rampart.py` (pas de `.blend`) | rien pour l'instant ; ses fichiers attendent dans `production/blender/exports/rampart/` | forme validée le 29 décembre, fichiers et page d'essai faits le même jour (voir plus bas) |
+| **Les Murs jumeaux** (région de la planète) | faits par `build_gorges.py` (pas de `.blend`) | rien pour l'instant ; leurs fichiers attendent dans `production/blender/exports/gorges/` | forme validée le 30 décembre, fichiers et page d'essai faits le même jour (voir plus bas) |
 | Planète (Ocrane) et ses sept biomes | faits par `build_planet.py` (pas de `.blend`) | `models/planet/` | en place : on la voit de l'espace, on descend dans quatre de ses régions |
 | Scène finale | aucun | rien | scène annoncée dans `src/content/scenes.ts`, pas commencée |
 
@@ -176,7 +177,7 @@ Une barrière de roche de 700 m de haut et de 18 km de long, percée d'un canyon
   - `rampart_walk.bin` et `.json` (3 Mo) : où est la roche, à pied, en vol et vue d'en haut.
 - **Exemple prêt à lire** : `rampart.js` ; son en-tête dit comment s'en servir (`loadRampart`, `loadWalk`).
 - **Place** : le modèle se pose tout seul. Il a été tourné d'un demi-tour pour que le soleil du jeu éclaire la face d'où l'on arrive. Le lieu est centré sur (0, 0) ; la barrière va de z = 0 à z = 3 100, l'entrée du canyon est vers (0, 0), la sortie vers le sud.
-- **Se poser** : devant l'entrée, en (−330, −930), le regard vers (−20, 200). Pour la grande vue : (863, −1814). Les repères de la page d'essai (`PLACES`, dans `essai/essai.js`) donnent le pont, le cirque et la faille.
+- **Se poser** : devant l'entrée, en (−330, −930), le regard vers (−20, 200). Pour la grande vue : (863, −1814). Les repères de la page d'essai (`places`, dans `essai/index.html`) donnent le pont, le cirque et la faille.
 - **Marcher et rouler** : `walk.wall(x, z)` donne la distance à la roche la plus proche, blocs tombés compris ; négative, on est dedans. Arrêter un visiteur à 0,5 m, la Lame à 1,6 m, et la laisser glisser le long du mur (`stopped()` dans `essai/essai.js`).
 - **Voler** : `walk.solid(x, y, z)` donne la distance à la roche en volume : on passe sous le pont et dans la faille. Le vaisseau s'arrête quand elle est plus petite que lui.
 - **Se poser sur les hauteurs** : `walk.top(x, z)` donne le point le plus haut de la roche (le sable là où il n'y en a pas).
@@ -190,6 +191,30 @@ Une barrière de roche de 700 m de haut et de 18 km de long, percée d'un canyon
 - **Essayé** avec three 0.188 dans Chromium sans carte graphique, en version ordinateur et téléphone : trajets de 6 à 14 secondes à l'entrée, sous le pont, dans le cirque, dans la faille et contre un bloc, sans jamais entrer dans la roche. Les images par seconde sur une vraie carte graphique restent à mesurer.
 - **Images** : `production/blender/renders/reviews/rempart_*.jpg` (Blender) ; `rempart_matiere.jpg` (le navigateur à gauche, Blender à droite, même lumière) ; `rempart_essai.jpg` (la page d'essai).
 - **Crédits** : ceux du sol sont dans `ground.json` (U.S. Geological Survey, Copernicus) ; à garder dans la page des crédits. La roche est entièrement calculée.
+
+## Les Murs jumeaux, pour le code
+
+Une montagne fendue en deux par une faille de 5 km : deux parois face à face, hautes de 500 à 900 m, dont les formes se répondent, et du sable entre elles. On y passe sous des pierres coincées, derrière une dalle penchée, devant une lame de roche ; du sable coule sans arrêt du haut du mur de droite. C'est la région `gorges` de la planète. Les fichiers entrent dans `public/assets/` en même temps que le code qui les lit.
+
+- **La même façon de faire que le Rempart du nord** : lire d'abord sa page, juste au-dessus. Un lieu à lui, le sol au format du jeu, `walk.wall`, `walk.solid` et `walk.top` pour marcher, voler et se poser, `light()` quand le soleil bouge. Ce qui suit est ce qui change.
+- **Il lui faut `rampart.js`** : `gorges.js` s'en sert pour la roche. Il a été élargi pour servir aux deux lieux, le Rempart garde le même usage et la même image. Prendre la version la plus récente des deux fichiers.
+- **Fichiers** (`production/blender/exports/gorges/`) :
+  - `gorges.glb` pour ordinateur (11 Mo), `gorges_light.glb` pour téléphone (8,2 Mo) ;
+  - `gorges_strata.png`, `gorges_beds.png` : sa pierre ; il lui faut aussi `cliff.webp`, dans `exports/rampart/`, et `sandstone.webp`, déjà sur le site ;
+  - `gorges_falls.json` (0,3 Mo) : les huit coulées de sable ;
+  - `ground/` : le sol, comme pour le Rempart ;
+  - `gorges_walk.bin` et `.json` (2 Mo) : où est la roche.
+- **Exemple prêt à lire** : `gorges.js` ; son en-tête dit comment s'en servir (`loadGorges`, `loadWalk`).
+- **À chaque image** : `gorges.update(camera, dt)`, avec `dt` en secondes : c'est ce qui fait couler le sable et voler la poussière au pied des coulées.
+- **Repères** : `placed(u, v, h)` donne la place dans le jeu à partir des mètres en travers de la faille (`u`, vers la droite), le long d'elle (`v`, de −2 500 à 2 500) et au-dessus du sable (`h`). Les endroits à voir sont dans `essai/index.html` (`places`).
+- **Se poser** : devant l'entrée, en `placed(-70, -2900)`, le regard vers `placed(20, -1500)`. Pour la grande vue : `placed(-760, -4400)`.
+- **Entre les murs, l'air est plus clair** : le soleil n'éclaire pas la poussière, on voit donc bien plus loin. Sans cela, l'ombre devient un voile gris. `ground.clears()` dans `rampart/essai/ground.js` montre le réglage.
+- **Le sable à l'ombre est roux** : la lumière qu'il reçoit a déjà touché la roche rouge. C'est `uBounce` dans `rampart/essai/ground.js`, et `deep` dans la page d'essai.
+- **Poids à l'écran** : selon l'endroit, 500 000 à 670 000 triangles sur ordinateur, 440 000 environ sur téléphone. Les distances sont dans `PLACE`, en haut de `gorges.js`.
+- **Page d'essai** : `essai/`, la Lame dans la faille, ou un vol libre (F).
+- **Essayé** avec three 0.188 dans Chromium sans carte graphique, en version ordinateur et téléphone : huit trajets de 9 à 14 secondes (entrée, pierres coincées, chute de sable, dalle, lame, et droit dans les murs), sans jamais entrer dans la roche. Les images par seconde sur une vraie carte graphique restent à mesurer.
+- **Images** : `production/blender/renders/reviews/murs_*.jpg` (Blender) ; `murs_essai.jpg` (la page d'essai).
+- **Crédits** : ceux du sol sont dans `ground.json`, comme pour le Rempart. La roche et les coulées sont entièrement calculées.
 
 ## La planète et ses biomes, pour le code
 
