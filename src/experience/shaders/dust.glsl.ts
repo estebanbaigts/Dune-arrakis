@@ -25,7 +25,7 @@ void main() {
   vQ = position.xy;
   float s = sin(look.y), k = cos(look.y);
   vAt = mat2(k, s, -s, k) * position.xy * 0.105 + vec2(fract(look.z * 0.618), fract(look.z * 0.381)) + look.w * vec2(0.035, -0.02);
-  vThick = look.x * smoothstep(1.2, 5.0, dist);
+  vThick = look.x * smoothstep(1.2, 5.0, dist) * wallThrough(c);
   vMelt = max(1.1, 0.9 * puff.w);
   vSide = vec3(dot(uSunDir, right), dot(uSunDir, up), dot(uSunDir, v));
   vec3 rho = look.z < 0.0 ? vec3(0.052, 0.047, 0.044) : vec3(0.52, 0.36, 0.215);

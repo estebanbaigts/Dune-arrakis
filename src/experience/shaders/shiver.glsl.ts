@@ -48,7 +48,7 @@ void main() {
   float mu = dot(normalize(world - cameraPosition), uSunDir), shown = 0.25 + 0.55 * pow(0.5 - 0.5 * mu, 1.5) + 0.75 * pow(max(mu, 0.0), 3.0);
   vec3 light = vec3(0.52, 0.36, 0.215) / PI * (skyIrradiance(vec3(0.0, 1.0, 0.0)) + uSunE * uLit * duneShadow(world) * shown);
   float d;
-  vLight = vec4(throughAir(light, world, d), awake * min(pow(wide / drawn, 0.8), 1.0) * smoothstep(0.0, 0.12, u * (1.0 - u) * 4.0));
+  vLight = vec4(throughAir(light, world, d), awake * min(pow(wide / drawn, 0.8), 1.0) * smoothstep(0.0, 0.12, u * (1.0 - u) * 4.0) * wallThrough(world));
 }`;
 
 export const shiverFragment = /* glsl */ `

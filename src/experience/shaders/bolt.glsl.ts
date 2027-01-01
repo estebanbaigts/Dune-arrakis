@@ -1,8 +1,10 @@
 import { behindPars } from './drift.glsl';
+import { wallPars } from './tempest.glsl';
 
 // What burns in the air: a bolt that flies, a spark, the flame at the mouth of a gun. Each is a line of light between two
 // points, a hot thread in a soft glow; both ends in one place, it is a ball. It adds its light to what is behind it.
 export const boltVertex = /* glsl */ `
+${wallPars}
 attribute vec4 tail;           // where it ends, how far its glow goes, metres; below zero: it is lightning, not fire
 attribute vec4 head;           // where it starts, how bright it is
 uniform vec2 uVeilTexel;
@@ -40,7 +42,7 @@ void main() {
 #endif
   vAlong = end * vLong + position.x * vReach;
   vAcross = position.y * vReach;
-  vLight = head.w * mix(0.55, 1.0, min(real / vReach, 1.0));
+  vLight = head.w * mix(0.55, 1.0, min(real / vReach, 1.0)) * wallThrough(mix(tail.xyz, head.xyz, end));
   vDist = mix(length(a), length(b), end);
   gl_Position = vec4(from + (way * vAlong + vec2(-way.y, way.x) * vAcross) / round_, 0.0, 1.0);
 }`;

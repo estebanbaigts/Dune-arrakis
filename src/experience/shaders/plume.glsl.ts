@@ -492,6 +492,7 @@ uniform sampler2D uLight;
 uniform vec3 uSun, uEye, uRight, uUp, uBack;            // on the axes of the machine
 uniform vec2 uTan;
 uniform vec4 uPart;
+uniform vec3 uMiddle;          // where the machine is
 varying vec2 vUv;
 float farAt(vec2 q) { ivec2 n = textureSize(uBehind, 0); return -1500.0 * log(max(1.0 - abs(texelFetch(uBehind, min(ivec2(q * vec2(n)), n - 1), 0).a), 1e-5)); }
 void main() {
@@ -514,5 +515,5 @@ void main() {
   p.y = max(p.y, 0.0) + 2.5;
   float over = in_AIR(p) ? 0.45 + 0.55 * exp(-0.35 * flatly(uLight, cells_AIR(p)).y) : 1.0;
   float sun = uDeckAt.z * uSunE.g * uSunDir.y, sky = uSh[0].g + uSh[1].g + 2.0 * uSh[4].g;
-  gl_FragColor = vec4(s.rgb, 1.0 - s.a * (sun * left + sky * over) / (sun + sky));
+  gl_FragColor = vec4(s.rgb, 1.0 - s.a * (sun * left + sky * over) / (sun + sky)) * wallThrough(uMiddle);
 }`;

@@ -102,7 +102,7 @@ void main() {
   vQ = position.xy;
   vFine = more.w;
   // nothing right in front of the eye
-  vLook = vec4(look.x * smoothstep(0.25, 1.1, room), more.y, more.x, look.w);
+  vLook = vec4(look.x * smoothstep(0.25, 1.1, room) * wallThrough(c), more.y, more.x, look.w);
   vec3 rho = clod ? vec3(0.34, 0.20, 0.105) : mix(vec3(0.64, 0.475, 0.285), vec3(0.52, 0.25, 0.10), look.z);
   // a jet stands clear of the cloud: the desert in the sun lights it from everywhere
   litAt(c, one.w, v, rho, jet ? 0.3 + 0.7 * look.y : look.y);

@@ -266,6 +266,26 @@ function draw(canvas: HTMLCanvasElement, sheets: Sheet[], view: View, seen: Plac
   c.imageSmoothingQuality = 'high';
   for (const { picture, half } of sheets) c.drawImage(picture, X(-half), Z(-half), 2 * half * scale, 2 * half * scale);
 
+  // the sandstorm, where it is: thick behind its front, thinner and thinner to the west
+  if (seen.storm) {
+    const { front, deep, thins, risen } = seen.storm;
+    const edge: [number, number][] = Array.from({ length: 49 }, (_, i) => view.z + (i / 24 - 1) * view.half).map((z) => [X(front(z)), Z(z)]);
+    const [first, long] = [Math.max(...edge.map(([x]) => x)), (deep + thins) * scale];
+    const sand = c.createLinearGradient(first, 0, first - long, 0);
+    for (const [at, much] of [[0, 0.95], [deep / (deep + thins), 0.8], [1, 0]]) sand.addColorStop(at, `rgba(196,132,70,${much * Math.min(risen * 1.4, 1)})`);
+    c.fillStyle = sand;
+    c.beginPath();
+    for (const [x, z] of edge) c.lineTo(x, z);
+    c.lineTo(first - long, size);
+    c.lineTo(first - long, 0);
+    c.fill();
+    c.strokeStyle = `rgba(255,214,160,${0.8 * risen})`;
+    c.lineWidth = 1.5;
+    c.beginPath();
+    for (const [x, z] of edge) c.lineTo(x, z);
+    c.stroke();
+  }
+
   // what one reads must stand out
   const small = size < 420;
   c.fillStyle = 'rgba(251,238,219,0.13)';

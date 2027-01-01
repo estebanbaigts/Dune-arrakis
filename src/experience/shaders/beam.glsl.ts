@@ -1,5 +1,6 @@
 import { behindPars } from './drift.glsl';
 import { lampPars } from './lamp.glsl';
+import { wallPars } from './tempest.glsl';
 
 export const beamVertex = /* glsl */ `
 varying vec3 vWay;
@@ -14,6 +15,7 @@ export const beamFragment = /* glsl */ `
 precision highp float;
 ${behindPars}
 ${lampPars}
+${wallPars}
 uniform float uThick;                 // share of the light that a metre of air sends back
 varying vec3 vWay;
 #define STEPS 10
@@ -34,7 +36,9 @@ void main() {
       else k *= k;
       seen += k;
     }
-    sum += uLampOf[i].rgb * seen * (till - from) / (float(STEPS) * off);
+    // sand that flies sends back much more of it than the air does, and lets less of it through
+    float in_ = smoothstep(-30.0, 160.0, wallDepth(uLampAt[i].xyz, wallBehind(uLampAt[i].xyz)));
+    sum += uLampOf[i].rgb * seen * (till - from) / (float(STEPS) * off) * (uWall.y > 0.0 ? (1.0 + 4.0 * in_) * wallThrough(uLampAt[i].xyz) : 1.0);
   }
   gl_FragColor = vec4(min(sum * uThick, 40.0), 0.0);
 }`;

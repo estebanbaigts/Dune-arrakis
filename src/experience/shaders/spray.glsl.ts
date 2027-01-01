@@ -50,5 +50,5 @@ void main() {
   float mu = dot(normalize(world - cameraPosition), uSunDir), shown = 0.22 + 0.42 * pow(0.5 - 0.5 * mu, 1.5) + 0.5 * pow(max(mu, 0.0), 3.0);
   vec3 light = vec3(0.52, 0.36, 0.215) / PI * (skyIrradiance(vec3(0.0, 1.0, 0.0)) + lampsAt(world, vec3(0.0, 1.0, 0.0), 1.0) + uSunE * duneShadow(world) * shown);
   float d;
-  vLight = vec4(throughAir(light, world, d), 0.85 * min(pow(wide / drawn, 0.9), 1.0) * sqrt(drawn / (drawn + longer)) * smoothstep(0.0, 0.03, t) * (1.0 - smoothstep(0.6 * uLives, uLives, t)));
+  vLight = vec4(throughAir(light, world, d), 0.85 * min(pow(wide / drawn, 0.9), 1.0) * sqrt(drawn / (drawn + longer)) * smoothstep(0.0, 0.03, t) * (1.0 - smoothstep(0.6 * uLives, uLives, t)) * wallThrough(world));
 }`;

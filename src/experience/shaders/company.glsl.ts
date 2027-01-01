@@ -236,5 +236,5 @@ void main() {
 #endif
   vec3 left = mix(vec3(1.0), (sky * open + sun * s) / (sky + sun), exp(-dist / uVisibility));
   float dark = 1.0 - min(left.r, min(left.g, left.b));
-  gl_FragColor = vec4(clamp(there.rgb, 0.0, 6e4) * (left - 1.0 + dark), dark);
+  gl_FragColor = vec4(clamp(there.rgb, 0.0, 6e4) * (left - 1.0 + dark), dark) * wallThrough(vWorld);
 }`;

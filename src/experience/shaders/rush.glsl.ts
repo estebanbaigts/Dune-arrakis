@@ -101,7 +101,7 @@ void main() {
   vec3 world = cameraPosition + p;
   vec3 light = SAND / PI * (skyIrradiance(vec3(0.0, 1.0, 0.0)) + uSunE * duneShadow(world) * (0.3 + 0.75 * pow(mu, 5.0)));
   float d;
-  vLight = vec4(throughAir(light, world, d), uRush * inside * smoothstep(5.0, 45.0, vDist) * mix(0.14, 0.3, fract(seed.w * 3.0)));
+  vLight = vec4(throughAir(light, world, d), uRush * inside * smoothstep(5.0, 45.0, vDist) * mix(0.14, 0.3, fract(seed.w * 3.0)) * wallThrough(world));
   gl_Position = vLight.a > 0.0 ? projectionMatrix * viewMatrix * vec4(world + right * position.x * wide + up * position.y * tall, 1.0) : vec4(0.0, 0.0, 2.0, 1.0);
 }`;
 

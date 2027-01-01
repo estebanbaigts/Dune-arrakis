@@ -15,6 +15,7 @@ import { PLACE } from '../scenes/ornithopter';
 import type { Tally } from '../play/Tally';
 import type { Site } from '../sietch/Site';
 import type { Glow } from '../sietch/Walk';
+import type { Tempest } from '../weather/Tempest';
 import type { Land } from '../world/Land';
 import type { Cast } from './Cast';
 import type { Machine } from '../rides/Garage';
@@ -893,14 +894,17 @@ export class Company {
   }
 
   /** Who is where in the picture. Out of sight, only those who speak, or just called one to them, and the places people mean. */
-  marks(camera: THREE.PerspectiveCamera): Mark[] {
+  marks(camera: THREE.PerspectiveCamera, tempest: Tempest | null = null): Mark[] {
     const marks: Mark[] = [];
     const now = this.clock();
     for (const [id, g] of this.everyone()) {
       if (!g.shown || (g.bot && !(g.named = this.close(g, camera.position, now)))) continue;
       const said = this.spoken.get(id);
       const speaks = this.speaks(id);
-      this.mark(marks, camera, g.above, speaks || now < g.hostile || (said !== undefined && now < said.shown), { id, place: g.place, name: g.name, says: said && now < said.over ? said.word : null, there: null, mine: false, speaks, friend: this.friend(g), foe: g.look !== null && g.look.camp !== this.look.camp, shame: g.shame, hostile: now < g.hostile });
+      const called = speaks || now < g.hostile || (said !== undefined && now < said.shown);
+      // in a sandstorm one knows nobody any more, unless they call
+      if (!called && tempest && tempest.between(camera.position, g.above) < 0.1) continue;
+      this.mark(marks, camera, g.above, called, { id, place: g.place, name: g.name, says: said && now < said.over ? said.word : null, there: null, mine: false, speaks, friend: this.friend(g), foe: g.look !== null && g.look.camp !== this.look.camp, shame: g.shame, hostile: now < g.hostile });
     }
     for (const [id, { name, place, at, until, call }] of this.places) {
       if (now > until) this.places.delete(id);

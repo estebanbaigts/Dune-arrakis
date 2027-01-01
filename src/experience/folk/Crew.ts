@@ -277,6 +277,7 @@ export class Crew {
     for (const f of this.minds.values()) others.push({ id: f.id, real: false, camp: f.camp, at: f.at, going: f.outside ? f.pace : f.flight.velocity, flies: !f.outside && !f.flight.grounded && !f.harm.down && !f.flight.landing, hurt: f.harm.hurt, aloft: !f.flight.grounded, walks: f.outside && f.harm.out === null && !safe(f.at), after: f.hunts ? (f.prey?.id ?? null) : null, calm: !f.fierce });
     const { pocket } = company;
     if (site?.on) this.mouth.copy(site.mouth);
+    const clear = (a: Readonly<THREE.Vector3>, b: Readonly<THREE.Vector3>) => journey.weather?.tempest.between(a, b) ?? 1;
     const around: Around = {
       land, solids, craft, others,
       soil: (x, z) => journey.gather.soil!(x, z),
@@ -285,7 +286,8 @@ export class Crew {
       home: { rock: site?.on ? this.mouth : null, machine: machine.heart },
       worm: hunt && hunt.deed !== 'away' ? hunt.at : null,
       hulls: (near) => company.hulls(near, 7.4, 2.3),
-      prey: (who) => this.prey(who, others),
+      clear,
+      prey: (who) => this.prey(who, others.filter((o) => clear(who.flight.position, o.at) > 0.1)),
       haunt: (who) => this.haunt(who, others, machine, pocket),
       strikes: (by, id, craft, body) => this.strike(by, id, craft, body),
       brings: (who, grams) => grams >= 0.5 && tally.bring(grams, who.camp, COUNTED + who.slot),

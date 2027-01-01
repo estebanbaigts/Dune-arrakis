@@ -530,7 +530,7 @@ void main() {
   float facing = sqrt(seen * seen + 0.64 * ripple * ripple * dot(eye * eye, uRippleSpread));
   float nv = max(max(seen, 0.02), 0.5 * facing), coat = 0.21 * coatAlbedo(max(seen, 0.02), 0.45);
   vec3 light = (rho * mix(1.0, eonAlbedo(nv), 0.8) * (1.0 - coat) + COAT * coat) * skyIrradiance(n) / PI;
-  light += 1.05 * sunlit(rho, n, v, nv, coat, 0.9 + (meso - 0.5) * 0.08, smoothstep(0.06, 0.50, facing)) * uSunE * deckShade(vWorld, uSunDir);
+  light += 1.05 * sunlit(rho, n, v, nv, coat, 0.9 + (meso - 0.5) * 0.08, smoothstep(0.06, 0.50, facing)) * uSunE * deckShade(vWorld, uSunDir) * wallShade(vWorld, uSunDir);
   float d;
   vec3 col = throughAir(light, vWorld, d);
   gl_FragColor = vec4(clamp(col, 0.0, 6e4), packDistance(d));

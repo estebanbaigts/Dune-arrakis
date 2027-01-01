@@ -2,6 +2,7 @@
 // Blender scene (see Daylight.ts and export_light.py).
 import { deckPars } from './cloud.glsl';
 import { lampPars } from './lamp.glsl';
+import { wallPars } from './tempest.glsl';
 
 export const lightPars = /* glsl */ `
 precision highp float;
@@ -41,6 +42,7 @@ uniform vec3 uSkyAt;                          // the two around now, share of th
 uniform float uSunEl;
 uniform highp sampler2DArray uShades;         // the shadows of the dunes, and the map of the clouds
 ${deckPars}
+${wallPars}
 // Blender's sky without dust: elevation above the horizon, azimuth from the sun
 vec3 clearSky(float el, float az) {
   float top = 0.5 * PI - uSunEl;
@@ -135,8 +137,8 @@ float dunesOver(vec3 p, bool air) {
   }
   return k > 0.0 ? mix(s, discSeen(raysNow(at / uFarExtent + 0.5, uCountryAt, p.y, air), uFarExtent / points, air), k) : s;
 }
-// nothing stands between the sun and that point, neither a dune nor a cloud
-float shadeOf(vec3 p, bool air) { float s = dunesOver(p, air); return s > 0.0 ? s * deckShade(p, uSunDir) : 0.0; }
+// nothing stands between the sun and that point, neither a dune nor a cloud, nor a wall of sand
+float shadeOf(vec3 p, bool air) { float s = dunesOver(p, air); return s > 0.0 ? s * deckShade(p, uSunDir) * wallShade(p, uSunDir) : 0.0; }
 float sandShadow(vec3 p) { return shadeOf(p, false); }
 float duneShadow(vec3 p) { return shadeOf(p, true); }
 

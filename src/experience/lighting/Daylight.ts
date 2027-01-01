@@ -70,10 +70,12 @@ const FULL = 1.9;
 
 /** Under a sky that is all covered: how much of the light of the sun and of the sky still comes down, its tint; how much the eye opens for what is lost, in broad day, with a low sun, then by night: the most at the end of the day, or there is hardly enough to see by; and between which heights of the sun, degrees. */
 const COVERED = { leaves: 0.3, tint: [1.01, 1, 0.96], haze: [1.05, 0.99, 0.87], opens: { day: 0.45, low: 0.98, night: 0.42 }, low: [16, 3], night: [-5, -12] } as const;
+/** Inside a sandstorm: the same, and how much of it lights the sand that flies where the sun gets through; its colour. */
+const BURIED = { leaves: 0.13, lit: 0.42, tint: [1.16, 0.97, 0.72], haze: [1.1, 0.97, 0.76], sand: [0.6, 0.37, 0.19], opens: 0.72, dark: 0.8 } as const;
 /** The clouds are nearer to the sun than we are: it is brighter there, and gone a little later; it reddens them before it goes. */
 const ALOFT = { more: 1.3, sees: 2.4, gone: [-5, -2.5], red: [1, 0.44, 0.2], reddens: [-3, 13] } as const;
 
-/** What the weather does to the light (weather/Clouds.ts). */
+/** What the weather does to the light (weather/Clouds.ts, weather/Tempest.ts). */
 export interface Veil {
   /** 0..1: how much the sky is one cloud from side to side */
   closed: number;
@@ -81,8 +83,10 @@ export interface Veil {
   mean: number;
   /** 0..1: how much sand the wind keeps in the air */
   dusty: number;
+  /** 0..1: how deep in a sandstorm one is */
+  buried: number;
 }
-const BARE: Veil = { closed: 0, mean: 1, dusty: 0 };
+const BARE: Veil = { closed: 0, mean: 1, dusty: 0, buried: 0 };
 /** In a strong wind one sees only that far, metres. */
 const DUSTY = 3400;
 
@@ -123,6 +127,8 @@ export class Daylight {
     uSunRadius: { value: 0.0054 },
     /** what a sky that is all covered sends from the zenith; how much it is */
     uOver: { value: new THREE.Vector4() },
+    /** what the sand that flies in a sandstorm sends back */
+    uWithin: { value: new THREE.Vector3() },
     /** the clouds: what throws light on them and from where, the light of the sky on them, that of the sand */
     uCloudSun: { value: new THREE.Vector3() },
     uCloudTo: { value: new THREE.Vector3(0, 0.1, -1) },
@@ -217,13 +223,17 @@ export class Daylight {
     const lit = night ? (0.2126 * x + 0.7152 * y + 0.0722 * z) * u.uSunDir.value.y : 0;
     u.uNight.value = 1 - smoothstep(e, -9.5, -3.5);
     // on the ground: all of it, what the clouds leave of it, and what a covered sky sends down instead
-    const { closed, mean } = veil;
+    const { mean, buried } = veil;
+    const closed = 1 - (1 - veil.closed) * (1 - buried);
+    /** how much of what closes the sky is sand */
+    const sandy = closed > 0 ? buried / closed : 0;
     const whole = grow(a.ground_irradiance, b.ground_irradiance) + lit;
     const straight = Math.min(night ? lit : (0.2126 * x + 0.7152 * y + 0.0722 * z) * u.uSunDir.value.y, 0.98 * whole);
-    const under = whole * COVERED.leaves;
+    const under = whole * THREE.MathUtils.lerp(COVERED.leaves, BURIED.leaves, sandy);
+    for (let k = 0; k < 3; k++) u.uWithin.value.setComponent(k, ((whole * THREE.MathUtils.lerp(BURIED.leaves, BURIED.lit, mean)) / Math.PI) * BURIED.sand[k] * this.hue(k, night, u.uNight.value));
     const ground = (whole - straight * (1 - mean)) * (1 - closed) + under * closed;
     const glow = (this.file.haze_glow.albedo * ground) / Math.PI;
-    for (let k = 0; k < 3; k++) u.uHaze.value.setComponent(k, glow * THREE.MathUtils.lerp(mix(a.haze_chroma[k], b.haze_chroma[k]), COVERED.haze[k] * this.hue(k, night, u.uNight.value), closed));
+    for (let k = 0; k < 3; k++) u.uHaze.value.setComponent(k, glow * THREE.MathUtils.lerp(mix(a.haze_chroma[k], b.haze_chroma[k]), THREE.MathUtils.lerp(COVERED.haze[k], BURIED.haze[k], sandy) * this.hue(k, night, u.uNight.value), closed));
     // the haze is brighter on the side the light comes from: that of the sun until it is gone, then that of the moon
     const { base, forward, power } = this.file.haze_glow;
     const side = night ? shines : smoothstep(e, GONE, this.lowest);
@@ -235,14 +245,15 @@ export class Daylight {
       if (lit > 0) for (let c = 0; c < 3; c++) sh.setComponent(c, sh.getComponent(c) + BELOW[k] * GROUND_ALBEDO[c] * u.uSunE.value.getComponent(c) * u.uSunDir.value.y);
     }
     this.gild(e, azimuth, moon, sun, night ? 0 : 1, whole, (k) => mix(a.haze_chroma[k], b.haze_chroma[k]));
-    this.cover(closed, under, ground, straight * (1 - mean), night);
+    this.cover(closed, under, ground, straight * (1 - mean), night, sandy);
     u.uDisc.value = night ? 0 : 1;
     if (moon) {
       const shown = smoothstep(moon.elevation, -1, 3) * (1 - smoothstep(e, -2, 9));
       const { x: mx, y: my, z: mz } = towards(this.way, moon.elevation, moon.azimuth);
       u.uMoon.value.set(mx, my, mz, shown);
     } else u.uMoon.value.w = 0;
-    this.exposure = mix(a.exposure_stops, b.exposure_stops) + this.opens(e) * Math.log2(whole / ground);
+    const sees = THREE.MathUtils.lerp(BURIED.dark, BURIED.opens, smoothstep(e, COVERED.night[1], COVERED.night[0]));
+    this.exposure = mix(a.exposure_stops, b.exposure_stops) + THREE.MathUtils.lerp(this.opens(e), sees, sandy) * Math.log2(whole / ground);
     u.uBright.value.copy(this.plain).multiplyScalar(2 ** (this.usual - this.exposure));
     this.dark = 1 - smoothstep(e, -2.5, 2.5);
     u.uDay.value.set(...LEFT).lerp(this.whole, smoothstep(e, -5, 5));
@@ -286,12 +297,12 @@ export class Daylight {
     return e > low[1] ? lerp(opens.low, opens.day, smoothstep(e, low[1], low[0])) : lerp(opens.night, opens.low, smoothstep(e, night[1], night[0]));
   }
 
-  /** The light around one, once clouds are in the way: the sand no longer sends back a sun it does not get, then the sky is one cloud. `under`: what comes down from it, W/m2; `ground`: what the sand gets in all; `lost`: how much less than it did. */
-  private cover(closed: number, under: number, ground: number, lost: number, night: boolean) {
+  /** The light around one, once clouds are in the way: the sand no longer sends back a sun it does not get, then the sky is one cloud. `under`: what comes down from it, W/m2; `ground`: what the sand gets in all; `lost`: how much less than it did; `sandy`: how much of what hides the sky is sand. */
+  private cover(closed: number, under: number, ground: number, lost: number, night: boolean, sandy: number) {
     const u = this.uniforms;
     const zenith = (9 * under) / (7 * Math.PI);
     for (let k = 0; k < 3; k++) {
-      const top = zenith * COVERED.tint[k] * this.hue(k, night, u.uNight.value);
+      const top = zenith * THREE.MathUtils.lerp(COVERED.tint[k], BURIED.tint[k], sandy) * this.hue(k, night, u.uNight.value);
       u.uOver.value.setComponent(k, top);
       for (let b = 0; b < 6; b++) {
         const sh = u.uSh.value[b];

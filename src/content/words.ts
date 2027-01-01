@@ -559,6 +559,9 @@ export const WORDS: Record<Lang, Words> = {
       gathers: 'Clouds are coming',
       closes: 'The sky is closing over',
       clears: 'The sky is clearing',
+      looms: 'A sandstorm is coming from the west',
+      strikes: 'The storm is upon you: nothing will hear your steps',
+      leaves: 'The storm is moving away',
     },
     harvester: (metres, side) => `Dust in the distance: an ember harvester, ${(metres / 1000).toFixed(1)} km ${side ? `to your ${side}` : 'ahead'}`,
     rides: {
@@ -871,6 +874,9 @@ export const WORDS: Record<Lang, Words> = {
       gathers: 'Des nuages arrivent',
       closes: 'Le ciel se couvre',
       clears: 'Le ciel se dégage',
+      looms: 'Une tempête de sable arrive de l’ouest',
+      strikes: 'La tempête est sur vous : plus rien n’entendra vos pas',
+      leaves: 'La tempête s’éloigne',
     },
     harvester: (metres, side) => `De la poussière au loin : une moissonneuse de braise, à ${(metres / 1000).toFixed(1).replace('.', ',')} km ${side ? `sur la ${side === 'left' ? 'gauche' : 'droite'}` : 'devant'}`,
     rides: {

@@ -69,6 +69,8 @@ const LEAN = 0.14;
 const RUSH = { wide: 16, tall: 8, close: 0.32, leap: 0.2, shake: 0.0045, load: 0.35, jolt: 1.6 };
 /** how far the sand that trembles shakes the eye, radians; one's own guns; a hit */
 const QUAKE = 0.0035;
+/** The same, in a sandstorm: in the air, and on the ground. */
+const STORM = { wings: 0.011, feet: 0.0022 } as const;
 const KICK = { guns: 0.0011, hit: 0.016 } as const;
 /** the craft goes, and its guns point, that much above the middle of the picture, radians: there it hides nothing. On a machine it is as much as the eye looks down on it: its guns point at the horizon */
 const RAISED = 0.06;
@@ -885,7 +887,7 @@ export class Journey {
 
     // ---- the sand trembles
     this.clock += dt;
-    const hard = QUAKE * this.quake ** 2 + (this.calm ? 0 : KICK.guns * (guns?.recoil ?? 0) + KICK.hit * harm.jolt);
+    const hard = QUAKE * this.quake ** 2 + (this.calm ? 0 : KICK.guns * (guns?.recoil ?? 0) + KICK.hit * harm.jolt + STORM[this.mode === 'flying' || this.mode === 'sailing' ? 'wings' : 'feet'] * (this.weather?.tempest.within(this.eye) ?? 0) * (1 - this.walls));
     if (hard > 1e-5) this.turn.multiply(this.q.setFromEuler(this.e.set(hard * tremble(this.clock, 0), 0.5 * hard * tremble(this.clock, 1), 0.7 * hard * tremble(this.clock, 2))));
 
     if (arms) {
@@ -1041,10 +1043,20 @@ export class Journey {
     }
   }
 
-  /** How hard a strong wind blows on whoever stands there, 0..1: between walls, not at all. */
+  /** 0..1: how much there are walls around the eye. */
+  private get walls() {
+    return Math.max(this.site?.shelter(this.eye) ?? 0, this.fleet?.haul.within(this.eye) ?? 0);
+  }
+
+  /** How hard a strong wind blows on whoever stands there, 0..1, harder than that in a sandstorm: between walls, not at all. */
   get blows() {
-    const { eye } = this;
-    return (this.weather?.gust ?? 0) * (1 - Math.max(this.site?.shelter(eye) ?? 0, this.fleet?.haul.within(eye) ?? 0));
+    return (this.weather?.gust ?? 0) * (1 - this.walls);
+  }
+
+  /** A sandstorm, 0..1: how loud it is where one is, how deep in it one is, how much walls keep out of it. */
+  get looms() {
+    const tempest = this.weather?.tempest;
+    return { heard: tempest?.heard(this.eye) ?? 0, within: tempest?.within(this.eye) ?? 0, walls: this.walls };
   }
 
   /** Which part of what one looks at lies in the shade of the dunes, 0..1. */

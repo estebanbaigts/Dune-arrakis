@@ -5,6 +5,8 @@ import type { Kind } from '../rides/Drive';
 import type { Site } from '../sietch/Site';
 import type { Pocket } from '../spice/Pocket';
 import type { ShipKind } from '../ships/guns';
+import { WALL } from '../weather/Tempest';
+import type { Weather } from '../weather/Weather';
 import type { Journey } from './Journey';
 
 /** What one may want to go to: the spice that lies open, one's own craft, one's machines of the sand, the two ships, the harvester, the sietch, the others, a place one chose on the map. */
@@ -37,6 +39,8 @@ export interface Places {
   all: Place[];
   /** the one one goes to, if it can be seen now */
   goal: string | null;
+  /** the sandstorm, if there is one: how far east its front is from north to south, metres; how deep it is, then how much it thins out behind that; 0..1, how much it has risen */
+  storm: { front(z: number): number; deep: number; thins: number; risen: number } | null;
 }
 
 /** Where one of them is: its azimuth as the gaze has it (0 the north, a quarter turn the east), radians; metres. */
@@ -63,6 +67,7 @@ export interface There {
   company: Company | null;
   /** where one chose to go */
   toward: Goal | null;
+  weather: Weather;
 }
 
 /** The place one chose in the sand. */
@@ -84,7 +89,7 @@ const isAboard = ({ mode }: Journey) => mode === 'flying' || mode === 'ready' ||
 
 /** Everything one may go to, wherever it is. */
 export function places(journey: Journey, camera: THREE.PerspectiveCamera, there: There): Places {
-  const { harvester, pocket, site, company, toward: goal } = there;
+  const { harvester, pocket, site, company, toward: goal, weather: { tempest } } = there;
   const { report, walker, flight } = journey;
   camera.getWorldDirection(ahead);
   const aboard = isAboard(journey);
@@ -106,7 +111,7 @@ export function places(journey: Journey, camera: THREE.PerspectiveCamera, there:
     if (one.at) mark(one.shame ? 'traitor' : one.friend ? 'friend' : 'foe', one.at, `one ${one.id}`, { who: { name: one.name, place: one.place }, away: one.away! });
   if (goal && 'x' in goal) mark('spot', goal, SPOT);
   const to = goal && ('x' in goal ? SPOT : goal.id);
-  return { me: { x: me.x, z: me.z, heading: Math.atan2(ahead.x, -ahead.z) }, afoot: journey.mode === 'walking', all, goal: all.some((p) => p.id === to) ? to : null };
+  return { me: { x: me.x, z: me.z, heading: Math.atan2(ahead.x, -ahead.z) }, afoot: journey.mode === 'walking', all, goal: all.some((p) => p.id === to) ? to : null, storm: tempest.on ? { front: (z) => tempest.behind(0, z), deep: WALL.deep, thins: WALL.thins, risen: tempest.uniforms.uWall.value.y / WALL.high } : null };
 }
 
 /** For the compass: what is near enough to be told of, and where one goes. */

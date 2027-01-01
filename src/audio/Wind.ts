@@ -13,6 +13,8 @@ const STILL = 0.045;
 const CALM = { least: 6, most: 16, landed: 14 };
 /** A strong wind: how much of its own strength is always there, whatever the gusts of the erg; how much louder and higher everything gets; how much of it is heard high over the ground; the howl it makes, and between which notes, Hz. */
 const GALE = { least: 0.62, louder: 0.9, higher: 260, aloft: 0.65, howl: 0.16, from: 300, to: 620 } as const;
+/** The wall of a sandstorm: how loud it growls, how it swells, Hz; the sand that lashes inside it; what is left of both between walls. */
+const WALL = { growl: 0.62, notes: [75, 240], lash: 0.34, walls: 0.3 } as const;
 /** The sand and its wind stay near the ground: a third of it is left this high, metres. */
 const REACH = 17;
 
@@ -37,6 +39,11 @@ export class Wind {
   private hum: GainNode | null = null;
   private throat: BiquadFilterNode | null = null;
   private howl: GainNode | null = null;
+  private depth: BiquadFilterNode | null = null;
+  private growl: GainNode | null = null;
+  private lash: GainNode | null = null;
+  /** 0..1: how loud a sandstorm is there; how deep in it one is */
+  private storm = { heard: 0, within: 0 };
   /** 0..1: how hard a strong wind blows there, with its gusts */
   private gale = 0;
   private timer = 0;
@@ -54,6 +61,13 @@ export class Wind {
   surround(height: number, covered: number, hush = 0, gale = 0) {
     this.gale = gale;
     this.near = Math.max(Math.exp(-Math.max(height, 0) / REACH), GALE.aloft * Math.min(gale, 1)) * (1 - 0.7 * covered) * (1 - hush);
+  }
+
+  /** A sandstorm: 0..1, how loud it is there, how deep in it one is, and how much of it walls keep out. */
+  loom(heard: number, within: number, walls: number) {
+    const left = 1 - (1 - WALL.walls) * walls;
+    this.storm.heard = heard * left;
+    this.storm.within = within * left * left;
   }
 
   /** The craft has just landed: the air it stirred falls back, and all is quiet. */
@@ -90,6 +104,12 @@ export class Wind {
     // it howls around the crests, higher as it blows harder
     this.throat!.frequency.setTargetAtTime(GALE.from + (GALE.to - GALE.from) * Math.min(g, 1) * (0.7 + 0.6 * (flutter - 0.82) / 0.36), t, 0.7);
     this.howl!.gain.setTargetAtTime(GALE.howl * g * g * flutter, t, 0.5);
+    // the wall growls, and rolls; inside, the sand lashes by handfuls
+    const { heard, within } = this.storm;
+    const rolls = 0.75 + 0.5 * Math.random();
+    this.growl!.gain.setTargetAtTime(WALL.growl * heard * rolls, t, 0.45);
+    this.depth!.frequency.setTargetAtTime(WALL.notes[0] + (WALL.notes[1] - WALL.notes[0]) * heard * rolls, t, 0.8);
+    this.lash!.gain.setTargetAtTime(WALL.lash * within * (0.35 + 0.9 * Math.random() ** 2), t, 0.11);
   }
 
   /** It rises as the visitor comes in. */
@@ -148,7 +168,22 @@ export class Wind {
     const howl = c.createGain();
     howl.gain.value = 0;
     noise().connect(throat).connect(howl).connect(master);
-    Object.assign(this, { master, air, airGain, hiss, hum, throat, howl });
+    // these are heard however high one is
+    const depth = c.createBiquadFilter();
+    depth.type = 'lowpass';
+    depth.frequency.value = WALL.notes[0];
+    depth.Q.value = 1.1;
+    const growl = c.createGain();
+    growl.gain.value = 0;
+    noise().connect(depth).connect(growl).connect(out);
+    const fine = c.createBiquadFilter();
+    fine.type = 'bandpass';
+    fine.frequency.value = 5200;
+    fine.Q.value = 0.7;
+    const lash = c.createGain();
+    lash.gain.value = 0;
+    noise().connect(fine).connect(lash).connect(out);
+    Object.assign(this, { master, air, airGain, hiss, hum, throat, howl, depth, growl, lash });
     this.timer = window.setInterval(() => this.blow(), 250);
     this.blow();
   }

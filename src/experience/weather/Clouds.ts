@@ -34,6 +34,7 @@ export class Clouds implements Veil {
   mean = 1;
   closed = 0;
   dusty = 0;
+  buried = 0;
   private known: Uint8Array | null = null;
 
   /** There are none before: the visit does without. */

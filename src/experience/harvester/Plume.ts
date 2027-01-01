@@ -135,6 +135,7 @@ export class Plume {
       uUp: { value: new THREE.Vector3() },
       uBack: { value: new THREE.Vector3() },
       uTan: { value: new THREE.Vector2(1, 1) },
+      uMiddle: { value: new THREE.Vector3() },
       uPart: { value: new THREE.Vector4(0, 0, 1, 1) },
       uLight: { value: this.lit.texture },
     };
@@ -304,6 +305,7 @@ export class Plume {
     kept[20] = told.cut;
 
     from.copy(matrix).invert();
+    this.see.uMiddle.value.setFromMatrixPosition(matrix);
     if (post.back) from.premultiply(this.at.makeScale(-1, 1, 1)); // the wind comes from its other side
     this.see.uSun.value.copy(sun).transformDirection(from);
   }

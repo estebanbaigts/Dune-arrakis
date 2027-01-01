@@ -119,6 +119,8 @@ export interface Around {
   worm: Readonly<THREE.Vector3> | null;
   others: readonly Quarry[];
   hulls(near: Readonly<THREE.Vector3>): Obstacle[];
+  /** 0..1: what one sees of the one from the other through a sandstorm */
+  clear(a: Readonly<THREE.Vector3>, b: Readonly<THREE.Vector3>): number;
   /** whom that one may attack now; they do */
   prey(who: Flyer): Quarry | null;
   /** someone brings so much home */
@@ -767,12 +769,12 @@ export class Flyer {
     return far > 0 && this.open(a, this.flight.position, to);
   }
   private readonly u = new THREE.Vector3();
-  private open({ land, solids }: Around, p: Readonly<THREE.Vector3>, to: Readonly<THREE.Vector3>) {
+  private open({ land, solids, clear }: Around, p: Readonly<THREE.Vector3>, to: Readonly<THREE.Vector3>) {
     for (let k = 0.15; k < 0.95; k += 0.1) {
       const [x, y, z] = [p.x + k * to.x, p.y + k * to.y, p.z + k * to.z];
       if (land.height(x, z) > y || solids.stone(this.u.set(x, y, z)) < 0.5) return false;
     }
-    return true;
+    return clear(p, this.u.copy(p).add(to)) > 0.1;
   }
 
   /** Those that are to hit get there. */

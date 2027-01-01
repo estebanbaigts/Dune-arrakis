@@ -1,6 +1,7 @@
 // The weather: the same for everyone, for nothing but the hour says what it is. Clouds pass, the sky closes, the wind rises; each comes little by little.
 // The clouds throw their shade where they are, one is told of what changes, a strong wind covers steps, wears them away and slows who walks against it.
-//   npm run build && npx vite preview --port 4173 &   then   npm run test:weather [http://127.0.0.1:4173/] [spells|skies|shade|wind|rock|calm]
+// A sandstorm stands up in the west, comes over the desert and goes: one sees it from afar, nothing in it, and it stays out of the rock and of the Enclume.
+//   npm run build && npx vite preview --port 4173 &   then   npm run test:weather [http://127.0.0.1:4173/] [spells|skies|shade|wind|rock|calm|storm|inside]
 // Without a graphics card: it proves what one sees, never how fast it is drawn.
 import { createRequire } from 'node:module';
 import { still } from './still.mjs';
@@ -104,8 +105,16 @@ async function spells() {
     r.turns = {};
     r.out = 0;
     let was = null;
+    r.storms = [];
     for (let t = 0; t < 6 * DAY; t++) {
       one.at(from + t);
+      // a sandstorm is a place: how it blows is told elsewhere
+      if (one.tempest.on) {
+        r.storms.push(t);
+        was = null;
+        if (!(one.gust >= 0 && one.gust < 2.2)) r.out++;
+        continue;
+      }
       if (was) [cover, wind] = [Math.max(cover, Math.abs(one.cover - was[0])), Math.max(wind, Math.abs(one.wind - was[1]))];
       was = [one.cover, one.wind];
       if ([one.cover, one.wind, one.gust].some((v) => !(v >= 0 && v <= 1.4))) r.out++;
@@ -123,7 +132,9 @@ async function spells() {
     return r;
   });
   check(told.still.join() === 'clear,0,0', 'where the clock is stopped the sky is clear, and nothing blows');
-  check(told.days.every((d) => ['clouds', 'wind', 'overcast'].every((k) => d.split(' ').filter((x) => x === k).length === 1) && d.split(' ').filter((x) => x === 'clear').length === 2), 'in every day of forty minutes: clouds, wind, a covered sky, each once, and clear twice');
+  check(told.days.every((d) => ['clear', 'clouds', 'wind', 'overcast', 'storm'].every((k) => d.split(' ').filter((x) => x === k).length === 1)), 'in every day of forty minutes: a clear sky, clouds, wind, a covered sky, a sandstorm, each once');
+  const gaps = told.storms.filter((t, i) => i && t - told.storms[i - 1] > 1).length;
+  check(told.days.every((d) => !d.startsWith('storm')) && gaps >= 4, 'never a sandstorm right after another: there is only one wall');
   check(new Set(told.days).size > 15, `no two days need be alike (${new Set(told.days).size} kinds of them in 60)`);
   check(told.same, 'whoever comes later finds the same weather');
   check(told.leaps.cover < 0.02 && told.leaps.wind < 0.04 && told.leaps.gust < 0.02 && !told.out, `it never leaps: in a second the clouds take at most ${(100 * told.leaps.cover).toFixed(1)} % more of the sky, the wind ${(100 * told.leaps.wind).toFixed(1)} %; from one picture to the next a gust, ${(100 * told.leaps.gust).toFixed(1)} %`);
@@ -323,7 +334,190 @@ async function calm() {
   await page.context().close();
 }
 
-const parts = { spells, skies, shade, wind, rock, calm };
+/** The storm is so old, or its front is so many metres to the west of whoever stands there. */
+const brings = (page) =>
+  page.evaluate(() => {
+    const X = window.__ARRAKIS__;
+    const J = X.journey;
+    const { tempest } = X.weather;
+    window.aged = (age) => {
+      X.weather.forced = 'storm';
+      tempest.begun = X.hour() + X.ahead - age;
+      window.live(1 / 30);
+    };
+    window.ahead = (metres) => {
+      window.aged(300);
+      window.aged(300 - (tempest.behind(J.eye.x, J.eye.z) + metres) / 28);
+    };
+    /** 0..1: how much of what stands there is hidden, in parts of the picture (x and y from the left and the bottom, shares) */
+    window.hides = (...places) => {
+      window.seen([0, 0, 1, 1]);
+      const { veils } = X.post;
+      const one = new Uint16Array(4);
+      const half = (h) => ((h >> 10) & 31 ? 2 ** (((h >> 10) & 31) - 15) * (1 + (h & 1023) / 1024) : 0);
+      return places.map(([x, y]) => {
+        X.renderer.readRenderTargetPixels(veils, Math.floor(x * veils.width), Math.floor(y * veils.height), 1, 1, one);
+        return Math.min(half(one[3]), 1);
+      });
+    };
+  });
+
+/** A wall one sees from afar: where it is, when, what it hides, what is said of it. */
+async function storm() {
+  const page = await solo('&clock=0&hour=10&weather=storm', ['close', 'sift']);
+  await brings(page);
+  const told = await page.evaluate(() => {
+    const X = window.__ARRAKIS__;
+    const J = X.journey;
+    const { tempest } = X.weather;
+    const r = { asked: tempest.uniforms.uWall.value.z };
+    J.walker.place(900, 700);
+    window.live(0.3);
+    // ---- its life, seen from there
+    const at = { x: 900, y: 3, z: 700 };
+    const high = () => tempest.uniforms.uWall.value.y;
+    r.life = [0, 60, 120, 290, 700, 950].map((age) => (window.aged(age), { high: high(), behind: tempest.behind(at.x, at.z), within: tempest.within(at) }));
+    // how long one is in it, and how soon it takes one
+    let [from, to, leap, was] = [null, null, 0, null];
+    for (let age = 0; age < 960; age++) {
+      tempest.at(age);
+      const k = tempest.within(at);
+      if (k > 0.5) [from, to] = [from ?? age, age];
+      if (was !== null) leap = Math.max(leap, Math.abs(k - was));
+      was = k;
+    }
+    Object.assign(r, { from, to, leap });
+    // ---- the picture: nothing of it in clear weather, then it stands in the west, and nowhere else
+    window.look(270, 9);
+    window.sky('clear');
+    r.none = { hides: window.hides([0.5, 0.6])[0], drawn: X.front.mesh.visible };
+    window.aged(0);
+    window.hides([0.5, 0.6]);
+    r.born = X.front.mesh.visible;
+    window.ahead(3000);
+    window.look(270, 9);
+    r.far = { low: window.hides([0.5, 0.56], [0.15, 0.56], [0.5, 0.97]), drawn: X.front.mesh.visible };
+    window.look(90, 9);
+    r.east = window.hides([0.5, 0.6])[0];
+    window.ahead(700);
+    window.look(270, 9);
+    r.near = window.hides([0.5, 0.56], [0.5, 0.97]);
+    // ---- it takes the sun from who stands at its foot in the evening, not from who is far away
+    const sun = J.sun.clone().set(-0.9, 0.3, 0.1).normalize();
+    window.ahead(300);
+    r.shade = [tempest.open(J.eye, sun), tempest.open({ x: J.eye.x + 6000, y: 3, z: 700 }, sun)];
+    // ---- where it is, on the map
+    const { storm } = X.around();
+    r.map = { front: storm.front(700), here: J.eye.x, risen: storm.risen };
+    window.sky('clear');
+    r.gone = X.around().storm;
+    return r;
+  });
+  const [born, rising, risen, here, leaving, gone] = told.life;
+  check(told.asked > 100 && told.asked < 300, 'whoever asks for it has it before their eyes at once');
+  check(born.high === 0 && rising.high > 100 && rising.high < risen.high && risen.high > 900 && risen.behind < -4000, `it stands up in the west, ${Math.round(-risen.behind)} m away, ${Math.round(risen.high)} m high`);
+  check(here.within === 0 && here.behind < 0 && here.behind > -1500 && leaving.within === 0 && leaving.behind > 5000 && gone.high === 0, 'it comes, goes away to the east, and falls there');
+  check(told.to - told.from > 120 && told.to - told.from < 240 && told.leap < 0.2, `it goes over whoever stands there for ${told.to - told.from} seconds, and takes some to close on them`);
+  check(!told.none.drawn && told.none.hides < 0.2 && !told.born, 'in clear weather nothing of it is drawn, nor before it stands up');
+  check(told.far.drawn && told.far.low[0] > 0.9 && told.far.low[1] > 0.9 && told.far.low[2] < 0.2, `from three kilometres away one sees a wall, and the sky over it (${told.far.low.map((v) => v.toFixed(2)).join(', ')})`);
+  check(told.east < 0.25, 'and nothing of it on the other side');
+  check(told.near[0] > 0.9 && told.near[1] > 0.9, 'from 700 m it fills the picture');
+  check(told.shade[0] < 0.1 && told.shade[1] > 0.9, 'in the evening it takes the sun from whoever stands at its foot, not from who is far away');
+  check(Math.abs(told.map.here - told.map.front - 300) < 30 && told.map.risen === 1 && told.gone === null, 'the map shows its front where it is, and only then');
+
+  // ---- what one reads
+  for (const [turn, how, words] of [['looms', 76, 'Une tempête de sable arrive'], ['strikes', null, 'La tempête est sur vous'], ['leaves', -5000, 'La tempête s’éloigne']]) {
+    const there = await page.evaluate(
+      ([turn, how]) => {
+        const X = window.__ARRAKIS__;
+        const J = X.journey;
+        J.walker.place(900, 700);
+        for (let i = 0; i < 30; i++) {
+          if (turn === 'looms') window.aged(how);
+          else window.ahead(how ?? 250);
+          window.live(0.4, { ahead: 1 }); // by then one knows how to walk
+          X.onJourney(J, 0.4);
+        }
+        return J.report.turns;
+      },
+      [turn, how],
+    );
+    const read = await page.waitForFunction((words) => document.querySelector('.say').textContent.includes(words), words, { timeout: 10000, polling: 200 }).then(() => true, () => false);
+    check(there === turn && read, `« ${words} » is said: ${await says(page)}`);
+  }
+  await page.context().close();
+}
+
+/** In it: one sees nothing, hears nothing else, nothing hears one; and it stays out of the rock. */
+async function inside() {
+  const page = await solo('&clock=0&hour=12.5&weather=storm', ['site', 'settle']);
+  await brings(page);
+  const told = await page.evaluate(() => {
+    const X = window.__ARRAKIS__;
+    const J = X.journey;
+    const { tempest } = X.weather;
+    const r = {};
+    const runs = (azimuth) => {
+      J.walker.place(900, 700);
+      window.look(azimuth, 0);
+      window.live(1.5, { ahead: 1, fast: true });
+      const { x, z } = J.walker.position;
+      let noise = 0;
+      for (let i = 0; i < 90; i++) {
+        window.live(1 / 30, { ahead: 1, fast: true });
+        noise += J.tremor.noise / 90;
+      }
+      return { pace: Math.hypot(J.walker.position.x - x, J.walker.position.z - z) / 3, noise };
+    };
+    window.sky('clear');
+    window.live(3);
+    window.look(0, 20);
+    r.clear = { ...runs(270), sky: window.seen([0, 0, 1, 0.4])[0].mean, stops: X.light.exposure };
+    J.walker.place(900, 700);
+    window.live(0.2);
+    window.ahead(-1500);
+    window.live(4);
+    window.look(0, 2);
+    r.in = { within: tempest.within(J.eye), blows: J.blows, looms: J.looms };
+    r.in.hides = window.hides([0.5, 0.62], [0.2, 0.9], ...[0.1, 0.3, 0.5, 0.7, 0.9].map((x) => [x, 0.04]));
+    r.in.hides.push(Math.min(...r.in.hides.splice(2)));
+    r.in.sky = window.seen([0, 0, 1, 0.4])[0].mean;
+    Object.assign(r.in, { stops: X.light.exposure, glare: J.glare });
+    Object.assign(r.in, runs(270));
+    // what one sees of someone: close by, farther, too far
+    const { eye } = J;
+    const eyeAt = (d) => eye.clone().set(eye.x, eye.y, eye.z - d);
+    r.sees = [12, 60, 220].map((d) => tempest.between(eye, eyeAt(d)));
+    // ---- between walls
+    if (!X.site.on) X.site.set(true, X.renderer, X.desert.shades);
+    J.walker.place(...X.site.walk.world(0, 95));
+    for (let i = 0; i < 10; i++) {
+      X.run(1 / 30, {}, 1 / 30, 0);
+      X.site.step(1 / 30);
+    }
+    window.look(180, 5);
+    window.ahead(-1500);
+    window.live(6); // one's eyes get used to it
+    r.hall = { within: tempest.within(J.eye), blows: J.blows, hides: window.hides([0.5, 0.6], [0.2, 0.3]), storm: window.seen([0, 0, 1, 1])[0].mean };
+    window.sky('clear');
+    window.live(6);
+    r.hall.clear = window.seen([0, 0, 1, 1])[0].mean;
+    return r;
+  });
+  const { clear, hall, sees } = told;
+  const inn = told.in;
+  check(inn.within > 0.95 && inn.blows > 1.15 && inn.looms.heard > 0.95, `in it the wind blows ${inn.blows.toFixed(2)} times as hard as a strong one, and one hears nothing else`);
+  check(inn.hides[0] > 0.95 && inn.hides[1] > 0.95 && inn.hides[2] < 0.5, `one sees neither the dunes nor the sky, only the sand at one's feet (hidden: ${inn.hides.map((v) => v.toFixed(2)).join(', ')})`);
+  check(inn.glare < 0.05 && inn.stops > clear.stops + 1 && inn.sky > 0.15 && inn.sky < 0.8, `there is no sun any more (${inn.glare}); the eye opens (${clear.stops.toFixed(1)}, then ${inn.stops.toFixed(1)} stops), and one still sees (${inn.sky.toFixed(2)})`);
+  check(inn.pace < 0.85 * clear.pace && inn.pace > 0.55 * clear.pace, `against it one runs at ${inn.pace.toFixed(1)} m/s instead of ${clear.pace.toFixed(1)}`);
+  check(inn.noise < 0.15 * clear.noise, `hardly anything of it is heard under the sand (${inn.noise.toFixed(2)}, ${clear.noise.toFixed(2)} in clear weather)`);
+  check(sees[0] > 0.8 && sees[1] > 0.3 && sees[1] < 0.6 && sees[2] < 0.06, `one sees who is at 12 m, guesses who is at 60, nobody at 220; nor do those the game plays (${sees.map((v) => v.toFixed(2)).join(', ')})`);
+  check(hall.within > 0.95 && hall.blows < 0.1 && Math.max(...hall.hides) < 0.35, 'it goes over the Creux, and nothing of it enters the hall');
+  check(Math.abs(hall.storm - hall.clear) < 0.05, `the hall looks the same as ever (${hall.clear.toFixed(3)}, ${hall.storm.toFixed(3)} in the storm)`);
+  await page.context().close();
+}
+
+const parts = { spells, skies, shade, wind, rock, calm, storm, inside };
 for (const [name, part] of Object.entries(parts)) if (!only || only === name) await part();
 await browser.close();
 check(!errors.length, `no error${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);

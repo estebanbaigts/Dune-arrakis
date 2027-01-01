@@ -14,6 +14,8 @@ uniform sampler2D uFrom;
 uniform vec2 uTexel;
 uniform float uFirst;
 uniform float uCeiling;
+uniform sampler2D uVeils;
+uniform float uWalled;
 varying vec2 vUv;
 vec3 tap(float x, float y) {
   // a ceiling that keeps the hue: the glare of a red sun stays red
@@ -28,6 +30,8 @@ void main() {
   vec3 q0 = (j + l + m + n) * 0.25, q1 = (a + b + d + e) * 0.25, q2 = (b + c + e + f) * 0.25, q3 = (d + e + g + h) * 0.25, q4 = (e + f + h + i) * 0.25;
   float w0 = 0.5 * k(q0), w1 = 0.125 * k(q1), w2 = 0.125 * k(q2), w3 = 0.125 * k(q3), w4 = 0.125 * k(q4);
   gl_FragColor = vec4((q0 * w0 + q1 * w1 + q2 * w2 + q3 * w3 + q4 * w4) / (w0 + w1 + w2 + w3 + w4), 1.0);
+  // what stands behind a wall of sand does not glow through it
+  if (uFirst * uWalled > 0.5) gl_FragColor.rgb *= 1.0 - min(texture2D(uVeils, vUv).a, 1.0);
 }`;
 
 const upFragment = /* glsl */ `
@@ -267,7 +271,7 @@ export class Post {
     this.down = new THREE.ShaderMaterial({
       ...base,
       fragmentShader: downFragment,
-      uniforms: { uFrom: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 0 }, uCeiling: { value: 2600 } },
+      uniforms: { uFrom: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 0 }, uCeiling: { value: 2600 }, uVeils: this.uniforms.uVeils, uWalled: { value: 0 } },
     });
     this.up = new THREE.ShaderMaterial({
       ...base,
@@ -301,6 +305,11 @@ export class Post {
     }
     this.uniforms.uAspect.value = width / height;
     this.uniforms.uTexel.value.set(1 / width, 1 / height);
+  }
+
+  /** A sandstorm stands there: what flies hides the glow of what is behind it. */
+  set walled(on: boolean) {
+    this.down.uniforms.uWalled.value = on ? 1 : 0;
   }
 
   private pass(renderer: THREE.WebGLRenderer, material: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) {

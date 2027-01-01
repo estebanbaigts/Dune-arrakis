@@ -43,7 +43,7 @@ void main() {
   float mu = max(dot(to, uSunDir), 0.0);
   vec3 light = vec3(0.60, 0.44, 0.28) / PI * (skyIrradiance(vec3(0.0, 1.0, 0.0)) + uSunE * duneShadow(p + vec3(0.0, 1.0, 0.0)) * (0.46 + 0.9 * pow(mu, 6.0)));
   float d;
-  vLight = vec4(throughAir(light, p, d), a);
+  vLight = vec4(throughAir(light, p, d), a * wallThrough(p));
   gl_Position = projectionMatrix * viewMatrix * vec4(p + along * position.x * long_ + side * position.y * tall, 1.0);
 }`;
 

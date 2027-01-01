@@ -1,9 +1,11 @@
 import { behindPars } from './drift.glsl';
+import { wallPars } from './tempest.glsl';
 
 // The flame at the mouth of an arm. Two pictures of the same fire: a tongue along the barrel, for whoever stands beside it,
 // and a flower around it, for whoever looks along it. Each kind has its own number of petals, and never twice the same.
 // All of it is laid over the finished picture, as fine as the screen: its colours are those one sees.
 export const blazeVertex = /* glsl */ `
+${wallPars}
 attribute vec4 at;             // the mouth, how large it is, metres
 attribute vec4 way;            // where it goes; how old it is, 0..1
 attribute vec4 like;           // chance; petals; how long the tongue is, next to its width; the flower, 1, or the tongue, 0
@@ -33,6 +35,7 @@ void main() {
     p = m + a * (0.5 + 0.5 * position.x) * size * like.z + side * position.y * size * 0.55;
     vSeen = smoothstep(1.0, 0.75, along);
   }
+  vSeen *= wallThrough(at.xyz);
   vDist = length(p);
   gl_Position = projectionMatrix * vec4(p, 1.0);
 }`;

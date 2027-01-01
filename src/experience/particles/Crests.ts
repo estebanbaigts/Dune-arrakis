@@ -53,7 +53,7 @@ void main() {
   vec3 light = rho / PI * (skyIrradiance(normalize(uSunDir + vec3(0.0, 0.5, 0.0))) + uSunE * duneShadow(vWorld + vec3(0.0, 1.5, 0.0)) * forward);
   float d;
   vec3 col = throughAir(light, vWorld, d);
-  gl_FragColor = vec4(clamp(col, 0.0, 6e4), a);
+  gl_FragColor = vec4(clamp(col, 0.0, 6e4), a * wallThrough(vWorld));
 }`;
 
 const COLUMNS = 260;
