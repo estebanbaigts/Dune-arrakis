@@ -22,6 +22,8 @@ const SHARE = 1;
 const UNSEEN = 6000;
 /** The light in it is worked out again so often, seconds, from so near, metres. */
 const RELIT = [[400, 0.08], [1200, 0.2], [Infinity, 0.6]] as const;
+/** Under a sky that is all covered, how much more of it: every side of it is bright. */
+const COVERED = 1.2;
 /** Beside the haze of the horizon, the light that comes to it from everywhere. */
 const SKY = 0.62;
 /** What a new ray adds to what its point knew of the dust, per second, and at least and at most; all is forgotten if the eye went farther than this, metres, or if so long went by, seconds. */
@@ -342,11 +344,11 @@ export class Plume {
       this.paint(renderer, passes.light, this.lit);
     }
     (u.uSway.value as THREE.Vector3).set(0.6 * beside.x, 1.11, 0.6 * beside.z).normalize();
-    (u.uE.value as THREE.Vector3).copy(shared.uSunE.value as THREE.Vector3).divideScalar(Math.PI);
+    (u.uE.value as THREE.Vector3).copy(shared.uSunE.value as THREE.Vector3).multiplyScalar((shared.uDeckAt.value as THREE.Vector3).z / Math.PI);
     const { x: base, y: forward, z: power } = shared.uHazeGlow.value as THREE.Vector3;
     const towards = 0.5 - 0.5 * back.dot(see.uSun.value);
     (u.uDusty.value as THREE.Vector3).copy(shared.uHaze.value as THREE.Vector3).multiplyScalar(base + forward * towards ** power);
-    (u.uSkyLight.value as THREE.Vector3).copy(shared.uHaze.value as THREE.Vector3).multiplyScalar(base * SKY);
+    (u.uSkyLight.value as THREE.Vector3).copy(shared.uHaze.value as THREE.Vector3).multiplyScalar(base * SKY * (1 + COVERED * (shared.uOver.value as THREE.Vector4).w));
 
     const [wide, tall] = [part.z * veils.width * SHARE, part.w * veils.height * SHARE];
     const less = Math.min(1, Math.sqrt(Math.min(this.fine.rays, Math.max(RAYS.pixel * pixels, RAYS.least)) / (wide * tall)) * EVERY);

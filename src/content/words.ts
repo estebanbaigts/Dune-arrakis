@@ -9,6 +9,7 @@ import type { ShipKind } from '../experience/ships/guns';
 import type { Call } from './calls';
 import { flags } from './flags';
 import type { Cloak, Who } from './looks';
+import type { Turn } from './weather';
 
 /** Everything the site says, in the two languages one chooses from. */
 export type Lang = 'fr' | 'en';
@@ -261,6 +262,8 @@ export interface Words {
   };
   /** what digs the spice: so far, on that side; null: ahead */
   harvester(metres: number, side: 'left' | 'right' | null): string;
+  /** the weather has just begun to change */
+  weather: Record<Turn, string>;
   /** the machines of the sand: their names; they are there, beside the craft; one gets on, and off; back behind it once one has looked around */
   rides: {
     names: Record<Kind, string>;
@@ -549,6 +552,13 @@ export const WORDS: Record<Lang, Words> = {
       given: (grams, scores) => `${Math.round(grams)} g brought home. ${scores}`,
       scores: (rock, machine, goal) => `Watchers ${Math.round(rock)} g, Reapers ${Math.round(machine)} g, first to ${goal} g`,
       won: (camp, ours) => `The ${camp === 'rock' ? 'Watchers' : 'Reapers'} win this round${ours ? ': well done' : ''}. Another one begins`,
+    },
+    weather: {
+      rises: 'The wind is rising: it covers the sound of your steps',
+      falls: 'The wind is falling',
+      gathers: 'Clouds are coming',
+      closes: 'The sky is closing over',
+      clears: 'The sky is clearing',
     },
     harvester: (metres, side) => `Dust in the distance: an ember harvester, ${(metres / 1000).toFixed(1)} km ${side ? `to your ${side}` : 'ahead'}`,
     rides: {
@@ -854,6 +864,13 @@ export const WORDS: Record<Lang, Words> = {
       given: (grams, scores) => `${Math.round(grams)} g livrés. ${scores}`,
       scores: (rock, machine, goal) => `Veilleurs ${Math.round(rock)} g, Moissonneurs ${Math.round(machine)} g, premiers à ${goal} g`,
       won: (camp, ours) => `Les ${camp === 'rock' ? 'Veilleurs' : 'Moissonneurs'} gagnent la manche${ours ? ' : bravo' : ''}. Une autre commence`,
+    },
+    weather: {
+      rises: 'Le vent se lève : il couvre le bruit de vos pas',
+      falls: 'Le vent retombe',
+      gathers: 'Des nuages arrivent',
+      closes: 'Le ciel se couvre',
+      clears: 'Le ciel se dégage',
     },
     harvester: (metres, side) => `De la poussière au loin : une moissonneuse de braise, à ${(metres / 1000).toFixed(1).replace('.', ',')} km ${side ? `sur la ${side === 'left' ? 'gauche' : 'droite'}` : 'devant'}`,
     rides: {

@@ -71,12 +71,12 @@ export class Desert {
   }
 
   /** The sand that runs in the wind, `much` of it, 0..1: seen from close to the ground only. */
-  blow(time: number, camera: THREE.PerspectiveCamera, much = 1) {
+  blow(time: number, camera: THREE.PerspectiveCamera, much = 1, gale = 0) {
     const { x, y, z } = camera.position;
     const near = flags.wind ? much * (1 - THREE.MathUtils.smoothstep(y - this.land.height(x, z), 28, 75)) : 0;
     this.drift.group.visible = near > 0;
     this.drift.uniforms.uStrength.value = near;
-    if (near > 0) this.drift.update(time, camera);
+    if (near > 0) this.drift.update(time, camera, gale);
   }
 
   dispose() {

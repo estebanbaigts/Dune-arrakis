@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { deckPars } from '../shaders/cloud.glsl';
 import type { Heavens } from './Heavens';
 
 const vertex = /* glsl */ `
@@ -8,6 +9,8 @@ uniform float uVisibility;
 uniform float uDustHeight;
 uniform float uFine;           // points of the picture for one of the screen
 attribute vec2 star;           // how bright, how warm
+uniform highp sampler2DArray uShades;
+${deckPars}
 varying vec3 vLight;
 varying float vSize;
 void main() {
@@ -16,7 +19,7 @@ void main() {
   float clear = exp(-uDustHeight / sqrt(up * up + low * low) / uVisibility);
   // the faint ones come out last
   float out_ = smoothstep(0.75 - 0.75 * min(star.x * 0.4, 1.0), 1.0, uNight);
-  vLight = mix(vec3(0.62, 0.78, 1.25), vec3(1.25, 0.86, 0.55), star.y) * star.x * out_ * clear * clear;
+  vLight = mix(vec3(0.62, 0.78, 1.25), vec3(1.25, 0.86, 0.55), star.y) * star.x * out_ * clear * clear * deckShade(cameraPosition, d);
   vSize = max((1.7 + 0.5 * min(star.x, 3.0)) * uFine, 1.7);
   gl_PointSize = vSize + 2.0;
   gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * d * 100.0, 1.0);
@@ -74,7 +77,7 @@ export class Stars {
     geometry.setAttribute('star', new THREE.BufferAttribute(star, 2));
     this.night = shared.uNight as THREE.IUniform<number>;
     const material = new THREE.ShaderMaterial({
-      uniforms: { uTurned: this.turned, uFine: this.fine, uNight: shared.uNight, uVisibility: shared.uVisibility, uDustHeight: shared.uDustHeight },
+      uniforms: { uTurned: this.turned, uFine: this.fine, uNight: shared.uNight, uVisibility: shared.uVisibility, uDustHeight: shared.uDustHeight, uShades: shared.uShades, uDeck: shared.uDeck, uDeckAt: shared.uDeckAt, uOver: shared.uOver },
       vertexShader: vertex,
       fragmentShader: fragment,
       depthWrite: false,

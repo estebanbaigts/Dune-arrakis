@@ -276,7 +276,7 @@ void main() {
   vec3 lamps = lampOn(lamp) * mix(0.85, 1.15, clamp(0.5 + 2.0 * dot(n - flat_, normalize(vec3(-vAt.x, 4.0, -vAt.z - ${POOL[1].toFixed(1)}))), 0.0, 1.0));      // the relief catches the light of the lamps from the side of the room
 #ifdef HALL_
   float nl = dot(n, WELL_SUN_), sun = 0.0; vec3 sunE_ = WELL_, sunAt_ = WELL_SUN_;
-  if (vAt.z > -84.0) { sunE_ = uSunLight * COURT_; sunAt_ = COURT_SUN_; nl = dot(n, sunAt_); if (nl > 0.0) sun = courtOn(vAt, flat_) * uCourtly; } else if (nl > 0.0) sun = wellOn(vAt, flat_);
+  if (vAt.z > -84.0) { sunE_ = uSunLight * uDeckAt.z * COURT_; sunAt_ = COURT_SUN_; nl = dot(n, sunAt_); if (nl > 0.0) sun = courtOn(vAt, flat_) * uCourtly; } else if (nl > 0.0) sun = wellOn(vAt, flat_);
   light = rho / PI_ * ((skyOn(n) * bounced(seen * open, rho) + WELL_ * SENT * back + lamps) * relief + sunE_ * max(nl, 0.0) * sun);
   // what the water throws back to the vault
   float thrown = 0.0;
@@ -309,7 +309,7 @@ void main() {
     }
   }
   float high = lit_ > 0.0 && dot(n, COURT_SUN_) > 0.0 ? lit_ * dot(n, COURT_SUN_) * courtOn(vAt, flat_) * mix(open, 1.0, 0.5) : 0.0;
-  light = rho / PI_ * ((skyOn(n) * bounced(seen * open, rho) + uSunLight * SENT * back + lamps) * relief + uSunLight * (max(nl, 0.0) * sun + COURT_ * high));
+  light = rho / PI_ * ((skyOn(n) * bounced(seen * open, rho) + uSunLight * uDeckAt.z * SENT * back + lamps) * relief + uSunLight * (max(nl, 0.0) * sun + uDeckAt.z * COURT_ * high));
   if (uLampsLit > 0) light += rho / PI_ * lampsOn(vWorld_, uTurn_ * n);
   if (worn > 0.01 && sun > 0.0) light += uSunLight * sun * worn * ggx(n, v, uSunAt, 0.5, 0.04);
 #endif
@@ -352,7 +352,7 @@ void main() {
   vec3 n = normalize(vN), v = normalize(uTurned * (cameraPosition - vWorld_)); if (!gl_FrontFacing) n = -n;
   float seen = clamp(vLit.x / max(0.5 + 0.5 * n.y, 0.2), 0.0, 1.0), back = vLit.y * vLit.y * uMost.x, lamp = vLit.z * vLit.z * uMost.y; bool hall = vAt.z < -61.0;
   float court = courtly(vAt) * uCourtly; bool high = hall ? vAt.z > -84.0 : court > 0.5;
-  vec3 sunE = high ? uSunLight * COURT_ * (hall ? uCourtly : 1.0) : hall ? WELL_ : uSunLight, l = high ? COURT_SUN_ : hall ? WELL_SUN_ : uSunAt; if (!hall) back *= mix(1.0, 0.3 + 1.7 * uCourtly, courtly(vAt) * smoothstep(-60.0, -42.0, vAt.z)); float nl = dot(n, l);
+  vec3 sunE = high ? uSunLight * uDeckAt.z * COURT_ * (hall ? uCourtly : 1.0) : hall ? WELL_ : uSunLight, l = high ? COURT_SUN_ : hall ? WELL_SUN_ : uSunAt; if (!hall) back *= mix(1.0, 0.3 + 1.7 * uCourtly, courtly(vAt) * smoothstep(-60.0, -42.0, vAt.z)); float nl = dot(n, l);
   vec2 g = abs(n.y) > 0.7 ? vRest.xz : abs(n.x) > abs(n.z) ? vRest.zy : vRest.xy;
   vec4 wide = texture(uNoise_, g / 9.0 + vThing.y * 7.0), fine = texture(uNoise_, g / 1.7 + vThing.y * 3.0);
 #ifdef CLOTH_
@@ -365,7 +365,7 @@ void main() {
   vec3 rho = mix(vKitA.rgb, vKitB.rgb, 0.62 * max(broad * mix(0.75, lozenge, smoothstep(0.30, 0.10, fwidth(g.x / 0.9))), thin_));
   rho = mix(rho, vec3(dot(rho, vec3(0.4))) + 0.5 * rho, 0.35 * smoothstep(0.42, 0.60, faded)) * (0.75 + 0.5 * weave);
   float s = high ? courtOn(vAt, n) : sunOn(vAt, n) * duneShadow(vWorld_); sunE = high ? sunE : uSunLight;
-  vec3 light = rho / PI_ * (0.62 * (skyOn(n) * seen + uSunLight * SENT * back + lampOn(lamp) + sunE * max(nl, 0.0) * s) + 0.38 * (skyOn(-n) * seen + sunE * max(-nl, 0.0) * s + lampOn(lamp)));
+  vec3 light = rho / PI_ * (0.62 * (skyOn(n) * seen + uSunLight * uDeckAt.z * SENT * back + lampOn(lamp) + sunE * max(nl, 0.0) * s) + 0.38 * (skyOn(-n) * seen + sunE * max(-nl, 0.0) * s + lampOn(lamp)));
 #else
   // brushed sheets: each its own tone; the border is rubbed bare, dust lies on what faces the sky
   float worn = vThing.z * smoothstep(0.30, 0.62, fine.g + 0.25 * vThing.z), stain = smoothstep(0.42, 0.68, wide.g) * 0.5, streak = texture(uGrain_, vec2(g.x / 0.35, g.y / 6.0)).b - 0.5;
@@ -376,8 +376,8 @@ void main() {
   base = mix(base, vec3(0.44, 0.29, 0.165), dust); metal *= 1.0 - dust; rough = mix(rough, 0.95, dust);
   n = normalize(n + 0.05 * (1.0 - dust) * vec3(streak, 0.4 * streak, -streak));
   float s = nl > 0.0 ? (high ? courtOn(vAt, n) : hall ? wellOn(vAt, n) : sunOn(vAt, n) * duneShadow(vWorld_)) : 0.0, nv = max(dot(n, v), 0.02);
-  vec3 around = skyOn(n) * seen + (hall ? WELL_ : uSunLight) * SENT * back + lampOn(lamp), r = reflect(-v, n), f0 = mix(vec3(0.04), base, metal), f = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0);
-  vec3 mirror = hall ? room(vAt, r, 2.6 + 5.5 * rough) : (skyOn(r) * seen * (0.35 + 0.65 * smoothstep(-0.2, 0.7, r.y)) + uSunLight * SENT * back + lampOn(lamp) * 0.45) / PI_;
+  vec3 around = skyOn(n) * seen + (hall ? WELL_ : uSunLight * uDeckAt.z) * SENT * back + lampOn(lamp), r = reflect(-v, n), f0 = mix(vec3(0.04), base, metal), f = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0);
+  vec3 mirror = hall ? room(vAt, r, 2.6 + 5.5 * rough) : (skyOn(r) * seen * (0.35 + 0.65 * smoothstep(-0.2, 0.7, r.y)) + uSunLight * uDeckAt.z * SENT * back + lampOn(lamp) * 0.45) / PI_;
   vec3 light = base * (1.0 - metal) / PI_ * (around + sunE * max(nl, 0.0) * s) + mirror * f * (hall ? 1.15 : 0.62);
   if (s > 0.0) light += sunE * s * mix(vec3(1.0), base / max(max(base.r, base.g), 1e-3), metal) * ggx(n, v, l, max(rough, 0.18), mix(0.04, max(base.r, base.g), metal));
 #endif
@@ -484,5 +484,5 @@ vec4 sietchAround(vec3 world) {
   vec4 v = k < 1.0 ? textureLod(uCourt_, a, 0.0) : vec4(0.0);
   if (k > 0.0) v = mix(v, textureLod(uAround_, b, 0.0), k);
   v = mix(v, vec4(1.0, 0.0, 0.0, 1.0), f);
-  return vec4(v.x, uSunE * vec3(1.42, 0.95, 0.60) * v.y * v.y * (3.2 - 2.2 * max(k, smoothstep(42.0, 60.0, q.y))) + vec3(1.0, 0.68, 0.38) * v.z * v.z * 240.0);
+  return vec4(v.x, uSunE * uDeckAt.z * vec3(1.42, 0.95, 0.60) * v.y * v.y * (3.2 - 2.2 * max(k, smoothstep(42.0, 60.0, q.y))) + vec3(1.0, 0.68, 0.38) * v.z * v.z * 240.0);
 }`;

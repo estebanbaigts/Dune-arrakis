@@ -38,18 +38,22 @@ export class Close {
     spice.uniforms.uOptics.value.x = OPENING;
   }
 
-  /** One has just knelt: the ground of that place, lit as it is there. */
-  private settle(renderer: THREE.WebGLRenderer, gather: Gather, light: Daylight) {
+  private open = 1;
+
+  /** One has just knelt: the ground of that place, lit as it is there; `open`: 0..1, how much of the sun the clouds let through. */
+  private settle(renderer: THREE.WebGLRenderer, gather: Gather, light: Daylight, open: number) {
     this.kneels = gather.looks;
-    this.spice.light(light.uniforms, gather.sunny);
+    this.open = open;
+    this.spice.light(light.uniforms, gather.sunny * open);
     const { seed } = gather;
     this.spice.settle(renderer, [(seed * 37) % SPOTS, (seed * 61) % SPOTS], seed, gather.seen, MIDDLE);
   }
 
-  /** The next picture of it, `width` x `height` points at `scale`; `quake`: 0..1. */
-  draw(renderer: THREE.WebGLRenderer, dt: number, gather: Gather, light: Daylight, how: { quake: number; width: number; height: number; scale: number }) {
+  /** The next picture of it, `width` x `height` points at `scale`; `quake`: 0..1; `open`: 0..1, how much of the sun the clouds let through. */
+  draw(renderer: THREE.WebGLRenderer, dt: number, gather: Gather, light: Daylight, how: { open: number; quake: number; width: number; height: number; scale: number }) {
     const { spice, lens, camera } = this;
-    if (this.kneels !== gather.looks) this.settle(renderer, gather, light);
+    if (this.kneels !== gather.looks) this.settle(renderer, gather, light, how.open);
+    else if (Math.abs(how.open - this.open) > 0.04) this.spice.light(light.uniforms, gather.sunny * (this.open = how.open)); // the shade of a cloud goes over it
     lens.resize(how.width, how.height, THREE.MathUtils.clamp(how.scale, this.fine.least, this.fine.most));
     for (const { from, to, was, is, press } of gather.strokes) spice.rake(renderer, from, to, was, is, press);
     if (gather.strokes.length) spice.touch(gather.hand.x, gather.hand.y, gather.speed.x, gather.speed.y);

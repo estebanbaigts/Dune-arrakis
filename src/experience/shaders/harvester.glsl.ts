@@ -26,6 +26,7 @@ uniform vec4 uUv;              // the same for uv
 uniform float uEdge;
 uniform vec3 uSunAt;           // where the sun is, on the axes of the machine
 uniform vec3 uSunE;
+uniform vec3 uDeckAt;          // its last number: what the clouds leave of it
 uniform vec3 uSh[6];
 #ifdef LINK
 attribute vec4 home;           // where this link stood when the machine left
@@ -67,14 +68,14 @@ void main() {
   vRest = home.xyz + position;
   vRestN = objectNormal;
   float open = vPaint.w * lit.x, up = 0.5 + 0.5 * normalize(vNormalW).y;
-  own = DUSTY * 0.2 * (1.0 - open) * (skyE + uSunAt.y * uSunE);
-  vBack.rgb = own + SANDY * open * (1.0 - up) * (0.7 * skyE + lit.y * uSunE);
+  own = DUSTY * 0.2 * (1.0 - open) * (skyE + uSunAt.y * uDeckAt.z * uSunE);
+  vBack.rgb = own + SANDY * open * (1.0 - up) * (0.7 * skyE + lit.y * uDeckAt.z * uSunE);
   vSight = vec4(0.0, 0.0, 0.0, open);
   vPaint.w = open * up;
 #else
   float s = 0.5 + 0.5 * _sun.x, t = max(uScale.x * s * s + uScale.y * dot(_sun.yzw, uSunAt - uFilm), 0.0);
-  own = DUSTY * (_light.x * skyE + t * (1.0 - _light.w) / 0.141 * uSunE) + AMBER * uScale.z * _light.z * _light.z;
-  vBack.rgb = own + SANDY * (_light.y * skyE + t * _light.w / 0.319 * uSunE);
+  own = DUSTY * (_light.x * skyE + t * (1.0 - _light.w) / 0.141 * uDeckAt.z * uSunE) + AMBER * uScale.z * _light.z * _light.z;
+  vBack.rgb = own + SANDY * (_light.y * skyE + t * _light.w / 0.319 * uDeckAt.z * uSunE);
   vRest = uBox.xyz + position * uBox.w;
   vRestN = normal;
   vSight = vec4(turned * (skinMatrix * vec4(2.0 * _sight.xyz / uBox.w, 0.0)).xyz, 2.0 * _sight.w);
@@ -212,7 +213,7 @@ float open_() { return gl_FrontFacing ? clamp(vPaint.w, 0.0, 1.0) : 0.04; }
 // what the sky alone sends to a surface that sees all of its half of the world there: the light of the site has that of the ground in it
 vec3 skyE() { return uSh[0] + uSh[1] + 2.0 * uSh[4]; }
 vec3 skyOver(vec3 n) {
-  vec3 ground = vec3(0.5, 0.33, 0.19) * (skyE() + uSunDir.y * uSunE);
+  vec3 ground = vec3(0.5, 0.33, 0.19) * (skyE() + uSunDir.y * uDeckAt.z * uSunE);
   return max(skyIrradiance(n) - 0.5 * ground * (1.0 - n.y), vec3(0.0)) / max(0.5 + 0.5 * n.y, 0.12);
 }
 // what a lobe of width alpha brings back from the world around: where the sand it sees is in the shade of the machine, less
@@ -225,7 +226,7 @@ vec3 underfoot(vec3 d, float wide) {
   float down = clamp(0.5 - 0.5 * d.y / max(wide, 0.03), 0.0, 1.0), t = max(vWorld.y - uGroundY, 0.0) / max(-d.y, 0.06);
   if (down <= 0.0) return vec3(1.0);
   float s = shadowOf(uCraftShadow, uCraftMatrix, uCraftSoft, max(wide * t, 0.05), vWorld + d * t, vec3(0.0, 1.0, 0.0));
-  vec3 sky = skyE(), sun = uSunE * uSunDir.y;
+  vec3 sky = skyE(), sun = uDeckAt.z * uSunE * uSunDir.y;
   return mix(vec3(1.0), (sky + s * sun) / (sky + sun), down);
 }
 vec2 lobe(float rough, float nv) {                       // Karis: scale and offset of the reflection at normal incidence

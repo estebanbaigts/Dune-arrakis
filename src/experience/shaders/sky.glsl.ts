@@ -1,3 +1,4 @@
+import { cloudPars } from './cloud.glsl';
 import { lightPars, noisePars } from './light.glsl';
 
 export const skyVertex = /* glsl */ `
@@ -11,10 +12,12 @@ void main() {
 
 // Blender's own sky (a table centred on the sun), then the dust layer that the
 // far dunes fade into, then the disc of the sun; at night the moon, and the band
-// of the stars too far to be told apart (the others: lighting/Stars.ts).
+// of the stars too far to be told apart (the others: lighting/Stars.ts). The clouds
+// hang between all of that and the dust. STEPS: places looked at in them.
 export const skyFragment = /* glsl */ `
 ${lightPars}
 ${noisePars}
+${cloudPars}
 uniform float uDustHeight;
 uniform float uDisc;           // share of the disc of the sun
 uniform vec4 uMoon;            // towards the moon, how much of it shows
@@ -43,7 +46,10 @@ void main() {
   float floor_ = uDustHeight / 110000.0;
   float path = uDustHeight / sqrt(up * up + floor_ * floor_);
   float clear = exp(-path / uVisibility);
-  vec3 col = mix(horizonDust(d), clearSky(asin(up), fromSun(d)), clear);
+  // each picture looks elsewhere in the clouds; Temporal averages them
+  vec4 cloud = cloudsAlong(d, fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + uTurn));
+  vec3 col = mix(horizonDust(d), clearSky(asin(up), fromSun(d)) * cloud.a + cloud.rgb, clear);
+  clear *= cloud.a;
   // the disc, softened at the limb; its light is the same as uSunE
   float away = dot(d, uSunDir) > 0.0 ? length(cross(d, uSunDir)) : 1.0;   // no step behind us: fwidth would see an edge there
   float edge = fwidth(away) + uSunRadius * 0.06;

@@ -3,6 +3,9 @@ import { grainFragment, grainVertex, veilFragment, veilVertex } from '../shaders
 
 /** The wind of the erg takes what hangs in the air along: metres per second, east. */
 const WIND = 3.4;
+/** A strong wind takes it that much faster, and shows that much of it to whoever stands still. */
+const GALE = { speed: 15, shows: 0.8 } as const;
+const NOWHERE = new THREE.Vector3();
 /** How many of each, and the box around the eye they are found in, metres. */
 const GRAINS = { computer: 6000, phone: 3400, box: [74, 60, 74] } as const;
 const VEILS = { computer: 30, phone: 15, box: [520, 300, 520] } as const;
@@ -18,6 +21,10 @@ export class Rush {
   /** how far the eye goes while the shutter is open, metres */
   private readonly flow = { value: new THREE.Vector3() };
   private readonly rush = { value: 0 };
+  /** how far a strong wind has taken the air, metres; how far it takes it while the shutter is open */
+  private blown = 0;
+  private readonly streak = new THREE.Vector3();
+  private last = 0;
 
   constructor(shared: Record<string, THREE.IUniform>, phone: boolean) {
     this.group.name = 'Rush';
@@ -55,15 +62,22 @@ export class Rush {
     }
   }
 
-  /** `rush`: 0..1; `flow`: how far the eye goes while the shutter is open, metres; `time`: of the wind, seconds. */
-  update(rush: number, flow: THREE.Vector3, time: number) {
+  /** `rush`: 0..1; `flow`: how far the eye goes while the shutter is open, metres; `time`: of the wind, seconds; `gale`: 0..1, how hard it blows, `open`: how long the shutter is open, seconds. */
+  update(rush: number, flow: THREE.Vector3, time: number, gale = 0, open = 0) {
+    this.blown += THREE.MathUtils.clamp(time - this.last, 0, 0.1) * GALE.speed * gale;
+    this.last = time;
+    if (gale > 0.05) {
+      flow = this.streak.copy(rush > 0 ? flow : NOWHERE);
+      flow.x -= GALE.speed * gale * open;
+      rush = Math.max(rush, GALE.shows * THREE.MathUtils.smoothstep(gale, 0.15, 1));
+    }
     this.group.visible = rush > 0.01;
     if (!this.group.visible) return;
     this.rush.value = rush;
     this.flow.value.copy(flow);
     for (const mesh of this.group.children as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[]) {
       const { uDrift, uBox } = mesh.material.uniforms;
-      uDrift.value.x = (WIND * time) % uBox.value.x;
+      uDrift.value.x = (WIND * time + this.blown) % uBox.value.x;
     }
   }
 

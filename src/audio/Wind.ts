@@ -11,6 +11,8 @@ interface Gust {
 const STILL = 0.045;
 /** Seconds of calm between two gusts, and after a landing. */
 const CALM = { least: 6, most: 16, landed: 14 };
+/** A strong wind: how much of its own strength is always there, whatever the gusts of the erg; how much louder and higher everything gets; how much of it is heard high over the ground; the howl it makes, and between which notes, Hz. */
+const GALE = { least: 0.62, louder: 0.9, higher: 260, aloft: 0.65, howl: 0.16, from: 300, to: 620 } as const;
 /** The sand and its wind stay near the ground: a third of it is left this high, metres. */
 const REACH = 17;
 
@@ -33,6 +35,10 @@ export class Wind {
   private airGain: GainNode | null = null;
   private hiss: GainNode | null = null;
   private hum: GainNode | null = null;
+  private throat: BiquadFilterNode | null = null;
+  private howl: GainNode | null = null;
+  /** 0..1: how hard a strong wind blows there, with its gusts */
+  private gale = 0;
   private timer = 0;
   private exposure = 0;
   /** share of the wind of the ground that reaches the listener */
@@ -44,9 +50,10 @@ export class Wind {
     this.exposure = x;
   }
 
-  /** Where the listener is: metres over the sand; 0..1 how much something else covers it, and how much of it has fallen silent. */
-  surround(height: number, covered: number, hush = 0) {
-    this.near = Math.exp(-Math.max(height, 0) / REACH) * (1 - 0.7 * covered) * (1 - hush);
+  /** Where the listener is: metres over the sand; 0..1 how much something else covers it, and how much of it has fallen silent; how hard a strong wind blows. */
+  surround(height: number, covered: number, hush = 0, gale = 0) {
+    this.gale = gale;
+    this.near = Math.max(Math.exp(-Math.max(height, 0) / REACH), GALE.aloft * Math.min(gale, 1)) * (1 - 0.7 * covered) * (1 - hush);
   }
 
   /** The craft has just landed: the air it stirred falls back, and all is quiet. */
@@ -72,13 +79,17 @@ export class Wind {
   private blow() {
     const c = this.context!;
     const t = c.currentTime;
-    const f = (STILL + (1 - STILL) * this.force(t)) * (0.55 + 0.45 * this.exposure);
+    const g = Math.min(this.gale, 1.3);
+    const f = (STILL + (1 - STILL) * Math.max(this.force(t), GALE.least * g)) * (0.55 + 0.45 * Math.max(this.exposure, g));
     const flutter = 0.82 + 0.36 * Math.random();
     this.master!.gain.setTargetAtTime(2.1 * this.near, t, 0.35);
-    this.air!.frequency.setTargetAtTime(230 + 560 * f * flutter, t, 0.5);
-    this.airGain!.gain.setTargetAtTime(0.34 * f * flutter, t, 0.4);
-    this.hiss!.gain.setTargetAtTime(0.05 * f * f * flutter, t, 0.3);
+    this.air!.frequency.setTargetAtTime(230 + 560 * f * flutter + GALE.higher * g * flutter, t, 0.5);
+    this.airGain!.gain.setTargetAtTime(0.34 * f * flutter * (1 + GALE.louder * g), t, 0.4);
+    this.hiss!.gain.setTargetAtTime(0.05 * f * f * flutter * (1 + 2 * GALE.louder * g), t, 0.3);
     this.hum!.gain.setTargetAtTime(0.11 * f, t, 0.9);
+    // it howls around the crests, higher as it blows harder
+    this.throat!.frequency.setTargetAtTime(GALE.from + (GALE.to - GALE.from) * Math.min(g, 1) * (0.7 + 0.6 * (flutter - 0.82) / 0.36), t, 0.7);
+    this.howl!.gain.setTargetAtTime(GALE.howl * g * g * flutter, t, 0.5);
   }
 
   /** It rises as the visitor comes in. */
@@ -130,7 +141,14 @@ export class Wind {
     const hum = c.createGain();
     hum.gain.value = 0;
     noise().connect(low).connect(hum).connect(master);
-    Object.assign(this, { master, air, airGain, hiss, hum });
+    const throat = c.createBiquadFilter();
+    throat.type = 'bandpass';
+    throat.frequency.value = GALE.from;
+    throat.Q.value = 9;
+    const howl = c.createGain();
+    howl.gain.value = 0;
+    noise().connect(throat).connect(howl).connect(master);
+    Object.assign(this, { master, air, airGain, hiss, hum, throat, howl });
     this.timer = window.setInterval(() => this.blow(), 250);
     this.blow();
   }

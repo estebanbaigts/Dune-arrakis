@@ -89,8 +89,10 @@ const TURN = 6;
 const ONLY = new Set<Line['tap']>(['act', 'call']);
 
 /** One message and one action, out of all there is to say, the most useful first; `turn`: which of the hints is next. */
-function choose(all: readonly Line[], touch: boolean, turn: number, teach: string | null): Said {
-  const told = all.find((l) => !l.key);
+/** `news`: what the weather begins to do, said when nothing better is. */
+function choose(all: readonly Line[], touch: boolean, turn: number, teach: string | null, news: string | null): Said {
+  const says = all.filter((l) => !l.key);
+  const told = says.find((l) => !l.mild) ?? (news ? { text: news } : says[0]);
   const can = all.filter((l) => l.key);
   let does: Line | undefined;
   if (touch) does = can.find((l) => ONLY.has(l.tap)) ?? can.find((l) => l.tap);
@@ -482,7 +484,7 @@ export const Cockpit = forwardRef<CockpitHandle, Props>(function Cockpit({ world
       const { walk, fly, ride } = m.used;
       const steers = r.helm && r.sails !== 'closing' && r.sails !== 'comes' && m.used[r.helm] < 14 ? r.helm : false;
       const moves = r.stirs !== 'nothing' || r.felled ? null : r.mode === 'sailing' ? steers : r.mode === 'riding' ? ride < 12 && 'ride' : r.mode === 'walking' ? walk < 14 && 'walk' : (r.mode === 'ready' || r.mode === 'flying') && fly < 16 && 'fly';
-      const now = choose(all, touch, Math.floor(m.since / TURN), moves ? (touch ? words.teachTouch : words.teach(keys))[moves] : null);
+      const now = choose(all, touch, Math.floor(m.since / TURN), moves ? (touch ? words.teachTouch : words.teach(keys))[moves] : null, r.turns && words.weather[r.turns]);
       const key = [now.tells, now.teaches, now.does?.key, now.does?.text].join('|');
       if (key !== m.key) {
         m.key = key;

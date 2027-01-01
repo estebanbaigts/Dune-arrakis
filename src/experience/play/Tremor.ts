@@ -9,6 +9,8 @@ import type { Walker } from './Walker';
  * wind does: their steps, and how much of the noise of their hand is left; less than anything can hear (BEARS in Hunt.ts).
  */
 const NOISE = { soft: 0.035, gently: 0.09, walk: 0.3, run: 0.9, stray: 0.25, even: 0.2, learn: 0.17, wings: 0.34, ride: 0.72, hand: 0.45, jets: 0.8, low: 12, high: 90, guns: 0.9, bolt: 1, voice: 0.7, hull: 0.4 };
+/** A strong wind covers that share of what feet and hands make. */
+const COVERS = 0.5;
 /** Seconds for which the sand still carries a shot, or a bolt that met it. */
 const BANG = 0.3;
 /**
@@ -71,10 +73,11 @@ export class Tremor {
     bang.at.copy(at);
   }
 
-  /** `here`: where the visitor is; `walker`: null on board; `rakes`: 0..1, how hard a hand rakes the sand; `stone`: the craft stands on rock, or flies right over it: nothing below hears it; `soft`: one goes as the wind does; `roars`: 0..1, how loud the engine is under whoever rides. */
-  step(dt: number, here: THREE.Vector3, walker: Walker | null, flight: Flight, rakes = 0, stone = false, soft = false, roars = 0) {
+  /** `here`: where the visitor is; `walker`: null on board; `rakes`: 0..1, how hard a hand rakes the sand; `stone`: the craft stands on rock, or flies right over it: nothing below hears it; `soft`: one goes as the wind does; `roars`: 0..1, how loud the engine is under whoever rides; `blows`: 0..1, how hard a strong wind blows. */
+  step(dt: number, here: THREE.Vector3, walker: Walker | null, flight: Flight, rakes = 0, stone = false, soft = false, roars = 0, blows = 0) {
     // ---- how loud one is
-    const feet = Math.max(walker ? this.tread(dt, walker, soft) : 0, NOISE.hand * rakes * (soft ? NOISE.gently : 1), NOISE.ride * roars);
+    const covered = 1 - COVERS * Math.min(blows, 1);
+    const feet = Math.max(covered * Math.max(walker ? this.tread(dt, walker, soft) : 0, NOISE.hand * rakes * (soft ? NOISE.gently : 1)), NOISE.ride * roars);
     const { power } = flight;
     const craft = stone ? 0 : Math.max(NOISE.wings * flight.wash, NOISE.jets * power.lit * (1 - step(flight.height, NOISE.low, NOISE.high)));
     this.speech = NOISE.voice * this.voice * (walker || roars ? 1 : NOISE.hull * (1 - step(flight.height, NOISE.low, NOISE.high)));

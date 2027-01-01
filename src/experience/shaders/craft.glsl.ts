@@ -48,10 +48,10 @@ void main() {
   if (d.y > 0.0) {
     float floor_ = uDustHeight / 110000.0;
     float clear = exp(-uDustHeight / sqrt(d.y * d.y + floor_ * floor_) / uVisibility);
-    col = mix(horizonDust(d), clearSky(asin(d.y), fromSun(d)), clear);
+    col = mix(horizonDust(d), openSky(d), clear);
   } else {
     // dunes: three quarters of the sand in the sun, the rest in the shade of the next crest
-    vec3 sand = vec3(0.50, 0.33, 0.19) / PI * (skyIrradiance(vec3(0.0, 1.0, 0.0)) + 0.75 * uSunE * uSunDir.y);
+    vec3 sand = vec3(0.50, 0.33, 0.19) / PI * (skyIrradiance(vec3(0.0, 1.0, 0.0)) + 0.75 * uDeckAt.z * uSunE * uSunDir.y);
     col = mix(sand, horizonDust(normalize(vec3(d.x, 0.002, d.z))), exp(d.y * 55.0) * 0.9);
   }
   gl_FragColor = vec4(col, 1.0);

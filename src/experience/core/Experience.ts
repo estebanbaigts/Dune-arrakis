@@ -6,6 +6,8 @@ import { KINDS } from '../arms/kinds';
 import { Daylight, FIRST } from '../lighting/Daylight';
 import { DAY, fromClock, Heavens, shareOf } from '../lighting/Heavens';
 import { Lamps, LIGHTS } from '../lighting/Lamps';
+import { Clouds } from '../weather/Clouds';
+import { Weather } from '../weather/Weather';
 import { Stars } from '../lighting/Stars';
 import { Shades } from '../lighting/Shades';
 import { Desert } from '../world/Desert';
@@ -34,6 +36,7 @@ import { Bolts } from '../particles/Bolts';
 import { Crests } from '../particles/Crests';
 import { Dust } from '../particles/Dust';
 import { Rush } from '../particles/Rush';
+import { Spume } from '../particles/Spume';
 import { Shiver } from '../particles/Shiver';
 import { Spray } from '../particles/Spray';
 import { Storm } from '../particles/Storm';
@@ -167,6 +170,8 @@ const UNDER = { up: 5, ahead: 0 } as const;
 const LEAPS = 0.15;
 /** A ray brought down burns for so many seconds, then only smokes. */
 const BURNT = 24;
+/** How much faster steps and furrows are gone in a strong wind. */
+const CLOSES = 3;
 /** One starts to play: seconds the light takes to go from that of the visit to that of the hour. */
 const GOES_BY = 6;
 
@@ -244,6 +249,9 @@ export class Experience {
   /** the sun, the moon and the stars */
   private readonly heavens = new Heavens({ elevation: FIRST.sun, azimuth: SUN_AZIMUTH });
   private stars: Stars | null = null;
+  /** the weather, and the clouds it brings */
+  readonly weather = new Weather();
+  readonly clouds = new Clouds();
   /** those of the machines, the shots, what burns */
   private lamps!: Lamps;
   /** the hour it is over the desert, a share of a day since midnight; null: the one of the clock (tests set it) */
@@ -258,6 +266,7 @@ export class Experience {
   private working = false;
   private dust: Dust | null = null;
   private rush: Rush | null = null;
+  private spume: Spume | null = null;
   private shiver: Shiver | null = null;
   private readonly spot = new THREE.Vector3();
   /** how far the eye goes while a shutter is open, metres */
@@ -361,6 +370,8 @@ export class Experience {
       uHeights: { value: this.relief.texture },
       /** east, south, radius: around the craft the wind of its wings leaves no long ripples */
       uCalm: { value: new THREE.Vector3() },
+      ...this.clouds.uniforms,
+      ...this.weather.uniforms,
       ...this.behind,
       uSharp: this.sharp,
       uTurn: this.temporal.turn,
@@ -387,7 +398,7 @@ export class Experience {
     triangle.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     this.sky = new THREE.Mesh(
       triangle,
-      new THREE.ShaderMaterial({ uniforms: shared, vertexShader: skyVertex, fragmentShader: skyFragment, depthWrite: false, depthFunc: THREE.LessEqualDepth }),
+      new THREE.ShaderMaterial({ uniforms: shared, vertexShader: skyVertex, fragmentShader: skyFragment, defines: { STEPS: phone ? 9 : 16 }, depthWrite: false, depthFunc: THREE.LessEqualDepth }),
     );
     this.sky.frustumCulled = false;
     this.sky.renderOrder = 5; // after the ground: saves fill
@@ -429,15 +440,17 @@ export class Experience {
     const { land } = this.desert;
     const craft = await Craft.load(`${base}/models/martinet`, renderer, shared, this.print, this.phone);
     if (!followed) onShare(0.9);
+    this.clouds.prepare(renderer, this.desert.shades, craft.grain);
     const dust = new Dust(shared, land, this.phone);
     const rush = new Rush(shared, this.phone);
+    const spume = new Spume(shared, land, this.phone);
     const shiver = new Shiver(shared, this.phone);
     const bolts = new Bolts(shared, this.phone);
     bolts.onLight = this.lamps.flash;
     const smoke = new Dust(shared, land, this.phone, this.phone ? PUFFS.phone : PUFFS.computer);
     smoke.mesh.renderOrder++;
     // the shaders are prepared apart, while the visit goes on
-    await Promise.all([craft.compile(renderer, camera, this.solid), ...[dust.mesh, rush.group, shiver.mesh, bolts.mesh].map((o) => renderer.compileAsync(o, camera, this.air))]);
+    await Promise.all([craft.compile(renderer, camera, this.solid), ...[dust.mesh, rush.group, spume.mesh, shiver.mesh, bolts.mesh].map((o) => renderer.compileAsync(o, camera, this.air))]);
     const solids = await Solids.of(this.stones);
     const journey = new Journey(craft, land, solids);
     journey.calm = this.still;
@@ -450,8 +463,10 @@ export class Experience {
     this.craft = craft;
     this.dust = dust;
     this.rush = rush;
+    this.spume = spume;
     this.shiver = shiver;
     this.journey = journey;
+    journey.weather = this.weather;
     const lit = { ...shared, uMirror: { value: craft.around } };
     this.company = new Company(craft, land, lit, new Cast(`${base}/models/fremen`, renderer, camera, this.solid, lit, this.phone));
     this.fight(journey, this.company);
@@ -462,7 +477,7 @@ export class Experience {
     journey.spread = () => company.spread();
     journey.crowds = (x, z, far) => company.crowds(x, z, far);
     this.solid.add(craft.group, this.company.solid);
-    this.air.add(dust.mesh, smoke.mesh, bolts.mesh, shiver.mesh, rush.group, this.company.air);
+    this.air.add(dust.mesh, smoke.mesh, bolts.mesh, shiver.mesh, rush.group, spume.mesh, this.company.air);
     this.limit = Infinity;
     this.pace.hold(20);
     onShare(1);
@@ -1050,9 +1065,30 @@ export class Experience {
     guns!.advance(dt);
   }
 
+  /** 0..1: how much the walls of the rock, or of the Enclume, keep the wind and its dust from where the eye is. */
+  private get walls() {
+    const { position } = this.camera;
+    return Math.max(this.site?.shelter(position) ?? 0, this.fleet?.haul.within(position) ?? 0);
+  }
+
+  /** How hard a strong wind blows where the eye is, 0..1: nothing of it between walls. */
+  private get gale() {
+    if (!this.playing || this.stage || this.bare || !flags.wind) return 0;
+    return this.weather.gust * (1 - this.walls);
+  }
+
+  /** What the weather is now. Where the clock is stopped it is clear, but for the one that is asked for. */
+  private forecast(dt: number) {
+    const { weather } = this;
+    if (flags.halted && !weather.forced) weather.still();
+    else weather.at(this.hour() + this.ahead, THREE.MathUtils.smoothstep(this.late.share, 0, 1));
+    weather.carry(this.still ? 0 : dt);
+  }
+
   private go(dt: number, wish: Wish) {
     const { flight } = this.journey!;
     this.late.share = Math.min(1, this.late.share + dt / GOES_BY);
+    this.forecast(dt);
     this.lamps.step(dt);
     this.pocket?.step(this.hour());
     this.journey!.step(dt, wish, this.camera.aspect);
@@ -1061,10 +1097,11 @@ export class Experience {
     this.dust!.step(dt, flight.position, this.site?.above(flight.position) ? 0 : flight.wash, sin * flight.ahead + cos * flight.side, sin * flight.side - cos * flight.ahead);
     if (this.pocket) this.geyser?.step(dt, this.pocket, this.journey!.eye);
     this.burn(dt);
-    this.desert.prints?.step(dt);
+    // a strong wind closes in two minutes what the usual one takes eight for
+    this.desert.prints?.step(dt * (1 + CLOSES * this.weather.wind));
     const { furrows } = this.desert;
     if (furrows && this.spray) {
-      furrows.step(dt);
+      furrows.step(dt * (1 + CLOSES * this.weather.wind));
       const { eye } = this.journey!;
       for (const { drive } of this.garage?.mounts ?? []) {
         if (drive.v !== 0) furrows.press(drive);
@@ -1138,15 +1175,24 @@ export class Experience {
       camera.position.set(...stage.eye);
       camera.lookAt(...stage.at);
       camera.updateMatrixWorld(true);
+      this.clouds.update(0, this.weather.still());
       this.light.set(stage.sun[1], stage.sun[0]);
     } else {
       if (this.playing) {
         const { sun, moon } = this.heavens.at(this.share);
-        this.light.set(sun.elevation, sun.azimuth, moon);
-        this.journey!.sun.copy(this.light.uniforms.uSunDir.value);
-        this.journey!.glare = this.light.glare;
+        const { clouds, light } = this;
+        clouds.update(this.hour(), this.weather);
+        clouds.dusty *= 1 - this.walls;
+        light.set(sun.elevation, sun.azimuth, moon, clouds);
+        this.journey!.sun.copy(light.uniforms.uSunDir.value);
+        const { x, y, z } = this.journey!.eye;
+        this.journey!.open = clouds.over(x, y, z, light.uniforms.uSunDir.value);
+        this.journey!.glare = light.glare * this.journey!.open;
         this.journey!.aim(camera);
-      } else this.light.set(sunHeight ?? (seen ? LIGHT.sun : this.arrival!.sunHeight(s.progress, s.dawn)), SUN_AZIMUTH);
+      } else {
+        this.clouds.update(0, this.weather.still());
+        this.light.set(sunHeight ?? (seen ? LIGHT.sun : this.arrival!.sunHeight(s.progress, s.dawn)), SUN_AZIMUTH);
+      }
       if (this.playing) this.stars!.update(this.heavens, this.pace.scale);
       else if (seen) seen.aim(camera);
       else if (s.progress > PASS) this.second.pose(s.progress - PASS, camera);
@@ -1211,7 +1257,8 @@ export class Experience {
     this.stones.updateShadow(renderer, sun);
     this.stones.detail(camera, this.canvas.height);
     const moving = this.still ? 0 : time;
-    desert.blow(moving, camera, this.bare ? 0 : 1 - Math.max(this.site?.shelter(camera.position) ?? 0, this.playing ? this.fleet?.haul.within(camera.position) ?? 0 : 0));
+    desert.blow(moving, camera, this.bare ? 0 : 1 - Math.max(this.site?.shelter(camera.position) ?? 0, this.playing ? this.fleet?.haul.within(camera.position) ?? 0 : 0), this.gale);
+    this.spume?.update(camera.position, this.gale, !this.running);
     this.crests.show(!stage && !this.bare && flags.wind ? 1 - s.free : 0, moving);
     const u = this.post.uniforms;
     if (craft) for (const side of [0, 1]) craft.exhaust(side, camera, u.uJets.value[side], u.uHeats.value[side]);
@@ -1265,7 +1312,7 @@ export class Experience {
     const dt = this.knelt ? Math.min(Math.max(time - this.sifted, 0), 0.1) : 0;
     this.sifted = time;
     this.knelt = true;
-    this.close!.draw(renderer, dt, gather, this.light, { quake: Math.min(journey!.quake, 1), width: canvas.width, height: canvas.height, scale: this.pace.scale });
+    this.close!.draw(renderer, dt, gather, this.light, { open: journey!.open, quake: Math.min(journey!.quake, 1), width: canvas.width, height: canvas.height, scale: this.pace.scale });
     this.post.uniforms.uTime.value = this.still ? 0 : time;
     this.expose(journey!.iris);
     this.over(gather);
@@ -1349,7 +1396,7 @@ export class Experience {
     const { uFlow, uLens } = this.post.uniforms;
     const rush = this.playing && !this.stage ? journey!.rush : 0;
     if (rush > 0) flow.copy(journey!.velocity).multiplyScalar(SHUTTER);
-    this.rush?.update(rush && journey!.stream, flow, time);
+    this.rush?.update(rush && journey!.stream, flow, time, this.gale, SHUTTER);
     this.shiver?.update(this.playing && !this.stage ? Math.min(journey!.quake, 1) : 0, time, 1 - (this.gouffre?.hides(camera.position, this.light.uniforms.uSunDir.value) ?? 0));
     uFlow.value.w = THREE.MathUtils.smoothstep(rush, 0.02, 0.4);
     if (!uFlow.value.w) return;
@@ -1481,6 +1528,7 @@ export class Experience {
     this.company?.dispose();
     this.dust?.dispose();
     this.rush?.dispose();
+    this.spume?.dispose();
     this.shiver?.dispose();
     this.journey?.guns?.dispose();
     this.gouffre?.dispose();

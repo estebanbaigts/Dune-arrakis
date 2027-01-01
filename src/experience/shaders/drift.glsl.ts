@@ -33,7 +33,8 @@ ${behindPars}
 uniform sampler2D uStreamers;  // R filaments, G haze: 36 m along the wind, 9 m across
 uniform sampler2D uNoise;
 uniform float uTime;
-uniform float uWind;           // m/s
+uniform float uRun;            // how far the wind has taken the grains, metres
+uniform vec3 uGale;            // how hard it blows, 0: as it always does
 uniform float uOpacity;
 uniform float uLayer;
 uniform float uStrength;
@@ -46,18 +47,19 @@ void main() {
   // soft where it meets the ground or a stone; no sheet right in front of the lens
   float clear = smoothstep(0.0, 0.2 + 0.015 * dist, behind() - dist) * smoothstep(0.6, 3.5, dist);
   if (clear <= 0.0) discard;
-  vec2 g = vec2(vWorld.x - uTime * uWind * (0.46 - 0.06 * uLayer), -vWorld.z);
+  vec2 g = vec2(vWorld.x - uRun * (0.46 - 0.06 * uLayer), -vWorld.z);
   float sway = (textureLod(uNoise, vec2(g.x, g.y * 1.3 + uTime * 0.4) / 150.0 + 0.21 * uLayer, 3.0).r - 0.5) * 10.0;
   vec2 q = vec2(g.x / 36.0, (g.y + sway) / 9.0) + uLayer * vec2(0.37, 0.61);
   float thread = texture2D(uStreamers, q).r;
   // a second pattern slides under the first: filaments open and close as they run
   float haze = texture2D(uStreamers, q * vec2(0.63, 0.71) + vec2(uTime * 0.016, 0.43)).g;
-  float gust = smoothstep(0.40, 0.62, texture2D(uNoise, vec2(g.x * 0.8 + uTime * 1.3, g.y) / 230.0 + 0.13 * uLayer).b);
-  float a = (thread * (0.25 + 1.0 * haze) + 0.13 * haze) * gust * uOpacity * vRim * uStrength * clear;
+  float gust = smoothstep(0.40 - 0.24 * uGale.x, 0.62 - 0.16 * uGale.x, texture2D(uNoise, vec2(g.x * 0.8 + uTime * 1.3, g.y) / 230.0 + 0.13 * uLayer).b);
+  float a = (thread * (0.25 + 1.0 * haze) + (0.13 + 0.26 * uGale.x) * haze) * gust * uOpacity * vRim * uStrength * clear;
   if (a < 0.002) discard;
   vec3 rho = vec3(0.52, 0.36, 0.215);
   float mu = max(dot(-toEye / dist, uSunDir), 0.0);
-  float through = 0.13 + 0.34 * pow(mu, 6.0);            // grains lit from behind glow
+  // grains lit from behind glow; where the wind lifts many of them, each is lit by the others too
+  float through = 0.13 + 0.34 * pow(mu, 6.0) + uGale.x * (0.13 + 0.20 * pow(mu, 3.0));
   vec3 light = rho / PI * (skyIrradiance(vec3(0.0, 1.0, 0.0)) * 1.1 + uSunE * duneShadow(vWorld + vec3(0.0, 0.3, 0.0)) * through);
   float d;
   vec3 col = throughAir(light, vWorld, d);

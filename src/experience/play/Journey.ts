@@ -23,6 +23,8 @@ import type { ShipKind } from '../ships/guns';
 import type { Ask as Helm, Haul, HaulState } from '../ships/Haul';
 import type { SkimState, Skimmer } from '../ships/Skimmer';
 import type { Pocket } from '../spice/Pocket';
+import type { Turn } from '../../content/weather';
+import type { Weather } from '../weather/Weather';
 import type { Broadside, Guns } from './Guns';
 import { BEARS, Harm } from './Harm';
 import { engulfs, Hunt, type Prey, type Sign } from './Hunt';
@@ -268,6 +270,8 @@ export interface Report {
   onit: boolean;
   left: number;
   told: number;
+  /** the weather has just begun to change */
+  turns: Turn | null;
   /** the arm one carries: it is there to be drawn; which one, in one's hands or not; how many rounds are left in it; one loads it; it stays on one's back here */
   arms: boolean;
   armed: ArmKind | null;
@@ -362,9 +366,13 @@ export class Journey {
   /** seconds since one brought some, and how much; since one side won */
   private readonly brought = { grams: 0, since: Infinity, won: Infinity };
   onGive: ((grams: number) => void) | null = null;
+  /** 0..1: how much of the sun the clouds let through right here */
+  open = 1;
+  /** the weather, once it is known */
+  weather: Weather | null = null;
   pocket: Pocket | null = null;
   private tellsOf = -1;
-  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, mounts: null, saddle: null, ridden: 0, rideable: false, boards: null, ramp: false, helm: null, sails: null, helms: 0, sailed: 0, berths: false, wrecked: false, stands: 0, standward: 0, lies: null, aloft: false, near: false, away: 0, bearing: 0, coming: false, landed: true, landing: false, gliding: false, pending: false, asks: 0, soft: false, softs: 0, jets: false, fires: 0, looking: false, looks: 0, dives: 0, stirs: 'nothing', whence: 0, score: 0, shots: 0, hot: false, blocked: 0, hurt: 0, down: false, mends: 0, bears: null, felled: null, woke: null, works: 0, whither: 0, found: false, rock: 0, rockward: 0, rested: false, deck: false, rides: false, shelf: 0, shelfward: 0, opens: false, perched: false, flown: 0, home: false, door: null, spice: 0, got: 0, rich: null, spent: false, kneels: 0, closer: false, cup: 0, stored: 0, camp: 'rock', brings: 0, toward: 0, gives: false, given: 0, scores: [0, 0], won: null, stowed: 0, eaten: 0, burnt: 0, pocket: 0, whereto: 0, bursts: false, onit: false, left: 0, told: 0, arms: false, armed: null, rounds: 0, loads: false, aims: false, peace: false, drill: { draws: 0, swaps: 0, loads: 0, aims: 0 }, volley: 0 };
+  readonly report: Report = { mode: 'arriving', speed: 0, height: 0, mounts: null, saddle: null, ridden: 0, rideable: false, boards: null, ramp: false, helm: null, sails: null, helms: 0, sailed: 0, berths: false, wrecked: false, stands: 0, standward: 0, lies: null, aloft: false, near: false, away: 0, bearing: 0, coming: false, landed: true, landing: false, gliding: false, pending: false, asks: 0, soft: false, softs: 0, jets: false, fires: 0, looking: false, looks: 0, dives: 0, stirs: 'nothing', whence: 0, score: 0, shots: 0, hot: false, blocked: 0, hurt: 0, down: false, mends: 0, bears: null, felled: null, woke: null, works: 0, whither: 0, found: false, rock: 0, rockward: 0, rested: false, deck: false, rides: false, shelf: 0, shelfward: 0, opens: false, perched: false, flown: 0, home: false, door: null, spice: 0, got: 0, rich: null, spent: false, kneels: 0, closer: false, cup: 0, stored: 0, camp: 'rock', brings: 0, toward: 0, gives: false, given: 0, scores: [0, 0], won: null, stowed: 0, eaten: 0, burnt: 0, pocket: 0, whereto: 0, bursts: false, onit: false, left: 0, told: 0, turns: null, arms: false, armed: null, rounds: 0, loads: false, aims: false, peace: false, drill: { draws: 0, swaps: 0, loads: 0, aims: 0 }, volley: 0 };
   /** direction of the gaze, which leads the craft: azimuth, 0 the north, a quarter turn the east; height; radians */
   azimuth = 0;
   pitch = 0;
@@ -771,7 +779,7 @@ export class Journey {
     if (riding) this.drive(dt, wish);
     else this.garage?.step(dt, NOTHING, aboard ? flight.position : walker.position, [], hunt !== null && hunt.deed !== 'away');
     if (this.fleet) this.embark(dt, wish);
-    if (this.mode === 'walking') walker.step(dt, wish, this.azimuth, this.calm, this.soft);
+    if (this.mode === 'walking') walker.step(dt, wish, this.azimuth, this.calm, this.soft, this.blows);
     else if (this.mode === 'kneeling') walker.step(dt, nothing(), this.azimuth, true, this.soft);
     if (hunt) this.swept(dt, hunt, aboard);
     this.lift(dt);
@@ -831,7 +839,7 @@ export class Journey {
     if (aboard) prey.going.copy(flight.velocity);
     else if (sailing) prey.going.copy(this.moves_);
     else prey.going.set(walker.speed.x, 0, walker.speed.y);
-    this.tremor.step(dt, prey.at, this.mode === 'walking' && !stone ? walker : null, flight, this.gather.loud, site?.onDeck(f), this.soft, stone ? 0 : this.roar);
+    this.tremor.step(dt, prey.at, this.mode === 'walking' && !stone ? walker : null, flight, this.gather.loud, site?.onDeck(f), this.soft, stone ? 0 : this.roar, this.blows);
     if (hunt?.step(dt, prey)) {
       gather.sink(aboard || (!site?.onDeck(f) && engulfs(away, flight.height)));
       site?.hoist.leave();
@@ -912,7 +920,7 @@ export class Journey {
     const { pocket } = this;
     gather.pass(dt);
     // between walls the sietch itself says how much (Sietch.iris)
-    const wants = gather.grip === 'stoops' || gather.grip === 'rakes' ? GRAINS.sun + GRAINS.shade * (1 - gather.sunny) : home ? WITHIN : THREE.MathUtils.lerp(iris, HOLD, this.fleet?.haul.within(this.eye) ?? 0);
+    const wants = gather.grip === 'stoops' || gather.grip === 'rakes' ? GRAINS.sun + GRAINS.shade * (1 - gather.sunny * this.open) : home ? WITHIN : THREE.MathUtils.lerp(iris, HOLD, this.fleet?.haul.within(this.eye) ?? 0);
     this.iris += (wants - this.iris) * ease(dt, wants > this.iris ? 0.8 : 1.5);
 
     const r = this.report;
@@ -1012,6 +1020,8 @@ export class Journey {
     r.camp = tally.camp;
     [r.brings, r.toward] = depot ? [Math.max(Math.hypot(depot.x - prey.at.x, depot.z - prey.at.z), 1), towards(this.azimuth, Math.atan2(depot.x - prey.at.x, prey.at.z - depot.z))] : [0, 0];
     r.gives = this.mode === 'walking' && lies === null && this.gives(walker.position);
+    // between walls one knows nothing of it
+    r.turns = r.home || lies === 'hold' ? null : (this.weather?.turns ?? null);
     r.given = brought.since < NEWS.stowed ? brought.grams : 0;
     r.scores = tally.totals;
     r.won = brought.won < NEWS.won ? tally.last : null;
@@ -1029,6 +1039,12 @@ export class Journey {
       if (pocket.turn !== this.tellsOf) [this.tellsOf, r.told] = [pocket.turn, 0];
       if (open && this.mode !== 'arriving') r.told += dt;
     }
+  }
+
+  /** How hard a strong wind blows on whoever stands there, 0..1: between walls, not at all. */
+  get blows() {
+    const { eye } = this;
+    return (this.weather?.gust ?? 0) * (1 - Math.max(this.site?.shelter(eye) ?? 0, this.fleet?.haul.within(eye) ?? 0));
   }
 
   /** Which part of what one looks at lies in the shade of the dunes, 0..1. */

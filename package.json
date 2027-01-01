@@ -35,6 +35,7 @@
     "test:sietch": "node tests/sietch_test.mjs",
     "test:steps": "node tests/steps_test.mjs",
     "test:sky": "node tests/sky_test.mjs",
+    "test:weather": "node tests/weather_test.mjs",
     "test:spice": "node tests/spice_test.mjs",
     "test:together": "node tests/together_test.mjs",
     "test:voice": "node tests/voice_test.mjs"

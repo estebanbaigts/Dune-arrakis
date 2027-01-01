@@ -96,7 +96,7 @@ export class Sound {
     this.spout.update(journey);
     this.rock.update(journey, journey.eye, { x: Math.cos(journey.azimuth), z: Math.sin(journey.azimuth) });
     this.folk.update(journey, journey.eye, { x: Math.cos(journey.azimuth), z: Math.sin(journey.azimuth) });
-    this.wind.surround(journey.report.height, Math.max(this.voice.cover, this.deep.cover, this.works.cover, this.rides.cover, this.ships.cover, this.rock.shelter), hush);
+    this.wind.surround(journey.report.height, Math.max(this.voice.cover, this.deep.cover, this.works.cover, this.rides.cover, this.ships.cover, this.rock.shelter), hush, journey.blows);
   }
 
   /** The visitor goes into the open desert; pauses, or goes back to the guided visit. */

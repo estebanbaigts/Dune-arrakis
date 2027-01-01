@@ -513,6 +513,6 @@ void main() {
   if (in_AIR(there)) left = exp(-0.9 * flatly(uLight, cells_AIR(there)).x);
   p.y = max(p.y, 0.0) + 2.5;
   float over = in_AIR(p) ? 0.45 + 0.55 * exp(-0.35 * flatly(uLight, cells_AIR(p)).y) : 1.0;
-  float sun = uSunE.g * uSunDir.y, sky = uSh[0].g + uSh[1].g + 2.0 * uSh[4].g;
+  float sun = uDeckAt.z * uSunE.g * uSunDir.y, sky = uSh[0].g + uSh[1].g + 2.0 * uSh[4].g;
   gl_FragColor = vec4(s.rgb, 1.0 - s.a * (sun * left + sky * over) / (sun + sky));
 }`;

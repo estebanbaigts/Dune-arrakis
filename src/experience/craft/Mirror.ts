@@ -14,7 +14,7 @@ const FACES: readonly (readonly [Way, Way, Way])[] = [
   [[-1, 0, 0], [0, -1, 0], [0, 0, -1]],
 ];
 
-/** Sky and sand all around, for the metal to reflect. Drawn again when the sun has moved. */
+/** Sky and sand all around, for the metal to reflect. Drawn again when the sun has moved, or the clouds have come. */
 export class Mirror {
   private readonly cube = new THREE.WebGLCubeRenderTarget(128, {
     type: THREE.HalfFloatType,
@@ -28,6 +28,8 @@ export class Mirror {
   private readonly material: THREE.ShaderMaterial;
   private readonly quad: FullScreenQuad;
   private readonly last = new THREE.Vector3(9, 9, 9);
+  /** what the clouds left of the sun, and how much dust there was, in what one sees in it */
+  private readonly were = new THREE.Vector2(9, 9);
 
   constructor(shared: Record<string, THREE.IUniform>) {
     this.material = new THREE.ShaderMaterial({ uniforms: { ...shared, ...this.own }, vertexShader: vertex, fragmentShader: mirrorFragment, depthTest: false, depthWrite: false });
@@ -39,8 +41,11 @@ export class Mirror {
   }
 
   update(renderer: THREE.WebGLRenderer, sun: THREE.Vector3) {
-    if (this.last.distanceTo(sun) < 0.004) return;
+    const { uDeckAt, uOver } = this.material.uniforms;
+    const [left, covered] = [(uDeckAt.value as THREE.Vector3).z, (uOver.value as THREE.Vector4).w];
+    if (this.last.distanceTo(sun) < 0.004 && Math.abs(this.were.x - left) + Math.abs(this.were.y - covered) < 0.02) return;
     this.last.copy(sun);
+    this.were.set(left, covered);
     const previous = renderer.getRenderTarget();
     const { texture } = this.cube;
     FACES.forEach(([right, up, ahead], i) => {

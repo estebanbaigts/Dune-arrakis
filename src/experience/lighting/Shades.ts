@@ -9,8 +9,10 @@ import { Turns } from './Turns';
 
 /** Points along a side of each picture. */
 const SIZE = 1024;
-/** The surroundings have the last two of them. */
+/** The surroundings have two of them. */
 const AROUND = 4;
+/** The last one is not of the dunes: what hides the sun from up there (weather/Clouds.ts). A tile, it goes on and on. */
+export const CLOUDS = 6;
 /** How far the finest relief looks for a crest, in points: the relief of the erg tells what stands beyond. */
 const NEAR = 512;
 /** The surroundings are made anew once the eye is that far from their middle, and at once when it is really far: shares of their side. */
@@ -48,8 +50,10 @@ export class Shades {
   private readonly around = new Turns(AROUND);
   /** the surroundings in each of their two pictures: middle (east, north) and side, metres */
   private readonly places = [new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, 1)];
-  private readonly map = new THREE.WebGLArrayRenderTarget(SIZE, SIZE, 6, {
+  readonly map = new THREE.WebGLArrayRenderTarget(SIZE, SIZE, CLOUDS + 1, {
     type: THREE.HalfFloatType,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.RepeatWrapping,
     minFilter: THREE.LinearFilter,
     magFilter: THREE.LinearFilter,
     depthBuffer: false,

@@ -1,5 +1,6 @@
 // Light shared by every surface of the desert. Units and laws are those of the
 // Blender scene (see Daylight.ts and export_light.py).
+import { deckPars } from './cloud.glsl';
 import { lampPars } from './lamp.glsl';
 
 export const lightPars = /* glsl */ `
@@ -38,6 +39,8 @@ vec3 hazeRadiance(vec3 dir) {
 uniform highp sampler2DArray uSky;            // one picture per moment measured in Blender
 uniform vec3 uSkyAt;                          // the two around now, share of the second
 uniform float uSunEl;
+uniform highp sampler2DArray uShades;         // the shadows of the dunes, and the map of the clouds
+${deckPars}
 // Blender's sky without dust: elevation above the horizon, azimuth from the sun
 vec3 clearSky(float el, float az) {
   float top = 0.5 * PI - uSunEl;
@@ -54,10 +57,15 @@ float fromSun(vec3 d) {
 // dust at the horizon: under the sun it is lit through and glows like the sky
 // just above it, so that the horizon is never a grey line
 vec3 horizonDust(vec3 dir) {
-  float w = 0.9 * smoothstep(0.80, 0.985, 0.5 + 0.5 * dot(dir, uSkyTo));
+  float w = 0.9 * smoothstep(0.80, 0.985, 0.5 + 0.5 * dot(dir, uSkyTo)) * (1.0 - uOver.w);
   vec3 base = hazeRadiance(dir);
   if (w <= 0.0) return base;
   return mix(base, clearSky(max(asin(clamp(dir.y, 0.0, 1.0)), min(0.045, uSunEl)), fromSun(dir)), w);
+}
+// the sky a mirror sees: that of the hour, and what covers it
+vec3 openSky(vec3 d) {
+  vec3 c = uOver.w < 1.0 ? clearSky(asin(clamp(d.y, 0.0, 1.0)), fromSun(d)) : vec3(0.0);
+  return mix(c, uOver.rgb * (1.0 + 2.0 * max(d.y, 0.0)) / 3.0, uOver.w);
 }
 // distance packed for the final pass (heat shimmer needs it): 0 near, 1 sky
 float packDistance(float d) { return 1.0 - exp(-d / 1500.0); }
@@ -68,7 +76,6 @@ vec2 ergTexel(vec3 p) { return vec2(p.x + uErgExtent * 0.5, -p.z + uErgExtent * 
 // Shadows of the dunes (lighting/Shades.ts): the erg, the country around it and, finer, the surroundings of the eye.
 // How far above the sand the sun starts to be seen, distance of the crest that hides it, height of the sand in two
 // parts; each in two pictures, the one before and the last one, between which the light glides
-uniform highp sampler2DArray uShades;
 uniform float uFarExtent;
 uniform vec3 uErgAt;           // layer of the one before, layer of the last one, how far from one to the other
 uniform vec3 uCountryAt;
@@ -107,7 +114,7 @@ float discSeen(vec2 r, float cell, bool air) {
   float half_ = max(r.y * uSunRadius, least);
   return smoothstep(-half_, half_, r.x);
 }
-float shadeOf(vec3 p, bool air) {
+float dunesOver(vec3 p, bool air) {
   vec2 at = vec2(p.x, -p.z);
   float points = float(textureSize(uShades, 0).x), s = 0.0;
   float k = smoothstep(0.450, 0.494, max(abs(at.x), abs(at.y)) / uErgExtent);
@@ -128,6 +135,8 @@ float shadeOf(vec3 p, bool air) {
   }
   return k > 0.0 ? mix(s, discSeen(raysNow(at / uFarExtent + 0.5, uCountryAt, p.y, air), uFarExtent / points, air), k) : s;
 }
+// nothing stands between the sun and that point, neither a dune nor a cloud
+float shadeOf(vec3 p, bool air) { float s = dunesOver(p, air); return s > 0.0 ? s * deckShade(p, uSunDir) : 0.0; }
 float sandShadow(vec3 p) { return shadeOf(p, false); }
 float duneShadow(vec3 p) { return shadeOf(p, true); }
 

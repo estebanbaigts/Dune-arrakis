@@ -1,3 +1,5 @@
+import { KINDS } from './weather';
+
 /** Switches for tests and diagnosis, as ?stats&res=max or #stats-res=max. */
 const text = `${location.search.slice(1)}&${location.hash.slice(1).replaceAll('-', '&')}`;
 const params = new URLSearchParams(text);
@@ -16,6 +18,8 @@ export const flags = {
   hour: params.has('hour') && Number.isFinite(+params.get('hour')!) ? +params.get('hour')! : null,
   /** the sun and the moon stay where they are: at the hour asked for, or in the light of the visit */
   halted: params.get('clock') === '0',
+  /** the weather is that one, whatever the hour */
+  weather: KINDS.find((k) => k === params.get('weather')) ?? null,
   /** the desert someone shares: the link they sent */
   salon: /^[a-z0-9]{6,16}$/.exec(params.get('salon') ?? '')?.[0] ?? null,
   /** the server of the shared deserts is the one of this machine */

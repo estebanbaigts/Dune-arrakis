@@ -7,6 +7,12 @@ const SHEETS = [
   { lift: 0.26, opacity: 0.36 },
   { lift: 0.62, opacity: 0.2 },
 ];
+/** One more, that only a strong wind lifts. */
+const HIGH = { lift: 1.45, opacity: 0.2 };
+/** It takes them along that much faster, metres a second; and there is that much more of them. */
+const GALE = { faster: 15, more: 0.75 };
+/** What the wind always does, metres a second. */
+const STEADY = 12;
 const RADIUS = 130;
 const CELL = 2.5;
 
@@ -15,18 +21,22 @@ export class Drift {
   readonly group = new THREE.Group();
   readonly uniforms = {
     uTime: { value: 0 },
-    uWind: { value: 12 },
+    /** metres it has run, its own way and with the strong wind */
+    uRun: { value: 0 },
     uStrength: { value: 1 },
     uFocus: { value: new THREE.Vector2() },
   };
   private readonly geometry: THREE.PlaneGeometry;
   private readonly forward = new THREE.Vector3();
+  private readonly high: THREE.Mesh;
+  private last = 0;
+  private extra = 0;
 
   constructor(shared: Record<string, THREE.IUniform>, sheets = SHEETS.length) {
     this.group.name = 'SandSnakes';
     const n = Math.round((RADIUS * 2) / CELL);
     this.geometry = new THREE.PlaneGeometry(RADIUS * 2, RADIUS * 2, n, n);
-    SHEETS.slice(0, sheets).forEach((sheet, i) => {
+    [...SHEETS.slice(0, sheets), HIGH].forEach((sheet, i) => {
       const m = new THREE.ShaderMaterial({
         uniforms: { ...shared, ...this.uniforms, uLift: { value: sheet.lift }, uOpacity: { value: sheet.opacity }, uLayer: { value: i } },
         vertexShader: driftVertex,
@@ -47,10 +57,17 @@ export class Drift {
       mesh.renderOrder = 10 + i;
       this.group.add(mesh);
     });
+    this.high = this.group.children[this.group.children.length - 1] as THREE.Mesh;
   }
 
-  update(time: number, camera: THREE.Camera) {
+  /** `gale`: 0..1, how hard it blows. */
+  update(time: number, camera: THREE.Camera, gale = 0) {
+    this.extra += THREE.MathUtils.clamp(time - this.last, 0, 0.1) * GALE.faster * gale;
+    this.last = time;
     this.uniforms.uTime.value = time;
+    this.uniforms.uRun.value = STEADY * time + this.extra;
+    this.uniforms.uStrength.value *= 1 + GALE.more * gale;
+    this.high.visible = gale > 0.05;
     camera.getWorldDirection(this.forward).setY(0).normalize();
     // whole cells only: the vertices always fall on the same spots of the sand
     this.uniforms.uFocus.value.set(

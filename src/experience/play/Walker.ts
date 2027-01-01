@@ -13,6 +13,8 @@ const GAIT = {
   run: { pace: 6.4, stride: 1.35, climb: 2.4, leap: 0.2 },
   soft: { pace: 1.9, stride: 0.72, climb: 1.15, leap: 0 },
 };
+/** A strong wind takes that share of the pace of whoever walks against it, and gives that one to whoever walks with it. */
+const GALE = { against: 0.2, with: 0.07 } as const;
 /**
  * The wind's step: no two of them follow one another as steps do. One after the other, how long and how quick each is, times
  * those above. One goes lower then, metres; how soon one is down, per second; each weighs so little, and so much sand is heard to follow it.
@@ -90,8 +92,8 @@ export class Walker {
     this.stride = this.sway = this.effort = this.leap = this.soft = 0;
   }
 
-  /** `calm`: no surge at each step, for those who asked their machine to move less; `soft`: one goes as the wind does. */
-  step(dt: number, wish: Wish, azimuth: number, calm = false, soft = false) {
+  /** `calm`: no surge at each step, for those who asked their machine to move less; `soft`: one goes as the wind does; `blows`: 0..1, how hard a strong wind blows. */
+  step(dt: number, wish: Wish, azimuth: number, calm = false, soft = false, blows = 0) {
     const p = this.position;
     const [sin, cos] = [Math.sin(azimuth), Math.cos(azimuth)];
     const gait = soft ? GAIT.soft : wish.fast ? GAIT.run : GAIT.walk;
@@ -104,7 +106,7 @@ export class Walker {
     const will = Math.hypot(vx, vz);
     const up = will > 0 ? -(vx * n.x + vz * n.z) / (will * n.y) : 0;
     const leap = step(-up, LEAP.from, LEAP.to);
-    const pace = gait.pace * (soft ? WIND.quick[which] : 1) * (up > 0 ? 1 / (1 + (1.1 + gait.climb * up) * up) : 1 + 0.25 * Math.min(-up, 0.6) + gait.leap * leap);
+    const pace = gait.pace * (soft ? WIND.quick[which] : 1) * (up > 0 ? 1 / (1 + (1.1 + gait.climb * up) * up) : 1 + 0.25 * Math.min(-up, 0.6) + gait.leap * leap) * (will > 0 ? 1 + (vx > 0 ? GALE.with : GALE.against) * blows * (vx / will) : 1);
     vx *= pace;
     vz *= pace;
     const k = ease(dt, 7);

@@ -103,6 +103,7 @@ ${lightPars}
 #endif
 ${sandPars}
 uniform sampler2DArray uLand;  // first G bare reg, B spice, A share of the sky seen; then R crest, G trough, B slip face
+uniform vec3 uGale;            // how hard a strong wind blows; how far it has carried the sand that flies, metres
 uniform sampler2D uGrain;      // tone, slope east, slope north, number of the grain
 uniform float uRippleTile;     // metres
 uniform float uRippleRange;    // metres
@@ -473,7 +474,7 @@ void main() {
   around += walls.yzw;
 #endif
   vec3 sandy = vec3(0.565, 0.378, 0.214) / PI;
-  around += sandy * (13.0 * uSunE * max(dot(sent.xyz, n), 0.0) + around * sent.w) * open;
+  around += sandy * (13.0 * uDeckAt.z * uSunE * max(dot(sent.xyz, n), 0.0) + around * sent.w) * open;
   vec3 light = (rho * mix(1.0, eonAlbedo(nv), 0.8) * (1.0 - coat) + COAT * coat) * around / PI;
   if (sun > 0.0) {
     sun *= 1.05;                                         // ripples lift part of the sand towards a low sun
@@ -487,9 +488,18 @@ void main() {
     }
   }
 #ifdef SIETCH
-  light += rho / PI * uSunE * COURT_ * suns.y * max(dot(uOwnTurn * n, COURT_SUN_), 0.0) * (1.0 - coat);
+  light += rho / PI * uSunE * uDeckAt.z * COURT_ * suns.y * max(dot(uOwnTurn * n, COURT_SUN_), 0.0) * (1.0 - coat);
 #endif
   if (uLampsLit > 0) light += rho / PI * lampsOn(vWorld, n);
+  // beyond what flies around the eye, a strong wind draws long veils over the sand
+  if (uGale.x > 0.02 && dist > 70.0) {
+    vec2 g = vec2(p.x - 0.8 * uGale.y, p.y);
+    float wave = (textureLod(uNoise, g / 610.0 + 0.17, 2.0).r - 0.5) * 90.0;
+    // seen from low down, what is behind hides between what is in front: only the wide ones are left
+    float long_ = textureLod(uNoise, vec2(g.x / 520.0, (g.y + wave) / 120.0), max(log2(footprint * 4.3), 2.0)).g, gust = textureLod(uNoise, vec2(g.x - 0.5 * uGale.y, g.y * 1.7) / 1500.0 + 0.4, 2.0).b;
+    float veil = (0.25 + 0.75 * smoothstep(0.34, 0.74, long_)) * smoothstep(0.36 - 0.2 * uGale.x, 0.72 - 0.16 * uGale.x, gust) * smoothstep(70.0, 230.0, dist);
+    light = mix(light, vec3(0.56, 0.40, 0.25) / PI * (skyIrradiance(vec3(0.0, 1.0, 0.0)) + uSunE * sun * (0.30 + 0.5 * pow(max(dot(-v, uSunDir), 0.0), 6.0))), 0.62 * uGale.x * veil);
+  }
   float d;
   vec3 col = throughAir(light, vWorld, d);
   gl_FragColor = vec4(clamp(col, 0.0, 6e4), packDistance(d));
@@ -520,7 +530,7 @@ void main() {
   float facing = sqrt(seen * seen + 0.64 * ripple * ripple * dot(eye * eye, uRippleSpread));
   float nv = max(max(seen, 0.02), 0.5 * facing), coat = 0.21 * coatAlbedo(max(seen, 0.02), 0.45);
   vec3 light = (rho * mix(1.0, eonAlbedo(nv), 0.8) * (1.0 - coat) + COAT * coat) * skyIrradiance(n) / PI;
-  light += 1.05 * sunlit(rho, n, v, nv, coat, 0.9 + (meso - 0.5) * 0.08, smoothstep(0.06, 0.50, facing)) * uSunE;
+  light += 1.05 * sunlit(rho, n, v, nv, coat, 0.9 + (meso - 0.5) * 0.08, smoothstep(0.06, 0.50, facing)) * uSunE * deckShade(vWorld, uSunDir);
   float d;
   vec3 col = throughAir(light, vWorld, d);
   gl_FragColor = vec4(clamp(col, 0.0, 6e4), packDistance(d));

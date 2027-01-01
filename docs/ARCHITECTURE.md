@@ -99,6 +99,18 @@ In the open desert the sun moves: twenty-five minutes of day, fifteen of night, 
 - **The sietch** keeps its own light: its lamps are the same, only what comes through its wells and its door follows the hour (`uDay`). The eye that opens there is the one of the visit (`Sietch.shut`).
 - **Shadows follow** a sun that creeps (`Shades`, `SunMap`, `Sietch.follow`): one pass or one map per picture, a degree behind at most. `Temporal` goes on averaging while the light only creeps, thirty pictures instead of seventy-two; at rest it no longer stops drawing, since the light never does.
 
+### The weather
+
+Over the open desert the sky is clear, or clouds pass, or the wind rises, or everything closes over (`src/experience/weather/`). Nothing but the hour says which: everyone has the same, without a word from the server. The visit has none. `?weather=clear`, `clouds`, `wind` or `overcast` keeps one of them; with `?clock=0` and nothing asked for, it is clear.
+
+- **When** (`Weather`): five spells of eight minutes in a day of forty, the same hand dealt in another order every day: `clouds`, `wind` and `overcast` once each, `clear` twice. The wind takes a minute to rise, the sky two to close, and one is told as it begins (`turns`). What each is made of (`MADE`) is two numbers, how much of the sky the clouds take and how hard the wind blows; the gusts are waves that come back a whole number of times a day, so that one day follows the other without a leap.
+- **Clouds** (`Clouds`, `cloud.glsl.ts`) stand from 1,900 m up. Where they are is one map, a tile of fifteen kilometres drawn once, in a layer of the picture that already holds the shadows of the dunes: the sand reads no picture more. The sky walks through them, sixteen long steps, nine on a phone, over in one read where there is nothing, and small ones inside a cloud (large ones hit a rag of it in one picture and miss it in the next); how much of the map is a cloud follows the weather, how far the wind has carried it the hour.
+- **Their shade** is read by everything that gets the sun, in the one place where the sun is let through (`shadeOf` in `light.glsl.ts`): it goes over the dunes, the craft, the rock, those who walk. The game knows it too (`Clouds.over`), for the eye that opens in it.
+- **A covered sky** throws no shadow and lights from everywhere: `Daylight.cover` writes the light around one again, takes from the sand the sun it no longer sends back, and opens the eye for some of what is lost (`COVERED`), most of it at dusk. By night there is no moon: the lamps are all one has.
+- **A strong wind** carries dust, and one sees three kilometres and a half instead of twenty-six (`DUSTY`). Sheets of sand run over the ground (`Drift`, and beyond seventy metres `sand.glsl.ts`), grains stream past the eye (`Rush`), and the crests smoke (`Spume`): the sharp edges around the eye are looked for a few places per picture, and each sends its puffs downwind. All of it lies still for those who asked their machine to move less. Between walls (the rock, the hold of the Enclume) there is neither wind nor dust.
+- **What it does**: against it one walks a fifth slower, with it a little faster (`GALE` in `Walker`); it covers half of the noise of steps and of the hand under the sand (`COVERS` in `Tremor`), not that of machines, shots or voices; prints and furrows are gone four times sooner. The way craft fly does not change.
+- **One hears it** (`Wind`): louder, brighter, with a howl that rises with the gusts, and still there high over the ground.
+
 ## Sand: three sizes of the same wind
 
 Dunes are geometry. Everything smaller is a relief read from pictures prepared once, at loading, on the graphics card (`SandDetail`):
@@ -519,6 +531,12 @@ npm run test:sky
 ```
 
 A whole day, hour by hour: how long the sun is up, what throws the shadows, that the light never leaps, that no hour is black nor blinding, the stars; what lights the sand by night and nothing by day, the shots, the harvester, the rock and its hall; how one comes in from the visit, and back. `day`, `lamps`, `harvester`, `rock`, `enter` or `calm` runs one part. All the other tests stop the sun (`?clock=0`).
+
+```bash
+npm run test:weather
+```
+
+What the weather is, day after day, and that whoever comes later finds the same; that it never leaps, and is said as it begins; every weather at three hours, neither black nor blinding; the shade of the clouds, in the picture and in the game; the pace, the noise and the prints in the wind; the hall of the rock, the same in any weather; less movement. `spells`, `skies`, `shade`, `wind`, `rock` or `calm` runs one part. The other tests stop the clock, and play in a clear sky.
 
 ```bash
 npm run test:film
